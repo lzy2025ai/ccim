@@ -1226,6 +1226,17 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .quote .qnote{width:100%;border:0;border-top:1px dashed var(--line);background:transparent;resize:none;font:inherit;font-size:13.5px;color:var(--ink);padding:5px 0 1px;outline:none;line-height:1.5;max-height:120px}
 .quote .qnote::placeholder{color:var(--faint)}
 .quote.noted .qt{-webkit-line-clamp:2}
+#quotes:not(:empty){max-height:min(36vh,300px);overflow:auto;overscroll-behavior:contain;padding:8px 8px 4px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line)}
+.quote.in-box{margin:0;padding:5px 4px 5px 8px;background:none;border-left:0;border-radius:8px;gap:6px;flex:none}
+.quote.in-box:hover,.quote.in-box:focus-within{background:var(--paper)}
+.quote.in-box .qbody{gap:2px}
+.quote.in-box .qt{-webkit-line-clamp:1;font-size:12.5px;line-height:1.55;border-left:2px solid var(--line-strong);padding-left:8px}
+.quote.in-box:focus-within .qt{-webkit-line-clamp:3}
+.box .quote.in-box .qnote{min-height:0;max-height:120px;border-top:0;padding:1px 0 0 10px;font-size:13.5px;line-height:1.5}
+#quotes.many .quote.in-box:not(:focus-within) .qnote{height:1.5em!important;overflow:hidden;color:var(--ink-2)}
+.quote.in-box .icon-btn{opacity:.5}
+.quote.in-box:hover .icon-btn,.quote.in-box:focus-within .icon-btn{opacity:1}
+@media (max-width:760px){#quotes:not(:empty){max-height:30vh}}
 .bubble .bq-note{margin:0 0 10px;white-space:pre-wrap}
 .bubble .bq-lead{margin:0 0 8px;white-space:pre-wrap}
 .sched-bar{display:flex;align-items:center;gap:10px;padding:8px 24px;border-bottom:1px solid var(--line);background:var(--panel);font-size:13px}
@@ -4454,7 +4465,8 @@ function dropQuote(k){
 function quoteNote(el){ const x = quotes.list[+el.dataset.k]; if (x) x.note = el.value; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 function drawQuotes(){
   const el = $("#quotes"); if (!el) return;
-  el.innerHTML = quoteList().map((x, k) => `<div class="quote in-box noted"><div class="qbody"><span class="qt">${esc(x.text)}</span><textarea class="qnote" data-k="${k}" rows="1" placeholder="针对这段说…" aria-label="针对这段引用说的话" oninput="quoteNote(this)" onkeydown="if(sendKey(event)){event.preventDefault();sendChat()}">${esc(x.note || "")}</textarea></div><button class="icon-btn" aria-label="去掉引用" title="去掉引用" onclick="dropQuote(${k})">${ICON.x}</button></div>`).join("");
+  el.classList.toggle("many", quoteList().length >= 3);   // 三段以上：没在写的那几段收成一行（#614）
+  el.innerHTML = quoteList().map((x, k) => `<div class="quote in-box noted" onclick="if(!event.target.closest('button,textarea'))this.querySelector('.qnote').focus()"><div class="qbody"><span class="qt">${esc(x.text)}</span><textarea class="qnote" data-k="${k}" rows="1" placeholder="针对这段说…" aria-label="针对这段引用说的话" oninput="quoteNote(this)" onkeydown="if(sendKey(event)){event.preventDefault();sendChat()}">${esc(x.note || "")}</textarea></div><button class="icon-btn" aria-label="去掉引用" title="去掉引用" onclick="dropQuote(${k})">${ICON.x}</button></div>`).join("");
   el.querySelectorAll(".qnote").forEach(t => { if (t.value) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; } });
 }
 // 引用拼成「> 引用」+ 针对它的话；qs 里可以是文字（侧边对话）或 {text, note}。

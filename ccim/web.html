@@ -2824,8 +2824,9 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 
 /* ---- 导航和列表的尺寸对齐视觉稿（#612）：导航 84、列表 352，列表卡片左 6 右 14，右边内容区离列表 4 ---- */
 @media (min-width:1101px){
-  .app{grid-template-columns:84px var(--list-w,352px) 1fr;--rail-w:84px}
-  .resizer{left:calc(var(--rail-w) + var(--list-w,352px) - 4px)}
+  /* 列表随屏幕变宽（#612）：1440 宽约 400，大屏最多 440；常见标题能放全，右边对话区也不会空出一大片 */
+  .app{grid-template-columns:84px var(--list-w,clamp(380px,28vw,440px)) 1fr;--rail-w:84px}
+  .resizer{left:calc(var(--rail-w) + var(--list-w,clamp(380px,28vw,440px)) - 4px)}
   .app.cards,.app.cards.list-off,.app.list-off{grid-template-columns:84px 1fr}
   .list .scroll{padding:0 14px 16px 6px}
   .list .search{margin:0 14px 12px 6px}

@@ -195,6 +195,8 @@ class HubAccountTests(unittest.TestCase):
         self.assertTrue(self.hub.session_ok(hub_ck.split("=", 1)[1]))
         st, _, _ = post("/auth/login", {"name": "admin", "password": "owner-password", "device": dev})   # 不用动态码
         self.assertEqual(st, 200)
+        _, _, again = post("/auth/resume", {"device": dev})                # 同时来的几个请求共用一个登录
+        self.assertEqual(next(x for x in again if x.startswith("ccim_hub=")).split(";")[0], hub_ck)
         self.assertEqual(post("/auth/resume", {"device": "nope"})[0], 401)
         self.assertEqual(post("/auth/resume", {})[0], 401)
         post("/auth/logout", {"device": dev}, hub_ck)                      # 主动退出：这台设备作废

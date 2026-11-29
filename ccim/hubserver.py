@@ -26,6 +26,7 @@ log = logging.getLogger("ccim.hub")
 
 WEB_PORT = 8977
 SESSION_DAYS = 30
+RESUME_SHARE = 10                             # 同一个设备令牌这么多秒内只自动登录一次（#603）
 DEVICE_DAYS = 90                              # 记住这台设备（#421）：这么久里登录不用再输动态码
 INVITE_DAYS = 7
 OWNER_NAME = "admin"
@@ -132,6 +133,7 @@ class Hub:
         self.peers = Peers(self, server=True, public_url=self.public_url)
         self.lock = threading.Lock()
         self.fails = {}                       # 地址 → [失败时间]
+        self.resumed = {}                     # 设备令牌的哈希 → (刚换出的登录, 时间)，同时来的几个请求共用（#603）
         self.all_fails = []
         self.pending_totp = {}                # 设置时：口令 → 新的验证器密钥（还没确认）
 
@@ -292,10 +294,20 @@ class Hub:
             if tok:
                 self.failed(ip)
             raise LookupError("需要重新登录。")
-        return self.new_session(aid)
+        # 有的手机浏览器打开页面时同时发几个请求：RESUME_SHARE 秒内同一个令牌只登录一次，都拿同一个登录
+        h, now = hashlib.sha256(tok.encode()).hexdigest(), time.time()
+        with self.lock:
+            hit = self.resumed.get(h)
+            if hit and now - hit[1] < RESUME_SHARE and self.session_account(hit[0]) == aid:
+                return hit[0]
+            self.resumed = {k: x for k, x in self.resumed.items() if now - x[1] < RESUME_SHARE}
+            self.resumed[h] = (self.new_session(aid), now)
+            return self.resumed[h][0]
 
     def forget_device(self, tok):
         if tok:
+            with self.lock:
+                self.resumed.pop(hashlib.sha256(tok.encode()).hexdigest(), None)
             d = _load("devices.json", {})
             if d.pop(hashlib.sha256(tok.encode()).hexdigest(), None):
                 _save("devices.json", d)

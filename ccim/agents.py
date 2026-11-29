@@ -22,7 +22,7 @@ AVATARS = ("01-navigator", "02-coder", "03-designer", "04-writer", "05-researche
            "25-dragon", "26-whale", "27-axolotl", "28-hedgehog",
            "29-mushroom", "30-cloud", "31-sun", "32-catbot")
 FIELDS = ("name", "seal", "color", "avatar", "base", "model", "effort", "role", "dir", "pinned", "chrome", "skills_off",
-          "account", "staff")   # account：共享电脑上访客建的（#154）；staff：一人公司的员工（#470），不出现在 AI 员工页
+          "account", "staff", "app")   # account：共享电脑上访客建的（#154）；staff：一人公司的员工（#470），不出现在 AI 员工页；app：在哪个应用里建的（#616）
 SYNCED = {"base": "agent", "model": "model", "effort": "effort", "role": "role", "chrome": "chrome"}   # Agent 字段 → 登记里的字段
 
 
@@ -100,6 +100,11 @@ def clean(fields):
         out["skills_off"] = sorted({str(x) for x in out["skills_off"] or [] if isinstance(x, str)})
     if "color" in out and out["color"] not in COLORS:
         out["color"] = COLORS[0]
+    if "app" in out:                          # {id, name}，Agent 列表里显示应用标签（#616）
+        v = out["app"] if isinstance(out["app"], dict) else {}
+        aid = re.sub(r"[^\w.-]", "", str(v.get("id") or ""))[:64]
+        name = " ".join(str(v.get("name") or "").split())[:40]
+        out["app"] = {"id": aid, "name": name or aid} if re.match(r"\w", aid) else None
     if "avatar" in out:
         out["avatar"] = out["avatar"] if isinstance(out["avatar"], str) and out["avatar"] in AVATARS else None
     return out

@@ -2355,128 +2355,45 @@ html.ws-dark .code-ed .hl-t{color:#F08A7E}
 }
 .ws-ask{display:none}
 @media (max-width:760px){#main.ws-file .ws-ask{display:flex}}
-/* ---------- 新视觉（#608）：点阵底、白色大圆角卡片、黑色强调、黄色状态 ---------- */
+/* ========== 新视觉（#608）：点阵暖灰底、白色大圆角卡片、黑色强调、黄色只给状态 ==========
+   先是全局通用的（底色、导航、列表卡片、按钮、标签、开关、切换、输入、菜单、弹窗、提示），后面按页面分段细调 */
 body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1.1px,transparent 1.3px);background-size:18px 18px}
 ::selection{background:#FFE58A}
 .brand{font:900 19px/1 var(--sans);letter-spacing:-.03em;position:relative}
 .brand::after{content:"";position:absolute;right:-9px;top:-5px;width:7px;height:7px;border-radius:2px;background:var(--yellow)}
+/* 左侧导航：线条加粗，选中黑底；底部头像只留头像 */
 .rail,.list{border-right:0}
-.rail a{border-radius:16px;font-weight:600;color:#6d685f}
+.rail a{border-radius:16px;font-weight:700;color:#6d685f}
+.rail a svg{stroke-width:2.1}
 .rail a:hover{background:rgba(255,255,255,.7)}
 .rail a.on{background:var(--ink);color:#fff;box-shadow:none}
-.nbadge,.ucount{background:var(--yellow);color:var(--ink);font-weight:800;box-shadow:none}
-.nbadge.work{background:var(--yellow);color:var(--ink)}
-.nbadge.work .ring{display:none}
-.nbadge.work.stuck{background:var(--stuck);color:#fff}
-/* 列表栏 */
-.list-head h1,.sp-h h1,.empty h2{font-weight:800;letter-spacing:-.02em}
-.list-head h1{font-size:24px}
-.search{background:#fff;border-radius:999px;padding:9px 16px;margin:0 14px 12px;box-shadow:inset 0 0 0 1.5px #E6E2DA}
-.search:focus-within{box-shadow:inset 0 0 0 1.5px var(--ink)}
-.scroll{padding:0 12px 16px}
-.gcard{background:var(--panel);border-radius:22px;padding:4px 6px 6px;margin:0 0 12px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
-.gcard>.group{padding:10px 10px 4px;font-weight:700;color:var(--muted)}
-.gcard .item{border-radius:14px}
-.gcard .item:hover{background:var(--sunk)}
-.gcard .item.on{background:var(--track);box-shadow:none}
-.group.more-chats,.group.arch-toggle{font-weight:600}
-.item.today .when{color:var(--ink);font-weight:600}
-.item.work .ants{display:none}
-.item .working{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:7px;padding:0 7px;gap:5px;line-height:18px}
-.item .working .spin{width:9px;height:9px;border-width:1.6px;border-color:rgba(27,27,27,.25);border-top-color:var(--ink)}
-.item .working.stuck{background:var(--stuck-soft);color:var(--stuck-ink)}
-/* 列表顶上的大数字 */
-.lstats{display:flex;gap:24px;align-items:flex-end;padding:2px 18px 14px;text-decoration:none;color:inherit}
-.lstats[hidden]{display:none}
-.lstats>span{display:flex;align-items:flex-end;gap:7px}
-.lstats b{font:800 54px/.86 var(--num);letter-spacing:-.05em}
-.lstats small{font-size:13.5px;font-weight:700;line-height:1.25;padding-bottom:1px}
-.lstats .zero{color:var(--faint)}
-/* 按钮、标签、开关、分段切换 */
-.btn{border-radius:999px;border:1.5px solid #E2DED6;font-weight:600;padding:7px 15px}
-.btn:hover{border-color:var(--ink)}
-.btn.primary{background:var(--ink);border-color:var(--ink);font-weight:700}
-.btn.primary:hover{background:#000}
-.btn.ghost{border-color:transparent}
-.icon-btn{border-radius:50%}
-.tag{border-radius:7px;font-weight:600;background:#F3F0EA;color:#5f5b53}
-.sw{width:40px;height:24px;border-radius:999px;background:#DAD6CE}
-.sw::after{width:18px;height:18px;top:3px;left:3px}
-.sw.on{background:var(--ink)} .sw.on::after{left:19px}
-.seg{background:var(--track);border-radius:999px;padding:4px}
-.seg button{border-radius:999px;font-weight:600}
-.seg button.on{background:var(--ink);color:#fff;box-shadow:none}
-.feed-tabs{background:var(--track);border-radius:999px;padding:3px}
-.feed-tabs button{border-radius:999px;font-weight:600}
-.feed-tabs button.on{background:var(--ink);color:#fff;box-shadow:none}
-.tabs button.on{font-weight:700}
-.kbd{display:inline-block;font:11px/1.6 var(--mono);background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2.5px;border-radius:6px;padding:0 6px;color:#3a3833;vertical-align:1px}
-/* 右边内容区：浮在底色上的白色大卡片 */
-@media (min-width:761px){
-  .main{margin:12px 12px 12px 0;border-radius:26px;box-shadow:0 1px 2px rgba(60,50,30,.05);overflow:hidden}
-  .app.list-off .main{margin-left:0}
-  .app.sched-right .main{margin:12px 0}
-  .app.sched-right .feed-in{max-width:680px}
-}
-.chat-head{border-bottom-color:var(--line);padding:14px 22px}
-.chat-head .name{font-weight:800;font-size:17px}
-.chaticon{border-radius:12px;background:var(--sunk);box-shadow:none}
-.seal{border-radius:10px}
-/* 对话 */
-.msg.me .bubble{background:var(--ink);color:#fff;border-radius:20px 20px 6px 20px;padding:10px 16px}
-.msg.me .bubble a{color:#FFE58A}
-.msg:not(.me)>.bubble{border-radius:20px 20px 20px 6px}
-.steps{border:0;background:var(--sunk);border-radius:14px}
-.steps>button{font-weight:600;padding:9px 14px}
-.answer code{font-size:.86em;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2px;border-radius:6px;padding:0 5px}
-.answer pre code{border:0;background:none;padding:0}
-/* 输入框 */
-.box{background:var(--sunk);border:1.5px solid transparent;border-radius:24px;box-shadow:none}
-.box:focus-within{border-color:var(--ink);background:#fff}
-.box .bar{padding:6px 10px 10px}
-.box .bar .chip{background:#fff;border-radius:999px;padding:5px 11px;font-weight:600}
-.box:focus-within .bar .chip{background:var(--sunk)}
-.box .bar .chip:hover{filter:brightness(.97)}
-.send{width:36px;height:36px;border-radius:50%;background:var(--ink)}
-.send:disabled{background:#CFCAC1}
-.hint .kbd{margin:0 1px}
-a.btn{color:var(--ink)} a.btn.primary{color:#fff}
-.ccard,.bcard,.kpi{border-radius:20px;border-color:var(--line)}
-.ccard:hover{border-color:var(--line-strong);box-shadow:0 8px 22px -10px rgba(60,50,30,.18)}
-.ccard .nm{font-weight:700}
-.kpi .big{font:800 30px/1.15 var(--num);letter-spacing:-.04em}
-.bhead h1{font-weight:800;letter-spacing:-.02em}
-.bcard h2{font-weight:700;color:var(--ink)}
-.glass-bed::before{display:none}
-.glass-bed .brow,.glass-bed .bgrp{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line);border-radius:18px;box-shadow:none}
-.glass-bed .brow:hover{transform:none;box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
-.glass-bed .brow.starred{box-shadow:inset 3px 0 0 var(--yellow)}
-.glass-bed .brow.kid{border:0;border-top:1px solid var(--line);border-radius:0}
-.input,.textarea,input.input,textarea.textarea{border-radius:12px}
-.rtabs{background:var(--track);border-radius:999px;padding:3px}
-.rtabs a,.rtabs button{border-radius:999px;font-weight:600}
-.rtabs a.on,.rtabs button.on{background:var(--ink);color:#fff;box-shadow:none}
-.rtabs .on .bm-n{background:var(--yellow);color:var(--ink)}
-.answer a{text-decoration:underline;text-decoration-color:#C9C3B8;text-underline-offset:3px}
-.answer a:hover{text-decoration-color:var(--ink)}
-/* ---- 对话页细调（#608，对着视觉稿逐项落） ---- */
-/* 左侧导航：线条加粗；底部头像只留头像，名字放提示里 */
-.rail a svg{stroke-width:2.1}
-.rail a{font-weight:700}
 @media (min-width:761px){
   #nav-me .rail-nm{display:none}
   #nav-me .rail-me{width:34px;height:34px;line-height:34px;font-size:14px;font-weight:700;background:var(--ink);box-shadow:0 0 0 2px #fff,0 0 0 3px #DDD8CF}
   #nav-me{padding:8px 0}
 }
-/* 列表：标题实、行距松，组内细线分隔；电脑名不在列表里显示（进对话看），省出标题的位置 */
+.nbadge,.ucount{background:var(--yellow);color:var(--ink);font-weight:800;box-shadow:none}
+.nbadge.work{background:var(--yellow);color:var(--ink)}
+.nbadge.work .ring{display:none}
+.nbadge.work.stuck{background:var(--stuck);color:#fff}
+/* 标题统一粗体无衬线 */
 .list-head h1{font-size:26px}
-.lstats b{font-size:64px}
-.lstats small{font-size:14px}
-.lstats .zero{color:#C4BEB3}
-.gcard>.group{font-size:12.5px;padding:12px 12px 4px}
-.gcard .item{padding:11px 10px;gap:12px;align-items:center}
+.list-head h1,.sp-h h1,.empty h2,.bhead h1,.dialog header h2,.feed-head h2,.agent-top h2,.sect h3{font-weight:800;letter-spacing:-.02em}
+/* 右边内容区：电脑上是浮在底色上的白色大卡片 */
+@media (min-width:761px){
+  .main{margin:12px 12px 12px 0;border-radius:26px;box-shadow:0 1px 2px rgba(60,50,30,.05);overflow:hidden}
+  .app.list-off .main{margin-left:0}
+}
+/* 列表栏：搜索框、每组一张白卡片、组内细线分隔、顶上的大数字 */
+.search{background:#fff;border-radius:999px;padding:9px 16px;margin:0 14px 12px;box-shadow:inset 0 0 0 1.5px #E6E2DA}
+.search:focus-within{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.scroll{padding:0 12px 16px}
+.gcard{background:var(--panel);border-radius:22px;padding:4px 6px 6px;margin:0 0 12px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.gcard>.group{font-size:12.5px;padding:12px 12px 4px;font-weight:700;color:var(--muted)}
+.group.more-chats,.group.arch-toggle{font-weight:600}
+.gcard .item{border-radius:14px;padding:11px 10px;gap:12px;align-items:center}
 .gcard .item:hover{background:#F6F4F0}
-.gcard .item.on{background:var(--track)}
+.gcard .item.on{background:var(--track);box-shadow:none}
 .gcard .item:not(.child)+.item:not(.child)::before{content:"";position:absolute;left:62px;right:10px;top:0;border-top:1px solid var(--line)}
 .gcard .item.on::before,.gcard .item.on+.item::before,.gcard .item:hover::before,.gcard .item:hover+.item::before{display:none}
 .gcard .item .title,.gcard .item:not(.today):not(.new) .title{font-weight:650;color:var(--ink);font-size:14.5px}
@@ -2485,48 +2402,117 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .gcard .item .when,.gcard .item.today .when{font-size:12px;color:var(--faint);font-weight:500}
 .gcard .item .mk.star{color:#E0A800}
 .gcard .item .mk svg{width:12px;height:12px}
-.gcard .item-tags .tag.mach{display:none}
+.gcard .item-tags .tag.mach{display:none}   /* 电脑名进对话里看，列表里省出标题的位置 */
 .gcard .chaticon{width:40px;height:40px;border-radius:13px;background:#F1EEE8;color:#9A958B;box-shadow:none}
 .gcard .chaticon svg{width:20px;height:20px}
 .gcard .item>.seal{width:40px;height:40px;border-radius:13px}
+.item.work .ants{display:none}
 .item .working{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:7px;padding:0 8px 0 7px;gap:6px;line-height:20px;font-size:12px}
 .item .working .spin{width:7px;height:7px;border:0;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
+.item .working.stuck{background:var(--stuck-soft);color:var(--stuck-ink)}
 @keyframes livedot{50%{opacity:.25}}
-/* 对话头部 */
-.chat-head{padding:16px 24px 14px 26px;gap:14px}
+.lstats{display:flex;gap:24px;align-items:flex-end;padding:2px 18px 14px;text-decoration:none;color:inherit}
+.lstats>span{display:flex;align-items:flex-end;gap:7px}
+.lstats b{font:800 64px/.86 var(--num);letter-spacing:-.05em}
+.lstats small{font-size:14px;font-weight:700;line-height:1.25;padding-bottom:1px}
+.lstats .zero{color:#C4BEB3}
+/* 按钮：胶囊，次要按钮白底细边、底下一道浅影；主按钮黑底 */
+.btn{border-radius:999px;border:1.5px solid #E2DED6;box-shadow:0 2px 0 #ECE8E0;font-weight:600;padding:7px 15px}
+.btn:hover{border-color:#CFC9BE}
+.btn.primary{background:var(--ink);border-color:var(--ink);box-shadow:none;font-weight:700}
+.btn.primary:hover{background:#000}
+.btn.danger{color:var(--bad);border-color:#EBCFC8}
+.btn.ghost{border-color:transparent;box-shadow:none}
+.btn.sm{padding:4px 11px}
+a.btn{color:var(--ink)} a.btn.primary{color:#fff}
+.icon-btn{border-radius:50%}
+.tag{border-radius:7px;font-weight:600;background:#F3F0EA;color:#5f5b53}
+.nx{font-size:11.5px;font-weight:700;background:#F3F0EA;border-radius:6px;padding:0 6px;line-height:18px;color:#5f5b53}
+.nx.err{background:#F7E1DC;color:var(--bad)}
+/* 开关、分段切换、标签页 */
+.sw{width:40px;height:24px;border-radius:999px;background:#DAD6CE}
+.sw::after{width:18px;height:18px;top:3px;left:3px}
+.sw.on{background:var(--ink)} .sw.on::after{left:19px}
+.seg,.feed-tabs,.rtabs{background:var(--track);border-radius:999px;padding:3px}
+.seg button,.feed-tabs button,.rtabs a,.rtabs button{border-radius:999px;font-weight:600}
+.seg button.on,.feed-tabs button.on,.rtabs a.on,.rtabs button.on{background:var(--ink);color:#fff;box-shadow:none}
+.rtabs .on .bm-n{background:var(--yellow);color:var(--ink)}
+.seg.big{display:flex;margin:0 14px 14px;padding:5px}
+.seg.big a{flex:1;text-align:center;padding:9px 0;border-radius:999px;font-weight:700;font-size:15px;color:#77736b;text-decoration:none;position:relative}
+.seg.big a.on{background:var(--ink);color:#fff}
+.seg.big a i{font-style:normal;font-size:10.5px;font-weight:800;background:var(--yellow);color:var(--ink);border-radius:7px;padding:0 5px;margin-left:5px;vertical-align:2px}
+.tabs button.on{font-weight:700}
+/* 输入框、下拉 */
+.input,.textarea,.select{border-radius:12px;border:1.5px solid #E2DED6}
+.input:focus,.textarea:focus,.select[aria-expanded="true"]{border-color:#B9B3A8;box-shadow:0 0 0 3px #EEEBE4}
+.select:hover{border-color:#CFC9BE}
+.pick{border-radius:14px;border:1.5px solid var(--line)}
+.pick.on{border-color:var(--ink);box-shadow:none}
+/* 菜单、弹窗、轻提示、提示条 */
+.pop{border-radius:16px;border-color:var(--line);box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06);padding:6px}
+.pop button,.pop a{border-radius:10px}
+.pop button:hover,.pop a:hover,.pop.slash button.on{background:#F4F2EE}
+.pop button .ck,.pop.slash mark{color:var(--ink)}
+.scrim{background:rgba(27,27,27,.32)}
+.dialog{border-radius:24px;box-shadow:0 30px 80px -20px rgba(27,27,27,.45)}
+.dialog header{padding:22px 24px 6px}
+.dialog .body{padding:10px 24px 22px}
+.dialog footer{padding:14px 24px;border-top-color:var(--line)}
+.dialog footer{border-top:0;padding-top:6px}
+.dialog footer .btn.danger,.dialog footer .btn.primary{color:#fff;box-shadow:none}
+.dialog footer .btn.danger{background:var(--bad);border-color:var(--bad)}
+.btn:focus-visible{outline-offset:2px;border-radius:999px}
+.toast{border-radius:999px;padding:10px 18px;font-weight:600;box-shadow:0 12px 30px -10px rgba(27,27,27,.5)}
+.notice{border-radius:12px;background:#FFF6D6;color:#6B5412}
+.notice.warn{background:#FBE9E4;color:#9A3412}
+/* 键帽、行内代码、链接 */
+.kbd{display:inline-block;font:11px/1.6 var(--mono);background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2.5px;border-radius:6px;padding:0 6px;color:#3a3833;vertical-align:1px}
+.answer code{font-size:.86em;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2px;border-radius:6px;padding:0 5px}
+.answer pre code{border:0;background:none;padding:0}
+.answer a{text-decoration:underline;text-decoration-color:#C9C3B8;text-underline-offset:3px}
+.answer a:hover{text-decoration-color:var(--ink)}
+/* 卡片 */
+.ccard,.bcard,.kpi{border-radius:20px;border-color:var(--line)}
+.ccard:hover{border-color:var(--line-strong);box-shadow:0 8px 22px -10px rgba(60,50,30,.18)}
+.ccard .nm{font-weight:700}
+.chaticon{border-radius:12px;background:var(--sunk);box-shadow:none}
+.seal{border-radius:10px}
+
+/* ---- 对话页（对着视觉稿逐项落） ---- */
+.chat-head{padding:16px 24px 14px 26px;gap:14px;border-bottom-color:var(--line)}
 .chat-head>.chaticon,.chat-head>.seal{width:44px;height:44px;border-radius:14px}
 .chat-head>.chaticon{background:#F1EEE8;color:#9A958B}
 .chat-head>.chaticon svg{width:22px;height:22px}
 .chat-head .name{font-size:19px;font-weight:800;letter-spacing:-.01em}
 .chat-head .meta{gap:6px;margin-top:5px}
 .chat-head .meta>span.muted,.chat-head .meta>.tag{font-size:12px!important;font-weight:600;background:#F3F0EA;color:#5f5b53;border-radius:7px;padding:1px 8px}
-.chat-head>.btn{border-radius:999px;border:1.5px solid #E2DED6;box-shadow:0 2px 0 #ECE8E0;padding:7px 15px;font-weight:600}
-.chat-head>.btn:hover{border-color:#CFC9BE}
 .chat-head>.icon-btn{width:38px;height:38px;border-radius:50%;border:1.5px solid #E2DED6;background:#fff;color:var(--ink)}
 .chat-head>.icon-btn.on{background:#fff;color:var(--ink)}
 /* 消息：自己的是黑色胶囊，回答正文 15px */
 .answer{font-size:15px}
 .msg.me .bubble{background:var(--ink);color:#fff;border-radius:22px 22px 6px 22px;padding:11px 18px;font-size:15px;font-weight:500;line-height:1.6}
+.msg.me .bubble a{color:#FFE58A}
 .msg.me .bubble .at{background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:1px 8px 1px 3px}
 .msg.me .bubble .at .seal{border-radius:50%}
 .msg.me .bubble .bq{border-left:2px solid rgba(255,255,255,.3);color:rgba(255,255,255,.6);font-weight:400}
+.msg:not(.me)>.bubble{border-radius:20px 20px 20px 6px}
 .from-row{gap:9px;margin-bottom:8px}
 .from-row .seal.sm{width:26px;height:26px;border-radius:9px}
 .from-row b{font:700 14px var(--sans)}
 .from-row .tag{background:none;color:var(--faint);padding:0;font-weight:500}
-/* 做了 N 步：前面一个黑色勾 */
+/* 做了 N 步：浅灰圆角条，前面一个黑色勾 */
 .steps{border:0;background:#F4F2EE;border-radius:14px;margin:4px 0 14px}
 .steps>button{gap:10px;padding:10px 16px;font-size:13.5px;font-weight:600;color:var(--ink-2)}
 .steps>button .chev{color:var(--faint)}
 .steps:not(.bg)>button:not(:has(.spin))::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;
   background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}
 .steps ol{padding:0 16px 12px 44px}
-/* 输入框：浅灰底，不描边；选项是白色胶囊（名称实、当前值淡）；语音、附件图标和发送按钮放大 */
-.box{background:#F4F2EE;border:0;border-radius:24px;box-shadow:none;transition:background .15s,box-shadow .15s}
-.box:focus-within{background:#fff;box-shadow:0 0 0 1.5px #E2DED6,0 10px 30px -16px rgba(60,50,30,.35)}
+/* 输入框：浅灰底不描边（电脑上打开对话就自动聚焦，聚焦时也保持浅灰，只加一圈细边）；
+   选项是白色胶囊（名称实、当前值淡）；附件、语音图标和发送按钮放大 */
+.box{background:#F4F2EE;border:0;border-radius:24px;box-shadow:none;transition:box-shadow .15s}
+.box:focus-within{background:#F4F2EE;border-color:transparent;box-shadow:0 0 0 1.5px #E2DED6}
 .box .rcpt{padding:12px 16px 0}
 .box .rcpt .at{background:#fff;color:var(--ink);border-radius:999px;padding:2px 9px 2px 3px;font-weight:700;box-shadow:0 1px 0 #E3DFD7}
-.box:focus-within .rcpt .at{background:#F4F2EE;box-shadow:none}
 .box .rcpt .at .seal{border-radius:50%;width:22px;height:22px}
 .box textarea{padding:12px 18px 6px;font-size:15px}
 .box textarea::placeholder{color:var(--faint)}
@@ -2535,7 +2521,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .box .bar .opts>.icon-btn{width:34px;height:34px;color:#77736b}
 .box .bar .opts>.icon-btn svg{width:20px;height:20px}
 .box .bar .chip{background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;color:var(--ink);gap:5px}
-.box:focus-within .bar .chip{background:#F4F2EE}
+.box .bar .chip:hover{filter:brightness(.97)}
 .box .bar .chip .cv{font-weight:600;color:var(--faint)}
 .box .bar .chip svg{width:11px;height:11px;color:var(--faint)}
 .box .bar .chip .dflt{display:none}
@@ -2548,30 +2534,41 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .send:disabled{background:#CFCAC1}
 .composer .hint{display:flex;justify-content:center;gap:16px;margin-top:8px;font-size:12px}
 .composer .hint .kbd{font-size:10.5px;margin-right:3px}
-/* ---- 定时任务列表（#608） ---- */
-.gcard .srow{align-items:center}
+
+/* ---- 定时任务（列表在右边，比对话列表宽，中间的动态不显得两边空） ---- */
+@media (min-width:761px){
+  .app.sched-right .main{margin:12px 0}
+  .app.sched-right .feed-in{max-width:680px}
+}
 .gcard .srow .t{flex:1;min-width:0}
 .gcard .srow .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gcard .srow .sub{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .gcard .srow .seal,.gcard .srow .chaticon,.gcard .srow .pmark{width:40px;height:40px;border-radius:13px}
 .gcard .srow.off .title{color:var(--faint)}
 .gcard .srow.off .sico{opacity:.45;filter:grayscale(.6)}
-.nx{font-size:11.5px;font-weight:700;background:#F3F0EA;border-radius:6px;padding:0 6px;line-height:18px;color:#5f5b53}
-.nx.err{background:#F7E1DC;color:var(--bad)}
 .gcard .srow .sw{margin-left:6px}
 .gcard .feed-row .chaticon{background:var(--ink);color:#fff}
-.seg.big{display:flex;margin:0 14px 14px;padding:5px}
-.seg.big a{flex:1;text-align:center;padding:9px 0;border-radius:999px;font-weight:700;font-size:15px;color:#77736b;text-decoration:none;position:relative}
-.seg.big a.on{background:var(--ink);color:#fff}
-.seg.big a i{font-style:normal;font-size:10.5px;font-weight:800;background:var(--yellow);color:var(--ink);border-radius:7px;padding:0 5px;margin-left:5px;vertical-align:2px}
 .sfh{display:flex;align-items:center;justify-content:space-between;width:100%}
 .sfh h1{font:800 26px/1.2 var(--sans);letter-spacing:-.02em;margin:0}
 .feed-head:has(.sfh){flex-wrap:wrap;gap:12px}
 .feed-head .sched-seg{flex:0 0 100%;max-width:none;margin:0}
+
+/* ---- 任务面板 ---- */
+.kpi .big{font:800 30px/1.15 var(--num);letter-spacing:-.04em}
+.bcard h2{font-weight:700;color:var(--ink)}
+.glass-bed::before{display:none}
+.glass-bed .brow,.glass-bed .bgrp{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line);border-radius:18px;box-shadow:none}
+.glass-bed .brow:hover{transform:none;box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
+.glass-bed .brow.starred{box-shadow:inset 3px 0 0 var(--yellow)}
+.glass-bed .brow.kid{border:0;border-top:1px solid var(--line);border-radius:0}
+
+/* ---- 卡片总览页（AI 员工、共享 Skill 等）：浅底上放白卡片 ---- */
 @media (min-width:761px){.app.cards .main{background:#F7F5F1}}
 .app.cards .ccard,.app.cards .kpi,.app.cards .bcard{background:#fff;border-color:transparent;box-shadow:0 1px 2px rgba(60,50,30,.05)}
 .app.cards .ccard:hover{border-color:transparent;box-shadow:0 10px 26px -12px rgba(60,50,30,.22)}
 .app.cards .ccard.add{background:transparent;border-color:var(--line-strong)}
+
+/* ---- 手机 ---- */
 @media (max-width:760px){
   .rail{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border-top:0;border-radius:999px;background:var(--ink);backdrop-filter:none}
   .rail a,.rail .rmore{color:#9c978e;border-radius:999px}
@@ -2580,9 +2577,8 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .rail a.on:hover{background:#fff}
   .list,.app.list-off .list{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
   .app.cards .main,.app.cards.phone-main .main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
-  .lstats b{font-size:64px}
   .main{background:var(--panel)}
-  /* 对话页在手机上：头部按钮收小、去边框，标题留位置；选项只显示当前值；不显示键盘提示 */
+  /* 对话页：头部按钮收小、去边框，标题留位置；选项只显示当前值；不显示键盘提示 */
   .chat-head{padding-top:10px;padding-bottom:10px;gap:4px}
   .chat-head .name{font-size:16px}
   .chat-head>.btn{border:0;box-shadow:none;padding:6px 8px;background:none}
@@ -2591,10 +2587,10 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .box .bar .chip .cl{display:none}
   .box .bar .chip .cv{color:var(--ink)}
   .composer .hint{display:none}
+  /* 定时：「动态」和「任务」两页同一个头部、同一个底（点阵底 + 白卡片），底部导航一直在，切换时不跳 */
   .app.sched-feed .pback{display:none}
   .app.phone-main.sched-feed .feed-head{padding:18px 14px 6px 16px}
   .app.sched-feed .feed-head .lstats{padding:2px 2px 0}
-  /* 手机上「动态」和「任务」两页同一个底：点阵底 + 一条条白卡片，切换时不跳 */
   .app.sched-feed .main{background:transparent}
   .app.phone-main.sched-feed .rail{display:flex}
   .app.sched-feed .feed-in{padding-bottom:calc(100px + env(safe-area-inset-bottom))}

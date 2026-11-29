@@ -53,6 +53,16 @@ class AppCwdTests(unittest.TestCase):
         cid = self.pf.new_chat(agent=self.aid)
         self.assertNotIn("cwd", self.pf.meta(cid))
 
+    def test_app_with_chosen_agent(self):
+        """应用里直接选了某个 Agent（#616 第二部分）：来源和应用说明照样记下，也在应用给的目录里干活。"""
+        cid = self.pf.new_chat(agent=self.aid, temp={"app": {"id": "obsidian", "name": "Obsidian"},
+                                                     "note": "这是笔记仓库。", "dir": self.vault})
+        m = self.pf.meta(cid)
+        self.assertEqual(m["app"], {"id": "obsidian", "name": "Obsidian"})
+        self.assertEqual(m["app_note"], "这是笔记仓库。")
+        self.assertEqual(m["cwd"], self.vault)
+        self.assertIn("这是笔记仓库。", role_note(self.pf._bridge(cid).entry))
+
     def test_missing_dir_rejected(self):
         with self.assertRaises(self.P.Problem):
             self.pf.new_chat(agent=self.aid, temp={"dir": os.path.join(self.home, "nope")})

@@ -1258,10 +1258,11 @@ class Platform:
         if account:                           # 共享电脑上访客开的对话（#154）
             rec["account"] = account
         t = temp or {}
-        app = None if agent or account else _app_of(t.get("app"))
-        bound = app and t.get("bound") is not False and app_bound(app["id"])
+        app = None if account else _app_of(t.get("app"))
+        bound = app and not agent and t.get("bound") is not False and app_bound(app["id"])
         if bound:                             # 应用绑定了 Agent（#574）：就是这个 Agent 的对话，应用说明照样带上
             agent = bound["id"]
+        if app and agent:                     # 应用里选了某个 Agent（#616）也一样记下来源和说明
             rec["app"] = app
             note = str(t.get("note") or "").strip()
             if note:

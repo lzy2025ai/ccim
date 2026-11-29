@@ -35,11 +35,11 @@ button{cursor:pointer;border:0;background:none;padding:0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- 骨架 ---------- */
-.app{display:grid;grid-template-columns:76px var(--list-w,340px) 1fr;height:100vh;overflow:hidden;position:relative;--rail-w:76px}
+.app{display:grid;grid-template-columns:76px var(--list-w,350px) 1fr;height:100vh;overflow:hidden;position:relative;--rail-w:76px}
 /* iPad 等触屏：100vh 比实际看得到的区域高，底部被遮住一截（#242）；按可见高度算，底部给系统手势条留位置 */
 @supports (height:100dvh){.app{height:100dvh}}
 @media (min-width:761px){.app{padding-bottom:env(safe-area-inset-bottom)}}
-.resizer{position:absolute;top:0;bottom:0;left:calc(var(--rail-w) + var(--list-w,340px) - 4px);width:8px;cursor:col-resize;z-index:15;touch-action:none}
+.resizer{position:absolute;top:0;bottom:0;left:calc(var(--rail-w) + var(--list-w,350px) - 4px);width:8px;cursor:col-resize;z-index:15;touch-action:none}
 .resizer::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:2px;background:transparent;transition:background .15s}
 .resizer:hover::after,.resizer.drag::after{background:var(--qing)}
 .app.list-off .resizer,.app.cards .resizer{display:none}
@@ -1718,9 +1718,9 @@ html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;widt
 .bmodes .bm-n{display:inline-block;min-width:16px;height:16px;line-height:16px;padding:0 4px;margin-left:4px;border-radius:8px;background:var(--bad);color:#fff;font-size:10.5px;font-weight:600;text-align:center;vertical-align:1px}
 .bmodes .bm-n[hidden]{display:none}
 /* 电脑上「定时」页：动态在左、任务列表在右（#520） */
-.app.sched-right{grid-template-columns:var(--rail-w,76px) minmax(0,1fr) var(--list-w,340px)}
+.app.sched-right{grid-template-columns:var(--rail-w,76px) minmax(0,1fr) clamp(360px,30vw,440px)}   /* 定时列表在右边，不跟对话列表共用宽度：宽一些，中间的动态不显得两边空（#608） */
 .app.sched-right .rail{grid-column:1;grid-row:1}.app.sched-right .main{grid-column:2;grid-row:1}
-.app.sched-right .list{grid-column:3;grid-row:1;border-right:0;border-left:1px solid var(--line)}
+.app.sched-right .list{grid-column:3;grid-row:1;border-right:0;border-left:0}
 .app.sched-right .resizer{display:none}
 .app.sched-right.list-off{grid-template-columns:var(--rail-w,76px) minmax(0,1fr)}
 .fpost .frep .fwait{color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:6px}
@@ -2415,6 +2415,8 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 @media (min-width:761px){
   .main{margin:12px 12px 12px 0;border-radius:26px;box-shadow:0 1px 2px rgba(60,50,30,.05);overflow:hidden}
   .app.list-off .main{margin-left:0}
+  .app.sched-right .main{margin:12px 0}
+  .app.sched-right .feed-in{max-width:680px}
 }
 .chat-head{border-bottom-color:var(--line);padding:14px 22px}
 .chat-head .name{font-weight:800;font-size:17px}
@@ -13059,7 +13061,8 @@ function toggleList(on){
 // 列表和内容之间的分隔线：拖动改宽度，记住；双击恢复默认（#32）
 (function(){
   const app = document.querySelector(".app"), rz = $("#resizer");
-  try { const w = +localStorage.getItem("ccim.listW"); if (w) app.style.setProperty("--list-w", w + "px"); } catch {}
+  // 键名带 2：#608 换了列表栏的默认宽度，以前拖出来的窄宽度不再沿用
+  try { const w = +localStorage.getItem("ccim.listW2"); if (w) app.style.setProperty("--list-w", w + "px"); } catch {}
   let start = null;
   rz.addEventListener("pointerdown", e => {
     e.preventDefault();                      // 不然浏览器开始选文字，拖动就断了
@@ -13074,11 +13077,11 @@ function toggleList(on){
   const end = () => {
     if (!start) return;
     start = null; rz.classList.remove("drag"); document.body.classList.remove("resizing");
-    try { localStorage.setItem("ccim.listW", Math.round($("#list").getBoundingClientRect().width)); } catch {}
+    try { localStorage.setItem("ccim.listW2", Math.round($("#list").getBoundingClientRect().width)); } catch {}
     drawToc && drawToc();
   };
   addEventListener("pointerup", end); addEventListener("pointercancel", end);
-  rz.addEventListener("dblclick", () => { app.style.removeProperty("--list-w"); try { localStorage.removeItem("ccim.listW"); } catch {} });
+  rz.addEventListener("dblclick", () => { app.style.removeProperty("--list-w"); try { localStorage.removeItem("ccim.listW2"); } catch {} });
 })();
 // iPad、手机：输入法收起后 Safari 有时不把页面滚回去，上半截卡着（#56）。输入框失焦、可视区域变回原高时滚回顶部。
 // 弹出输入法时 Safari 不只滚整页，还会把输入框外层 overflow:hidden 的容器（布局用的，用户自己滚不动）也滚上去，

@@ -410,7 +410,10 @@ class Schedules:
         if rid not in (m.get("feed_shown") or []):
             m["feed_shown"] = (m.get("feed_shown") or [])[-199:] + [rid]
             self.pf.store.write(chats)
-        return {"chat": run["chat"]}
+        # 那次结果在对话里的位置（#606，待办右边打开对话时滚到这）：和 _replies 一样按时间找那一轮的回答
+        lo, hi = run.get("at") or 0, (run.get("done_at") or run.get("at") or 0) + 5
+        ans = next((r for r in self.pf.channel.logs.read(run["chat"]) if r.get("type") == "answer" and lo <= (r.get("at") or 0) <= hi), None)
+        return {"chat": run["chat"], "at": ans.get("at") if ans else None}
 
     def seen_upto(self, items, sids):
         """滚到哪条算看过哪条：每个任务看过的时间推到那条动态的时间。"""

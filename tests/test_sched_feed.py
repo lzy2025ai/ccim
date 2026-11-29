@@ -73,6 +73,11 @@ class FeedTests(unittest.TestCase):
         self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "a:0"])
         self.assertEqual(r["failing"], [])
         self.assertEqual([p["rid"] for p in sc.feed(["a", "b"], "y")["posts"]], ["b:2"])
+        # 待办右边打开那次结果的对话（#606）：带回那一轮回答的时间，网页滚到那
+        sc.pf.store = type("St", (), {"write": lambda self, c: None})()
+        got = sc.bring("a", "a:1")
+        self.assertEqual((got["chat"], got["at"]), ("s-a-x", now - 91))
+        self.assertEqual(sc.bring("a", "a:0")["at"], now - 89991)
 
 
     def test_hide_and_at(self):

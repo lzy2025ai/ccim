@@ -1978,8 +1978,6 @@ textarea.block-src{display:block;width:100%;margin:0 0 1.1em;padding:10px 12px;b
   .ov-head .search{width:100%;order:3}
   .mtabs{padding:10px 12px 0}
   .ov-body{padding:14px 12px 24px}
-  .acard .role{min-height:0}
-  .acard .role.none{display:none}
   .cgrid{grid-template-columns:1fr}
   .item{padding:11px 10px}
   .chip,.wchip{padding:7px 10px}
@@ -2594,43 +2592,6 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .app.cards .ccard:hover{border-color:transparent;box-shadow:0 10px 26px -12px rgba(60,50,30,.22)}
 .app.cards .ccard.add{background:transparent;border-color:var(--line-strong)}
 
-/* ---- 总览页通用（AI 员工、共享 Skill、知识库）：标题、大数字、电脑切换 ---- */
-.ov-head{padding:24px 36px 0}
-.ov-head h1{font:800 26px/1.2 var(--sans);letter-spacing:-.02em}
-.ov-head .search{width:240px}
-.ov-stats{padding:16px 38px 4px}
-.mtabs{border-bottom:0;width:max-content;max-width:calc(100% - 72px);margin:14px 36px 0;padding:4px;gap:2px;background:var(--track);border-radius:999px}
-.mtab{border-radius:999px;padding:7px 15px;font-weight:600;color:#77736b}
-.mtab:hover{background:rgba(255,255,255,.5);color:var(--ink)}
-.mtab.on{background:var(--ink);color:#fff;font-weight:700}
-.mtab.on::after{display:none}
-.mtab.on .n,.mtab.on .me{color:rgba(255,255,255,.6)}
-.ov-body{padding:20px 36px 48px}
-.sec-head{font-size:13px;margin-bottom:14px}
-.sec-head b{font:800 16px var(--sans);letter-spacing:-.01em}
-.cgrid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
-/* AI 员工卡片：头像加大，空闲不写状态，没设目录不写路径 */
-.acard{border:0;border-radius:22px;padding:18px 18px 14px;gap:12px}
-.acard .seal{width:48px;height:48px;border-radius:15px}
-.acard .nm{font:800 16.5px/1.3 var(--sans);letter-spacing:-.01em;margin:3px 0 5px}
-.acard .meta .tag{font-size:11.5px}
-.acard .role{font-size:13px;line-height:1.6;color:var(--muted);min-height:41.6px}
-.acard .role.none{color:var(--faint)}
-.acard .foot{border-top:0;padding-top:0;gap:10px;min-height:24px}
-.acard .foot .path{flex:1;min-width:0;font:11.5px var(--mono);color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.acard .foot .grow{flex:1}
-.acard .foot .when{font-size:12px;color:var(--faint);flex:none}
-.ast{flex:1;min-width:0;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:8px;padding:2px 9px 2px 8px;max-width:max-content;white-space:nowrap;overflow:hidden}
-.ast span{overflow:hidden;text-overflow:ellipsis}
-.ast i{width:7px;height:7px;border-radius:50%;flex:none}
-.ast.busy{background:var(--yellow);color:var(--ink)} .ast.busy i{background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
-.ast.wait{background:#FBE3DD;color:var(--bad)} .ast.wait i{background:var(--bad)}
-.ast.off{background:var(--sunk);color:var(--faint)}
-.acard .pin{top:16px;right:46px}
-.acard .more{top:12px;right:12px}
-.acard .pin.on{color:#E0A800}
-.app.cards .ccard.add{border:1.5px dashed #D3CDC2;border-radius:22px;min-height:180px}
-
 /* ---- 手机 ---- */
 @media (max-width:760px){
   .rail{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border-top:0;border-radius:999px;background:var(--ink);backdrop-filter:none}
@@ -2641,14 +2602,6 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .list,.app.list-off .list{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
   .app.cards .main,.app.cards.phone-main .main{padding-bottom:calc(86px + env(safe-area-inset-bottom))}
   .main{background:var(--panel)}
-  .app.cards .main{background:transparent}
-  .lstats small{white-space:nowrap}
-  .ov-stats{padding:10px 18px 0;gap:18px}
-  .ov-stats b{font-size:48px}
-  .ov-head{padding:16px 16px 0}
-  .ov-body{padding:14px 12px 24px}
-  .ov-head .search{width:auto;flex:1 1 100%}
-  .mtabs{margin:12px 14px 0;max-width:calc(100% - 28px);overflow-x:auto}
   /* 对话页：头部按钮收小、去边框，标题留位置；选项只显示当前值；不显示键盘提示 */
   .chat-head{padding-top:10px;padding-bottom:10px;gap:4px}
   .chat-head .name{font-size:16px}
@@ -7784,30 +7737,23 @@ function machineSections(items, card, addLabel, addHref){
   }).join("");
 }
 let cardFilter = "";
-function overviewHtml(title, items, body, newJs, tabs, extra, stats){
+function overviewHtml(title, items, body, newJs, tabs, extra){
   return `<div class="overview"><div class="ov-head"><h1>${title}</h1><span class="grow"></span>
       <label class="search">${ICON.search}<input placeholder="搜索${title}" aria-label="搜索${title}" value="${esc(cardFilter)}" oninput="cardFilter=this.value.toLowerCase();route();const i=document.querySelector('.ov-head input');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></label>
       ${extra || ""}${newJs ? `<button class="btn primary" onclick="${newJs}">${ICON.plus}新建${title.startsWith("Agent") ? " Agent" : title}</button>` : ""}</div>
-    ${stats ? `<div class="lstats ov-stats">${stats}</div>` : ""}${tabs ?? machineTabs(items)}<div class="ov-body">${body}</div></div>`;
+    ${tabs ?? machineTabs(items)}<div class="ov-body">${body}</div></div>`;
 }
 function agentCard(a){
-  // #608：状态只在有事时出现（在干活、有对话等你、电脑离线），空闲不写；默认工作区不写，设了目录才显示
   const off = (machineOf(a.machine || S.me) || {online: true}).online === false;
-  const w = waitOf(a.id);
-  const st = off ? `<span class="ast off">电脑离线</span>` : w ? `<span class="ast wait"><i></i>${w} 个对话等你</span>`
-    : a.busy ? `<span class="ast busy"><i></i><span>${esc(a.doing || "干活中")}</span></span>` : "";
+  const st = off ? `<span class="status"><i></i>电脑离线</span>` : a.busy ? `<span class="status busy"><i></i>${esc(a.doing || "干活中")}</span>` : `<span class="status on"><i></i>空闲</span>`;
   const ch = (a.channels || []).map(c => `<span class="tag ${c.kind === "weixin" ? "weixin" : "feishu"}">${c.kind === "weixin" ? "微信" : "飞书"}</span>`).join("");
-  return `<a class="ccard acard ${off ? "off" : ""} ${a.busy && !off ? "busy" : ""}" href="#/agents/${encodeURIComponent(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">
+  return `<a class="ccard ${off ? "off" : ""}" href="#/agents/${encodeURIComponent(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">
     ${a.shared ? "" : `<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();agentMenu(event,${q(a.id)})">${ICON.more}</button>
     <button class="pin ${a.pinned ? "on" : ""}" aria-label="${a.pinned ? "取消置顶" : "置顶"}" title="${a.pinned ? "取消置顶" : "置顶"}" onclick="event.preventDefault();event.stopPropagation();pinAgent(${q(a.id)},${!a.pinned})">${ICON.star}</button>`}
     <div class="top">${seal(a, "", false)}<div class="t"><div class="nm">${esc(a.name)}</div><div class="meta"><span class="tag">${BASE[a.base || "claude"]}</span>${a.shared ? `<span class="tag">共享</span>` : ""}${ch}</div></div></div>
-    <div class="role ${a.role ? "" : "none"}">${esc(a.role || "还没写角色说明")}</div>
-    <div class="foot">${st || (a.dir ? `<span class="path">${esc(tilde(a.dir, a.machine))}</span>` : `<span class="grow"></span>`)}<span class="when">${when(a.last_active)}</span></div></a>`;
-}
-function agentStats(){                    // AI 员工页顶上的大数字（#608）
-  const on = S.agents.filter(a => a.busy).length, w = S.agents.reduce((n, a) => n + waitOf(a.id), 0);
-  const one = (k, x, y) => `<span class="${k ? "" : "zero"}"><b>${k}</b><small>${x}<br>${y}</small></span>`;
-  return one(S.agents.length, "个", "AI 员工") + one(on, "个", "在干活") + one(w, "个对话", "等你");
+    <div class="role">${esc(a.role || "还没写角色说明")}</div>
+    <span class="path">${esc(a.dir ? tilde(a.dir, a.machine) : "自己的工作区")}</span>
+    <div class="foot"><span class="grow">${waitOf(a.id) ? `<span class="wait"><i></i>${waitOf(a.id)} 个对话等你</span>` : st}</span><span>${when(a.last_active)}</span>${off ? "" : `<span class="go">对话</span>`}</div></a>`;
 }
 // ================= 一人公司（#470） =================
 // 侧栏里独立的入口，像公司 IM：左边公司大群和成员（真人和 AI 员工都是成员），右边聊天。公司只有一个，存在当前那台电脑上（S.opc / S.opcs）。
@@ -8027,7 +7973,7 @@ function renderAgentCards(listOnly){
   const body = S.agents.length ? machineSections(rows, agentCard, m => `在「${m.name || "这台电脑"}」上新建 Agent`, newOnAgents)
     : `<div class="empty" style="margin-top:10vh"><h2>你的 Agent</h2><p>每个 Agent 有自己的角色、底座和工作目录，可以长期用，也可以接到飞书、微信，在手机上找到它。</p>
       ${addable.length ? `<div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">${addable.map(m => `<button class="btn primary" onclick="${newOnAgents(m.id)}">${ICON.plus}${multi() ? `在「${esc(m.name || "这台电脑")}」上新建 Agent` : "新建 Agent"}</button>`).join("")}</div>` : ""}</div>`;
-  $("#main").innerHTML = overviewHtml("AI 员工", S.agents, body, (S.machines || [{id: S.me}]).some(m => canCreate(m.id)) ? "newOn('agents')" : null, undefined, "", S.agents.length ? agentStats() : "");
+  $("#main").innerHTML = overviewHtml("AI 员工", S.agents, body, (S.machines || [{id: S.me}]).some(m => canCreate(m.id)) ? "newOn('agents')" : null);
 }
 function newOnAgents(mid){ return `newOn('agents',${q(mid)})`; }
 function newOn(view, mid){

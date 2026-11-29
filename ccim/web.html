@@ -10574,7 +10574,7 @@ function renderConnectApp(){
   document.querySelector(".app").classList.add("list-off");
   const u = new URLSearchParams(location.hash.split("?")[1] || "");
   const id = u.get("id") || "", name = u.get("name") || id, origin = u.get("origin") || "", back = u.get("back") || "";
-  if (window.top !== window) { $("#main").innerHTML = ""; return; }   // 只在顶层显示，不让别的页面嵌着诱导点击
+  if (window.top !== window) { $("#main").innerHTML = ""; return; }   // 连接页只在顶层显示
   const box = inner => { $("#main").innerHTML = `<div class="connect-app"><div class="ca-card">${inner}</div></div>`; };
   if (!id || !origin) return box(`<h2>连接不了</h2><p>连接信息不完整，请从应用里重新发起连接。</p>`);
   box(`<h2>允许「${esc(name)}」连接 ccim？</h2>

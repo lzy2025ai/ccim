@@ -2667,6 +2667,63 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .bgmore{margin-left:50px}
 }
 
+/* ---- 设置（#612，对着视觉稿）：每组一张白卡片，组名是卡片上方的灰色小字；开关是黑色拨动开关；
+   多个选项的切换用白色选中（页面顶部那种大切换才用黑色）；内容栏收窄，选项不贴到最右边 ---- */
+@media (min-width:761px){.main:has(>.set-page){background:transparent;box-shadow:none}}
+.set-page .agent-top{border-bottom:0;padding:22px 32px 6px 26px}
+.set-page .agent-top h2{font:800 28px/1.2 var(--sans);letter-spacing:-.02em}
+.set-page .agent-top .role{font-size:13.5px;margin-top:6px}
+.set-page .pane{max-width:760px;padding:22px 26px 48px}
+.set-page .sect{position:relative;background:#fff;border-radius:22px;padding:2px 22px;margin:34px 0 0;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.set-page .sect>h3{position:absolute;top:-25px;left:6px;font:800 13px/1.3 var(--sans);color:var(--muted);margin:0}
+.set-page .sect .row{padding:16px 0;margin-top:0!important;border-top:1px solid var(--line);flex-wrap:nowrap!important}
+.set-page .sect>h3+.row,.set-page .sect>h3+.form,.set-page .sect>h3+.seg{border-top:0}
+.set-page .sect .row>div:first-child{font-size:15.5px;font-weight:800;color:var(--ink);min-width:0!important}
+.set-page .sect .row>div:first-child .muted{font-size:13px!important;font-weight:500;color:var(--muted);margin-top:4px}
+.set-page .sect .row .kbd{font-size:11.5px}
+.set-page .sw{width:52px;height:30px;flex:none;margin-left:auto}
+.set-page .sw::after{width:22px;height:22px;top:4px;left:4px;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.set-page .sw.on::after{left:26px}
+.set-page .sw:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.set-page .sect .seg{flex:none;margin-left:auto}
+.set-page .sect .seg button{padding:6px 14px;font-size:13.5px;font-weight:700;color:#77736b}
+.set-page .sect .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.set-page .sect>.seg{margin:16px 0}
+.set-page .sect>.seg button.on{background:var(--ink);color:#fff;box-shadow:none}   /* 「哪台电脑」是在换整页看的电脑，还是黑色 */
+.set-page .sect .row .chip{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1.5px solid #E2DED6;border-radius:999px;padding:6px 14px;font-weight:700;font-size:13.5px;box-shadow:0 2px 0 #E9E5DD}
+.set-page .sect .row .chip svg{width:12px;height:12px}
+.set-page .sect .row .select{border-radius:999px;font-weight:700}
+.set-page .dy-dir>div{flex:1}
+.set-page .dy-open{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.set-page .dy-open .btn{font-size:12.5px;font-weight:700;padding:4px 12px}
+.set-page .form{padding:18px 0;grid-template-columns:110px 1fr;align-items:center}
+.set-page .form>label{font-size:14.5px;font-weight:700;color:var(--ink)}
+.set-page .pane>.btn.primary{margin-top:22px}
+.set-page .sect{margin-top:40px}
+.set-page .pane>.sect:first-child:not(:has(>h3)){margin-top:6px}
+.set-page .sect:has(>.seg){background:none;box-shadow:none;padding:0}   /* 只有一排电脑切换的那组不套卡片 */
+.set-page .sect:has(>.seg)>.seg{margin:0}
+.set-page .sect>h3:has(input,.search,button){position:static;display:flex;align-items:center;gap:12px;font-size:15.5px;color:var(--ink);padding:16px 0 6px}
+.set-page .sect .mem{padding:14px 0!important;border-bottom:0}
+.set-page .sect .mem+.mem{border-top:1px solid var(--line)}
+.set-page .sect .mem .title{font-size:15.5px;font-weight:800}
+.set-page .sect .mem .sub{font-size:12.5px;margin-top:3px}
+.set-page .sect>p{margin:16px 0 12px}
+.set-page .sect>p+.btn{margin-bottom:16px}
+.set-page .sect>#pair-box{padding:14px 0}
+@media (max-width:760px){
+  .main:has(>.set-page){background:transparent}
+  .set-page .agent-top{padding:16px 16px 4px}
+  .set-page .agent-top h2{font-size:24px}
+  .set-page .pane{padding:12px 12px calc(100px + env(safe-area-inset-bottom))}
+  .set-page .sect{padding:2px 16px}
+  .set-page .sect .row{flex-wrap:wrap!important;row-gap:12px!important}
+  .set-page .sect .row:has(>.seg)>div:first-child,.set-page .sect .row:has(>div>.select)>div:first-child{flex:1 1 100%!important}   /* 选项多的放到下一行，名字不被挤成竖排 */
+  .set-page .sect .row>.seg{margin-left:0}
+  .set-page .sect .row>div:has(>.select){width:100%!important}
+  .set-page .form{grid-template-columns:1fr;gap:8px}
+}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}
@@ -9509,7 +9566,7 @@ async function forgetDevices(id, name){   // 记住的设备全部取消（#421�
 async function renderAccounts(){
   if (current.sub) return renderAccountEdit(current.sub);
   AE = accDone = null;
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow"><h2>账号</h2></div>
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>账号</h2></div>
       <button class="btn primary" onclick="location.hash='#/settings/accounts/new'">${ICON.plus}新建账号</button></div>
     <div class="pane"><div class="sect" id="acc-list"><div class="loading">…</div></div></div></div>`;
   try { await loadAccounts(); } catch (e) { $("#acc-list").innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
@@ -9537,7 +9594,7 @@ async function renderAccountEdit(id){
   }
   const ms = ownMachines();
   const exp = AE.days === null ? (AE.expires ? `${accDay(AE.expires)} 到期` : "") : "";
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow">
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow">
       <a class="crumb" href="#/settings/accounts">账号</a><h2>${isNew ? "新建账号" : esc(AE.name)}</h2></div></div>
     <div class="pane">${accDone && accDone.id === id ? accDoneHtml() : ""}<div class="form">
       <label for="ae-name">账号名</label><input id="ae-name" class="input" maxlength="20" value="${esc(AE.name)}" autocapitalize="off" oninput="AE.name=this.value">
@@ -9645,7 +9702,7 @@ async function logout(){
 function renderMachines(){
   const ms = S.machines || [], me = ms.find(m => m.me) || {}, hub = ms.find(m => m.hub) || {name: S.hub_name};
   const joined = S.hub ? false : !me.hub;     // 在服务器上打开：就是总控，可以加电脑、移除
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow"><h2>电脑</h2>
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>电脑</h2>
     <div class="role">把电脑加进来，各台电脑的 Agent、对话、定时任务都在这里管。活还是在各自的电脑上干，文件不会传到别的电脑。</div>
     ${latestOf() ? `<div class="role" style="margin-top:4px">最新版本 ${esc(latestOf())}</div>` : ""}</div></div>
     <div class="pane">
@@ -9724,7 +9781,7 @@ function drawDev(){
   const behind = (d.merged || []).length || d.stale;
   const typing = document.activeElement && document.activeElement.closest(".dev-q");   // 重画时别把正在输的搜索框丢了
   const tried = review.find(r => r.trying);
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow"><h2>开发</h2>
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>开发</h2>
     <div class="role">${d.trying ? `正在试用 ${esc(tried ? `#${tried.issue || tried.pr} ${tried.title}` : d.trying.label)}。在${mac}的浏览器里打开 <a href="${esc(d.local_url)}" target="_blank" rel="noopener" style="color:var(--qing)">${esc(d.local_url)}</a> 就是这个版本` : "需求做好了在这里试用、上线。"}</div></div>
     <button class="btn" onclick="renderDev('fresh')">刷新</button></div>
     <div class="pane">${d.error ? `<p class="upg err">${esc(d.error)}</p>` : ""}${jobLine}
@@ -10319,6 +10376,8 @@ function devCleanAgent(){
   devTalk(mid, null, null, text);
 }
 const gs = {};
+// 设置里的开关（#612）：「关 / 开」两格换成拨动开关；只能看时不能点
+const setSw = (on, js, ro, label) => `<button class="sw ${on ? "on" : ""}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${ro ? "disabled" : `onclick="${js}"`}></button>`;
 function renderChatSettings(){
   const own = (S.machines || [{id: S.me}]).filter(m => !m.shared);
   const ro = !own.length;                      // 只有别人共享给我的电脑：主人设的，只能看（#154）
@@ -10329,19 +10388,19 @@ function renderChatSettings(){
   const dyOn = (ro ? shared : S.global || {}).diary_cards !== "off";
   const dyStyle = (ro ? shared : S.global || {}).diary_style || "";
   const kbOn = (ro ? shared : S.global || {}).kb === "on";
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow"><h2>对话</h2></div></div>
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>对话</h2></div></div>
     <div class="pane"><div class="sect"><h3>已完成的对话</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">标为已完成后，多久没有新消息就清理<div class="muted" style="font-size:12.5px">${kbOn ? "存进知识库的内容、" : ""}任务面板里的完成统计会保留</div></div>
         <div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setArchiveDays('${v}')"`}>${l}</button>`).join("")}</div></div>
     </div><div class="sect"><h3>工作区</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">在对话旁边看文件、改文件<div class="muted" style="font-size:12.5px">打开后，对话的三点菜单里有「打开工作区」</div></div>
-        <div class="seg" role="radiogroup">${[[false, "关"], [true, "开"]].map(([v, l]) => `<button role="radio" aria-checked="${wsOn === v}" class="${wsOn === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setWorkspace(${v})"`}>${l}</button>`).join("")}</div></div>
+        ${setSw(wsOn, `setWorkspace(${!wsOn})`, ro, "工作区")}</div>
     </div><div class="sect"><h3>知识库</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">存下有用的回答，挂到对话里用</div>
-        <div class="seg" role="radiogroup">${[[false, "关"], [true, "开"]].map(([v, l]) => `<button role="radio" aria-checked="${kbOn === v}" class="${kbOn === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setKbOn(${v})"`}>${l}</button>`).join("")}</div></div>
+        ${setSw(kbOn, `setKbOn(${!kbOn})`, ro, "知识库")}</div>
     </div><div class="sect"><h3>日记</h3>
-      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">聊天里显示日记<div class="muted" style="font-size:12.5px">在对话里发「/diary 内容」记一笔</div></div>
-        <div class="seg" role="radiogroup">${[[false, "关"], [true, "开"]].map(([v, l]) => `<button role="radio" aria-checked="${dyOn === v}" class="${dyOn === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setDiaryCards(${v})"`}>${l}</button>`).join("")}</div></div>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">聊天里显示日记<div class="muted" style="font-size:12.5px">在对话里发 <span class="kbd">/diary 内容</span> 记一笔</div></div>
+        ${setSw(dyOn, `setDiaryCards(${!dyOn})`, ro, "聊天里显示日记")}</div>
       ${dyOn ? `<div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">日记样式</div>
         <div class="seg" role="radiogroup">${DIARY_STYLES.map(([v, l]) => `<button role="radio" aria-checked="${dyStyle === v}" class="${dyStyle === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setDiaryStyle('${v}')"`}>${l}</button>`).join("")}</div></div>` : ""}
       ${ro ? "" : `<div id="diary-where">${diaryWhere()}</div>`}
@@ -10352,7 +10411,7 @@ function voiceSettings(){   // 语音输入说完后自动整理（#578），记
   const on = voiceAuto();
   return `<div class="sect"><h3>语音输入</h3>
     <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">说完后自动整理<div class="muted" style="font-size:12.5px">去掉口头禅、修正错字、加标点；关掉后可以在输入框旁点「整理」</div></div>
-      <div class="seg" role="radiogroup">${[[false, "关"], [true, "开"]].map(([v, l]) => `<button role="radio" aria-checked="${on === v}" class="${on === v ? "on" : ""}" onclick="localStorage.setItem('ccim.voicePolish','${v ? "on" : "off"}');renderChatSettings()">${l}</button>`).join("")}</div></div></div>`;
+      ${setSw(on, `localStorage.setItem('ccim.voicePolish','${on ? "off" : "on"}');renderChatSettings()`, false, "语音说完后自动整理")}</div></div>`;
 }
 function sideSettings(){   // 侧边对话同时开着的标签最多几个（#476），存在 S.me 那台
   const n = sideMax();
@@ -10376,8 +10435,8 @@ function diaryWhere(){
   if (ms.length > 1)
     h += row("存在哪台电脑", "", `<div style="width:220px">${dd("diaryhome", ms.map(x => [x.id, x.name + (x.online === false ? "（离线）" : "")]), home.machine, v => setDiaryHome(v))}</div>`);
   if (info)
-    h += row("日记文件夹", esc(info.path), `<div style="display:flex;gap:8px;flex-wrap:wrap">${(info.apps || []).map(a =>
-      `<button class="btn" onclick="openDiary('${a.id}')">用${/^[A-Za-z]/.test(a.name) ? ` ${esc(a.name)} ` : esc(a.name)}打开</button>`).join("")}</div>`);
+    h += `<div class="row dy-dir"><div>日记文件夹<div class="muted"><span class="kbd">${esc(tilde(info.path, home.machine))}</span></div>
+      <div class="dy-open">${(info.apps || []).map(a => `<button class="btn sm" onclick="openDiary('${a.id}')">用${/^[A-Za-z]/.test(a.name) ? ` ${esc(a.name)} ` : esc(a.name)}打开</button>`).join("")}</div></div></div>`;
   else if (DYW.off) h += row("日记文件夹", `「${esc(m.name || "存日记的电脑")}」现在离线`, "");
   return h;
 }
@@ -10406,7 +10465,7 @@ function pocketSettings(){   // 右下角的助理（#294）：在 S.me 那台�
   const mopts = modelOpts(g.base, "跟随默认", g.model || "", S.me), eopts = effortOpts(g.base, "跟随默认");
   const lab = (opts, v) => esc(((opts.find(o => o[0] === (v || "")) || [])[1]) || v || "跟随默认");
   return `<div class="sect"><h3>右下角助理</h3>
-    ${row("在页面右下角放一个助理", "电脑上显示，手机上不显示", seg([[false, "关"], [true, "开"]], g.on, v => `setPocket({on:${v}})`))}
+    ${row("在页面右下角放一个助理", "电脑上显示，手机上不显示", setSw(g.on, `setPocket({on:${!g.on}})`, false, "右下角助理"))}
     ${g.on ? row("底座", "", seg([["claude", BASE.claude], ["codex", BASE.codex, !S.codex]], g.base, v => `setPocket({base:'${v}'})`))
       + row("模型", "", `<button class="chip" onclick="pocketPick(event,'model')">${lab(mopts, g.model)}${ICON.down}</button>`)
       + row("思考深度", "", `<button class="chip" onclick="pocketPick(event,'effort')">${lab(eopts, g.effort)}${ICON.down}</button>`) : ""}
@@ -10471,7 +10530,7 @@ async function renderSettings(){
   const ro = sharedM(gsMachine);            // 共享给我的电脑：主人设的，只能看（#154）
   const show = (v, dflt) => `<div class="select ro">${esc(v || dflt)}</div>`;
   const pick = multi() ? `<div class="sect"><h3>哪台电脑</h3><div class="seg">${ms.map(m => `<button class="${m.id === gsMachine ? "on" : ""}" aria-pressed="${m.id === gsMachine}" onclick="gsMachine=${q(m.id)};renderSettings()">${esc(m.name)}${m.me && !S.hub ? "（这台）" : ""}</button>`).join("")}</div></div>` : "";
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow"><h2>默认模型和思考深度</h2>
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>默认模型和思考深度</h2>
     <div class="role">${ro ? "Agent 和对话里没单独设置时用这里的。" : "Agent 和对话里没单独设置时用这里的。这里也不设，就跟随 Claude Code、Codex 自己的设置，和你在终端里用的一致。"}</div></div></div>
     <div class="pane">${pick}${ro ? `<div class="sect"><h3>Claude Code</h3><div class="form">
       <label>模型</label>${show(gs.model && modelName(gs.model), `跟随 Claude Code 设置（${modelName(cm)}）`)}

@@ -6126,7 +6126,6 @@ function renderNewChat(){
       <h2>新对话</h2>
       <div class="where-row">
         ${multi() ? `<button class="wchip" onclick="pickMachine(event)" title="在哪台电脑上干活">${ICON.monitor}<span>${esc((machineOf(d.machine) || {}).name || "")}</span>${ICON.down}</button>` : ""}
-        ${basesOf(d.machine).length > 1 ? `<button class="wchip" onclick="pickBase(event)" title="用哪个 Agent" aria-haspopup="listbox">${ICON.cpu}<span>${BASE[d.base]}</span>${ICON.down}</button>` : ""}
         <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "不选工作目录"}</span>${ICON.down}</button>
         ${d.base === "claude" && kbEnabled() ? `${(d.kbs || []).map(k => `<span class="wchip kbm">${ICON.kb}<span>${esc(kbName(k))}</span><button aria-label="取下" onclick="draft.kbs=draft.kbs.filter(x=>x!==${q(k)});renderNewChat()">${ICON.x}</button></span>`).join("")}
         <button class="wchip add" onclick="pickKbs(event,true)">${ICON.plus}<span>挂知识库</span></button>` : ""}
@@ -6139,6 +6138,7 @@ function renderNewChat(){
           <div class="bar"><div class="opts">
             <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
+            ${basesOf(d.machine).length > 1 ? `<button class="chip" onclick="pickBase(event)" title="用哪个 Agent" aria-haspopup="listbox">${BASE[d.base]}${ICON.down}</button>` : ""}
             ${d.base === "dsh" ? "" : `<button class="chip" onclick="draftPick(event,'model')">${esc(modelName(d.model || dm))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
             <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(d.effort || de || "默认")}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`}
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>

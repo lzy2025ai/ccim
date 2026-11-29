@@ -35,11 +35,11 @@ button{cursor:pointer;border:0;background:none;padding:0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- 骨架 ---------- */
-.app{display:grid;grid-template-columns:76px var(--list-w,300px) 1fr;height:100vh;overflow:hidden;position:relative;--rail-w:76px}
+.app{display:grid;grid-template-columns:76px var(--list-w,340px) 1fr;height:100vh;overflow:hidden;position:relative;--rail-w:76px}
 /* iPad 等触屏：100vh 比实际看得到的区域高，底部被遮住一截（#242）；按可见高度算，底部给系统手势条留位置 */
 @supports (height:100dvh){.app{height:100dvh}}
 @media (min-width:761px){.app{padding-bottom:env(safe-area-inset-bottom)}}
-.resizer{position:absolute;top:0;bottom:0;left:calc(var(--rail-w) + var(--list-w,300px) - 4px);width:8px;cursor:col-resize;z-index:15;touch-action:none}
+.resizer{position:absolute;top:0;bottom:0;left:calc(var(--rail-w) + var(--list-w,340px) - 4px);width:8px;cursor:col-resize;z-index:15;touch-action:none}
 .resizer::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:2px;background:transparent;transition:background .15s}
 .resizer:hover::after,.resizer.drag::after{background:var(--qing)}
 .app.list-off .resizer,.app.cards .resizer{display:none}
@@ -1718,7 +1718,7 @@ html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;widt
 .bmodes .bm-n{display:inline-block;min-width:16px;height:16px;line-height:16px;padding:0 4px;margin-left:4px;border-radius:8px;background:var(--bad);color:#fff;font-size:10.5px;font-weight:600;text-align:center;vertical-align:1px}
 .bmodes .bm-n[hidden]{display:none}
 /* 电脑上「定时」页：动态在左、任务列表在右（#520） */
-.app.sched-right{grid-template-columns:var(--rail-w,76px) minmax(0,1fr) var(--list-w,300px)}
+.app.sched-right{grid-template-columns:var(--rail-w,76px) minmax(0,1fr) var(--list-w,340px)}
 .app.sched-right .rail{grid-column:1;grid-row:1}.app.sched-right .main{grid-column:2;grid-row:1}
 .app.sched-right .list{grid-column:3;grid-row:1;border-right:0;border-left:1px solid var(--line)}
 .app.sched-right .resizer{display:none}
@@ -2457,6 +2457,28 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .rtabs .on .bm-n{background:var(--yellow);color:var(--ink)}
 .answer a{text-decoration:underline;text-decoration-color:#C9C3B8;text-underline-offset:3px}
 .answer a:hover{text-decoration-color:var(--ink)}
+/* 第二轮（#608）：向视觉稿靠——字更实、行更松、图标线更粗、输入框不描黑边 */
+.rail a svg{stroke-width:2.1}
+.rail a{font-weight:700}
+.gcard .item{padding:11px 10px;gap:12px}
+.gcard .item .title,.gcard .item:not(.today):not(.new) .title{font-weight:650;color:var(--ink);font-size:14.5px}
+.gcard .item .sub{font-size:12.5px;margin-top:2px}
+.gcard .item.child .title{font-weight:500;font-size:13.5px}
+.gcard>.group{font-size:12.5px;padding:12px 10px 4px}
+.gcard .chaticon,.gcard .item>.seal{width:40px;height:40px;border-radius:13px}
+.gcard .chaticon{background:var(--sunk);color:#8b867c}
+.lstats b{font-size:64px}
+.lstats small{font-size:14px}
+.lstats .zero{color:#C4BEB3}
+.list-head h1{font-size:26px}
+.chat-head .chaticon,.chat-head>.seal{width:42px;height:42px;border-radius:14px}
+.answer{font-size:15px}
+.box:focus-within{border-color:#D9D4CA;background:#fff;box-shadow:0 6px 24px -14px rgba(60,50,30,.35)}
+.steps>button{color:var(--ink-2)}
+@media (min-width:761px){.app.cards .main{background:#F7F5F1}}
+.app.cards .ccard,.app.cards .kpi,.app.cards .bcard{background:#fff;border-color:transparent;box-shadow:0 1px 2px rgba(60,50,30,.05)}
+.app.cards .ccard:hover{border-color:transparent;box-shadow:0 10px 26px -12px rgba(60,50,30,.22)}
+.app.cards .ccard.add{background:transparent;border-color:var(--line-strong)}
 @media (max-width:760px){
   .rail{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;border-top:0;border-radius:999px;background:var(--ink);backdrop-filter:none}
   .rail a,.rail .rmore{color:#9c978e;border-radius:999px}

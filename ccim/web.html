@@ -2724,6 +2724,95 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .set-page .form{grid-template-columns:1fr;gap:8px}
 }
 
+/* ---- 个人空间笔记（#612，对着视觉稿）：三栏都放在点阵底上；左边文件夹卡片 + 分类卡片，中间记一笔和记录是白卡片，右边写作页是浮起的白色面板 ---- */
+@media (min-width:761px){
+  .main:has(>.nt){background:transparent;box-shadow:none;overflow:visible}
+  .nt{background:transparent;grid-template-columns:226px minmax(340px,440px) minmax(0,1fr)}
+  .nt-ed{margin:0 12px 12px 4px;border-radius:28px;box-shadow:0 1px 2px rgba(60,50,30,.05);overflow:hidden}
+}
+.nt-side{background:transparent;border-right:0;padding:12px 8px 20px 6px;gap:12px}
+.nt-vault{background:#fff;border:1.5px solid #E5E1D9;border-radius:18px;padding:10px 12px;gap:10px;box-shadow:0 2px 0 #ECE8E0}
+.nt-vault:hover{background:#fff;border-color:#CFC9BE}
+.nt-vault .ic{width:34px;height:34px;border-radius:10px;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2.5px;place-items:center;color:var(--ink);flex:none}
+.nt-vault .ic svg{width:16px;height:16px}
+.nt-vault b{font-size:14.5px;font-weight:800}
+.nt-vault small{font-size:12px;font-weight:600;color:var(--muted)}
+.nt-vault>svg{color:var(--ink)}
+#nt-cats{display:flex;flex-direction:column;gap:12px}
+.nt-catc{background:#fff;border-radius:22px;padding:6px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.nt-cat{padding:10px 12px;border-radius:13px;font-size:14.5px;font-weight:700;color:var(--ink);gap:9px}
+.nt-cat:hover{background:#F6F4F0}
+.nt-cat .d{width:16px;height:16px;margin:0;background:none;border-radius:0;display:grid;place-items:center;color:var(--ink)}
+.nt-cat .d svg{width:16px;height:16px}
+.nt-cat .n{font-size:12.5px;font-weight:700}
+.nt-cat.on,.nt-cat.on:hover{background:var(--ink);color:#fff;font-weight:700}
+.nt-cat.on .d{background:none;color:#fff}
+.nt-cat.on .n{color:#9c978e}
+.nt-sec{font-size:12.5px;font-weight:800;color:var(--muted);padding:2px 10px 0}
+.nt-sec+.nt-catc{margin-top:-4px}
+.nt-list{background:transparent;border-right:0}
+.nt-lh{padding:14px 10px 12px 8px;gap:8px}
+.nt-lh h2{font:800 28px/1.2 var(--sans);letter-spacing:-.02em}
+.nt-q{width:170px;background:#fff;border:0;box-shadow:inset 0 0 0 1.5px #E6E2DA;border-radius:999px;padding:0 14px}
+.nt-q:focus-within{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.nt-q input{font-size:13.5px;padding:8px 0}
+.nt-plus{width:38px;height:38px;border-radius:50%;background:var(--ink);border:0;color:#fff}
+.nt-plus:hover{background:#000;color:#fff}
+.nt-plus svg{width:16px;height:16px}
+.nt-comp{margin:0 10px 12px 8px;background:#fff;border:0;border-radius:22px;padding:12px 12px 10px 16px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.nt-comp:focus-within{border-color:transparent;box-shadow:0 0 0 1.5px #E2DED6}
+.nt-tb{border-top:0;gap:6px;padding-top:8px}
+.nt-tb>button:not(.btn){font-size:12.5px;font-weight:700;color:#5f5b53;background:#F3F0EA;border-radius:999px;padding:4px 11px}
+.nt-tb>button:not(.btn):hover{background:#ECE8E0;color:var(--ink)}
+.nt-tb .k{display:inline-flex;gap:3px;margin-right:4px}
+.nt-tb .k .kbd{font-size:10.5px}
+.nt-tb #nt-send{padding:6px 16px;font-weight:800}
+.nt-items{padding:0 10px 40px 8px}
+.nt-day{display:flex;align-items:baseline;gap:6px;padding:12px 6px 8px;color:var(--ink)}
+.nt-day b{font-size:13px;font-weight:800}
+.nt-day small{font-size:12px;font-weight:700;color:var(--faint)}
+.nt-memo{background:#fff;border:0;border-radius:20px;margin:0 0 10px;padding:13px 40px 14px 18px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.nt-memo:hover{box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
+.nt-memo.on,.nt-long.on{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.nt-memo .h{font:800 13px/1.3 var(--num);letter-spacing:-.01em;color:var(--ink);margin-bottom:5px}
+.nt-memo .tx{font-size:14.5px;line-height:1.65}
+.nt-memo .tx a{color:var(--ink);text-decoration:underline;text-decoration-color:#CFCAC0;text-underline-offset:3px}
+.nt-more.icon-btn{top:9px;right:10px;color:#B9B3A8}
+.nt-from{display:inline-flex;align-items:center;gap:5px;margin-top:9px;font-size:12px;font-weight:700;color:var(--muted);background:#F3F0EA;border-radius:8px;padding:2px 9px}
+.nt-from svg{width:12px;height:12px;flex:none}
+.nt-from a{overflow:hidden;text-overflow:ellipsis}
+.nt-long{background:#fff;border:0;border-radius:20px;margin:0 0 10px;padding:14px 18px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.nt-long:hover{background:#fff;box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
+.nt-long b{font:800 16px/1.4 var(--sans)}
+.nt-long p{font-size:13.5px;margin-top:5px}
+.nt-long .t{font-size:12px;font-weight:700;margin-top:8px}
+.nt-eb{padding:16px 18px 14px 26px;border-bottom:1px solid var(--line);gap:10px}
+.nt-eb .crumb{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;background:#F3F0EA;border-radius:8px;padding:3px 10px;color:#5f5b53}
+.nt-eb .crumb svg{width:12px;height:12px;flex:none}
+.sv-status{font-size:12.5px;font-weight:700;color:var(--faint)}
+.nt-obs.btn{font-size:13px;font-weight:700;padding:6px 14px;color:var(--ink)}
+.nt-obs.btn:hover{color:var(--ink)}
+.nt-emore{width:36px;height:36px;border:1.5px solid #E2DED6;background:#fff;color:var(--ink)}
+.nt-paper{max-width:700px;margin:0;padding:34px 56px 120px}
+.nt-h{font:900 34px/1.25 var(--sans);letter-spacing:-.03em;margin-bottom:10px}
+.nt-meta{font-weight:600;margin-bottom:22px}
+.nt-cm .cm-editor{font-size:16px;line-height:1.9}
+@media (max-width:760px){
+  .nt-list{background:transparent}
+  .nt-lh h2{font:800 24px var(--sans)}
+  .nt-q{width:120px}
+  .nt-items{padding:0 12px 190px}
+  .nt-comp{position:fixed;left:12px;right:12px;margin:0;box-shadow:0 10px 30px -10px rgba(0,0,0,.25)}
+  .nt-ed{background:#fff}
+  .nt-eb{padding:10px 12px 10px 48px}
+  .nt-paper{padding:18px 20px 120px}
+  .nt-h{font-size:26px}
+  .nt-long{border:0}
+  .nt-tb{gap:4px}
+  .nt-tb>button:not(.btn){padding:4px 9px;white-space:nowrap}
+  .nt-tb .k{display:none}
+}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}
@@ -8826,6 +8915,7 @@ async function svSelect(args, keepRoute = false) {
 // 日记（文件名是日期的）按开头的时间拆成一条条记录，显示成卡片；别的笔记是长文。数据来自那台电脑的 feed（最近改过的 300 个文件）
 const NT = {feed: null, err: "", loading: null, at: 0, cat: "all", q: "", comp: null, timer: 0};
 const NT_CATS = [["all", "全部"], ["memo", "随手记"], ["long", "长文"], ["chat", "来自对话"]];
+const NT_IC = {memo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 4h14v16l-4-3H5z"/></svg>'};
 let cmLoading = null;
 function cmLoad(){
   if (window.CM) return Promise.resolve(window.CM);
@@ -8870,6 +8960,11 @@ function ntShown(){
 function ntCount(c){ const keep = NT.cat; NT.cat = c; const q = NT.q; NT.q = ""; const n = ntShown().length; NT.cat = keep; NT.q = q; return n; }
 const ntDay = d => { const today = new Date().toLocaleDateString("sv-SE"), y = new Date(Date.now() - 864e5).toLocaleDateString("sv-SE");
   return (d === today ? "今天 · " : d === y ? "昨天 · " : "") + dayLabel(d); };
+const ntDayHtml = d => {   // 日期分组（#612）：今天 / 昨天或日期加粗，后面的日期、星期淡一点
+  const today = new Date().toLocaleDateString("sv-SE"), y = new Date(Date.now() - 864e5).toLocaleDateString("sv-SE");
+  const [md, wd] = dayLabel(d).split(" ");
+  return d === today || d === y ? `<b>${d === today ? "今天" : "昨天"}</b><small>${esc(md)} ${esc(wd)}</small>` : `<b>${esc(md)}</b><small>${esc(wd)}</small>`;
+};
 const ntImgRe = /!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\((?:<([^>]+)>|([^)\s]+))\)/g;
 function ntMemo(x){
   const imgs = [...(x.text || "").matchAll(ntImgRe)].map(m => ({ref: m[1] || m[2] || m[3], wiki: !!m[1]}));
@@ -8880,7 +8975,7 @@ function ntMemo(x){
     ${x.time ? `<div class="h">${esc(x.time)}</div>` : ""}
     ${text ? `<div class="tx md">${md(text)}</div>` : ""}
     ${imgs.length ? `<div class="nt-imgs">${imgs.map(m => `<img alt="" data-nt-img="${esc(m.ref)}" data-wiki="${m.wiki ? 1 : ""}" data-note="${esc(x.path)}" hidden>`).join("")}</div>` : ""}
-    ${x.where || x.link ? `<span class="nt-from">${x.link ? `<a href="${esc(x.link)}" onclick="event.stopPropagation()">来自「${esc(x.where || "原对话")}」</a>` : `来自 ${esc(x.where)}`}</span>` : ""}</div>`;
+    ${x.where || x.link ? `<span class="nt-from">${ICON.chat}${x.link ? `<a href="${esc(x.link)}" onclick="event.stopPropagation()">来自「${esc(x.where || "原对话")}」</a>` : `来自 ${esc(x.where)}`}</span>` : ""}</div>`;
 }
 function ntNote(x){
   const on = svPath() === x.path;
@@ -8895,7 +8990,7 @@ function ntDrawList(){
   if (!NT.feed) { box.innerHTML = svEmpty("正在读取笔记…"); ntLoad(); return; }
   const rows = ntShown();
   let day = "", html = "";
-  for (const x of rows) { if (x.date !== day) { day = x.date; html += `<div class="nt-day">${esc(ntDay(day))}</div>`; } html += x.type === "memo" ? ntMemo(x) : ntNote(x); }
+  for (const x of rows) { if (x.date !== day) { day = x.date; html += `<div class="nt-day">${ntDayHtml(day)}</div>`; } html += x.type === "memo" ? ntMemo(x) : ntNote(x); }
   const keep = box.scrollTop;
   box.innerHTML = html || svEmpty(NT.q ? `没有找到「${NT.q}」` : NT.cat === "long" ? "还没有长文，点右上角 ＋ 新建。" : "在上面记一笔试试。");
   box.scrollTop = keep;
@@ -8904,8 +8999,9 @@ function ntDrawList(){
 function ntDrawSide(){
   const el = $("#nt-cats"); if (!el) return;
   const dirs = ntFolders();
-  el.innerHTML = NT_CATS.map(([k, n]) => `<button class="nt-cat ${NT.cat === k ? "on" : ""}" onclick="ntCat(${q(k)})"><span class="d"></span>${n}<span class="n">${NT.feed ? ntCount(k) : ""}</span></button>`).join("")
-    + (dirs.length ? `<div class="nt-sec">文件夹</div>` + dirs.map(([d, n]) => `<button class="nt-cat ${NT.cat === "dir:" + d ? "on" : ""}" onclick="ntCat(${q("dir:" + d)})"><span class="d"></span>${esc(d)}<span class="n">${n}</span></button>`).join("") : "");
+  const ic = {all: ICON.list, memo: NT_IC.memo, long: ICON.file, chat: ICON.chat};
+  el.innerHTML = `<div class="nt-catc">${NT_CATS.map(([k, n]) => `<button class="nt-cat ${NT.cat === k ? "on" : ""}" onclick="ntCat(${q(k)})"><span class="d">${ic[k]}</span>${n}<span class="n">${NT.feed ? ntCount(k) : ""}</span></button>`).join("")}</div>`
+    + (dirs.length ? `<div class="nt-sec">文件夹</div><div class="nt-catc">` + dirs.map(([d, n]) => `<button class="nt-cat ${NT.cat === "dir:" + d ? "on" : ""}" onclick="ntCat(${q("dir:" + d)})"><span class="d">${ICON.folder}</span>${esc(d)}<span class="n">${n}</span></button>`).join("") + `</div>` : "");
   const h = $("#nt-title"); if (h) h.textContent = NT.cat.startsWith("dir:") ? NT.cat.slice(4) : (NT_CATS.find(c => c[0] === NT.cat) || [0, "全部"])[1];
 }
 function ntCat(k){ NT.cat = k; ntDrawList(); $("#nt-items")?.scrollTo(0, 0); }
@@ -9200,7 +9296,7 @@ function drawSpNotes() {
           <button class="nt-plus" aria-label="新建" title="新建" onclick="ntPlus(event)">${ICON.plus}</button></div>
         <div class="nt-comp"><div id="nt-comp-ed" class="nt-comp-ed"></div>
           <div class="nt-tb"><button onclick="ntCompKey('list')">• 列表</button><button onclick="ntCompKey('task')">☐ 待办</button><button onclick="ntCompKey('img')">图片</button><button onclick="ntCompKey('wiki')">[[</button>
-            <span class="sp"></span><span class="k">⌘↵</span><button class="btn primary sm" id="nt-send" onclick="ntSubmit()">记下</button></div>
+            <span class="sp"></span><span class="k"><span class="kbd">⌘</span><span class="kbd">↵</span></span><button class="btn primary sm" id="nt-send" onclick="ntSubmit()">记下</button></div>
           <input type="file" id="nt-file" accept="image/*" multiple hidden onchange="ntCompImages([...this.files])"></div>
         <div class="nt-items" id="nt-items"></div>
       </section>
@@ -9286,10 +9382,10 @@ function svDrawEditor(note) {
   if (!editor || $("#sv-live")?._svNote === note) return;
   const day = svDaySet(note.path) || (/(\d{4})-(\d{2})-(\d{2})/.exec(svTitle(note.path)) || [""])[0];
   editor.innerHTML = `<header class="nt-eb">
-      <span class="crumb">${esc(svParent(note.path) || note.vault.name)}</span><span class="sp"></span>
+      <span class="crumb">${ICON.folder}${esc(svParent(note.path) || note.vault.name)}</span><span class="sp"></span>
       <span class="sv-status" id="sv-status" role="status"></span>
-      ${narrow() ? "" : `<a class="nt-obs" href="${esc(svObsidian(note))}">在 Obsidian 打开</a>`}
-      <button class="icon-btn" title="更多操作" aria-label="笔记更多操作" onclick="svNoteMenu(event)">${ICON.more}</button>
+      ${narrow() ? "" : `<a class="nt-obs btn" href="${esc(svObsidian(note))}">在 Obsidian 打开</a>`}
+      <button class="icon-btn nt-emore" title="更多操作" aria-label="笔记更多操作" onclick="svNoteMenu(event)">${ICON.more}</button>
     </header>
     <div class="sv-problem" id="sv-problem" hidden></div>
     <div class="nt-doc"><div class="nt-paper">

@@ -233,6 +233,9 @@ class _ViewPf:
     def chats(self):
         return self.pf.chats()
 
+    def _blank_app(self, t):
+        return self.pf._blank_app(t)
+
     def chat_view(self, cid):
         m = self.pf.chats()[cid]
         return {"id": cid, "title": m.get("title"), "agent": m.get("agent"),

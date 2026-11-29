@@ -212,6 +212,12 @@ class Logs:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         return rec
 
+    def empty(self, chat):
+        try:
+            return os.path.getsize(self._f(chat)) == 0
+        except OSError:
+            return True
+
     def read(self, chat):
         """卡片会被更新：同一个 id 保留第一次出现的位置、最后一次的内容。"""
         out, pos = [], {}
@@ -564,6 +570,27 @@ class Problem(Exception):
 
 APP_NOTE_MAX = 20000
 APP_NOTE = "这个对话是用户在本机的「{app}」里开的，下面是这个应用给你的说明：\n"
+
+
+def claude_memory_dir(path):
+    """Claude Code 按目录记的记忆在哪：~/.claude/projects/<目录里字母数字以外的字符都换成 -> /memory。"""
+    return os.path.join(os.path.expanduser("~/.claude/projects"),
+                        re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path)), "memory")
+
+
+def own_memory_note(a, path):
+    """Agent 不在自己的目录里干活时（应用、项目、被 @ 进别的对话），告诉它自己的记忆在哪（#616）。
+    这里的记忆跟着当前目录走，它平时记下的东西不混进来，要用时自己去读。"""
+    home = agents.cwd(a)
+    if os.path.realpath(path) == os.path.realpath(home):
+        return ""
+    if (a.get("base") or "claude") == "claude":
+        where = claude_memory_dir(home)
+        if not os.path.isdir(where):
+            return ""
+    else:
+        where = home
+    return f"\n\n这次在 {path} 里干活，这里的记忆跟着这个目录。你平时自己记下的东西在 {where}，需要时去读。"
 
 
 def _app_of(v):
@@ -1253,6 +1280,7 @@ class Platform:
                 key += "|app:" + app["id"]
             os.makedirs(path, exist_ok=True)
             note = "\n\n" + APP_NOTE.format(app=app.get("name") or "应用") + m["app_note"] if m.get("app_note") else ""
+            note += own_memory_note(a, path)
             entry = {"agent": None if a.get("base") == "claude" else a.get("base"), "model": a.get("model"),
                      "effort": a.get("effort"), "role": (a.get("role") or "") + opc.note_for(self, a["id"]) + note,
                      "chrome": a.get("chrome") and not viewer,
@@ -1304,16 +1332,19 @@ class Platform:
             note = str(t.get("note") or "").strip()
             if note:
                 rec["app_note"] = note[:APP_NOTE_MAX]
+        d = (t.get("dir") or "").strip()
+        if d:
+            d = os.path.realpath(os.path.expanduser(d))
+            if not os.path.isdir(d):
+                raise Problem("找不到这个文件夹。")
         if agent:
-            if not agents.get(agent):
+            a = agents.get(agent)
+            if not a:
                 raise Problem("找不到这个 Agent。")
             rec["agent"] = agent
+            if d and not account and d != os.path.realpath(agents.cwd(a)):   # 用这个 Agent 在别的目录干活（#616）
+                rec["cwd"] = d
         else:
-            d = (t.get("dir") or "").strip()
-            if d:
-                d = os.path.realpath(os.path.expanduser(d))
-                if not os.path.isdir(d):
-                    raise Problem("找不到这个文件夹。")
             rec["temp"] = {"base": t.get("base") if t.get("base") in registry.BASES else "claude", "dir": d or None,
                            "model": t.get("model") or None, "effort": t.get("effort") or None}
             if app:                           # 本机别的应用开的（#550）：记下是谁，应用说明接在系统提示后面
@@ -2513,6 +2544,13 @@ class Platform:
         """出现在「对话」列表里的：和 Agent 的对话在 Agent 页里列（走 /api/agent），不算在这里。"""
         return not (t[2] if t[2] is not None else t[3]).get("agent")
 
+    def _blank_app(self, t):
+        """应用开的、还没说过话的对话（#616）：不进「对话」列表和 Agent 页，免得应用每开一次就多一条空的。"""
+        m = t[2]
+        if m is None or m.get("busy") or not ((m.get("temp") or {}).get("app") or m.get("app")):
+            return False
+        return self.channel.logs.empty(t[1])
+
     def _joined(self, acct):
         """被拉进别人群里的对话（#419）：和 Agent 的也列在「对话」里（那个 Agent 不在自己的 Agent 页）。"""
         who = people.me(acct)
@@ -2523,7 +2561,7 @@ class Platform:
         （分叉出来的挂在它下面）。另外给列表里更早的、已归档的各有多少，和翻下一页从哪开始。"""
         tops = self._tops(share.chat_filter(self, acct))
         joined = self._joined(acct)
-        listed = [t for t in tops if self._listed(t) or t[1] in joined]
+        listed = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
         live = [t for t in listed if not self._archived(t)]
         keep = {t[1] for t in live[:CHAT_PAGE]} | {t[1] for t in tops if self._hot(t)}
         byid = {t[1]: t for t in tops}
@@ -2563,7 +2601,7 @@ class Platform:
             return {"rows": [self._row(t) for t in tops if t[2] is not None and t[2].get("agent") and t[2].get("members")
                              and not self._archived(t)], "next": None}
         joined = self._joined(acct)
-        tops = [t for t in tops if self._listed(t) or t[1] in joined]
+        tops = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
         if q:
             words = q.lower().split()
             hit = [t for t in tops if all(w in self._text(t) for w in words)]
@@ -4283,6 +4321,8 @@ def _agent_chats(pf, aid):
             if c.get("dispatched_from") and (chats.get(c["dispatched_from"]) or {}).get("agent") == aid \
                     and not (chats.get(c["dispatched_from"]) or {}).get("mention_of"):
                 rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面
+            continue
+        if pf._blank_app(("", cid, c, None)):
             continue
         v = pf.chat_view(cid)
         if c.get("mention_of"):               # 子对话自己改过名的用自己的名字（#409 第二轮），没改过的用群名

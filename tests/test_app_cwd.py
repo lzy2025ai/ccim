@@ -1,0 +1,111 @@
+"""应用接入底座第一部分（#616）：用 Agent 开对话时指定工作目录、不在自己目录时提示它自己的记忆在哪、
+应用开的空对话不进列表。临时目录里跑，不碰真实主目录。"""
+import asyncio
+import os
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from ccim import agents, registry
+from ccim.session import role_note
+
+
+class AppCwdTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        home = self.home = os.path.realpath(self.tmp.name)
+        for p in (patch.object(registry, "HOME", os.path.join(home, ".ccim")),
+                  patch.object(registry, "REG", os.path.join(home, ".ccim", "registry.json")),
+                  patch.dict(os.environ, {"HOME": home})):
+            p.start()
+            self.addCleanup(p.stop)
+        from ccim import platform
+        self.P = platform
+        h = os.path.join(home, ".ccim", "platform")
+        os.makedirs(h, exist_ok=True)
+        entry = {"kind": "platform", "channel": "web", "port": 18981}
+        pf = self.pf = platform.Platform(h, entry)
+        pf.channel = platform.WebChannel(h, entry, None, {"platform": pf})
+        pf.channel.platform = pf
+        pf.loop = asyncio.new_event_loop()
+        threading.Thread(target=pf.loop.run_forever, daemon=True).start()
+        self.addCleanup(pf.loop.call_soon_threadsafe, pf.loop.stop)
+        self.own = os.path.join(home, "own")
+        self.vault = os.path.join(home, "vault 笔记")
+        os.makedirs(self.own)
+        os.makedirs(self.vault)
+        self.aid = agents.create(name="写手", dir=self.own, role="你是写手。")["id"]
+
+    def test_agent_chat_with_other_dir(self):
+        cid = self.pf.new_chat(agent=self.aid, temp={"dir": self.vault})
+        m = self.pf.meta(cid)
+        self.assertEqual(m["cwd"], self.vault)
+        self.assertEqual(self.pf.chat_dir(cid), self.vault)
+        b = self.pf._bridge(cid)
+        self.assertEqual(os.path.realpath(b.path), self.vault)
+        self.assertIn("你是写手。", role_note(b.entry))
+
+    def test_own_dir_not_recorded(self):
+        cid = self.pf.new_chat(agent=self.aid, temp={"dir": self.own})
+        self.assertNotIn("cwd", self.pf.meta(cid))
+        cid = self.pf.new_chat(agent=self.aid)
+        self.assertNotIn("cwd", self.pf.meta(cid))
+
+    def test_missing_dir_rejected(self):
+        with self.assertRaises(self.P.Problem):
+            self.pf.new_chat(agent=self.aid, temp={"dir": os.path.join(self.home, "nope")})
+
+    def test_bound_app_uses_dir(self):
+        self.P.app_bind("obsidian", self.aid)
+        cid = self.pf.new_chat(temp={"app": {"id": "obsidian", "name": "Obsidian"}, "dir": self.vault, "note": "仓库是笔记。"})
+        m = self.pf.meta(cid)
+        self.assertEqual((m["agent"], m["cwd"]), (self.aid, self.vault))
+        note = role_note(self.pf._bridge(cid).entry)
+        self.assertIn("仓库是笔记。", note)
+
+    def test_memory_note(self):
+        mem = self.P.claude_memory_dir(self.own)
+        self.assertTrue(mem.startswith(os.path.join(self.home, ".claude", "projects", "-")))
+        self.assertNotIn("/", os.path.basename(os.path.dirname(mem)).replace("-", ""))
+        a = agents.get(self.aid)
+        self.assertEqual(self.P.own_memory_note(a, self.vault), "")    # 还没有记忆就不提
+        os.makedirs(mem)
+        n = self.P.own_memory_note(a, self.vault)
+        self.assertIn(mem, n)
+        self.assertIn(self.vault, n)
+        self.assertEqual(self.P.own_memory_note(a, self.own), "")      # 在自己目录里不提
+        cid = self.pf.new_chat(agent=self.aid, temp={"dir": self.vault})
+        self.assertIn(mem, role_note(self.pf._bridge(cid).entry))
+        codex = agents.create(name="码农", dir=self.own, base="codex")
+        self.assertIn(self.own, self.P.own_memory_note(agents.get(codex["id"]), self.vault))
+
+    def test_mentioned_agent_works_in_chat_dir(self):
+        other = os.path.join(self.home, "other")
+        os.makedirs(other)
+        bid = agents.create(name="审稿", dir=other)["id"]
+        os.makedirs(self.P.claude_memory_dir(other))
+        cid = self.pf.new_chat(agent=self.aid, temp={"dir": self.vault})
+        sub = self.pf.mentions._ensure(cid, bid, self.pf.chat_view(cid)["dir"], "t")
+        b = self.pf._bridge(sub)
+        self.assertEqual(os.path.realpath(b.path), self.vault)
+        self.assertIn(self.P.claude_memory_dir(other), role_note(b.entry))
+
+    def test_memory_dir_encoding(self):
+        self.assertEqual(os.path.basename(os.path.dirname(self.P.claude_memory_dir("/Users/a/李琼/x.y"))), "-Users-a----x-y")
+
+    def test_blank_app_chat_not_listed(self):
+        cid = self.pf.new_chat(temp={"app": {"id": "obsidian", "name": "Obsidian"}})
+        plain = self.pf.new_chat(temp={})
+        ids = {r["id"] for r in self.pf.chat_head()[0]}
+        self.assertNotIn(cid, ids)
+        self.assertIn(plain, ids)
+        self.pf.channel.logs.append(cid, {"type": "user", "text": "你好"})
+        ids = {r["id"] for r in self.pf.chat_head()[0]}
+        self.assertIn(cid, ids)
+        self.assertEqual(self.pf.chat_view(cid)["source"], "Obsidian")
+
+
+if __name__ == "__main__":
+    unittest.main()

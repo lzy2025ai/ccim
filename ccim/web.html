@@ -2822,6 +2822,17 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .newchat .wchip:hover{border-color:#CFC9BE}
 .newchat .hint{font-weight:500}
 
+/* ---- 导航和列表的尺寸对齐视觉稿（#612）：导航 84、列表 352，列表卡片左 6 右 14，右边内容区离列表 4 ---- */
+@media (min-width:1101px){
+  .app{grid-template-columns:84px var(--list-w,352px) 1fr;--rail-w:84px}
+  .resizer{left:calc(var(--rail-w) + var(--list-w,352px) - 4px)}
+  .app.cards,.app.cards.list-off,.app.list-off{grid-template-columns:84px 1fr}
+  .list .scroll{padding:0 14px 16px 6px}
+  .list .search{margin:0 14px 12px 6px}
+  .main{margin:14px 14px 14px 4px}
+  .app.list-off .main,.app.cards .main{margin-left:0}
+}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}

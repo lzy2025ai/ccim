@@ -3499,10 +3499,11 @@ async function fpOpen(v, c){
   if (v.view !== false) return openDoc(v.path, null, c.chat);
   docOther(v.path, c.chat, c.mid || ctxMachine);
 }
-function docOther(path, chat, machine, error){   // 预览不了的文件：右侧只给文件名和下载、在访达中显示
+function docOther(path, chat, machine, error){   // 文档预览不了的文件：图片、视频、音频直接显示（#610），别的只给文件名和下载、在访达中显示
   if (SIDE) closeSide();
+  const name = path.split("/").pop(), k = wsKind(name), media = ["img", "video", "audio"].includes(k);
   DOC = {chat, machine, path, mode: "view", draft: "", dirty: false, ws: false,
-         d: {kind: "other", name: path.split("/").pop(), versions: [], latest: true, v: 0, error}};
+         d: {kind: media ? k : "other", name, versions: [], latest: true, v: 0, error: media ? undefined : error}};
   drawDoc();
 }
 // 文件夹（#523）：右侧列出里面的文件，子文件夹点了展开（用到才取），文件点了在右侧预览，左上角能回到文件夹
@@ -3543,6 +3544,7 @@ function folderClick(k){
     return drawDocBody();
   }
   DOC_BACK = DOC;
+  if (["img", "video", "audio"].includes(wsKind(e.name))) return docOther(e.path, DOC.chat, DOC.machine);
   openDoc(e.path, null, DOC.chat, false, true);
 }
 function folderBack(){ if (!DOC_BACK) return; DOC = DOC_BACK; DOC_BACK = null; drawDoc(); }
@@ -12571,7 +12573,7 @@ function docMore(e){
     typeof d.text === "string" ? b("docCopyText()", "复制全文") : "",
     canReveal(DOC.machine) && d.kind === "docx" && DOC.chat !== "@fs" ? b("docOpenApp()", "用 Word 打开") : "",
     canReveal(DOC.machine) ? b("docReveal()", "在访达中显示") : "",
-    DOC_ONLY || STANDALONE || d.kind === "app" ? "" : b("docNewTab()", "在新标签页打开"),
+    DOC_ONLY || STANDALONE || ["app", "img", "video", "audio"].includes(d.kind) ? "" : b("docNewTab()", "在新标签页打开"),
     b("docDownload()", docPics().length ? `下载（含 ${docPics().length} 张配图）` : "下载"),
   ].join(""));
 }

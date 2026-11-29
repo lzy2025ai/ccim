@@ -1,0 +1,235 @@
+"""接入 ccim 的外部应用（#616）：连接登记、应用开着时给 Agent 提供的工具、工具调用的往返。
+
+登记存在 ~/.ccim/connected_apps.json（旧的「应用」用的是 ~/.ccim/apps/，两回事）：{应用编号: {id, name, origin, at, seen}}。
+origin 是应用里嵌对话页的那一层页面的来源（如 app://obsidian.md）：本机网页只许它嵌，应用桥也只认它发来的消息。
+
+工具只在内存里：应用开着的嵌入页登记（tools），每 30 秒报一次在线（ping），90 秒没报就当下线。
+Agent 调用时平台发推送 app_call 给那个嵌入页，嵌入页交给应用、拿到结果再交回来（result）。
+"""
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from concurrent.futures import Future
+from urllib.parse import urlparse
+
+from . import registry
+
+ONLINE = 90                                   # 这么久没报在线就当应用关了
+CALL_TIMEOUT = 60
+MAX_TOOLS = 30
+SCHEMA_MAX = 20000
+_lock = threading.Lock()
+
+
+class Problem(ValueError):
+    pass
+
+
+def _file():
+    return os.path.join(registry.HOME, "connected_apps.json")
+
+
+def _read():
+    try:
+        with open(_file(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(d):
+    tmp = _file() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, _file())
+
+
+def clean_id(v):
+    v = re.sub(r"[^\w.-]", "", str(v or ""))[:64]
+    return v if re.match(r"\w", v) else ""
+
+
+def clean_name(v):
+    return " ".join(str(v or "").split())[:40]
+
+
+def clean_origin(v):
+    """宿主页面的来源：scheme://host[:port]，不带路径。认不出返回空。"""
+    v = str(v or "").strip()
+    if not v or any(c in v for c in " \t\r\n;,'\"*"):
+        return ""
+    u = urlparse(v)
+    if not re.fullmatch(r"[a-z][a-z0-9+.-]*", (u.scheme or "").lower()) or not u.netloc or u.path not in ("", "/") or u.query or u.fragment:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9.-]+(:\d{1,5})?", u.netloc):
+        return ""
+    return f"{u.scheme.lower()}://{u.netloc.lower()}"
+
+
+def clean_back(v):
+    """连上后跳回应用的地址：只收应用自己的协议（如 obsidian://），不收网页地址。"""
+    v = str(v or "").strip()
+    m = re.match(r"([a-z][a-z0-9+.-]*):", v.lower())
+    if not m or m.group(1) in ("http", "https", "javascript", "data", "file", "blob", "about", "vbscript") or len(v) > 500 \
+            or any(c in v for c in " \t\r\n<>\"'"):
+        return ""
+    return v
+
+
+# ---------- 登记（本机） ----------
+
+def listing():
+    return sorted(_read().values(), key=lambda a: a.get("at") or 0)
+
+
+def get(app_id):
+    return _read().get(clean_id(app_id))
+
+
+def origins():
+    return sorted({a["origin"] for a in _read().values() if a.get("origin")})
+
+
+def connect(app_id, name, origin):
+    aid, nm, org = clean_id(app_id), clean_name(name), clean_origin(origin)
+    if not aid:
+        raise Problem("缺少应用编号。")
+    if not org:
+        raise Problem("应用的来源不对，从应用里重新发起连接。")
+    with _lock:
+        d = _read()
+        old = d.get(aid) or {}
+        d[aid] = {"id": aid, "name": nm or old.get("name") or aid, "origin": org, "at": old.get("at") or time.time(),
+                  "seen": old.get("seen")}
+        _write(d)
+    return d[aid]
+
+
+def disconnect(app_id):
+    aid = clean_id(app_id)
+    with _lock:
+        d = _read()
+        if d.pop(aid, None) is None:
+            raise Problem("没有这个应用。")
+        _write(d)
+    return aid
+
+
+def touch(app_id):
+    aid = clean_id(app_id)
+    with _lock:
+        d = _read()
+        if aid in d and time.time() - (d[aid].get("seen") or 0) > 60:   # 一分钟记一次就够
+            d[aid]["seen"] = time.time()
+            _write(d)
+
+
+# ---------- 应用开着时提供的工具 ----------
+
+def clean_tools(tools):
+    if not isinstance(tools, list):
+        raise Problem("tools 要是列表。")
+    out, names = [], set()
+    for t in tools[:MAX_TOOLS]:
+        if not isinstance(t, dict):
+            continue
+        name = str(t.get("name") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) or name in names:
+            continue
+        schema = t.get("input_schema") if isinstance(t.get("input_schema"), dict) else {"type": "object", "properties": {}}
+        if len(json.dumps(schema, ensure_ascii=False)) > SCHEMA_MAX:
+            continue
+        names.add(name)
+        out.append({"name": name, "description": str(t.get("description") or "")[:1000], "input_schema": schema})
+    return out
+
+
+class Live:
+    """在线的应用：应用编号 → {name, client, tools, seen}。一个应用同时只认最近登记的那个嵌入页。"""
+
+    def __init__(self, publish):
+        self.publish = publish
+        self.apps = {}
+        self.calls = {}                       # 调用编号 → (Future, 应用, 嵌入页)
+        self.lock = threading.Lock()
+
+    def register(self, app_id, name, client, tools):
+        aid, cl = clean_id(app_id), str(client or "")[:64]
+        if not aid or not cl:
+            raise Problem("缺少应用或页面编号。")
+        with self.lock:
+            self.apps[aid] = {"name": clean_name(name) or aid, "client": cl, "tools": clean_tools(tools), "seen": time.time()}
+        return {"tools": len(self.apps[aid]["tools"])}
+
+    def ping(self, app_id, client):
+        with self.lock:
+            a = self.apps.get(clean_id(app_id))
+            if a and a["client"] == str(client or ""):
+                a["seen"] = time.time()
+                return {"ok": True}
+        return {"ok": False}                   # 平台重启过、被别的页面顶掉了：页面重新登记
+
+    def bye(self, app_id, client):
+        with self.lock:
+            a = self.apps.get(clean_id(app_id))
+            if a and a["client"] == str(client or ""):
+                self.apps.pop(clean_id(app_id), None)
+        return {}
+
+    def drop(self, app_id):
+        with self.lock:
+            self.apps.pop(clean_id(app_id), None)
+
+    def online(self):
+        now = time.time()
+        with self.lock:
+            return {k: dict(v) for k, v in self.apps.items() if now - v["seen"] <= ONLINE}
+
+    def find(self, app):
+        """按编号或名字找在线的应用。"""
+        on = self.online()
+        key = str(app or "").strip()
+        if key in on:
+            return key, on[key]
+        for k, v in on.items():
+            if v["name"] == key or v["name"].lower() == key.lower():
+                return k, v
+        return None, None
+
+    def call(self, app, tool, args, timeout=CALL_TIMEOUT):
+        """交给应用执行，等结果（阻塞，放在线程里调）。返回 (成功, 文字)。"""
+        aid, a = self.find(app)
+        if not a:
+            return False, f"应用「{app}」现在没开着。用 app_tools 看哪些应用在线。"
+        if tool not in {t["name"] for t in a["tools"]}:
+            return False, f"「{a['name']}」没有 {tool} 这个工具。用 app_tools 看它有哪些。"
+        cid = secrets.token_hex(8)
+        fut = Future()
+        with self.lock:
+            self.calls[cid] = (fut, aid, a["client"])
+        try:
+            self.publish({"type": "app_call", "app": aid, "client": a["client"], "call": cid, "tool": tool,
+                          "args": args if isinstance(args, dict) else {}})
+            try:
+                ok, out = fut.result(timeout)
+            except Exception:
+                return False, f"「{a['name']}」{timeout} 秒内没有回应。"
+            return ok, out
+        finally:
+            with self.lock:
+                self.calls.pop(cid, None)
+
+    def result(self, call_id, ok, value):
+        with self.lock:
+            c = self.calls.get(str(call_id or ""))
+        if not c:
+            return {"ok": False}
+        if not isinstance(value, str):
+            value = json.dumps(value, ensure_ascii=False)
+        if not c[0].done():
+            c[0].set_result((bool(ok), value[:200000]))
+        return {"ok": True}

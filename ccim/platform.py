@@ -31,6 +31,7 @@ from . import vault
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
+from . import appconn
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
 from .channels.base import CardAction, Channel, Incoming, chatlog_text, inbox_path
 
@@ -77,6 +78,12 @@ def page_reply(headers, q):
     if f'"{v}"' in (headers.get("If-None-Match") or ""):    # nginx 压缩后会变成 W/"…"，照样认
         return 304, b"", h
     return 200, data, h
+def frame_headers(origins):
+    """首页只许自己嵌；应用里嵌的对话页（?embed=app）另外许连接过的应用嵌（#616）。
+    支持 frame-ancestors 的浏览器按它，旧的按 X-Frame-Options。"""
+    return {"X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors " + " ".join(["'self'", *origins])}
+
+
 UPLOAD_LIMIT = 100 * 1024 * 1024
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
 MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档）
@@ -604,6 +611,57 @@ def _app_id(v):
     return re.sub(r"[^\w.-]", "", str(v or ""))[:64]
 
 
+def _owner_only(acct):
+    if acct:
+        raise Problem("只有这台电脑的主人能用。")
+
+
+def appconn_list(pf, acct=None):
+    """设置里的「应用」（#616）：连接过的应用、现在开着没有、默认 Agent。"""
+    _owner_only(acct)
+    on = pf.live.online()
+    rows = []
+    for a in appconn.listing():
+        b = app_bound(a["id"])
+        rows.append(dict(a, online=a["id"] in on, tools=len((on.get(a["id"]) or {}).get("tools") or []),
+                         agent=b["id"] if b else None))
+    return {"apps": rows}
+
+
+def appconn_info(app_id, acct=None):
+    """嵌入页打开时问：这个应用连接过没有、登记的来源是什么。"""
+    _owner_only(acct)
+    a = appconn.get(app_id)
+    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin")}
+
+
+def appconn_connect(b, acct=None):
+    _owner_only(acct)
+    a = appconn.connect(b.get("id"), b.get("name"), b.get("origin"))
+    return {"app": a, "back": appconn.clean_back(b.get("back")) or None}
+
+
+def appconn_disconnect(pf, app_id, acct=None):
+    _owner_only(acct)
+    aid = appconn.disconnect(app_id)
+    pf.live.drop(aid)
+    m = dict(registry.global_config().get("app_agents") or {})
+    if m.pop(aid, None):
+        registry.set_global(app_agents=m or None)
+    return {}
+
+
+def appconn_tools(pf, b, headers, acct=None):
+    """嵌入页登记应用的工具。本机来的要先连接过；经总控来的由总控管连接。"""
+    _owner_only(acct)
+    aid = appconn.clean_id(b.get("app"))
+    if not headers.get("X-From-Peer"):
+        if not appconn.get(aid):
+            raise Problem("这个应用还没连接 ccim。")
+        appconn.touch(aid)
+    return pf.live.register(aid, b.get("name"), b.get("client"), b.get("tools") or [])
+
+
 def app_bind(app_id, agent, acct=None):
     """绑定 / 解绑（agent 为空）应用的 Agent（#574）。"""
     if acct:
@@ -643,6 +701,7 @@ class Platform:
         self.projects = Projects(self)
         self.schedules = Schedules(self)
         self.mentions = Mentions(self)
+        self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
         skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
         from . import devpanel                # 开发页（#156）：只在跑开发版的电脑上有
@@ -3578,7 +3637,7 @@ def _handler(pf):
                 if not self._host_ok():
                     return self._send(403, b"forbidden", "text/plain")
                 code, data, h = page_reply(self.headers, q)
-                return self._send(code, data, "text/html; charset=utf-8", h)
+                return self._send(code, data, "text/html; charset=utf-8", {**h, **frame_headers(appconn.origins() if q.get("embed") == "app" else [])})
             if u.path in STATIC:
                 if not self._host_ok():
                     return self._send(403, b"forbidden", "text/plain")
@@ -3627,6 +3686,8 @@ def _handler(pf):
                 "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v")),
                 "/api/apps": lambda: {"apps": apps_mod.listing()},
                 "/api/appagent": lambda: app_info(q.get("app", ""), acct),
+                "/api/appconn": lambda: appconn_list(pf, acct),
+                "/api/appconn/info": lambda: appconn_info(q.get("app", ""), acct),
                 "/api/app": lambda: apps_mod.page(q.get("id", "")),
                 "/api/app/sig": lambda: {"sig": apps_mod.data_sig(q.get("id", "")), "psig": apps_mod.page_sig(q.get("id", ""))},
                 "/api/app/query": lambda: {"rows": apps_mod.query(q.get("id", ""), q.get("coll", ""), q.get("q", ""))} if not q.get("rid")
@@ -3706,6 +3767,12 @@ def _handler(pf):
             routes = {
                 "/api/chat/new": lambda: _new_reply(pf, pf.call(pf.new_chat, agent=b("agent"), temp=b("temp"), account=acct)),
                 "/api/appagent/bind": lambda: app_bind(b("app"), b("agent"), acct),
+                "/api/appconn/connect": lambda: appconn_connect(body or {}, acct),
+                "/api/appconn/disconnect": lambda: appconn_disconnect(pf, b("id"), acct),
+                "/api/appconn/tools": lambda: appconn_tools(pf, body or {}, self.headers, acct),
+                "/api/appconn/ping": lambda: (_owner_only(acct), pf.live.ping(b("app"), b("client")))[1],
+                "/api/appconn/bye": lambda: (_owner_only(acct), pf.live.bye(b("app"), b("client")))[1],
+                "/api/appconn/result": lambda: (_owner_only(acct), pf.live.result(b("call"), b("ok"), b("result") if b("ok") else (b("error") or "出错了")))[1],
                 "/api/chat/send": lambda: send(pf, b("id"), b("text") or "", b("files") or [], b("ctx"), b("refs"), acct,
                                                bool(b("call")), b("at") or [], b("from_chat")),
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},

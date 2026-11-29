@@ -1226,17 +1226,21 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .quote .qnote{width:100%;border:0;border-top:1px dashed var(--line);background:transparent;resize:none;font:inherit;font-size:13.5px;color:var(--ink);padding:5px 0 1px;outline:none;line-height:1.5;max-height:120px}
 .quote .qnote::placeholder{color:var(--faint)}
 .quote.noted .qt{-webkit-line-clamp:2}
-#quotes:not(:empty){max-height:min(36vh,300px);overflow:auto;overscroll-behavior:contain;padding:8px 8px 4px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line)}
-.quote.in-box{margin:0;padding:5px 4px 5px 8px;background:none;border-left:0;border-radius:8px;gap:6px;flex:none}
-.quote.in-box:hover,.quote.in-box:focus-within{background:var(--paper)}
-.quote.in-box .qbody{gap:2px}
-.quote.in-box .qt{-webkit-line-clamp:1;font-size:12.5px;line-height:1.55;border-left:2px solid var(--line-strong);padding-left:8px}
-.quote.in-box:focus-within .qt{-webkit-line-clamp:3}
-.box .quote.in-box .qnote{min-height:0;max-height:120px;border-top:0;padding:1px 0 0 10px;font-size:13.5px;line-height:1.5}
-#quotes.many .quote.in-box:not(:focus-within) .qnote{height:1.5em!important;overflow:hidden;color:var(--ink-2)}
-.quote.in-box .icon-btn{opacity:.5}
-.quote.in-box:hover .icon-btn,.quote.in-box:focus-within .icon-btn{opacity:1}
-@media (max-width:760px){#quotes:not(:empty){max-height:30vh}}
+#quotes:not(:empty){padding:8px 10px 0}
+.qchips{display:flex;gap:6px;flex-wrap:wrap;max-height:102px;overflow:auto}
+.qchip{display:inline-flex;align-items:center;gap:6px;max-width:260px;height:30px;padding:0 4px 0 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:12.5px;color:var(--ink-2);cursor:pointer}
+.qchip:hover{background:var(--sunk)}
+.qchip.on{border-color:var(--qing);background:var(--qing-soft)}
+.qchip>svg{width:13px;height:13px;flex:none;color:var(--muted)}
+.qchip .t{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.qchip .dot{width:6px;height:6px;border-radius:50%;background:var(--qing);flex:none}
+.qchip .x{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--muted);flex:none}
+.qchip .x:hover{background:var(--line);color:var(--ink)}
+.qchip .x svg{width:12px;height:12px}
+.qedit{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:8px 10px}
+.qedit .qt{font-size:12.5px;color:var(--muted);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:84px;overflow:auto;border-left:2px solid var(--line-strong);padding-left:8px}
+.box .qedit .qnote{display:block;width:100%;min-height:0;max-height:120px;border:0;background:transparent;resize:none;font:inherit;font-size:13.5px;color:var(--ink);padding:6px 0 0;outline:none;line-height:1.5}
+.qedit .qnote::placeholder{color:var(--faint)}
 .bubble .bq-note{margin:0 0 10px;white-space:pre-wrap}
 .bubble .bq-lead{margin:0 0 8px;white-space:pre-wrap}
 .sched-bar{display:flex;align-items:center;gap:10px;padding:8px 24px;border-bottom:1px solid var(--line);background:var(--panel);font-size:13px}
@@ -4446,7 +4450,7 @@ function gripInput(){
 }
 // 引用：放在输入框上面，发送时拼到消息前面。每段下面能写针对它的话（#443），发出去是「引用 → 它的话」依次排；
 // 只引用一段时也有，加第二段时界面不变、已写的话不挪
-let quotes = {id: null, list: []};      // list：[{text, note}]
+let quotes = {id: null, list: [], open: -1};      // list：[{text, note}]；open：展开写话的是哪段（#614）
 const quoteList = () => detail && quotes.id === detail.id ? quotes.list : [];
 function addQuote(text){
   const input = $("#input"); if (!input || !text) return;
@@ -4454,20 +4458,27 @@ function addQuote(text){
     input.value = text.split("\n").map(l => "> " + l).join("\n") + "\n\n" + input.value.replace(/^\s+/, "");
     return input.focus();
   }
-  if (quotes.id !== detail.id) quotes = {id: detail.id, list: []};
-  quotes.list.push({text, note: ""}); drawQuotes(); drawComposerState();
+  if (quotes.id !== detail.id) quotes = {id: detail.id, list: [], open: -1};
+  quotes.list.push({text, note: ""}); quotes.open = quotes.list.length - 1; drawQuotes(); drawComposerState();
   ($(`#quotes .qnote[data-k="${quotes.list.length - 1}"]`) || input).focus();
 }
 function dropQuote(k){
   quotes.list.splice(k, 1);
+  quotes.open = quotes.open === k ? -1 : quotes.open > k ? quotes.open - 1 : quotes.open;
   drawQuotes(); drawComposerState(); $("#input")?.focus();
 }
 function quoteNote(el){ const x = quotes.list[+el.dataset.k]; if (x) x.note = el.value; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 function drawQuotes(){
   const el = $("#quotes"); if (!el) return;
-  el.classList.toggle("many", quoteList().length >= 3);   // 三段以上：没在写的那几段收成一行（#614）
-  el.innerHTML = quoteList().map((x, k) => `<div class="quote in-box noted" onclick="if(!event.target.closest('button,textarea'))this.querySelector('.qnote').focus()"><div class="qbody"><span class="qt">${esc(x.text)}</span><textarea class="qnote" data-k="${k}" rows="1" placeholder="针对这段说…" aria-label="针对这段引用说的话" oninput="quoteNote(this)" onkeydown="if(sendKey(event)){event.preventDefault();sendChat()}">${esc(x.note || "")}</textarea></div><button class="icon-btn" aria-label="去掉引用" title="去掉引用" onclick="dropQuote(${k})">${ICON.x}</button></div>`).join("");
+  // 引用和附件一样排成一排小标签（#614）：点一个在下面展开原文、写针对它的话，再点或按 Esc 收起；写了话的标签上有个点
+  const qs = quoteList(), o = qs[quotes.open] ? quotes.open : -1, one = t => t.replace(/\s+/g, " ").trim();
+  el.innerHTML = !qs.length ? "" : `<div class="qchips">${qs.map((x, k) => `<span class="qchip${k === o ? " on" : ""}" role="button" tabindex="0" title="${esc(x.text.slice(0, 300))}" onclick="openQuote(${k})" onkeydown="if(event.key==='Enter'){event.preventDefault();openQuote(${k})}">${ICON.quote}<span class="t">${esc(one(x.text))}</span>${(x.note || "").trim() ? `<i class="dot" title="已写了话"></i>` : ""}<button class="x" aria-label="去掉引用" title="去掉引用" onclick="event.stopPropagation();dropQuote(${k})">${ICON.x}</button></span>`).join("")}</div>`
+    + (o < 0 ? "" : `<div class="qedit"><div class="qt">${esc(qs[o].text)}</div><textarea class="qnote" data-k="${o}" rows="1" placeholder="针对这段说…（可不写）" aria-label="针对这段引用说的话" oninput="quoteNote(this)" onkeydown="if(event.key==='Escape'){event.preventDefault();openQuote(-1)}else if(sendKey(event)){event.preventDefault();sendChat()}">${esc(qs[o].note || "")}</textarea></div>`);
   el.querySelectorAll(".qnote").forEach(t => { if (t.value) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; } });
+}
+function openQuote(k){
+  quotes.open = k === quotes.open ? -1 : k; drawQuotes();
+  ($("#quotes .qnote") || $("#input"))?.focus();
 }
 // 引用拼成「> 引用」+ 针对它的话；qs 里可以是文字（侧边对话）或 {text, note}。
 // 有哪段写了话（#443）：输入框里写的放最前面，后面是「引用 → 它的话」依次排，免得最后一段的话和总的话连在一起分不清

@@ -2553,17 +2553,41 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .feed-head:has(.sfh){flex-wrap:wrap;gap:12px}
 .feed-head .sched-seg{flex:0 0 100%;max-width:none;margin:0}
 
-/* ---- 任务面板 ---- */
-.kpi .big{font:800 30px/1.15 var(--num);letter-spacing:-.04em}
-.bcard h2{font-weight:700;color:var(--ink)}
+/* ---- 任务面板：暖灰底上放白卡片；在干活的是一张浅黄卡片（不再用虚线框）；数字统一粗体无衬线 ---- */
+.board{background:transparent}
+.bhead h1{font-size:26px}
+.kpi{padding:14px 18px}
+.kpi .big{font:800 34px/1.1 var(--num);letter-spacing:-.04em}
+.kpi .big small{font-weight:600}
+.bcard{padding:16px 18px}
+.bcard h2{font-size:14px;font-weight:800;color:var(--ink)}
+.bsec{margin-top:22px}
+.bsec h2{font-size:15px;font-weight:800;color:var(--ink);margin-bottom:10px}
+.bsec h2 .n{font-weight:600}
+.bsec h2 .btn{font-weight:600}
+.brow{border-radius:18px}
+.brow.work{background:#FFF7D6;border:0;box-shadow:none}
+.brow.work .ants{display:none}
+.brow.work .working{color:var(--ink);font-weight:600}
+.brow.work .working .spin{width:7px;height:7px;border:0;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
+.brow.work.stall,.stall .brow.work{background:var(--stuck-soft)}
 .glass-bed::before{display:none}
-.glass-bed .brow,.glass-bed .bgrp{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--line);border-radius:18px;box-shadow:none}
-.glass-bed .brow:hover{transform:none;box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
+.glass-bed .brow,.glass-bed .bgrp{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:20px;box-shadow:0 1px 2px rgba(60,50,30,.05)}
+.glass-bed .brow:hover{transform:none;box-shadow:0 10px 26px -14px rgba(60,50,30,.25)}
 .glass-bed .brow.starred{box-shadow:inset 3px 0 0 var(--yellow)}
-.glass-bed .brow.kid{border:0;border-top:1px solid var(--line);border-radius:0}
+.glass-bed .brow.kid{border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+.glass-bed .brow.kid:hover{box-shadow:none}
+.bround b{font:800 24px/1 var(--num);font-style:normal;letter-spacing:-.04em;color:var(--ink)}
+.bround small{font:600 12px/1 var(--sans)}
+.fin-nums b{font:800 28px/1.1 var(--num);letter-spacing:-.04em}
+.fin-bars i{background:var(--ink);opacity:1;border-radius:3px 3px 0 0}
+.fin-bars i.z{background:var(--track)}
+.fin-bars i:hover{opacity:.75}
+.fin-bars i.today{outline:0;background:var(--yellow)}
+.fin-bars i.today.z{background:#F3E2A0}
 
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：浅底上放白卡片 ---- */
-@media (min-width:761px){.app.cards .main{background:#F7F5F1}}
+@media (min-width:761px){.app.cards .main{background:transparent;box-shadow:none;margin-left:0}}   /* 总览页不再套一层大卡片，白卡片直接放在点阵底上 */
 .app.cards .ccard,.app.cards .kpi,.app.cards .bcard{background:#fff;border-color:transparent;box-shadow:0 1px 2px rgba(60,50,30,.05)}
 .app.cards .ccard:hover{border-color:transparent;box-shadow:0 10px 26px -12px rgba(60,50,30,.22)}
 .app.cards .ccard.add{background:transparent;border-color:var(--line-strong)}

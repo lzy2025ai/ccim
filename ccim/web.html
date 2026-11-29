@@ -257,7 +257,7 @@ a.sp-src:hover span.t{text-decoration:underline}
 /* 任务面板的待办（#588）：来源 | 清单 | 选中那条 */
 .tdb{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--paper)}
 .tdb .bhead{flex:none;padding-bottom:18px}
-.td-wrap{flex:1;min-height:0;display:grid;grid-template-columns:230px minmax(0,1fr) minmax(300px,380px);border-top:1px solid var(--line)}
+.td-wrap{flex:1;min-height:0;display:grid;grid-template-columns:230px minmax(320px,440px) minmax(0,1fr);border-top:1px solid var(--line)}
 .td-side{overflow:auto;padding:14px 10px;border-right:1px solid var(--line)}
 .td-f{display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;border-radius:8px;font-size:13.5px;color:var(--ink-2);text-align:left;min-width:0}
 .td-f:hover{background:var(--sunk)}
@@ -296,6 +296,39 @@ a.sp-src:hover span.t{text-decoration:underline}
 .td-quote .seal{width:16px;height:16px}
 .td-btns{display:flex;gap:8px;flex-wrap:wrap}
 .td-none{padding:40px;color:var(--faint)}
+/* 电脑上（#606）：中间是信息流卡片，右边是选中那条待办的对话 */
+.td-list.cards{padding:14px 14px 40px}
+.td-c{display:flex;gap:11px;padding:13px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent}
+.td-c+.td-c{margin-top:2px}
+.td-c:hover{background:rgba(255,255,255,.6)}
+.td-c.sel{background:var(--panel);border-color:var(--line);box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.td-c:focus-visible{outline:2px solid var(--qing);outline-offset:-2px}
+.td-c>.seal,.td-c>.td-ic{width:36px;height:36px;flex:none;border-radius:9px}
+.td-c>.td-ic svg{width:17px;height:17px}
+.td-c .cb{flex:1;min-width:0}
+.td-c .cw{display:flex;align-items:baseline;gap:7px;min-width:0}
+.td-c .cw b{color:var(--qing);font-size:14px;font-weight:600;white-space:nowrap;flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis}
+.td-c .cw span{color:var(--faint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.td-c .ct{font-size:14.5px;line-height:1.6;margin-top:2px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.td-c .cq{font-size:13px;line-height:1.6;color:var(--muted);margin-top:5px;padding-left:9px;border-left:2px solid var(--line-strong);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.td-c .cf{display:flex;align-items:center;gap:10px;margin-top:7px;font-size:12px;color:var(--faint)}
+.td-c .cf .sp{flex:1}
+.td-c .cdone{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);padding:2px 6px 2px 2px;border-radius:6px}
+.td-c .cdone:hover{color:var(--qing)}
+.td-c.done .ct{color:var(--faint);text-decoration:line-through}
+.td-c.done .sp-ck{background:var(--qing);border-color:var(--qing)} .td-c.done .sp-ck svg{opacity:1}
+.td-det.chat{padding:0;gap:0;overflow:hidden}
+.td-dh{flex:none;padding:14px 22px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.td-dh .td-title{font-size:16.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.td-dh .td-title:has(textarea){display:block;overflow:visible}
+.td-dr{display:flex;align-items:center;gap:8px;min-width:0}
+.td-dr .td-from{flex:1;min-width:0}
+.td-dr .td-from span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-dr .btn{flex:none;padding:4px 11px;font-size:12.5px}
+.td-chat{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--paper)}
+.td-chat iframe{flex:1;width:100%;height:100%;border:0;background:var(--paper)}
+.td-chat .td-gone{padding:28px 22px;color:var(--muted);font-size:13.5px;line-height:1.7}
+.td-det.chat[hidden],.td-det.plain[hidden]{display:none}
 @media (max-width:760px){
   .tdb .bhead{padding:14px 16px 10px}
   .td-wrap{display:flex;flex-direction:column;border-top:0}
@@ -1638,14 +1671,14 @@ html.embed .send{width:30px;height:30px;border-radius:50%}
   .dk-num.k-working b{color:var(--huang)}.dk-num.k-waiting b{color:var(--zhu)}.dk-num.k-done b{color:var(--lu)}
 }
 /* 嵌着的总台对话页：比右下角助理宽，字号、操作条照对话页 */
-html.embed-desk,html.embed-desk body,html.embed-desk .app .main{background:var(--paper)}
-html.embed-desk .thread{font-size:14px;padding:10px 0 4px}
-html.embed-desk .thread>*{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
-html.embed-desk .msg{padding:0 24px;margin-bottom:12px}
-html.embed-desk .answer{font-size:14px}
-html.embed-desk .bubble{font-size:14px}
-html.embed-desk .composer{max-width:760px;margin:6px auto 14px;padding:0 24px}
-html.embed-desk .msg-acts button:has(svg){width:auto;padding:0 8px;font-size:12px;gap:4px}
+html.embed-desk,html.embed-desk body,html.embed-desk .app .main,html.embed-todo,html.embed-todo body,html.embed-todo .app .main{background:var(--paper)}
+html.embed-desk .thread,html.embed-todo .thread{font-size:14px;padding:10px 0 4px}
+html.embed-desk .thread>*,html.embed-todo .thread>*{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
+html.embed-desk .msg,html.embed-todo .msg{padding:0 24px;margin-bottom:12px}
+html.embed-desk .answer,html.embed-todo .answer{font-size:14px}
+html.embed-desk .bubble,html.embed-todo .bubble{font-size:14px}
+html.embed-desk .composer,html.embed-todo .composer{max-width:760px;margin:6px auto 14px;padding:0 24px}
+html.embed-desk .msg-acts button:has(svg),html.embed-todo .msg-acts button:has(svg){width:auto;padding:0 8px;font-size:12px;gap:4px}
 html.embed-desk .bar .at-btn,html.embed-desk #chip-perm{display:none}
 html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;width:100%}
 .dk-card{max-width:560px;padding:12px 14px 12px 16px;border:1px solid var(--line);border-left:3px solid var(--huang);border-radius:12px;background:var(--panel)}
@@ -2900,6 +2933,7 @@ async function fetchState(){
   STALE = null;                          // 新的到了：先放开，afterState 里画出来的就是新的
   afterState(); snapSoon();
   try { pocketWin()?.pkState(); } catch {}
+  try { tdWin()?.pkState(); } catch {}
 }
 function afterState(){
   if (!S._split) {                       // 一人公司的员工（#470）不在 AI 员工里：单独放，别处的选择、列表都看不到它们
@@ -3169,7 +3203,7 @@ function connectEvents(again){
   };
 }
 function onEvent(ev){
-    if (!EMBED) { pocketForward(ev); sideForward(ev); deskForward(ev); if (ev.chat) delete SIDE_DET[ev.chat]; }
+    if (!EMBED) { pocketForward(ev); sideForward(ev); deskForward(ev); tdForward(ev); if (ev.chat) delete SIDE_DET[ev.chat]; }
     if (!EMBED) deskEvent(ev);
     if (ev.type === "idle") { refreshSoon(); return; }
     if (ev.type === "pairing") { pairEvent(ev); return; }   // 添加电脑：那台电脑走到哪一步了（#175）   // 一轮结束的状态记下了（#98）
@@ -3331,7 +3365,7 @@ function restoreHash(){
 function route(){
   if (EMBED && location.hash !== EMBED_HASH) {   // 面板里点到别处（单独聊、站内链接）：交给外面的页面打开
     const to = location.hash;
-    history.replaceState(null, "", EMBED_HASH); EMBED_SIDE ? parent.sideGo(to) : EMBED_DESK ? parent.deskGo(to) : parent.pocketGo(to); return;
+    history.replaceState(null, "", EMBED_HASH); EMBED_SIDE ? parent.sideGo(to) : EMBED_DESK || EMBED_TODO ? parent.deskGo(to) : parent.pocketGo(to); return;
   }
   if (EMBED && location.hash === SIDE_WARM) return;   // 提前建好的侧边对话页（#484）：等外层 pkGo 再打开对话
   lastRestore = null;
@@ -3974,7 +4008,7 @@ function drawThread(){
   for (const v of t.querySelectorAll("video[data-k]")){
     const old = vids.get(v.dataset.k); if (old){ v.replaceWith(old); vids.delete(v.dataset.k); }
   }
-  if (EMBED && !detail.log.length && !detail.progress && !(detail.earlier || []).length) t.innerHTML = EMBED_SIDE ? sideEmpty() : EMBED_DESK ? deskEmpty() : pocketEmpty();
+  if (EMBED && !detail.log.length && !detail.progress && !(detail.earlier || []).length) t.innerHTML = EMBED_TODO ? "" : EMBED_SIDE ? sideEmpty() : EMBED_DESK ? deskEmpty() : pocketEmpty();
   if (near) t.scrollTop = t.scrollHeight;
   if (EMBED) pkScrolled(t);
   drawToc();
@@ -4158,7 +4192,7 @@ function groupHead(c){
 function groupPanel(c){
   const ms = c.members || [], pv = c.people_view, hs = humansIn(pv);
   if (c.staff || c.company) return opcPanel(c);   // 一人公司（#470）：员工的档案、大群的成员
-  if (!showGroup || !ms.length && hs.length < 2 && !(pv && pv.people.length) || c.readonly || c.invite) { $("#main").classList.remove("with-panel"); return ""; }
+  if (EMBED_TODO || !showGroup || !ms.length && hs.length < 2 && !(pv && pv.people.length) || c.readonly || c.invite) { $("#main").classList.remove("with-panel"); return ""; }
   setTimeout(() => $("#main").classList.add("with-panel"));
   const home = ctxMachine || S.me;
   const row = (aid, main) => { const x = agentOf(aid) || {name: "已删除的 Agent", base: "claude"};
@@ -4316,7 +4350,7 @@ function drawChat(){
 }
 function drawComposerState(){
   const c = detail; if (!c || !$("#send")) return;
-  $("#input").placeholder = c.readonly ? "在这里接着聊" : EMBED ? (c.busy ? "补充说明" : EMBED_SIDE ? "想问什么、要做什么" : EMBED_DESK ? "有事直接说，我来安排" : "交代件事")
+  $("#input").placeholder = c.readonly ? "在这里接着聊" : EMBED ? (c.busy ? "补充说明" : EMBED_SIDE ? "想问什么、要做什么" : EMBED_DESK ? "有事直接说，我来安排" : EMBED_TODO ? "接着聊这件事" : "交代件事")
     : listTo() && chatRcpt.includes(listTo()) ? `给 ${agentOf(listTo()).name} 发消息`
     : c.busy ? "补充说明，它做完当前这一步就会看到；/queue 排到后面"
     : (PV() || {}).quiet || c.company ? "发到群里，@ 谁就交给谁回答"
@@ -6472,8 +6506,9 @@ async function renderBoard(quick){
 }
 
 // ================= 任务面板的待办（#588）：左边按来源筛，中间清单，右边看选中那条；手机上来源是顶上一排，点一条就地展开 =================
+// #606：电脑上中间是信息流卡片（tdCard），右边直接是那条待办的对话（tdRight）；手机上不变
 // 数据还是个人空间那份（SP.d，存在本机 S.me）
-const TD = {f: "all", sel: null, newText: ""};
+const TD = {f: "all", sel: null, newText: "", shown: null, want: null, brought: {}};   // shown：右边嵌着的是哪条待办的对话；brought：从动态加的 → 那次运行的对话
 const tdOn = () => current.view === "board" && current.id === "todo";
 function tdKey(t){ const s = t.src || {}; return s.feed ? "feed:" + s.feed : s.chat ? (s.agent && agentOf(s.agent) ? "agent:" + s.agent : "chat:" + s.chat) : "self"; }
 function tdSources(open){
@@ -6515,13 +6550,84 @@ function renderBoardTodo(){
       + `<div class="td-gap"></div>` + fb("done", "已完成", done.length);
   const add = TD.f === "done" ? "" : `<label class="td-add">${ICON.plus}<input id="td-new" placeholder="记一件要做的事" maxlength="500" value="${esc(TD.newText)}" oninput="TD.newText=this.value"
       onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();tdAdd()}"></label>`;
-  const rows = list.map(tdRow).join("") || `<div class="td-empty">${TD.f === "done" ? "还没有做完的" : "没有要做的"}</div>`;
-  $("#main").innerHTML = `<div class="tdb">${head}<div class="td-wrap">
-    <nav class="td-side" aria-label="按来源看">${side}</nav>
-    <div class="td-list">${add}${rows}</div>
-    ${narrow() ? "" : `<aside class="td-det">${sel ? tdDetail(sel) : ""}</aside>`}</div></div>`;
+  const cards = !narrow();
+  const rows = list.map(cards ? tdCard : tdRow).join("") || `<div class="td-empty">${TD.f === "done" ? "还没有做完的" : "没有要做的"}</div>`;
+  if ($("#td-shell") && cards === !!$("#td-chatdet")) {      // 已经画着：只换左边和中间，右边嵌着的对话留着（重画会让它重新加载）
+    const b = $("#td-shell .bmodes"); if (b) b.outerHTML = boardModes("todo");
+    $("#td-shell .td-side").innerHTML = side;
+    const l = $("#td-shell .td-list"); l.innerHTML = add + rows;
+  } else {
+    $("#main").innerHTML = `<div class="tdb" id="td-shell">${head}<div class="td-wrap">
+      <nav class="td-side" aria-label="按来源看">${side}</nav>
+      <div class="td-list ${cards ? "cards" : ""}">${add}${rows}</div>
+      ${cards ? `<aside class="td-det plain" id="td-plain"></aside><aside class="td-det chat" id="td-chatdet" hidden><div class="td-dh" id="td-dh"></div><div class="td-chat" id="td-chat"></div></aside>` : ""}</div></div>`;
+    TD.shown = null;
+  }
   if (scr) $(".td-list").scrollTop = scr;
   if (had) $("#td-new")?.focus();
+  if (cards) tdRight(sel);
+}
+// 右边（#606）：有对话的待办直接嵌那个对话（?embed=todo，和总台同一套），滚到原话，能接着聊；自己记的照旧只显示内容。
+// 从动态加的：打开那次运行的对话（和动态里「去对话回复」一样走 /api/schedule/bring，在动态里回复过的几轮也带过来）
+function tdWin(){ try { const w = $("#td-frame")?.contentWindow; return w && w.pkReady ? w : null; } catch { return null; } }
+function tdForward(ev){ if (tdOn()) try { tdWin()?.pkEvent(structuredClone(ev)); } catch {} }
+function tdJump(s){ return s.msg === undefined || s.msg === "" ? null : typeof s.msg === "number" ? {at: s.msg} : {rid: s.msg}; }
+function tdRight(t){
+  const plain = $("#td-plain"), det = $("#td-chatdet"); if (!plain || !det) return;
+  const s = t && t.src || {};
+  if (!t || !(s.chat || s.feed)) { det.hidden = true; plain.hidden = false; plain.innerHTML = t ? tdDetail(t) : ""; TD.want = null; return; }
+  plain.hidden = true; det.hidden = false;
+  const a = s.agent ? agentOf(s.agent) : null, src = esc(JSON.stringify(s));
+  const from = s.feed ? `从「${s.name || "动态"}」的动态加的` : `从「${s.title || "对话"}」加的`;
+  const ed = $("#td-dh textarea");
+  if (!ed) $("#td-dh").innerHTML = `<h2 class="td-title" tabindex="0" title="点一下修改" onclick="tdEdit(this,${q(t.id)})" onkeydown="if(event.key==='Enter'){event.preventDefault();this.click()}">${esc(t.text)}</h2>
+    <div class="td-dr"><div class="td-from">${a ? seal(a, "xs", false) : ""}<span>${esc(from)} · ${esc(spWhen(t.at))}</span></div>
+      <button class="btn" onclick="tdDone(${q(t.id)},${!t.done})">${t.done ? "改回没做完" : "做完了"}</button><button class="btn" onclick="tdDel(${q(t.id)})">删除</button>
+      ${s.feed ? `<button class="btn" onclick="spGoFeed(event,${src})">回到动态</button>` : `<button class="btn" onclick="spGoSrc(event,${src})">打开对话页</button>`}</div>`;
+  if (s.chat) return tdOpenChat(t.id, s.chat, s.machine || null, tdJump(s));
+  const got = TD.brought[t.id];
+  if (got) return got.chat ? tdOpenChat(t.id, got.chat, null, got.at ? {at: got.at} : null) : tdGone(t);
+  if (TD.want === t.id) return;
+  TD.want = t.id;
+  api("/api/schedule/bring", {id: s.feed, run: s.run}).then(r => { TD.brought[t.id] = {chat: r.chat, at: r.at}; }, () => { TD.brought[t.id] = {}; })
+    .then(() => { if (tdOn() && TD.sel === t.id) { TD.want = null; renderBoardTodo(); } });
+}
+function tdGone(t){
+  TD.want = null; TD.shown = null; $("#td-frame")?.remove();
+  $("#td-chat").innerHTML = `<div class="td-gone">这条动态的对话已经不在了。${t.quote ? `<div class="td-quote" style="margin-top:12px">${esc(t.quote)}</div>` : ""}</div>`;
+}
+function tdOpenChat(tid, chat, mid, jump){
+  const key = tid + "|" + chat; TD.want = key;
+  if (TD.shown === key) return;
+  const box = $("#td-chat");
+  if (!$("#td-frame")) {
+    box.innerHTML = "";
+    const f = document.createElement("iframe"); f.id = "td-frame"; f.title = "这条待办的对话";
+    embedSrc(f, "todo", mid, SIDE_WARM);     // 先空着起来，准备好了再 pkGo（才能带上要滚到的那条）
+    box.append(f);
+  }
+  let n = 0;
+  const go = () => {
+    if (!tdOn() || TD.want !== key) return;
+    const w = tdWin();
+    if (!w) { if (++n < 400) setTimeout(go, 50); return; }
+    TD.shown = key; w.pkGo(chat, mid, jump);
+  };
+  go();
+}
+function tdCard(t){
+  const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null, on = TD.sel === t.id;
+  const name = a ? a.name : s.feed ? (s.name || "动态") : s.chat ? (s.title || "对话") : "自己记的";
+  const sub = a ? (s.feed ? s.name : s.title) || "" : "";
+  const flat = x => String(x || "").replace(/\s+/g, " ").trim();
+  const dup = t.quote && flat(t.quote).startsWith(flat(t.text).replace(/…$/, "").slice(0, 40));   // 标题就是原话的开头：只显示原话，不说两遍
+  return `<div class="td-c ${on ? "sel" : ""} ${t.done ? "done" : ""}" role="button" tabindex="0" aria-pressed="${on}" onclick="tdPick(${q(t.id)})" onkeydown="if(event.key==='Enter'&&event.target===this)tdPick(${q(t.id)})">
+    ${a ? seal(a, "", false) : `<span class="td-ic">${t.src ? ICON.chat : ICON.check}</span>`}
+    <div class="cb"><div class="cw"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div>
+      <div class="ct">${esc(dup ? t.quote : t.text)}</div>
+      ${t.quote && !dup ? `<div class="cq">${esc(t.quote)}</div>` : ""}
+      <div class="cf"><time>${esc(spWhen(t.done ? t.done_at : t.at))}</time><span class="sp"></span>
+        <button class="cdone" onclick="event.stopPropagation();tdDone(${q(t.id)},${!t.done})"><span class="sp-ck" role="checkbox" aria-checked="${!!t.done}">${ICON.check}</span>${t.done ? "已做完" : "做完了"}</button></div></div></div>`;
 }
 function tdRow(t){
   const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null, on = TD.sel === t.id;
@@ -11118,7 +11224,8 @@ function workFiles(fs, chat){
 const EMBED_KIND = window.parent !== window ? new URLSearchParams(location.search).get("embed") : null;
 const EMBED_SIDE = EMBED_KIND === "side";      // 侧边栏里嵌的（#476），和助理同一套
 const EMBED_DESK = EMBED_KIND === "desk";      // 任务面板的总台（#543），也是同一套
-const EMBED = EMBED_KIND === "pocket" || EMBED_SIDE || EMBED_DESK;
+const EMBED_TODO = EMBED_KIND === "todo";      // 任务面板待办右边的对话（#606），也是同一套
+const EMBED = EMBED_KIND === "pocket" || EMBED_SIDE || EMBED_DESK || EMBED_TODO;
 // 对话在哪台电脑（#570）：总台、助理是不进对话列表的助手对话，查不到主人，靠这里；不然经服务器打开时图片地址里的电脑是空的
 if (EMBED) ctxMachine = new URLSearchParams(location.search).get("m") || (window.name.startsWith("ccim-m:") ? window.name.slice(7) : "") || null;
 // 嵌着的页面的地址带上网页版本（服务器把下面的占位换成内容摘要），浏览器直接用缓存、不再问服务器；电脑编号放在 name 里，
@@ -11133,6 +11240,7 @@ function embedSrc(f, kind, mid, hash){
 let EMBED_HASH = EMBED ? location.hash : null;
 if (EMBED) document.documentElement.classList.add("embed");
 if (EMBED_DESK) document.documentElement.classList.add("embed-desk");
+if (EMBED_TODO) document.documentElement.classList.add("embed-todo");
 const POCKET = {open: false, id: null, src: null, busy: false, unread: false, subs: new Set(), synced: false, idle: false};
 function pocketCfg(){ return {on: true, base: "claude", model: null, effort: null, ...((S.global || {}).pocket || {})}; }
 function pocketShown(){ return !EMBED && !narrow() && !!S.me && pocketCfg().on && current.view !== "skills" && !(current.view === "board" && current.id === "desk"); }   // 总台本身就是助手（#543）
@@ -11245,7 +11353,7 @@ let pkDraftSend = false, pkSendOnOpen = null;   // 侧边对话还在建时点�
 if (EMBED) {                                // 外层调这几个
   window.pkEvent = ev => ev.type === "resync" ? (refreshSoon(), detail && reloadChat().catch(() => {})) : onEvent(ev);
   window.pkState = () => { S = parent.pkS(); afterState(); };
-  window.pkGo = (id, mid) => {
+  window.pkGo = (id, mid, jump) => {      // jump：打开后滚到那一条（待办的原话，#606）
     if (detail && detail.draft) {         // 还在建的侧边对话建好了（#490）：输入框里的字、引用带过去，点过发送的接着发
       const v = $("#input") ? $("#input").value : "";
       try { if (v.trim()) localStorage.setItem(DRAFT + "c:" + id, v); } catch {}
@@ -11253,7 +11361,11 @@ if (EMBED) {                                // 外层调这几个
       if (pkDraftSend) pkSendOnOpen = id;
       pkDraftSend = false; detail = null;
     }
-    if (EMBED_SIDE) ctxMachine = mid || null; EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; location.hash = EMBED_HASH;
+    if (EMBED_SIDE || EMBED_TODO) ctxMachine = mid || null;
+    if (jump) jumpTo = {chat: id, ...jump};
+    const same = EMBED_TODO && EMBED_HASH === `#/chats/${encodeURIComponent(id)}`;
+    EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; location.hash = EMBED_HASH;
+    if (same) doJump();                   // 同一个对话里的另一条待办：不重新打开，只滚过去
   };
   window.pkDraft = (d, mid) => {          // 侧边对话还在建：先画个空的，能打字（#490）
     ctxMachine = mid || null; EMBED_HASH = SIDE_WARM;

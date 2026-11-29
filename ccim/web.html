@@ -662,10 +662,8 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .bgrp.folded .bgfold svg{transform:rotate(-90deg)}
 .bgpick{flex:none;padding:0}
 .bgpick.on{background:var(--qing);border-color:var(--qing)}
-.bkids{margin-left:11.5px;padding-left:18px}
+.bkids{margin-left:34px}   /* 和组头的 Agent 名对齐，不画连线（#620） */
 .bkids>*{position:relative}
-.bkids>*::before{content:"";position:absolute;left:-18px;top:-1px;width:11px;height:21px;border:solid var(--line-strong);border-width:0 0 1.2px 1.2px;border-bottom-left-radius:8px;pointer-events:none}
-.bkids>:not(:last-child)::after{content:"";position:absolute;left:-18px;top:0;bottom:0;border-left:1.2px solid var(--line-strong);pointer-events:none}
 .bkids>.bitem{margin-bottom:0}
 .glass-bed .brow.kid{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-top:1px solid rgba(29,34,43,.07);border-radius:0;box-shadow:none;margin:0;padding:9px 2px 9px 0;transform:none}
 .glass-bed .bkids>:first-child .brow.kid,.glass-bed .bkids>.brow.kid:first-child{border-top:0}
@@ -674,12 +672,9 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto auto}   /* 和单独一行的对话一样留最后一格，轮数、时间才对得齐 */
 .brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto auto}
 .brow.kid .btop .udot{margin-right:0}
-.bkids>*::before{top:-1px}
-.bkids>.brow::before{height:20px}
 .bgmore{display:block;padding:6px 0 8px;font-size:13px;color:var(--qing);text-align:left}
 .bgmore:hover{text-decoration:underline}
-.bkids>.bgmore::before{top:-1px;height:16px}
-@media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{padding-left:16px}.bkids>*::before,.bkids>:not(:last-child)::after{left:-16px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}}
+@media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{margin-left:30px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}}
 .glass-bed .brow.picked{border-color:color-mix(in srgb,var(--qing) 55%,transparent)}
 .bsec h2 .sp{flex:1}
 .wviewbtn{display:inline-flex;align-items:center;gap:4px}
@@ -5945,11 +5940,10 @@ function setWaitOrder(k){ waitOrder = k; localStorage.setItem("ccim.waitOrder", 
 let waitView = localStorage.getItem("ccim.waitView") === "flat" ? "flat" : "agent";   // 「等你处理」按 Agent 分组还是逐条（#548），记在这台浏览器上
 function setWaitView(k){ waitView = k; localStorage.setItem("ccim.waitView", k); renderBoard(true); }
 let waitSaid = localStorage.getItem("ccim.waitSaid") === "1";   // 「等你处理」每行显示不显示你说的最后一句话（#620），默认不显示
-function setWaitSaid(on){ waitSaid = on; localStorage.setItem("ccim.waitSaid", on ? "1" : "0"); renderBoard(true); }
+function setWaitSaid(on){ waitSaid = on; localStorage.setItem("ccim.waitSaid", on ? "1" : "0"); renderChatSettings(); }   // 开关在设置 → 对话
 function waitMenu(e){   // 显示方式和排序收进一个菜单，标题栏只留一个按钮
   const row = (fn, label, desc, on) => `<button onclick="closePop();${fn}"><span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span>${on ? `<span class="ck">✓</span>` : ""}</button>`;
   pop(e, `<div class="sec">显示</div>` + row("setWaitView('agent')", "按 Agent", "同一个 Agent 的对话收成一组", waitView === "agent") + row("setWaitView('flat')", "逐条", "一个对话一行", waitView === "flat")
-    + row(`setWaitSaid(${!waitSaid})`, "显示我说的话", "每条上面显示你在那个对话里说的最后一句", waitSaid)
     + `<div class="sec">排序</div>` + row("setWaitOrder('new')", "最近回答", "", waitOrder === "new") + row("setWaitOrder('old')", "开得最久", "", waitOrder === "old"), true);
 }
 function startPick(){ BSEL = new Set(); boardReply = null; renderBoard(true); }
@@ -8962,7 +8956,7 @@ function renderSettingsList(){
   const onModels = !onMachines && current.id === "models" || (!current.id && !narrow() && !S.hub);
   $("#list").innerHTML = `<div class="list-head"><h1>设置</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button></div><div class="scroll">
     <a class="item ${onModels ? "on" : ""}" href="#/settings/models" style="text-decoration:none;color:inherit"><span class="t"><span class="title">默认模型和思考深度</span><span class="sub">Agent 和对话没单独设置时用${multi() ? "，每台电脑各设各的" : ""}</span></span></a>
-    <a class="item ${onChats ? "on" : ""}" href="#/settings/chats" style="text-decoration:none;color:inherit"><span class="t"><span class="title">对话</span><span class="sub">已完成的对话、工作区、日记、右下角助理</span></span></a>
+    <a class="item ${onChats ? "on" : ""}" href="#/settings/chats" style="text-decoration:none;color:inherit"><span class="t"><span class="title">对话</span><span class="sub">已完成的对话、工作区、日记、任务面板、右下角助理</span></span></a>
     <a class="item ${onMachines ? "on" : ""}" href="#/settings/machines" style="text-decoration:none;color:inherit"><span class="t"><span class="title">电脑${oldMachines().length ? `<span class="udot" style="margin-left:6px"></span>` : ""}</span><span class="sub">${oldMachines().length ? `${oldMachines().length} 台版本较旧，去升级` : multi() ? `${S.machines.length} 台电脑` : "文件、磁盘清理，添加别的电脑"}</span></span></a>
     ${devMachine() ? `<a class="item ${current.id === "dev" ? "on" : ""}" href="#/settings/dev" style="text-decoration:none;color:inherit"><span class="t"><span class="title">开发${devCount() ? `<span class="udot" style="margin-left:6px"></span>` : ""}</span><span class="sub">${devCount() ? `${devCount()} 件等你处理` : "验收、合并、升级"}</span></span></a>` : ""}
     ${isOwner() ? `<a class="item ${onAccounts ? "on" : ""}" href="#/settings/accounts" style="text-decoration:none;color:inherit"><span class="t"><span class="title">账号</span><span class="sub">给别人开账号</span></span></a>` : ""}
@@ -9820,8 +9814,13 @@ function renderChatSettings(){
       ${dyOn ? `<div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">日记样式</div>
         <div class="seg" role="radiogroup">${DIARY_STYLES.map(([v, l]) => `<button role="radio" aria-checked="${dyStyle === v}" class="${dyStyle === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setDiaryStyle('${v}')"`}>${l}</button>`).join("")}</div></div>` : ""}
       ${ro ? "" : `<div id="diary-where">${diaryWhere()}</div>`}
-    </div>${ro ? "" : sideSettings() + pocketSettings()}${voiceSettings()}</div></div>`;
+    </div>${ro ? "" : sideSettings() + pocketSettings()}${boardSettings()}${voiceSettings()}</div></div>`;
   if (!ro) loadDiaryWhere();
+}
+function boardSettings(){   // 任务面板「等你处理」显示不显示你说的最后一句（#620），记在这个浏览器里
+  return `<div class="sect"><h3>任务面板</h3>
+    <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">「等你处理」显示我说的最后一句话<div class="muted" style="font-size:12.5px">关掉后每条只显示 Agent 和它的回答，在做需求的仍显示需求标题</div></div>
+      <div class="seg" role="radiogroup">${[[false, "关"], [true, "开"]].map(([v, l]) => `<button role="radio" aria-checked="${waitSaid === v}" class="${waitSaid === v ? "on" : ""}" onclick="setWaitSaid(${v})">${l}</button>`).join("")}</div></div></div>`;
 }
 function voiceSettings(){   // 语音输入说完后自动整理（#578），记在这个浏览器里
   const on = voiceAuto();

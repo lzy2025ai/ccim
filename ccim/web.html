@@ -2539,6 +2539,10 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 @media (min-width:761px){
   .app.sched-right .main{margin:12px 0}
   .app.sched-right .feed-in{max-width:680px}
+  /* 大屏上动态两边空得多（#612）：右边的任务列表跟着屏幕再宽一些（最宽 540），动态这一栏放宽到 760 */
+  .app.sched-right{grid-template-columns:var(--rail-w,84px) minmax(0,1fr) clamp(380px,31vw,540px)}
+  .app.sched-right .feed-in{max-width:760px}
+  .app.sched-right .main{margin:14px 6px 14px 0}
 }
 .gcard .srow .t{flex:1;min-width:0}
 .gcard .srow .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

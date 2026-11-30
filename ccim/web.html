@@ -2895,6 +2895,114 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .isub{flex:0 0 100%;order:9;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .isub.ind{padding-left:18px}
 
+/* ---- 任务面板的内页（#612）：待办、当天详情、总台跟概览同一套：点阵底、白卡片、黑色强调 ---- */
+@media (min-width:761px){.main:has(>.tdb),.main:has(>.desk){background:transparent;box-shadow:none}}
+.tdb,.desk{background:transparent}
+/* 待办：左边筛选是白卡片里的列表，选中黑底；中间每条是白卡片；右边详情是浮起的白面板 */
+.td-wrap{border-top:0;gap:14px;padding:0 14px 14px 22px;grid-template-columns:240px minmax(340px,460px) minmax(0,1fr)}
+.td-side{background:#fff;border-right:0;border-radius:22px;padding:8px;box-shadow:0 1px 2px rgba(60,50,30,.04);align-self:start;max-height:100%}
+.td-f{padding:9px 12px;border-radius:13px;font-size:14px;font-weight:600;color:var(--ink);gap:10px}
+.td-f:hover{background:#F6F4F0}
+.td-f.on,.td-f.on:hover{background:var(--ink);color:#fff;box-shadow:none}
+.td-f.on .n{color:#9c978e}
+.td-f .n{font-weight:700}
+.td-f .seal,.td-f .td-ic{width:22px;height:22px;border-radius:7px}
+.td-sec{font-size:12.5px;font-weight:800;color:var(--muted);padding:14px 12px 4px}
+.td-list,.td-list.cards{padding:0 0 40px}
+.td-add{background:#fff;border:0;border-radius:999px;padding:0 16px;box-shadow:inset 0 0 0 1.5px #E6E2DA;margin-bottom:12px}
+.td-add:focus-within{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.td-c{background:#fff;border:0;border-radius:20px;padding:14px 16px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.td-c+.td-c{margin-top:10px}
+.td-c:hover{background:#fff;box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
+.td-c.sel{border:0;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.td-c>.seal,.td-c>.td-ic{border-radius:12px}
+.td-c .cw b{color:var(--ink);font-weight:800}
+.td-c .cq{border-left-color:#DAD5CC}
+.td-c .cf{font-weight:600}
+.td-c .cdone:hover{color:var(--ink)}
+.td-c.done .sp-ck,.td-it.done .sp-ck{background:var(--ink);border-color:var(--ink)}
+.td-it.sel{background:#F4F2EE}
+.td-det{border-left:0;border-radius:26px;box-shadow:0 1px 2px rgba(60,50,30,.05)}
+.td-dh{padding:16px 22px 14px}
+.td-title{font:800 18px/1.45 var(--sans);letter-spacing:-.01em}
+.td-dh .td-title{font-size:17px}
+.td-quote{background:#F6F4F0;border-radius:14px}
+.td-chat,.td-chat iframe{background:#fff}
+/* 当天详情：头部和数据卡同概览；每个 Agent 一张白卡片；状态标签用全站的黄、红、绿 */
+.dhead .crumb{display:inline-flex;align-items:center;font-size:13.5px;font-weight:700;color:var(--ink);background:#fff;border:1.5px solid #E2DED6;border-radius:999px;padding:5px 14px;box-shadow:0 2px 0 #E9E5DD;text-decoration:none}
+.dhead .crumb::before{content:"‹";margin-right:6px;font-size:16px;line-height:1}
+.dhead .crumb-sl{display:none}
+.dhead h1{margin-left:6px}
+.dnav{border:0;background:var(--track);border-radius:999px;padding:3px;gap:2px}
+.dnav button{border-radius:50%;width:30px;height:30px}
+.dnav button+button{border-left:0}
+.dnav button:hover:not([disabled]){background:#fff}
+.dgrp{background:#fff;border-radius:22px;padding:6px 8px 6px;margin-top:12px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.dghead{padding:12px 12px 8px;border-bottom:0}
+.dghead .seal{width:30px;height:30px;border-radius:10px}
+.dgn{font-weight:800;font-size:15.5px}
+.dgm{font-weight:700}
+.dgt{font-weight:700;color:var(--muted)}
+.drow{grid-template-columns:110px minmax(0,1fr) auto;padding:11px 12px;border-bottom:0;border-radius:14px;position:relative}
+.drow+.drow::before{content:"";position:absolute;left:12px;right:12px;top:0;border-top:1px solid var(--line)}
+.drow:hover{background:#F8F6F2;border-radius:14px}
+.drow:hover::before,.drow:hover+.drow::before{display:none}
+.dtm{font-weight:600}
+.dtt{font-weight:700}
+.ds{font-size:12.5px}
+.dtag{font-weight:700;border-radius:6px;padding:0 7px}
+.dtag.run{background:var(--yellow);color:var(--ink)} .dtag.wait{background:#FFE3DD;color:#C2331A} .dtag.fin{background:#E2F5E8;color:#1F8A4C}
+.dside{font-weight:700;color:var(--ink)}
+.dm{font-weight:600}
+.hours i{background:var(--ink);border-radius:4px 4px 0 0;opacity:1}
+.hours i.z{background:#EFECE6}
+.review{background:#fff;border:0;border-radius:22px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.rv-head{background:none;border-bottom:0;padding:16px 18px 4px}
+.rv-head h2{font:800 15px/1.3 var(--sans);color:var(--ink)}
+.rv-go{padding:10px 14px 14px}
+.rv-list{border-top:1px solid var(--line);padding:6px 8px}
+.rv-item{border-radius:12px}
+.rv-item:hover{background:#F6F4F0}
+.rv-item .nm{font-weight:700;font-size:13.5px}
+/* 总台：对话区是浮起的白面板；右边三组各一张白卡片，圆点用全站的黄、红、绿；派活卡片去掉左侧色条，状态用小标签色 */
+.desk-body{margin-top:4px;gap:14px;padding:0 14px 14px 22px}
+.desk-chat{background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 1px 2px rgba(60,50,30,.05)}
+.desk-chat iframe{background:#fff}
+.desk-side{border-left:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.dk-sec{margin:0;background:#fff;border-radius:22px;padding:14px 10px 10px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.dk-sec h3{font:800 14.5px/1.3 var(--sans);padding:0 8px;margin-bottom:8px}
+.dk-sec h3 .n{font-weight:700;color:var(--faint)}
+.dk-sec.k-working h3 i{background:var(--yellow);box-shadow:0 0 0 1.5px var(--ink) inset}
+.dk-sec.k-waiting h3 i{background:#E5484D}.dk-sec.k-done h3 i{background:#2E9E5B}
+.dk-row{border-radius:14px;padding:9px 8px}
+.dk-row:hover{background:#F6F4F0}
+.dk-row b{font-weight:700;font-size:14px}
+.dk-row .ln.k-waiting{color:#C2331A;font-weight:600}
+.dk-none{padding:2px 8px 6px;font-weight:600}
+.dk-card{border:0;border-left:0;border-radius:20px;background:#fff;box-shadow:0 0 0 1.5px #ECE9E3,0 2px 0 #ECE9E3;padding:14px 16px}
+.dk-card.s-error,.dk-card.s-stopped,.dk-card.s-lost{box-shadow:0 0 0 1.5px #F3C9C0,0 2px 0 #F3C9C0}
+.dk-title{font:800 16px/1.4 var(--sans)}
+.dk-h b{font-weight:700}
+.dk-tag{background:#F3F0EA;color:#5f5b53;font-weight:700;border-radius:6px;padding:0 7px}
+.dk-st{font-weight:700;color:#8A6A12}
+.dk-card.s-done .dk-st{color:#1F8A4C}
+.dk-card.s-error .dk-st,.dk-card.s-stopped .dk-st,.dk-card.s-lost .dk-st{color:#C2331A}
+/* 嵌在任务面板里的对话（待办右边、总台）：输入框和底下的选项跟对话页一样 */
+html.embed,html.embed body,html.embed .app .main{background:#fff}
+html.embed .box{border-radius:22px}
+html.embed .box textarea{min-height:64px;padding:12px 16px 4px}
+html.embed .box .bar{gap:6px;padding:6px 10px 10px}
+html.embed .mfx{gap:6px}
+html.embed .mfx .chip{background:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;color:var(--ink)}
+html.embed .mfx .chip+.chip::before{display:none}
+html.embed .bar .icon-btn{width:32px;height:32px;border-radius:50%}
+html.embed .send{width:36px;height:36px}
+@media (max-width:760px){
+  .td-wrap{padding:0 12px 12px;gap:10px}
+  .main:has(>.tdb),.main:has(>.desk){background:transparent}
+  .desk-body{padding:0 12px 12px}
+}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}

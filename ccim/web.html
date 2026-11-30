@@ -3003,6 +3003,99 @@ html.embed .send{width:36px;height:36px}
   .desk-body{padding:0 12px 12px}
 }
 
+/* ---- 开发页（#622）：「需求 / 性能 / 功能使用」分三页；需求页左边等你验收、右边已上线，各一张白卡片 ---- */
+.dev-pg .agent-top{display:flex;align-items:center;gap:14px;padding-bottom:4px}
+.dev-pg .agent-top h2{margin:0}
+.dev-pg .agent-top .grow{flex:1}
+.dv-tabs{padding:4px;margin-left:6px}
+.dv-tabs button{padding:7px 18px;font-size:14px;font-weight:700;color:#77736b}
+.dev-pg .pane{max-width:none;padding:14px 22px 48px 26px}
+.dv-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border-radius:16px;padding:10px 16px;margin-bottom:14px;font-size:13.5px;font-weight:600;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.dv-banner .upg{font-size:13.5px;font-weight:600;margin:0;white-space:normal}
+.dv-banner .upg.ok{color:var(--ink)}
+.dv-banner .upg.ok::before{content:"";width:18px;height:18px;border-radius:50%;flex:none;margin-right:2px;
+  background:#2E9E5B url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/10px no-repeat}
+.dv-banner .upg.err{font-weight:700}
+.dv-try{display:inline-flex;align-items:center;gap:8px;margin-left:auto;color:var(--muted)}
+.dv-try a{color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-color:#CFCAC0;text-underline-offset:3px}
+.dv-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+.dv-grid.perf-g{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.dv-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dv-card{background:#fff;border-radius:22px;padding:6px 10px 8px;box-shadow:0 1px 2px rgba(60,50,30,.04);min-width:0}
+.dv-h{display:flex;align-items:center;gap:8px;padding:12px 10px 8px;font:800 16px/1.3 var(--sans)}
+.dv-h small{font-size:12.5px;color:var(--faint);font-weight:700}
+.dv-h .seg,.dv-h .search{margin-left:auto}
+.dv-h .search{width:200px;margin-right:0;padding:7px 14px;font-size:13px;font-weight:500;background:#F6F4F0;box-shadow:none}
+.dv-h .seg.mini{padding:3px}
+.dv-h .seg.mini button{padding:4px 12px;font-size:12.5px;font-weight:700}
+.dv-h .seg.mini button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.dv-it{display:flex;gap:12px;align-items:center;padding:13px 10px;border-radius:14px;position:relative}
+.dv-it+.dv-it::before{content:"";position:absolute;left:10px;right:10px;top:0;border-top:1px solid var(--line)}
+.dv-it:hover{background:#F8F6F2}
+.dv-it:hover::before,.dv-it:hover+.dv-it::before{display:none}
+.dv-it .b{flex:1;min-width:0}
+.dv-it .t{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-it .s{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--muted);min-width:0}
+.dv-n{font:800 13.5px/1 var(--num);color:var(--faint);margin-right:7px;text-decoration:none}
+.dv-n:hover{color:var(--ink)}
+.dv-st{font-size:11.5px;font-weight:700;border-radius:6px;padding:0 7px;line-height:19px;flex:none;background:#F3F0EA;color:#5f5b53}
+.dv-st.y{background:var(--yellow);color:var(--ink)} .dv-st.r{background:#FFE3DD;color:#C2331A}
+.dv-when{color:var(--faint);font-weight:600;white-space:nowrap;flex:none}
+.dv-where{color:var(--muted);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dv-where:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.dv-bt{display:flex;gap:8px;flex:none}
+.dv-bt .btn{padding:6px 15px;font-size:13px;font-weight:700}
+.dv-it .ck-box{margin:0;width:20px;height:20px;border-radius:6px;border-color:#CFC9BE}
+.dv-it .ck-box.on{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--ink)}
+.dv-it .ck-box+.b{margin-left:-2px}
+.dv-foot{display:flex;align-items:center;gap:10px;margin:4px 0 2px;padding:10px 10px 4px;border-top:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+.dv-foot .btn{margin-left:auto}
+.dv-pr{font-size:11.5px;font-weight:700;color:#5f5b53;background:#F3F0EA;border-radius:6px;padding:0 7px;line-height:20px;text-decoration:none;white-space:nowrap}
+.dv-pr:hover{background:#ECE8E0;color:var(--ink)}
+.dv-more{display:block;padding:8px 10px 6px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.dv-more:hover{color:var(--ink)}
+.dv-none{padding:6px 10px 12px;color:var(--faint);font-size:13px;margin:0}
+#dev-usage{max-width:1000px}
+.dv-upd{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:14px;font-size:14px;font-weight:700}
+.dv-upd .btn{margin-left:auto}
+/* 性能、功能使用的表格 */
+.dev-pg .perf{width:100%;border-collapse:collapse;font-size:13px}
+.dev-pg .perf th{font-size:12px;font-weight:700;color:var(--faint);padding:8px 10px;border-bottom:1px solid var(--line);background:none}
+.dev-pg .perf td{padding:9px 10px;border-bottom:1px solid var(--line);font-weight:600;color:#3a3833;font-variant-numeric:tabular-nums}
+.dev-pg .perf td.nm{font-weight:700;color:var(--ink)}
+.dev-pg .perf tr:last-child td{border-bottom:0}
+.dv-hot{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:0 6px;background:#F3F0EA;font-weight:700;color:#5f5b53}
+.dv-hot.h{background:#FFE3DD;color:#C2331A}
+.dev-pg .perf-spots{padding:0 10px 6px}
+.dev-pg .perf-spots li{padding:7px 0;border-top:1px solid var(--line);justify-content:space-between}
+.dev-pg .perf-spots li:first-child{border-top:0}
+.dev-pg .perf-spots code{font-size:11.5px;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2px;border-radius:6px;padding:1px 6px}
+.dev-pg .perf-slow{border-bottom:0;border-top:1px solid var(--line);margin:0 10px}
+.dev-pg .perf-slow:first-of-type{border-top:0}
+.dev-pg .perf-slow summary{padding:9px 0;gap:10px;align-items:center}
+.dev-pg .perf-slow summary b{width:64px;flex:none;font-weight:800}
+.dev-pg .perf-slow summary .muted{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.dev-pg .perf-ctx pre{background:#F6F4F0;border-radius:12px}
+.perf.use td.bar{width:30%;padding-left:0}
+.perf.use td.bar i{display:block;height:8px;border-radius:99px;background:var(--ink);min-width:3px}
+.dv-idle{padding:14px 10px 8px;border-top:1px solid var(--line);margin-top:4px}
+.dv-idle b{font-size:13px;font-weight:800;display:block;margin-bottom:8px}
+.dv-idle div{display:flex;flex-wrap:wrap;gap:6px}
+.dv-idle span{font-size:12px;font-weight:700;color:#5f5b53;background:#F3F0EA;border-radius:7px;padding:2px 9px}
+@media (max-width:1100px){.dv-grid,.dv-grid.perf-g{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+  .dev-pg .agent-top{flex-wrap:wrap}
+  .dev-pg .pane{padding:10px 12px calc(100px + env(safe-area-inset-bottom))}
+  .dv-it{flex-wrap:wrap;row-gap:10px}
+  .dv-it .b{flex:1 1 calc(100% - 40px)}
+  .dv-bt{margin-left:32px}
+  .dv-it .ck-box~.dv-bt{margin-left:32px}
+  #dev-shipped .dv-bt{margin-left:0}
+  .dv-h .search{width:auto;flex:1}
+  .dev-pg .agent-top .btn{order:2}
+  .dv-try{margin-left:0}
+}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}
@@ -10045,14 +10138,15 @@ async function renderDev(quiet){
 }
 function devPoll(){ clearTimeout(window._devPoll); window._devPoll = setTimeout(() => { if (current.view === "settings" && current.id === "dev") renderDev(true); }, 5000); }
 let shipPick = new Set();               // 勾选了要一起上线的（PR 编号）
-function devItem(r, btns, pick){
+function devItem(r, btns, pick){   // 一条需求（#622）：编号淡灰、标题加粗，下面一行状态标签和在哪个对话里提的
   const c = r.chat, href = c ? boardHref(c) : null;
-  const where = c ? `<a class="muted" href="${href}" style="font-size:12.5px">在「${esc(clip(((rowOf(c.id) || c).title || "对话").split(/\s*用户发来了/)[0], 24))}」里提的</a>` : "";
-  return `<div class="mem" style="padding:10px 0;align-items:flex-start">${pick || ""}
-    <div class="t" style="flex:1;min-width:0"><span class="title">${r.issue ? `<a href="https://github.com/${esc(DEVP.repo)}/issues/${r.issue}" target="_blank" rel="noopener" class="muted" style="margin-right:6px">#${r.issue}</a>` : ""}${esc(r.title)}</span>
-      <span class="sub">${[r.state, where].filter(Boolean).join(" · ")}</span></div>
-    <div style="display:flex;gap:8px;flex-shrink:0">${btns || ""}</div></div>`;
+  const where = c ? `<a class="dv-where" href="${href}">在「${esc(clip(((rowOf(c.id) || c).title || "对话").split(/\s*用户发来了/)[0], 24))}」里提的</a>` : "";
+  const tone = r.tone ? `<span class="dv-st ${r.tone}">${esc(r.state)}</span>` : r.state ? `<span class="dv-when">${esc(r.state)}</span>` : "";
+  return `<div class="dv-it">${pick || ""}<div class="b"><div class="t">${r.issue ? `<a class="dv-n" href="https://github.com/${esc(DEVP.repo)}/issues/${r.issue}" target="_blank" rel="noopener">#${r.issue}</a>` : ""}${esc(r.title)}</div>
+      <div class="s">${tone}${where}</div></div><div class="dv-bt">${btns || ""}</div></div>`;
 }
+let devTab = (() => { try { return localStorage.getItem("ccim.devTab") || "req"; } catch { return "req"; } })();
+function setDevTab(t){ devTab = t; try { localStorage.setItem("ccim.devTab", t); } catch {} drawDev(); }
 function drawDev(){
   const d = DEVP, j = d.job || {}, busy = j.state === "running", fresh = j.at && Date.now() / 1000 - j.at < 3600;
   const updating = d.updating && !busy;     // 这台 Mac 还没更新完（装新版本、等对话做完、重启）：过一会儿再取，做完就变
@@ -10076,28 +10170,29 @@ function drawDev(){
   const review = d.review || [];
   shipPick = new Set([...shipPick].filter(n => review.some(r => r.pr === n && r.checks !== "fail")));
   const st = r => r.trying ? "试用中" : r.checks === "fail" ? "检查没通过，回到对话让 Agent 看看" : r.checks === "running" ? "检查中" : "等你验收";
-  const rows = review.map(r => devItem({...r, state: st(r)},
+  const tone = r => r.trying ? "y" : r.checks === "fail" ? "r" : "g";
+  const rows = review.map(r => devItem({...r, state: st(r), tone: tone(r)},
     (r.trying ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry('main')">换回来</button>`
       : r.local ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry(${r.pr})">试用</button>` : "")
     + `<button class="btn primary" ${busy || r.checks === "fail" ? "disabled" : ""} onclick="devShip([${r.pr}])">上线</button>`,
-    `<button class="ck-box ${shipPick.has(r.pr) ? "on" : ""}" role="checkbox" aria-checked="${shipPick.has(r.pr)}" aria-label="选中" ${busy || r.checks === "fail" ? "disabled" : ""} onclick="devToggle(${r.pr})">${shipPick.has(r.pr) ? "✓" : ""}</button>`)).join("");
+    `<button class="ck-box ${shipPick.has(r.pr) ? "on" : ""}" role="checkbox" aria-checked="${shipPick.has(r.pr)}" aria-label="选中" ${busy || r.checks === "fail" ? "disabled" : ""} onclick="devToggle(${r.pr})"></button>`)).join("");
   const behind = (d.merged || []).length || d.stale;
   const typing = document.activeElement && document.activeElement.closest(".dev-q");   // 重画时别把正在输的搜索框丢了
   const tried = review.find(r => r.trying);
-  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>开发</h2>
-    <div class="role">${d.trying ? `正在试用 ${esc(tried ? `#${tried.issue || tried.pr} ${tried.title}` : d.trying.label)}。在${mac}的浏览器里打开 <a href="${esc(d.local_url)}" target="_blank" rel="noopener" style="color:var(--qing)">${esc(d.local_url)}</a> 就是这个版本` : "需求做好了在这里试用、上线。"}</div></div>
-    <button class="btn" onclick="renderDev('fresh')">刷新</button></div>
-    <div class="pane">${d.error ? `<p class="upg err">${esc(d.error)}</p>` : ""}${jobLine}
-      ${behind && !busy && !updating ? `<div class="sect"><p>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上。</p><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
-      <div class="sect"><h3>等你验收 ${review.length || ""}</h3>${rows || `<p class="muted">没有等验收的需求。</p>`}
-        ${shipPick.size > 1 ? `<button class="btn primary" ${busy ? "disabled" : ""} onclick="devShip([...shipPick])">一起上线 ${shipPick.size} 个</button>` : ""}</div>
-      ${(d.shipped || []).length ? `<div class="sect"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">已上线</h3>
-        <label class="search dev-q" style="flex:1;min-width:160px;max-width:280px">${ICON.search}<input placeholder="编号或标题" aria-label="搜索已上线的需求" value="${esc(shippedQ)}" oninput="shippedQ=this.value;shippedN=20;drawShipped()"></label></div>
-        <div id="dev-shipped"></div></div>` : ""}
-      <div class="sect" id="dev-perf"></div>
-      <div class="sect" id="dev-usage"></div>
-    </div></div>`;
-  drawShipped(); drawPerf(); drawUsage();
+  const tabs = [["req", "需求"], ["perf", "性能"], ["use", "功能使用"]];
+  const tryLine = d.trying ? `<span class="dv-try"><span class="dv-st y">试用中</span>${esc(tried ? `#${tried.issue || tried.pr} ${tried.title}` : d.trying.label)}<a href="${esc(d.local_url)}" target="_blank" rel="noopener">在${mac}上打开</a></span>` : "";
+  const banner = (jobLine || tryLine) ? `<div class="dv-banner">${jobLine}${tryLine}</div>` : "";
+  const body = devTab === "perf" ? `<div id="dev-perf"></div>` : devTab === "use" ? `<div class="dv-card" id="dev-usage"></div>`
+    : `${behind && !busy && !updating ? `<div class="dv-card dv-upd"><span>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上</span><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
+      <div class="dv-grid"><div class="dv-card"><div class="dv-h">等你验收<small>${review.length || ""}</small></div>${rows || `<p class="dv-none">没有等验收的需求。</p>`}
+        ${shipPick.size ? `<div class="dv-foot"><span>已选 ${shipPick.size} 个</span>${shipPick.size > 1 ? `<button class="btn primary" ${busy ? "disabled" : ""} onclick="devShip([...shipPick])">一起上线 ${shipPick.size} 个</button>` : ""}</div>` : ""}</div>
+      ${(d.shipped || []).length ? `<div class="dv-card"><div class="dv-h">已上线<label class="search dev-q">${ICON.search}<input placeholder="编号或标题" aria-label="搜索已上线的需求" value="${esc(shippedQ)}" oninput="shippedQ=this.value;shippedN=20;drawShipped()"></label></div>
+        <div id="dev-shipped"></div></div>` : ""}</div>`;
+  $("#main").innerHTML = `<div class="agent-page set-page dev-pg"><div class="agent-top"><h2>开发</h2>
+    <div class="seg dv-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${devTab === k}" class="${devTab === k ? "on" : ""}" onclick="setDevTab('${k}')">${t}</button>`).join("")}</div>
+    <span class="grow"></span><button class="btn" onclick="renderDev('fresh')">刷新</button></div>
+    <div class="pane">${d.error ? `<p class="upg err">${esc(d.error)}</p>` : ""}${banner}${body}</div></div>`;
+  if (devTab === "req") drawShipped(); else if (devTab === "perf") drawPerf(); else drawUsage();
   if (typing) { const i = $(".dev-q input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 // 功能使用（#533）：每个功能近 7 天、近 30 天用了几次、最后一次；30 天没用过的单独列出来
@@ -10110,17 +10205,18 @@ async function loadUsage(){
 function drawUsage(){
   const box = $("#dev-usage"); if (!box) return;
   if (!USAGE.data && !USAGE.loading && !USAGE.error) return loadUsage();
-  const head = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><h3 style="margin:0">功能使用</h3>${USAGE.loading ? `<span class="spin"></span>` : `<button class="lnk" onclick="loadUsage()">刷新</button>`}</div>`;
+  const head = `<div class="dv-h">功能使用${USAGE.loading ? `<span class="spin"></span>` : ""}<small>${USAGE.data && USAGE.data.since ? `从 ${esc(whenTs(USAGE.data.since))} 开始记` : ""}</small></div>`;
   if (USAGE.error) { box.innerHTML = head + `<p class="muted">${esc(USAGE.error)}</p>`; return; }
   const d = USAGE.data; if (!d) { box.innerHTML = head; return; }
   const fs = d.features || {}, days = d.since ? Math.floor((Date.now() / 1000 - d.since) / 86400) : 0;
   const rows = Object.keys(USE_NAMES).map(k => ({k, name: USE_NAMES[k], ...(fs[k] || {d7: 0, d30: 0, last: 0})}));
   const used = rows.filter(r => r.d30).sort((a, b) => b.d30 - a.d30 || b.d7 - a.d7), idle = rows.filter(r => !r.d30).sort((a, b) => (b.last || 0) - (a.last || 0));
   const last = r => r.last ? whenTs(r.last) : "没用过";
-  box.innerHTML = head + (!d.since ? `<p class="muted">还没有数据，用一阵子再来看。</p>` : `<p class="muted" style="margin:0 0 8px">从 ${esc(whenTs(d.since))} 开始记，已经 ${days} 天。</p>
-    <div class="perf-wrap"><table class="perf"><thead><tr><th>功能</th><th>近 7 天</th><th>近 30 天</th><th>最后一次</th></tr></thead><tbody>
-    ${used.map(r => `<tr><td class="nm">${esc(r.name)}</td><td>${r.d7}</td><td>${r.d30}</td><td>${esc(last(r))}</td></tr>`).join("")}</tbody></table></div>
-    ${idle.length ? `<h4 class="perf-h">${days >= 30 ? "30 天没用过" : "开始记以来没用过"}</h4><p class="muted" style="margin:0">${idle.map(r => `${esc(r.name)}${r.last ? `（${esc(whenTs(r.last))}）` : ""}`).join("、")}</p>` : ""}`);
+  const mx = Math.max(1, ...used.map(r => r.d7));
+  box.innerHTML = head + (!d.since ? `<p class="dv-none">还没有数据，用一阵子再来看。</p>` : `
+    <div class="perf-wrap"><table class="perf use"><thead><tr><th>功能</th><th>近 7 天</th><th></th><th>近 30 天</th><th>最后一次</th></tr></thead><tbody>
+    ${used.map(r => `<tr><td class="nm">${esc(r.name)}</td><td>${r.d7}</td><td class="bar"><i style="width:${Math.round(r.d7 / mx * 100)}%"></i></td><td>${r.d30}</td><td>${esc(last(r))}</td></tr>`).join("")}</tbody></table></div>
+    ${idle.length ? `<div class="dv-idle"><b>${days >= 30 ? "30 天没用过" : "开始记以来没用过"}</b><div>${idle.map(r => `<span title="${r.last ? esc(whenTs(r.last)) : "没用过"}">${esc(r.name)}</span>`).join("")}</div></div>` : ""}`);
 }
 // 性能（#286）：开发版那台电脑记下的接口耗时、网页报回来的耗时；慢的几次带现场（参数、同时几个、卡在哪段代码）
 let PERF = {hours: 24, data: null, all: false, loading: false};
@@ -10143,17 +10239,17 @@ function drawPerf(){
   if (!PERF.data && !PERF.loading && !PERF.error) return loadPerf();
   const d = PERF.data, seg = [[1, "1 小时"], [24, "24 小时"], [168, "7 天"]]
     .map(([h, t]) => `<button class="${PERF.hours === h ? "on" : ""}" onclick="loadPerf(${h})">${t}</button>`).join("");
-  const head = `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">性能</h3>
-    <span class="seg mini">${seg}</span>${PERF.loading ? `<span class="spin"></span>` : ""}</div>`;
-  if (PERF.error) { box.innerHTML = head + `<p class="muted">${esc(PERF.error)}</p>`; return; }
-  if (!d) { box.innerHTML = head; return; }
-  if (!d.total) { box.innerHTML = head + `<p class="muted">这段时间还没有数据。</p>`; return; }
+  const head = `<div class="dv-h">接口耗时${PERF.loading ? `<span class="spin"></span>` : ""}<span class="seg mini">${seg}</span></div>`;
+  const one = h => `<div class="dv-card">${head}${h}</div>`;
+  if (PERF.error) { box.innerHTML = one(`<p class="dv-none">${esc(PERF.error)}</p>`); return; }
+  if (!d) { box.innerHTML = one(""); return; }
+  if (!d.total) { box.innerHTML = one(`<p class="dv-none">这段时间还没有数据。</p>`); return; }
   const gs = PERF.all ? d.groups : d.groups.slice(0, 12);
-  const slowCell = g => g.slow ? `<span style="color:var(--stuck-ink)">${g.slow}</span>` : "0";
+  const slowCell = g => `<span class="dv-hot ${g.slow > 50 ? "h" : ""}">${g.slow || 0}</span>`;
   const table = `<div class="perf-wrap"><table class="perf"><thead><tr><th>做什么</th><th>次数</th><th>一般</th><th>九成在</th><th>最长</th><th>超过 ${msTxt(d.slow_ms)}</th></tr></thead><tbody>
     ${gs.map(g => `<tr><td class="nm" title="${esc(perfName(g))}">${esc(perfName(g))}${g.errors ? ` <span class="muted">出错 ${g.errors}</span>` : ""}</td><td>${g.count}</td><td>${msTxt(g.p50)}${g.server_p50 !== undefined ? `<span class="muted">（后台 ${msTxt(g.server_p50)}）</span>` : ""}</td><td>${msTxt(g.p90)}</td><td>${msTxt(g.max)}</td><td>${slowCell(g)}</td></tr>`).join("")}
-    </tbody></table></div>${d.groups.length > 12 ? `<button class="lnk" onclick="PERF.all=!PERF.all;drawPerf()">${PERF.all ? "收起" : `全部 ${d.groups.length} 项`}</button>` : ""}`;
-  const spots = (d.hotspots || []).length ? `<h4 class="perf-h">慢的时候卡在哪</h4><ul class="perf-spots">${d.hotspots.map(h => `<li><code>${esc(h.at)}</code><span class="muted">${h.n} 次</span></li>`).join("")}</ul>` : "";
+    </tbody></table></div>${d.groups.length > 12 ? `<button class="dv-more" onclick="PERF.all=!PERF.all;drawPerf()">${PERF.all ? "收起" : `全部 ${d.groups.length} 项`}</button>` : ""}`;
+  const spots = (d.hotspots || []).length ? `<div class="dv-card"><div class="dv-h">慢的时候卡在哪</div><ul class="perf-spots">${d.hotspots.map(h => `<li><code>${esc(h.at)}</code><span class="muted">${h.n} 次</span></li>`).join("")}</ul></div>` : "";
   const detail = r => {
     const val = (k, v) => k === "server" ? msTxt(v) : k === "size" ? `${Math.round(v / 1024)} KB` : k === "via" ? "别的电脑转来的" : k === "hub" ? (v ? "是" : "否")
       : typeof v === "string" ? v : JSON.stringify(v);
@@ -10163,8 +10259,10 @@ function drawPerf(){
     return `<details class="perf-slow"><summary><span class="muted">${esc(perfAt(r.at))}</span><b>${msTxt(r.ms)}</b><span class="nm">${esc(perfName(r))}</span>${r.busy ? `<span class="muted">同时 ${r.busy} 个</span>` : ""}</summary>
       <div class="perf-ctx">${r.id ? `<div><span class="muted">编号</span> ${esc(r.id)}（日志里搜它）</div>` : ""}${kv}${st}</div></details>`;
   };
-  const slow = (d.slowest || []).length ? `<h4 class="perf-h">最慢的几次</h4>${d.slowest.map(detail).join("")}` : "";
-  box.innerHTML = head + table + spots + slow;
+  const sl = d.slowest || [], sn = PERF.allSlow ? sl.length : 8;
+  const slow = sl.length ? `<div class="dv-card"><div class="dv-h">最慢的几次<small>点开看现场</small></div>${sl.slice(0, sn).map(detail).join("")}
+    ${sl.length > 8 ? `<button class="dv-more" onclick="PERF.allSlow=!PERF.allSlow;drawPerf()">${PERF.allSlow ? "收起" : `全部 ${sl.length} 次`}</button>` : ""}</div>` : "";
+  box.innerHTML = `<div class="dv-grid perf-g"><div class="dv-card">${head}${table}</div><div class="dv-col">${slow}${spots}</div></div>`;
 }
 let shippedQ = "", shippedN = 20;       // 已上线的需求（#201）：筛选、显示几条
 function drawShipped(){
@@ -10175,9 +10273,9 @@ function drawShipped(){
   const at = r => r.merged ? whenTs(Date.parse(r.merged) / 1000) + " 上线" : "";
   box.innerHTML = all.slice(0, shippedN).map(r => devItem({...r,
       state: [at(r), r.rounds > 1 ? `改过 ${r.rounds} 轮` : ""].filter(Boolean).join(" · ")},
-      `<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener" style="text-decoration:none">#${r.pr}</a>`)).join("")
-    + (!all.length ? `<p class="muted">没有找到。</p>` : "")
-    + (all.length > shippedN ? `<button class="btn" onclick="shippedN+=20;drawShipped()">再显示 ${Math.min(20, all.length - shippedN)} 个</button>` : "");
+      `<a class="dv-pr" href="${esc(r.url)}" target="_blank" rel="noopener">PR ${r.pr}</a>`)).join("")
+    + (!all.length ? `<p class="dv-none">没有找到。</p>` : "")
+    + (all.length > shippedN ? `<button class="dv-more" onclick="shippedN+=20;drawShipped()">再显示 ${Math.min(20, all.length - shippedN)} 个</button>` : "");
 }
 function devToggle(pr){ shipPick.has(pr) ? shipPick.delete(pr) : shipPick.add(pr); drawDev(); }
 async function devTry(what){

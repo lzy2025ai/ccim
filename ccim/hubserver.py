@@ -546,20 +546,50 @@ class Hub:
 # ---------- HTTP ----------
 
 LOGIN_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ccim"><meta name="theme-color" content="#F1F2EE">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ccim"><meta name="theme-color" content="#EFEDE8">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>ccim</title><style>
-:root{--paper:#F1F2EE;--panel:#fff;--line:#DCDFD8;--ink:#1D222B;--muted:#6C7169;--qing:#2B4C6F;--bad:#B5402F}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--paper);color:var(--ink);
-font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif}
-.box{width:min(380px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px 26px}
-h1{font:600 22px "Songti SC","STSong",serif;margin:0 0 4px}p{color:var(--muted);margin:0 0 18px;font-size:13.5px}
-label{display:block;font-size:13px;margin:14px 0 6px}input{width:100%;padding:10px 12px;border:1px solid #C9CDC4;border-radius:10px;font:inherit;font-size:16px;outline:none}
-input:focus{border-color:var(--qing)}button{width:100%;margin-top:20px;padding:11px;border:0;border-radius:10px;background:var(--qing);color:#fff;font:inherit;cursor:pointer}button:disabled{opacity:.6;cursor:default}
-.err{color:var(--bad);font-size:13px;min-height:20px;margin-top:10px}.qr{width:200px;margin:6px auto}.qr svg{width:100%;height:auto}
-code{font:12px "SF Mono",Menlo,monospace;word-break:break-all;color:var(--muted)}
-.ck{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--muted);cursor:pointer}.ck input{width:16px;height:16px;margin:0;accent-color:var(--qing)}
-</style></head><body><div class="box">__BODY__</div><script>
+:root{--paper:#EFEDE8;--ink:#1B1B1B;--muted:#77726A;--faint:#A8A399;--yellow:#FFD234;--bad:#C2331A;--mono:"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+/* 整屏是点阵；一圈更深的点从中间慢慢扩散开，像信号 */
+.grid,.pulse{position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(#CFC9BE 1.1px,transparent 1.3px);background-size:22px 22px;background-position:center}
+.pulse{background-image:radial-gradient(#1B1B1B 1.5px,transparent 1.7px);
+  -webkit-mask-image:radial-gradient(circle at 50% 46%,transparent calc(var(--r) - 90px),#000 var(--r),transparent calc(var(--r) + 2px));
+  mask-image:radial-gradient(circle at 50% 46%,transparent calc(var(--r) - 90px),#000 var(--r),transparent calc(var(--r) + 2px));animation:pulse 6s cubic-bezier(.2,.6,.3,1) infinite}
+@property --r{syntax:"<length>";inherits:false;initial-value:0px}
+@keyframes pulse{0%{--r:60px;opacity:.6}80%{opacity:.15}100%{--r:1100px;opacity:0}}
+.vign{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 0,transparent 30%,var(--paper) 78%)}
+@media (prefers-reduced-motion:reduce){.pulse{display:none}}
+.wrap{position:relative;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px}
+.mark{font:900 64px/1 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.05em;position:relative;margin-bottom:14px}
+.mark::after{content:"";position:absolute;right:-16px;top:-2px;width:12px;height:12px;border-radius:3.5px;background:var(--yellow);box-shadow:0 0 0 4px rgba(255,210,52,.18)}
+.tag{font:500 12.5px var(--mono);color:var(--muted);letter-spacing:.02em;margin-bottom:44px;display:flex;align-items:center;gap:8px}
+.tag .cur{width:7px;height:14px;background:var(--ink);animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.box{width:min(360px,100%);padding-top:10px!important;background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);
+  border-radius:26px;padding:26px 24px 22px;box-shadow:0 0 0 1px rgba(27,27,27,.06),0 30px 60px -30px rgba(60,50,30,.35)}
+h1{display:none}
+p{color:var(--muted);margin:0 0 6px;font-size:13.5px;text-align:center}
+label{display:block;font:600 11.5px var(--mono);color:var(--faint);margin:16px 0 6px 4px;letter-spacing:.02em}
+input{width:100%;padding:13px 16px;border:1px solid rgba(27,27,27,.1);border-radius:14px;font:inherit;font-size:16px;outline:none;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+input:focus{border-color:var(--ink);box-shadow:0 0 0 4px rgba(27,27,27,.06)}
+#code{font-family:var(--mono);letter-spacing:.35em;text-align:center}
+button{width:100%;margin-top:22px;padding:13px;border:0;border-radius:14px;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:10px}
+button::after{content:"↵";font:500 12px var(--mono);border:1px solid rgba(255,255,255,.3);border-bottom-width:2px;border-radius:5px;padding:0 5px;line-height:17px;opacity:.75}
+button:hover{background:#000}button:disabled{opacity:.5;cursor:default}
+.err{color:var(--bad);font-size:13px;font-weight:600;margin-top:12px;text-align:center}.err:empty{display:none}
+.qr{width:190px;margin:10px auto;padding:10px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(27,27,27,.08)}.qr svg{width:100%;height:auto;display:block}
+code{font:12px var(--mono);word-break:break-all;color:#3a3833;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2px;border-radius:6px;padding:1px 6px}
+.ck{display:flex;align-items:center;gap:9px;margin:16px 0 0 4px;font:400 12.5px -apple-system,"PingFang SC",sans-serif;letter-spacing:0;color:var(--muted);cursor:pointer}
+.ck input{appearance:none;-webkit-appearance:none;width:16px;height:16px;margin:0;padding:0;flex:none;border:1px solid rgba(27,27,27,.25);border-radius:5px;background:#fff;box-shadow:none}
+.ck input:checked{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat;border-color:var(--ink)}
+.foot{margin-top:34px;font:500 11.5px var(--mono);color:var(--faint);display:flex;gap:18px}
+.foot i{font-style:normal;color:var(--muted)}
+</style></head><body><div class="grid"></div><div class="pulse"></div><div class="vign"></div>
+<div class="wrap"><div class="mark">ccim</div><div class="tag">你的 AI 员工，都在这里<span class="cur"></span></div>
+<div class="box">__BODY__</div></div><script>
 async function post(path, body){
   const r = await fetch(path, {method:"POST", headers:{"X-CCIM":"1","Content-Type":"application/json"}, body:JSON.stringify(body)});
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "出错了"); return d;
@@ -567,7 +597,7 @@ async function post(path, body){
 __SCRIPT__
 </script></body></html>"""
 
-LOGIN_BODY = """<h1>ccim</h1><p>登录后使用你的 Agent。</p>
+LOGIN_BODY = """<h1>登录</h1>
 <form id="f"><div id="nmbox"><label for="nm">账号</label><input id="nm" autocomplete="username" autocapitalize="off"></div>
 <label for="pw">密码</label><input id="pw" type="password" autocomplete="current-password">
 <div id="cb" hidden><label for="code">手机验证器上的 6 位动态码</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">

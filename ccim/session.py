@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import approval, devices, limits, registry, usage
+from . import appconn, approval, devices, limits, registry, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -1337,6 +1337,8 @@ class Chat:
                 tools.append(_overview_tool(chat, pf))   # 全局：等你处理、在干活、今天做完（#426）
                 if not guest_of(chat.b) and not chat.b.entry.get("lent"):
                     tools += _app_tools(chat, pf)      # 应用的数据接口、在对话右侧打开（#103）
+                    if getattr(pf, "live", None) and appconn.listing():
+                        tools += _conn_tools(chat, pf)   # 连着 ccim 的应用开着时提供的工具（#616）
         if _can_work(chat, pf) and not fenced:
             tools.append(_start_work(chat, pf))   # 被 @ 的（侧边对话 #290、群聊 #359）：要动手就新开自己的对话去做
         lent = chat.b.entry.get("lent") or fenced   # 主人共享给访客的 Agent（#154）：不能借它看、往主人的对话里转
@@ -2023,6 +2025,39 @@ def _desk_tools(chat, pf):
         return {"content": [{"type": "text", "text": f"已列出 {len(rec['items'])} 个候选对话给用户点。这一轮只说一句「你说的是哪一件？」。"}]}
 
     return [platform_agents, search_chats, open_chat, _overview_tool(chat, pf), assign_work, ask_which]
+
+
+def _conn_tools(chat, pf):
+    """接入 ccim 的应用开着时提供的工具（#616）：先 app_tools 看有哪些，再 app_call 调用。只管这台电脑上开着的应用。"""
+    live = pf.live
+
+    def text(t, bad=False):
+        return {"content": [{"type": "text", "text": t}], **({"is_error": True} if bad else {})}
+
+    @tool("app_tools", "列出现在开着、连着 ccim 的应用（比如笔记软件的插件）和它们提供的工具：名字、说明、参数。"
+          "用户提到这些应用、要你在应用里查看或操作东西时先用它看，再用 app_call 调用。",
+          {"type": "object", "properties": {}})
+    async def app_tools(args):
+        on = live.online()
+        if not on:
+            return text("现在没有开着的应用。请用户打开应用（应用里的 ccim 面板开着才算）。")
+        out = [{"app": k, "name": v["name"], "tools": v["tools"]} for k, v in on.items()]
+        return text(json.dumps(out, ensure_ascii=False, indent=1))
+
+    @tool("app_call", "调用开着的应用提供的一个工具（先用 app_tools 看有哪些）。app 是应用编号或名字，tool 是工具名，args 按那个工具的参数给。",
+          {"type": "object", "properties": {"app": {"type": "string"}, "tool": {"type": "string"}, "args": {"type": "object"}},
+           "required": ["app", "tool"]})
+    async def app_call(args):
+        a = args.get("args")
+        if isinstance(a, str):
+            try:
+                a = json.loads(a or "{}")
+            except ValueError:
+                return text("args 要是 JSON 对象。", True)
+        ok, out = await asyncio.to_thread(live.call, str(args.get("app") or ""), str(args.get("tool") or ""), a or {})
+        return text(out, not ok)
+
+    return [app_tools, app_call]
 
 
 def _app_tools(chat, pf):

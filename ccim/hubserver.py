@@ -569,7 +569,25 @@ code{font:12px "SF Mono",Menlo,monospace;word-break:break-all;color:#3a3833;back
 .ck input:checked{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--ink)}
 .ck input:focus{box-shadow:0 0 0 3px #EEEBE4}
 .err:empty{min-height:0;margin:0}
-</style></head><body><div class="box">__BODY__</div><script>
+.wrap{width:min(880px,94vw);display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:32px;overflow:hidden;
+  box-shadow:0 1px 2px rgba(60,50,30,.05),0 30px 70px -34px rgba(60,50,30,.3)}
+.wrap .box{width:auto;box-shadow:none;border-radius:0;padding:44px 40px 38px}
+.hero{background:var(--ink);color:#fff;padding:44px 40px;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  background-image:radial-gradient(rgba(255,255,255,.09) 1.1px,transparent 1.3px);background-size:18px 18px}
+.hero .brand{font:900 30px/1 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.03em;position:relative;align-self:flex-start}
+.hero .brand::after{content:"";position:absolute;right:-11px;top:-4px;width:9px;height:9px;border-radius:3px;background:var(--yellow)}
+.hero .big{margin-top:auto;font:800 34px/1.25 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.02em}
+.hero .sub{margin-top:12px;font-size:14px;line-height:1.7;color:#B9B4AA}
+.crew{display:flex;margin-top:26px}
+.crew img{width:46px;height:46px;border-radius:15px;border:3px solid var(--ink);margin-left:-10px;background:#2a2a2a}
+.crew img:first-child{margin-left:0}
+.crew .n{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;border:3px solid var(--ink);margin-left:-10px;background:var(--yellow);color:var(--ink);font-weight:800;font-size:13px}
+.wrap .box h1{font-size:26px}.wrap .box h1::after{display:none}
+@media (max-width:720px){.wrap{grid-template-columns:1fr}.hero{padding:30px 26px 26px}.hero .big{margin-top:34px;font-size:26px}.crew{margin-top:18px}.wrap .box{padding:30px 26px}}
+</style></head><body><div class="wrap"><div class="hero"><div class="brand">ccim</div>
+<div class="big">你的 AI 员工<br>都在这里等你</div><div class="sub">电脑上、手机上、飞书和微信里，<br>接着和它们聊，看它们干了什么。</div>
+<div class="crew"><img src="/avatars/26-whale.webp" alt=""><img src="/avatars/10-guardian.webp" alt=""><img src="/avatars/20-otter.webp" alt=""><img src="/avatars/05-researcher.webp" alt=""><img src="/avatars/16-sprout.webp" alt=""><img src="/avatars/23-koala.webp" alt=""></div></div>
+<div class="box">__BODY__</div></div><script>
 async function post(path, body){
   const r = await fetch(path, {method:"POST", headers:{"X-CCIM":"1","Content-Type":"application/json"}, body:JSON.stringify(body)});
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "出错了"); return d;
@@ -577,7 +595,7 @@ async function post(path, body){
 __SCRIPT__
 </script></body></html>"""
 
-LOGIN_BODY = """<h1>ccim</h1><p>登录后使用你的 Agent。</p>
+LOGIN_BODY = """<h1>登录</h1><p>用你的账号和密码登录。</p>
 <form id="f"><div id="nmbox"><label for="nm">账号</label><input id="nm" autocomplete="username" autocapitalize="off"></div>
 <label for="pw">密码</label><input id="pw" type="password" autocomplete="current-password">
 <div id="cb" hidden><label for="code">手机验证器上的 6 位动态码</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">

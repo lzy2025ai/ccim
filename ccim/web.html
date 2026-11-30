@@ -2638,6 +2638,12 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .bcard h2 small{font-weight:600}
 .heat .l0{background:#EFECE6} .heat .l1{background:#D5D0C6} .heat .l2{background:#9E988D} .heat .l3{background:#55514a} .heat .l4{background:var(--ink)}
 .heat i{border-radius:2.5px}
+/* 活跃度格子铺满卡片宽度（#612）：右栏随屏幕变宽，格子跟着变大，不留右边一大片空白 */
+.heat{overflow:visible}
+.hmonths{right:0}
+.hgrid{gap:3px}
+.hcol{flex:1 1 0;min-width:0;gap:3px}
+.heat .hcol i{width:100%;height:auto;aspect-ratio:1}
 .hgrid i.today{background:var(--yellow);outline:1.5px solid var(--ink)}
 .hfoot{font-weight:600}
 .fin-nums{display:flex;gap:20px;margin-bottom:12px}
@@ -2845,6 +2851,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 /* 叠在一起的卡片之间只隔十来像素，正好露出一排点阵，卡片高低不一时那排点就像一条条错位的虚线（#612）。
    卡片外面描一圈和底色一样的 6px 边，把缝里的点盖住；点阵只在大片空白里出现 */
 :where(.glass-bed .bgrp,.glass-bed .brow:not(.kid),.brow.work,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
+@media (max-width:760px){.main:has(>.board){background:transparent}}   /* 手机上任务面板也是点阵底，白卡片才分得出来 */
 
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
@@ -6737,7 +6744,7 @@ function heatHtml(heat, today, done = {}){
     cols.push(`<span class="hcol">${col.join("")}</span>`);
   }
   const total = Object.values(heat).reduce((a, b) => a + b, 0);
-  return `<div class="heat"><div class="hmonths">${months.map(([w, m]) => `<span style="left:${w * 12}px">${m}</span>`).join("")}</div><div class="hgrid" onclick="const d=event.target.dataset.d;if(d)location.hash='#/board/day/'+d">${cols.join("")}</div>
+  return `<div class="heat"><div class="hmonths">${months.map(([w, m]) => `<span style="left:${(w / cols.length * 100).toFixed(2)}%">${m}</span>`).join("")}</div><div class="hgrid" onclick="const d=event.target.dataset.d;if(d)location.hash='#/board/day/'+d">${cols.join("")}</div>
     <div class="hfoot"><span>近半年发了 ${total} 条消息</span><span class="hlegend">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</span></div></div>`;
 }
 // ----- 任务面板的数字卡和当天详情（#240） -----

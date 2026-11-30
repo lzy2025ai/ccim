@@ -2840,6 +2840,10 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .app.list-off .main,.app.cards .main{margin-left:0}
 }
 
+/* 叠在一起的卡片之间只隔十来像素，正好露出一排点阵，卡片高低不一时那排点就像一条条错位的虚线（#612）。
+   卡片外面描一圈和底色一样的 6px 边，把缝里的点盖住；点阵只在大片空白里出现 */
+:where(.glass-bed .bgrp,.glass-bed .brow:not(.kid),.brow.work,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}

@@ -546,19 +546,29 @@ class Hub:
 # ---------- HTTP ----------
 
 LOGIN_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ccim"><meta name="theme-color" content="#F1F2EE">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ccim"><meta name="theme-color" content="#EFEDE8">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>ccim</title><style>
-:root{--paper:#F1F2EE;--panel:#fff;--line:#DCDFD8;--ink:#1D222B;--muted:#6C7169;--qing:#2B4C6F;--bad:#B5402F}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--paper);color:var(--ink);
-font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif}
-.box{width:min(380px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px 26px}
-h1{font:600 22px "Songti SC","STSong",serif;margin:0 0 4px}p{color:var(--muted);margin:0 0 18px;font-size:13.5px}
-label{display:block;font-size:13px;margin:14px 0 6px}input{width:100%;padding:10px 12px;border:1px solid #C9CDC4;border-radius:10px;font:inherit;font-size:16px;outline:none}
-input:focus{border-color:var(--qing)}button{width:100%;margin-top:20px;padding:11px;border:0;border-radius:10px;background:var(--qing);color:#fff;font:inherit;cursor:pointer}button:disabled{opacity:.6;cursor:default}
-.err{color:var(--bad);font-size:13px;min-height:20px;margin-top:10px}.qr{width:200px;margin:6px auto}.qr svg{width:100%;height:auto}
-code{font:12px "SF Mono",Menlo,monospace;word-break:break-all;color:var(--muted)}
-.ck{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--muted);cursor:pointer}.ck input{width:16px;height:16px;margin:0;accent-color:var(--qing)}
+:root{--paper:#EFEDE8;--panel:#fff;--line:#E2DED6;--ink:#1B1B1B;--muted:#77726A;--faint:#A8A399;--yellow:#FFD234;--bad:#C2331A}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;color:var(--ink);
+background:var(--paper) radial-gradient(#D3CEC4 1.1px,transparent 1.3px) 0 0/18px 18px;font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif;-webkit-font-smoothing:antialiased}
+.box{width:min(400px,92vw);background:var(--panel);border-radius:28px;padding:34px 30px 28px;box-shadow:0 1px 2px rgba(60,50,30,.05),0 24px 60px -30px rgba(60,50,30,.25)}
+h1{font:900 30px/1.1 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.03em;margin:0 0 8px;display:inline-block;position:relative}
+h1::after{content:"";position:absolute;right:-11px;top:-3px;width:9px;height:9px;border-radius:3px;background:var(--yellow)}
+p{color:var(--muted);margin:0 0 22px;font-size:14px}
+label{display:block;font-size:13.5px;font-weight:700;margin:16px 0 7px}
+input{width:100%;padding:12px 16px;border:1.5px solid var(--line);border-radius:14px;font:inherit;font-size:16px;outline:none;background:#fff;color:var(--ink)}
+input:focus{border-color:#B9B3A8;box-shadow:0 0 0 3px #EEEBE4}
+button{width:100%;margin-top:24px;padding:13px;border:0;border-radius:999px;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+button:hover{background:#000}button:disabled{opacity:.5;cursor:default}
+.err{color:var(--bad);font-size:13px;font-weight:600;min-height:20px;margin-top:12px;text-align:center}
+.qr{width:200px;margin:6px auto;padding:10px;border-radius:18px;background:#fff;box-shadow:0 0 0 1.5px var(--line)}.qr svg{width:100%;height:auto;display:block}
+code{font:12px "SF Mono",Menlo,monospace;word-break:break-all;color:#3a3833;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2px;border-radius:6px;padding:1px 6px}
+.ck{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.ck input{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;padding:0;flex:none;border:1.5px solid #CFC9BE;border-radius:6px;background:#fff;display:grid;place-items:center}
+.ck input:checked{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--ink)}
+.ck input:focus{box-shadow:0 0 0 3px #EEEBE4}
+.err:empty{min-height:0;margin:0}
 </style></head><body><div class="box">__BODY__</div><script>
 async function post(path, body){
   const r = await fetch(path, {method:"POST", headers:{"X-CCIM":"1","Content-Type":"application/json"}, body:JSON.stringify(body)});

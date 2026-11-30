@@ -171,7 +171,7 @@ a.sp-src:hover span.t{text-decoration:underline}
 .sv-status[data-state="error"]::before{background:var(--bad)}
 .sv-problem:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:0 20px 9px;padding:6px 8px;border-radius:8px;background:#FBEAE7;color:var(--bad);font-size:12.5px}
 .sv-problem .btn{padding:3px 8px;font-size:12px}
-.sv-empty{display:flex;align-items:center;justify-content:center;text-align:center;flex-direction:column;gap:10px;color:var(--muted);padding:30px 20px;font-size:13.5px}
+.sv-empty{display:flex;align-items:center;justify-content:center;text-align:center;flex-direction:column;gap:10px;color:var(--muted);padding:30px 20px;font-size:15px;line-height:1.6}
 /* CodeMirror：像一张纸，不是代码编辑器 */
 .nt-cm .cm-editor,.nt-comp-ed .cm-editor{background:none;font:16px/1.85 var(--sans);color:var(--ink)}
 .nt-comp-ed .cm-editor{font-size:14.5px;line-height:1.7}
@@ -1020,11 +1020,31 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .side-new svg{width:14px;height:14px}
 .side-m{margin:0 14px 8px;display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}
 .where{font-size:11px;padding:0 6px;border-radius:4px;background:#F3EEDC;color:#7A6320;white-space:nowrap;font-weight:400}
-.dirs{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:1px}
-.dirs .dir{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;text-align:left}
-.dirs .dir:hover{background:var(--sunk)}
-.dirs .dir svg{width:15px;height:15px;color:var(--muted)}
-.dirs .dir.up{color:var(--muted)}
+.dirs{display:flex;flex-direction:column;gap:12px}
+.dir-path{display:flex;align-items:center;gap:8px;min-width:0}
+.dir-back{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line-strong);display:grid;place-items:center;color:var(--ink);background:var(--panel)}
+.dir-back svg{width:16px;height:16px}
+.dir-back:hover:not(:disabled){background:var(--sunk)}
+.dir-back:disabled{color:var(--faint);border-color:var(--line);cursor:default}
+.crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;font-size:14px}
+.crumbs::-webkit-scrollbar{display:none}
+.crumbs button{padding:4px 7px;border-radius:7px;color:var(--muted)}
+.crumbs button:hover{background:var(--sunk);color:var(--ink)}
+.crumbs i{font-style:normal;color:var(--faint)}
+.crumbs .cur{padding:4px 7px;font-weight:600;color:var(--ink)}
+.dir-list{max-height:min(52vh,460px);overflow:auto;background:var(--sunk);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:2px}
+.dirs .dir{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:11px;text-align:left;font-size:15px;color:var(--ink)}
+.dirs .dir span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dirs .dir>svg:first-child{width:18px;height:18px;flex:none;color:#A89268}
+.dirs .dir .chev{color:var(--faint);opacity:0;transition:opacity .12s}
+.dirs .dir:hover{background:var(--panel);box-shadow:0 1px 2px rgba(27,27,27,.06)}
+.dirs .dir:hover .chev{opacity:1}
+.dirs .dir:disabled{color:var(--faint);cursor:default;background:none;box-shadow:none}
+.dirs .dir em{font-style:normal;font-size:12.5px;color:var(--faint);margin-left:8px}
+.dir-none{display:flex;flex-direction:column;align-items:center;gap:8px;padding:36px 12px;color:var(--muted);font-size:14px}
+.dir-none svg{width:26px;height:26px;color:var(--faint)}
+@media (hover:none){.dirs .dir .chev{opacity:1}}
+.dirs .dir:disabled .chev{opacity:0}
 .tag.mach{background:#EEF0E8;color:#4F5A3B;margin-right:4px;display:inline-block;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 .tag.mach.off{color:var(--faint);background:var(--sunk)}
 /* 对话列表的一行（#13 第三轮）：第一行标题 + 时间，第二行进度 + 电脑、来源标签，标签不占标题那一行。
@@ -6505,13 +6525,19 @@ async function browseDirs(machine, path, done){
   catch (e) { return toast(e.message); }
   window._dirDone = p => { document.querySelector(".scrim.dirpick")?.remove(); done(p); };
   window._dirGo = p => browseDirs(machine, p, done);
-  const home = d.home && d.path.startsWith(d.home) ? "~" + d.path.slice(d.home.length) : d.path;
+  // 当前位置做成可点的路径：家目录下从「~」开始，其他从「/」开始，每一段点了直接跳过去
+  const full = d.path.replace(/\/$/, "") || "/", inHome = d.home && (full === d.home || full.startsWith(d.home + "/"));
+  const base = inHome ? d.home : "", rest = full.slice(base.length).split("/").filter(Boolean);
+  const crumbs = [[inHome ? "~" : "/", base || "/"]].concat(rest.map((n, i) => [n, base + "/" + rest.slice(0, i + 1).join("/")]));
+  const crumb = crumbs.map(([n, p], i) => i === crumbs.length - 1
+    ? `<span class="cur">${esc(n)}</span>` : `<button onclick="_dirGo(${q(p)})">${esc(n)}</button><i>/</i>`).join("");
   // 叠在上面一层，不关掉下面的对话框（比如新建项目时选文件夹）
   layer(`选择「${(machineOf(machine) || {}).name || ""}」上的文件夹`, `<div class="dirs">
-      <div class="path" style="margin-bottom:8px">${esc(home || "/")}</div>
-      ${d.parent ? `<button class="dir up" onclick="_dirGo(${q(d.parent)})">上一层</button>` : ""}
-      ${d.dirs.map(n => `<button class="dir" onclick="_dirGo(${q(d.path.replace(/\/$/, "") + "/" + n)})">${ICON.folder}${esc(n)}</button>`).join("") || `<p class="muted">里面没有文件夹。</p>`}</div>`,
+      <div class="dir-path"><button class="dir-back" aria-label="上一层" ${d.parent ? `onclick="_dirGo(${q(d.parent)})"` : "disabled"}>${ICON.left}</button><div class="crumbs">${crumb}</div></div>
+      <div class="dir-list">${d.dirs.map(n => `<button class="dir" onclick="_dirGo(${q(full.replace(/\/$/, "") + "/" + n)})">${ICON.folder}<span>${esc(n)}</span>${ICON.chev}</button>`).join("")
+        || `<div class="dir-none">${ICON.folder}<span>这里没有子文件夹</span></div>`}</div></div>`,
     `<button class="btn" onclick="this.closest('.scrim').remove()">取消</button><button class="btn primary" onclick="_dirDone(${q(d.path)})">选这个文件夹</button>`);
+  document.querySelector(".scrim.dirpick .crumbs")?.scrollTo({left: 1e5});
 }
 function layer(title, body, foot){
   document.querySelector(".scrim.dirpick")?.remove();
@@ -9187,9 +9213,9 @@ function svRecent(e) {
 }
 function svPick() {
   const machines = S.machines || [];
-  dialog("选择笔记文件夹", `<div class="dirs">${machines.map(m =>
-    `<button class="dir" ${m.online ? "" : "disabled"} onclick="closeDialog();svPickOn(${q(m.id)})">${ICON.folder}${esc(m.name)}${m.online ? "" : "（离线）"}</button>`
-  ).join("") || '<p class="muted">还没有电脑连上来。</p>'}</div>`);
+  dialog("选择笔记文件夹", `<div class="dirs"><div class="dir-list">${machines.map(m =>
+    `<button class="dir" ${m.online ? "" : "disabled"} onclick="closeDialog();svPickOn(${q(m.id)})">${ICON.monitor}<span>${esc(m.name)}${m.online ? "" : `<em>离线</em>`}</span>${ICON.chev}</button>`
+  ).join("") || `<div class="dir-none">${ICON.monitor}<span>还没有电脑连上来</span></div>`}</div></div>`);
 }
 function svPickOn(machine) {
   browseDirs(machine, "", path => svSelect({machine, path}));

@@ -2523,7 +2523,13 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .box .rcpt{padding:12px 16px 0}
 .box .rcpt .at{background:#fff;color:var(--ink);border-radius:999px;padding:2px 9px 2px 3px;font-weight:700;box-shadow:0 1px 0 #E3DFD7}
 .box .rcpt .at .seal{border-radius:50%;width:22px;height:22px}
-.box textarea{padding:14px 18px 6px;font-size:15px;min-height:100px}   /* 底下一排选项变大了，输入区默认高一点才不显得局促 */
+.box textarea{padding:14px 18px 6px;font-size:15px}
+.box textarea#input{min-height:100px}
+#quotes:not(:empty)~.ta-wrap textarea#input{min-height:52px}   /* 有引用时引用区已经占了高度，输入区回到两行 */
+/* 输入框里的引用：白色圆角小卡片，贴着输入框的圆角和边距，不再是左边一道竖线 */
+#quotes:not(:empty){padding:10px 12px 0}
+.box .quote.in-box{margin:0 0 6px;border-left:0;border-radius:14px;background:#fff;padding:8px 10px 8px 14px;box-shadow:0 1px 2px rgba(60,50,30,.06)}
+.box .quote .qnote{min-height:0;padding:6px 0 0;border-top:1px solid var(--line)}   /* 底下一排选项变大了，输入区默认高一点才不显得局促 */
 .box textarea::placeholder{color:var(--faint)}
 .box .bar{padding:6px 12px 12px 14px;align-items:center}
 .box .bar .opts{gap:6px}
@@ -2865,6 +2871,29 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
    卡片外面描一圈和底色一样的 6px 边，把缝里的点盖住；点阵只在大片空白里出现 */
 :where(.glass-bed .bgrp,.glass-bed .brow:not(.kid),.brow.work,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
 @media (max-width:760px){.main:has(>.board){background:transparent}}   /* 手机上任务面板也是点阵底，白卡片才分得出来 */
+
+/* ---- 章节（#612）：一张浅灰圆角小卡片，一行一章，当前章白底 + 黑点 + 加粗，底部渐隐 ---- */
+.toc{width:250px;border-left:0;padding:18px 18px 18px 0;overflow:visible}
+.toc .tc{background:#F6F4F0;border-radius:20px;padding:14px 8px 10px;max-height:100%;overflow:auto;position:relative;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 36px),transparent);mask-image:linear-gradient(#000 calc(100% - 36px),transparent);padding-bottom:30px}
+.toc h3{display:flex;justify-content:space-between;gap:8px;font:800 13px/1.3 var(--sans);color:var(--ink);margin:0 10px 8px}
+.toc h3 small{font-weight:700;color:var(--faint);font-size:12px}
+.toc ol{border-left:0}
+.toc li button{display:flex;align-items:center;gap:9px;padding:8px 10px;margin:0;border:0;border-radius:12px;font-size:13.5px;font-weight:600;color:#4a4740;line-height:1.35}
+.toc li button i{width:6px;height:6px;border-radius:50%;background:#CFCAC0;flex:none}
+.toc li button .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toc li button .d{display:inline;margin-left:auto;font-size:11.5px;font-weight:600;color:var(--faint);flex:none}
+.toc li button:hover{background:#fff;color:var(--ink)}
+.toc li button.on{background:#fff;color:var(--ink);font-weight:800;border:0;box-shadow:0 1px 2px rgba(60,50,30,.06)}
+.toc li button.on i{background:var(--ink)}
+/* 和它开个新对话：白色胶囊按钮 */
+.side-new{border:1.5px solid #E2DED6;border-radius:999px;background:#fff;box-shadow:0 2px 0 #E9E5DD;padding:9px;font-weight:700;font-size:14px;color:var(--ink)}
+.side-new:hover{border-color:#CFC9BE;color:var(--ink)}
+
+/* Agent 页的会话列表：标题下面一行灰字摘要（Agent 最后的汇报），其余不动（#612） */
+.item.child:has(>.isub){flex-wrap:wrap;row-gap:3px;padding-top:10px;padding-bottom:10px}
+.isub{flex:0 0 100%;order:9;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.isub.ind{padding-left:18px}
 
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
@@ -4288,7 +4317,7 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
   if (inAgent) {                            // Agent 页里：不要印章，链接留在 Agent 页
     const href = `#/agents/${encodeURIComponent(inAgent)}/${encodeURIComponent(c.id)}`;
     const me = `<a class="item child ${today} ${(agentSide && agentSide.on || current.sub) === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="${href}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})" ${c.brief ? `title="${esc(c.brief)}"` : ""}>${working(c) ? ANTS : ""}
-      <span class="t">${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}<span class="title">${esc(c.title)}</span></span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? seal(agentOf(c.agent) || {name: "?"}, "sm", false) : ""}${working(c) ? `<span class="working"><span class="spin"></span></span>` : ""}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}</a>`;
+      <span class="t">${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}<span class="title">${esc(c.title)}</span></span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? seal(agentOf(c.agent) || {name: "?"}, "sm", false) : ""}${working(c) ? `<span class="working"><span class="spin"></span></span>` : ""}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${!child && c.brief && !working(c) ? `<span class="isub ${markOf(c) || c.attention ? "ind" : ""}">${esc(c.brief)}</span>` : ""}</a>`;
     return nest(c, me, kids, child, inAgent, depth);
   }
   // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
@@ -4768,8 +4797,18 @@ function drawToc(){
   toc.hidden = !cs.length || !showToc || !tocWide();
   toc.closest(".ws-convo")?.classList.toggle("toc-on", !toc.hidden);
   if (toc.hidden) return;
-  toc.innerHTML = `<h3>章节</h3><ol>${cs.map(([i, n]) => `<li><button data-i="${i}" onclick="jumpChapter(${i})">${esc(n)}<span class="d">${when(stamp(detail.log[i].at))}</span></button></li>`).join("")}</ol>`;
+  // 一行一章：左边名字，右边日期（#612）；几章名字开头一样（比如「加密行情日报 · 11-01」）时去掉相同的开头，只留有区别的部分
+  const names = cs.map(([, n]) => String(n)), cut = names.length > 1 ? tocPrefix(names) : "";
+  const md = at => { const d = new Date(at * 1000); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")}`; };
+  toc.innerHTML = `<div class="tc"><h3><span>${cut ? esc(cut.replace(/[·—:：|｜\s]+$/, "")) : "章节"}</span><small>${cs.length}</small></h3><ol>${cs.map(([i, n]) => `<li><button data-i="${i}" onclick="jumpChapter(${i})" title="${esc(n)}"><i></i>${(() => { const nm = String(n).slice(cut.length) || String(n), d = detail.log[i].at ? md(detail.log[i].at) : "";
+      return `<span class="n">${esc(nm)}</span>${d && !nm.includes(d) ? `<span class="d">${d}</span>` : ""}`; })()}</button></li>`).join("")}</ol></div>`;
   tocSpy();
+}
+function tocPrefix(ns){   // 所有章节名共同的开头，截到最后一个分隔符（· - — : ：空格）为止，免得把词截一半
+  let p = ns[0];
+  for (const n of ns) while (p && !n.startsWith(p)) p = p.slice(0, -1);
+  const m = p.match(/^.*[·—:：|｜]\s*/);   // 只认这几种分隔符，不认「-」：日期里也有
+  return m && m[0].length >= 2 ? m[0] : "";
 }
 function stamp(at){ if (!at) return ""; const d = new Date(at * 1000), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
 function jumpChapter(i){ closePop(); ensureShown(i); const el = $("#chap-" + i); if (el) el.scrollIntoView({block: "start", behavior: "smooth"}); }

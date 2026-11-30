@@ -550,44 +550,71 @@ LOGIN_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><m
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>ccim</title><style>
 :root{--paper:#EFEDE8;--panel:#fff;--line:#E2DED6;--ink:#1B1B1B;--muted:#77726A;--faint:#A8A399;--yellow:#FFD234;--bad:#C2331A}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;color:var(--ink);
-background:var(--paper) radial-gradient(#D3CEC4 1.1px,transparent 1.3px) 0 0/18px 18px;font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif;-webkit-font-smoothing:antialiased}
-.box{width:min(400px,92vw);background:var(--panel);border-radius:28px;padding:34px 30px 28px;box-shadow:0 1px 2px rgba(60,50,30,.05),0 24px 60px -30px rgba(60,50,30,.25)}
-h1{font:900 30px/1.1 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.03em;margin:0 0 8px;display:inline-block;position:relative}
-h1::after{content:"";position:absolute;right:-11px;top:-3px;width:9px;height:9px;border-radius:3px;background:var(--yellow)}
-p{color:var(--muted);margin:0 0 22px;font-size:14px}
-label{display:block;font-size:13.5px;font-weight:700;margin:16px 0 7px}
-input{width:100%;padding:12px 16px;border:1.5px solid var(--line);border-radius:14px;font:inherit;font-size:16px;outline:none;background:#fff;color:var(--ink)}
-input:focus{border-color:#B9B3A8;box-shadow:0 0 0 3px #EEEBE4}
-button{width:100%;margin-top:24px;padding:13px;border:0;border-radius:999px;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
-button:hover{background:#000}button:disabled{opacity:.5;cursor:default}
-.err{color:var(--bad);font-size:13px;font-weight:600;min-height:20px;margin-top:12px;text-align:center}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.6 -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{min-height:100%;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(420px,1fr)}
+/* 左边：点阵底上一句大字，几张浮着的卡片示意 AI 员工在干活 */
+.hero{position:relative;overflow:hidden;padding:44px 56px;display:flex;flex-direction:column;
+  background:var(--paper) radial-gradient(#D3CEC4 1.1px,transparent 1.3px) 0 0/18px 18px}
+.brand{font:900 26px/1 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.03em;position:relative;align-self:flex-start}
+.brand::after{content:"";position:absolute;right:-10px;top:-4px;width:8px;height:8px;border-radius:3px;background:var(--yellow)}
+.big{margin-top:auto;font:900 clamp(44px,5.4vw,76px)/1.02 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.045em}
+.big em{font-style:normal;background:linear-gradient(transparent 62%,var(--yellow) 62%,var(--yellow) 92%,transparent 92%)}
+.sub{margin-top:18px;font-size:16px;color:var(--muted);max-width:420px}
+.stage{position:relative;height:300px;margin:44px 0 8px;max-width:560px}
+.c{position:absolute;background:#fff;border-radius:22px;padding:14px 16px;display:flex;align-items:center;gap:12px;
+  box-shadow:0 1px 2px rgba(60,50,30,.05),0 22px 44px -24px rgba(60,50,30,.35)}
+.c img{width:42px;height:42px;border-radius:14px;flex:none}
+.c b{display:block;font-size:14.5px;font-weight:800}
+.c .l{display:flex;align-items:center;gap:7px;margin-top:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.c .y{display:inline-flex;align-items:center;gap:5px;background:var(--yellow);color:var(--ink);border-radius:7px;padding:0 8px;font-weight:700;line-height:20px}
+.c .y i{width:6px;height:6px;border-radius:50%;background:var(--ink);animation:b 1.4s ease-in-out infinite}
+.c .k{font:11px/1.6 "SF Mono",Menlo,monospace;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2.5px;border-radius:6px;padding:0 6px;color:#3a3833}
+.c .g{background:#E2F5E8;color:#1F8A4C;border-radius:7px;padding:0 8px;font-weight:700;line-height:20px}
+.c1{left:0;top:0;width:330px;transform:rotate(-2.5deg)}
+.c2{left:150px;top:104px;width:340px;transform:rotate(1.5deg);z-index:2}
+.c3{left:40px;top:206px;padding:16px 20px;transform:rotate(-1deg);display:block}
+.c3 .n{font:800 46px/.9 "Helvetica Neue",Helvetica,sans-serif;letter-spacing:-.05em}
+.c3 .n small{font:700 13px -apple-system,"PingFang SC",sans-serif;letter-spacing:0;margin-left:6px;color:var(--ink)}
+@keyframes b{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.c .y i{animation:none}}
+/* 右边：整块白面板，表单居中 */
+.side{background:#fff;display:flex;flex-direction:column;justify-content:center;padding:48px clamp(32px,6vw,88px);border-radius:36px 0 0 36px;
+  box-shadow:-1px 0 0 rgba(60,50,30,.04),-30px 0 80px -50px rgba(60,50,30,.35)}
+.box{width:100%;max-width:380px;margin:0 auto}
+h1{font:900 34px/1.15 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.03em;margin:0 0 8px}
+p{color:var(--muted);margin:0 0 30px;font-size:14.5px}
+label{display:block;font-size:13px;font-weight:700;margin:18px 0 8px;color:var(--ink)}
+input{width:100%;padding:14px 18px;border:1.5px solid transparent;border-radius:16px;font:inherit;font-size:16px;outline:none;background:#F4F2EE;color:var(--ink);transition:background .15s,border-color .15s}
+input:focus{background:#fff;border-color:var(--ink)}
+button{width:100%;margin-top:28px;padding:15px;border:0;border-radius:999px;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:15.5px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .15s}
+button::after{content:"→";font-weight:400;transition:transform .15s}
+button:hover::after{transform:translateX(3px)}
+button:disabled{opacity:.5;cursor:default}
+.err{color:var(--bad);font-size:13px;font-weight:600;margin-top:14px;text-align:center}
+.err:empty{display:none}
 .qr{width:200px;margin:6px auto;padding:10px;border-radius:18px;background:#fff;box-shadow:0 0 0 1.5px var(--line)}.qr svg{width:100%;height:auto;display:block}
 code{font:12px "SF Mono",Menlo,monospace;word-break:break-all;color:#3a3833;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:2px;border-radius:6px;padding:1px 6px}
-.ck{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
-.ck input{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;padding:0;flex:none;border:1.5px solid #CFC9BE;border-radius:6px;background:#fff;display:grid;place-items:center}
+.ck{display:flex;align-items:center;gap:10px;margin:18px 0 0;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.ck input{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;padding:0;flex:none;border:1.5px solid #CFC9BE;border-radius:6px;background:#fff}
 .ck input:checked{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--ink)}
-.ck input:focus{box-shadow:0 0 0 3px #EEEBE4}
-.err:empty{min-height:0;margin:0}
-.wrap{width:min(880px,94vw);display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:32px;overflow:hidden;
-  box-shadow:0 1px 2px rgba(60,50,30,.05),0 30px 70px -34px rgba(60,50,30,.3)}
-.wrap .box{width:auto;box-shadow:none;border-radius:0;padding:44px 40px 38px}
-.hero{background:var(--ink);color:#fff;padding:44px 40px;display:flex;flex-direction:column;position:relative;overflow:hidden;
-  background-image:radial-gradient(rgba(255,255,255,.09) 1.1px,transparent 1.3px);background-size:18px 18px}
-.hero .brand{font:900 30px/1 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.03em;position:relative;align-self:flex-start}
-.hero .brand::after{content:"";position:absolute;right:-11px;top:-4px;width:9px;height:9px;border-radius:3px;background:var(--yellow)}
-.hero .big{margin-top:auto;font:800 34px/1.25 -apple-system,"PingFang SC",sans-serif;letter-spacing:-.02em}
-.hero .sub{margin-top:12px;font-size:14px;line-height:1.7;color:#B9B4AA}
-.crew{display:flex;margin-top:26px}
-.crew img{width:46px;height:46px;border-radius:15px;border:3px solid var(--ink);margin-left:-10px;background:#2a2a2a}
-.crew img:first-child{margin-left:0}
-.crew .n{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;border:3px solid var(--ink);margin-left:-10px;background:var(--yellow);color:var(--ink);font-weight:800;font-size:13px}
-.wrap .box h1{font-size:26px}.wrap .box h1::after{display:none}
-@media (max-width:720px){.wrap{grid-template-columns:1fr}.hero{padding:30px 26px 26px}.hero .big{margin-top:34px;font-size:26px}.crew{margin-top:18px}.wrap .box{padding:30px 26px}}
+.foot{margin-top:auto;padding-top:30px;font-size:12px;color:var(--faint);text-align:center}
+@media (max-width:860px){
+  .wrap{grid-template-columns:1fr}
+  .hero{padding:28px 24px 10px}.big{margin-top:36px;font-size:40px}.sub{font-size:14.5px}
+  .stage{display:none}.hero{padding-bottom:26px}
+  .side{border-radius:30px 30px 0 0;padding:34px 24px 30px;justify-content:flex-start}
+}
 </style></head><body><div class="wrap"><div class="hero"><div class="brand">ccim</div>
-<div class="big">你的 AI 员工<br>都在这里等你</div><div class="sub">电脑上、手机上、飞书和微信里，<br>接着和它们聊，看它们干了什么。</div>
-<div class="crew"><img src="/avatars/26-whale.webp" alt=""><img src="/avatars/10-guardian.webp" alt=""><img src="/avatars/20-otter.webp" alt=""><img src="/avatars/05-researcher.webp" alt=""><img src="/avatars/16-sprout.webp" alt=""><img src="/avatars/23-koala.webp" alt=""></div></div>
-<div class="box">__BODY__</div></div><script>
+<div class="big">让 AI 员工<br><em>替你干活</em>。</div>
+<div class="sub">在电脑、手机、飞书和微信里接着聊，<br>回来时看一眼，就知道它们做到哪了。</div>
+<div class="stage" aria-hidden="true">
+ <div class="c c1"><img src="/avatars/26-whale.webp" alt=""><div><b>整理本周的需求清单</b><div class="l"><span class="y"><i></i>在干活</span><span class="k">读取 需求.md</span></div></div></div>
+ <div class="c c2"><img src="/avatars/04-writer.webp" alt=""><div><b>公众号初稿写好了</b><div class="l"><span class="g">等你看</span>写作助手 · 刚刚</div></div></div>
+ <div class="c c3"><div class="n">12<small>件事今天做完</small></div></div>
+</div></div>
+<div class="side"><div class="box">__BODY__</div></div></div><script>
 async function post(path, body){
   const r = await fetch(path, {method:"POST", headers:{"X-CCIM":"1","Content-Type":"application/json"}, body:JSON.stringify(body)});
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "出错了"); return d;
@@ -595,7 +622,7 @@ async function post(path, body){
 __SCRIPT__
 </script></body></html>"""
 
-LOGIN_BODY = """<h1>登录</h1><p>用你的账号和密码登录。</p>
+LOGIN_BODY = """<h1>欢迎回来</h1><p>登录后接着和你的 AI 员工干活。</p>
 <form id="f"><div id="nmbox"><label for="nm">账号</label><input id="nm" autocomplete="username" autocapitalize="off"></div>
 <label for="pw">密码</label><input id="pw" type="password" autocomplete="current-password">
 <div id="cb" hidden><label for="code">手机验证器上的 6 位动态码</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">

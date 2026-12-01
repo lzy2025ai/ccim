@@ -4259,7 +4259,7 @@ function onEvent(ev){
     if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) markSeen(ev.chat, true);
     if (ev.type === "bg") {               // 后台任务开始、结束、走到下一步（#271）
       const c = chatById(ev.chat);
-      if (c) { const n = (c.bg || []).length; c.bg = ev.tasks; if (n !== ev.tasks.length) renderList(); }
+      if (c) { const n = (c.bg || []).length; c.bg = ev.tasks; if (n !== ev.tasks.length) { renderList(); drawAttention(); if (current.view === "board") renderBoard(true); } }
       if (detail && detail.id === ev.chat) { detail.bg = ev.tasks; drawThread(); }
     }
     if (ev.type === "brief") { const c = chatById(ev.chat); if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; renderList(); } }
@@ -6825,6 +6825,9 @@ const isTop = c => !c.mention_of && !c.side_of && !c.project && (!c.schedule || 
 const onBoard = c => isTop(c) || !!(c.mention_of && c.direct);
 // 定时任务发起的那一轮（#447）：任务面板和角标都不算，等批准的照常提示；结果在侧栏「定时」的红点里
 const schedTurn = c => !!c.sched_turn && c.attention !== "ask";
+// 一轮答完、后台还有任务在跑的（#646）：跑完会接着回复，算在干活，不进「等你处理」；等批准、出错停下的照旧等你
+const bgRun = c => !working(c) && !!(c.bg || []).length && c.attention !== "ask" && c.attention !== "err";
+const busyNow = c => (working(c) && !c.attention || bgRun(c)) && !schedTurn(c);   // 任务面板「正在干活」、角标同一口径
 // 正开着的对话（网页在前台）回答完了就算看过，不进「等你处理」（#88）
 // 切到任务面板等别的页面时 detail 还留着，要看路由上是不是正显示着这个对话（#92）
 const viewing = id => !!detail && detail.id === id && document.visibilityState === "visible"
@@ -6839,7 +6842,7 @@ addEventListener("visibilitychange", seeOpen);
 function waiting(){ return (S.chats || []).filter(c => onBoard(c) && c.attention && !schedTurn(c) && isOpen(c)); }
 // 对话列表顶上的大数字（#608）：和任务面板角标同一口径
 function busyCount(){
-  const work = (S.chats || []).filter(c => onBoard(c) && working(c) && !c.attention && !schedTurn(c));
+  const work = (S.chats || []).filter(c => onBoard(c) && busyNow(c));
   return new Set(work.flatMap(c => { const ids = crewIds(c); return ids.length ? ids : [c.id]; })).size;
 }
 function chatStats(){
@@ -6852,7 +6855,7 @@ function drawAttention(){
   feedBadgeSync();
   const cst = $("#chat-stats"); if (cst) { const h = chatStats(); if (cst.innerHTML !== h) cst.innerHTML = h; }
   const n = waiting().length, b = $("#nav-board-n");
-  const work = (S.chats || []).filter(c => onBoard(c) && working(c) && !c.attention && !schedTurn(c));   // 和任务面板「正在干活」同一口径
+  const work = (S.chats || []).filter(c => onBoard(c) && busyNow(c));   // 和任务面板「正在干活」同一口径
   if (b) {
     // 有在干活的只显示干活（数字是在干活的 Agent 个数），没有了才显示等你处理（#557）
     const busy = new Set(work.flatMap(c => { const ids = crewIds(c); return ids.length ? ids : [c.id]; })).size;
@@ -6908,7 +6911,7 @@ const REASON = {ask: ["等你批准", "ask"], err: ["出错停下了", "err"]};
 // 等你处理（#390）：回答过、没在干活、没标完成的都在，看过也不走；定时任务的对话你没在里面说过话的不算（后台给 answered）。
 // 没升级的电脑不给 answered（#413）：有回答摘要、不是定时任务的按回答过算
 // 等批准的多半还在干活（这一轮停在批准上），不受「没在干活」限制，不然两栏都不显示它；定时任务发起的那一轮不算（#447）
-const isOpen = c => !c.archived && (c.attention === "ask" || (!working(c) && !schedTurn(c) && (c.attention === "err"
+const isOpen = c => !c.archived && (c.attention === "ask" || (!working(c) && !bgRun(c) && !schedTurn(c) && (c.attention === "err"
   || (c.answered ?? (!!c.attention || !c.schedule && !!c.brief)))));
 const openAt = c => c.created || c.last_active || "";
 function openAge(c){                  // 开了多久
@@ -6934,6 +6937,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
     : plain ? (a ? a.name : c.title)
     : c.ask && !c.ask.startsWith("/") ? c.ask : c.title;                   // 最后一句是斜杠命令时用标题
   const prog = plain ? esc(c.brief)
+    : kind === "work" && bgRun(c) ? `<span class="working"><span class="spin"></span>后台 ${c.bg.length} 个任务在跑</span>${c.bg[0].desc ? `<span class="kbd bdoing">${esc(c.bg[0].desc)}</span>` : ""}`
     : kind === "work" && c.stall ? `<span class="working stuck">${stallText(c.stall, true)}</span>`
     : kind === "work" ? (many > 1 ? `<span class="working"><span class="spin"></span>${esc(`等 ${many} 人在干活`)}</span>`
       : `<span class="working"><span class="spin"></span>在干活</span>${doing ? `<span class="kbd bdoing">${esc(doing)}</span>` : ""}`)
@@ -7504,7 +7508,7 @@ async function renderBoard(quick){
   const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
   const wait = tops.filter(isOpen).sort((a, b) => rank(a) - rank(b)
     || (old ? cmp(openAt(a), openAt(b)) : cmp(b.last_active || "", a.last_active || "")));
-  const work = tops.filter(c => working(c) && !c.attention && !schedTurn(c)).sort((a, b) => (b.pin != null) - (a.pin != null));
+  const work = tops.filter(busyNow).sort((a, b) => (b.pin != null) - (a.pin != null));
   const st = boardStats || {heat: {}, agents: {}};
   const ags = Object.entries(st.agents || {}).filter(([id, v]) => agentOf(id) && v[agTab]).sort((a, b) => b[1][agTab] - a[1][agTab]).slice(0, 6);
   const maxT = Math.max(1, ...ags.map(([, v]) => v[agTab]));

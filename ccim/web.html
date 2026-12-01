@@ -3166,7 +3166,12 @@ html.embed .send{width:36px;height:36px}
   body.doc-open .main{margin-right:12px}
   body.doc-open .toc{display:none}   /* 右边开着文件或侧边对话时对话区变窄，章节先收起，输入框也不再给章节让位 */
   body.doc-open .ws-convo.toc-on .composer{margin-left:auto;margin-right:auto;width:100%}
-  .sd-drag{left:-10px}
+  .sidepane{overflow:visible}   /* 圆角卡片不能裁掉左边缘外的拖动条（#638 第二轮）；圆角由里面的内容自己裁 */
+  .sidepane .sd-body{border-radius:0 0 26px 26px;overflow:hidden}
+  .sd-drag{left:-12px;width:12px}
+  .sd-drag::before{content:"";position:absolute;left:4px;top:50%;width:4px;height:44px;margin-top:-22px;border-radius:4px;background:#D3CEC4;opacity:0;transition:opacity .15s}
+  .sd-drag:hover::before,body.sd-dragging .sd-drag::before{opacity:1;background:var(--ink)}
+  .sd-drag:hover::after,body.sd-dragging .sd-drag::after{display:none}
 }
 @media (min-width:761px) and (max-width:1279px){.docpane{border-left:0;box-shadow:-18px 0 50px -20px rgba(60,50,30,.35)}}
 .doc-top{padding:12px 14px 12px 16px;gap:8px;border-bottom-color:var(--line);min-height:60px}

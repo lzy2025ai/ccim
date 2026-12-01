@@ -303,7 +303,7 @@ class WebChannel(Channel):
         self.events.publish(ev)
 
     def shown_in(self, chat_id):
-        """定时任务另开会话跑的对话（#632，s-<任务>-fresh）：过程、回答、文件、卡片都记到建任务的那个对话里。
+        """定时任务另开会话跑的对话（#632，s-<任务>-<运行>）：过程、回答、文件、卡片都记到建任务的那个对话里。
         别的对话就是它自己。上下文占用、后台任务这些属于会话自己的，不转。"""
         if not str(chat_id).startswith("s-") or not getattr(self, "platform", None):
             return chat_id

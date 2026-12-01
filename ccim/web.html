@@ -6229,17 +6229,19 @@ function pickFiles(e){
 async function addFiles(list, k = draftKeys.input, machine = ctxMachine){   // k、machine：放进哪个对话（语音转文字失败时录音放回开始录音的那个对话）
   for (const file of list){
     const f = {name: file.name || "粘贴的图片.png"};
-    const image = (file.type || "").startsWith("image/") || isImg(f.name);
+    const odd = /\.(tiff?|heic|heif)$/i.test(f.name);   // 浏览器多半画不出来：等电脑转好一份再显示（#640）
+    const image = !odd && ((file.type || "").startsWith("image/") || isImg(f.name));
     if (image) f.url = URL.createObjectURL(file);
     if (k === draftKeys.input) { pendingFiles.push(f); drawPending(); }
     try {
       const r = await fetch("/api/upload", {method: "POST", headers: {"X-CCIM": "1", "X-Name": encodeURIComponent(f.name), ...remoteHeader(machine)}, body: file});
       const d = await r.json(); if (!r.ok) throw new Error(d.error || "上传失败");
-      Object.assign(f, d);
+      const {view, ...orig} = d;
+      Object.assign(f, orig);
       if (image) f.thumb = await thumbOf(file);
       if (!pendingFiles.includes(f) && k === draftKeys.input) pendingFiles.push(f);   // 传的时候离开过又回来了
-      if (pendingFiles.includes(f)) saveFiles();
-      else if (k) putFiles(k, [...storedFiles(k), f]);   // 传完时在别的对话里：记到原来那个对话名下
+      if (pendingFiles.includes(f)) { if (view) pendingFiles.splice(pendingFiles.indexOf(f), 0, view); saveFiles(); }   // 转好的放在原文件前面，原文件照样发
+      else if (k) putFiles(k, [...storedFiles(k), ...(view ? [view] : []), f]);   // 传完时在别的对话里：记到原来那个对话名下
     } catch (e) { pendingFiles = pendingFiles.filter(x => x !== f); toast(`${f.name} 没传上：${e.message}`); }
     drawPending(); drawComposerState();
   }

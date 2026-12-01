@@ -615,6 +615,32 @@ def app_bind(app_id, agent, acct=None):
     registry.set_global(app_agents=m or None)
     return {"bound": agent or None}
 
+def viewable_copy(key, name):
+    """TIFF、HEIC 浏览器多半显示不了（#640）：用 macOS 自带的 sips 转一份 PNG / JPG 放在旁边，带一张小缩略图给输入框显示。
+    转不了（不是 macOS、文件坏了）返回 None，照旧当普通文件。多页 TIFF 只转第一页。"""
+    ext = os.path.splitext(name)[1].lower()
+    fmt = {".tif": "png", ".tiff": "png", ".heic": "jpeg", ".heif": "jpeg"}.get(ext)
+    if not fmt or not shutil.which("sips"):
+        return None
+    new_name = os.path.splitext(name)[0] + (".png" if fmt == "png" else ".jpg")
+    dst = os.path.splitext(key)[0] + (".png" if fmt == "png" else ".jpg")
+    thumb = dst + ".thumb.jpg"
+    try:
+        subprocess.run(["sips", "-s", "format", fmt, key, "--out", dst], capture_output=True, timeout=60, check=True)
+        subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "240", dst, "--out", thumb], capture_output=True, timeout=30, check=True)
+        with open(thumb, "rb") as f:
+            data = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
+        return {"key": dst, "name": new_name, "size": os.path.getsize(dst), "thumb": data}
+    except Exception:
+        log.warning("转不了 %s", name, exc_info=True)
+        if os.path.exists(dst):
+            os.remove(dst)
+        return None
+    finally:
+        if os.path.exists(thumb):
+            os.remove(thumb)
+
+
 class Platform:
     def __init__(self, home, entry):
         self.home, self.entry = home, entry
@@ -3877,7 +3903,11 @@ def _handler(pf):
             if left > 0:
                 os.remove(key)
                 raise Problem("文件没传完，再试一次。")
-            return {"key": key, "name": name, "size": n}
+            out = {"key": key, "name": name, "size": n}
+            view = viewable_copy(key, name)
+            if view:
+                out["view"] = view
+            return out
 
         def _voice(self, q):
             n = int(self.headers.get("Content-Length") or 0)

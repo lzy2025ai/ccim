@@ -3118,6 +3118,30 @@ html.embed .send{width:36px;height:36px}
   .dv-try{margin-left:0}
 }
 
+/* ---- 对话右侧的群聊面板（#628）：浅灰底，群聊说明和成员各一张白卡片；写一段、拉人是小胶囊，移出鼠标移上去才出现 ---- */
+.gpanel{background:#F6F4F0;border-left:0;padding:16px 14px;display:flex;flex-direction:column;gap:12px}
+.gpanel .gp-top{margin:0 0 2px 4px}
+.gpanel .gp-top b{font:800 16px/1.3 var(--sans)}
+.gpanel .gp-top .icon-btn{width:32px;height:32px;border-radius:50%;background:#fff;border:1.5px solid #E2DED6;color:var(--ink)}
+.gpanel .gp-top .icon-btn svg{width:12px;height:12px}
+.gp-sec{background:#fff;border-radius:20px;padding:12px 14px 8px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.gpanel h3{font:800 14px/1.3 var(--sans);margin:0 0 8px;gap:8px;justify-content:flex-start}
+.gpanel h3 .n{font-weight:700;color:var(--faint);font-size:12.5px}
+.gpanel h3 .link{margin-left:auto;font:700 12px var(--sans);color:var(--ink);text-decoration:none;border:1.5px solid #E2DED6;border-radius:999px;padding:2px 11px;box-shadow:0 2px 0 #E9E5DD;background:#fff}
+.gpanel h3 .link:hover{border-color:#CFC9BE}
+.gdesc{background:none;padding:0;margin:0 0 6px;font-size:13.5px;color:#3a3833}
+.gp-sec>p.muted{margin:0 0 6px!important;font-size:13px!important;line-height:1.65}
+.gmem{padding:9px 0;gap:11px;position:relative}
+.gmem+.gmem::before{content:"";position:absolute;left:46px;right:0;top:0;border-top:1px solid var(--line)}
+.gmem>.seal,.gmem>.pav{width:36px;height:36px;border-radius:12px;flex:none}
+.gmem .title{font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.gmem .sub{font-size:12px;margin-top:2px;display:flex;align-items:center;gap:8px;font-weight:500}
+.owner{font-size:11px;font-weight:700;padding:0 7px;line-height:18px;border-radius:6px;background:var(--yellow);color:var(--ink);flex:none}
+.gmem .danger-link{font-size:12px;font-weight:700;color:var(--bad);text-decoration:none;border-radius:999px;padding:3px 10px;opacity:0;transition:opacity .15s}
+.gmem:hover .danger-link,.gmem .danger-link:focus-visible{opacity:1}
+.gmem .danger-link:hover{background:#FFE3DD}
+@media (hover:none){.gmem .danger-link{opacity:1}}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}
@@ -5164,11 +5188,11 @@ function groupPanel(c){
   const ppl = pv ? [person(pv.creator, `<span class="owner">建群</span>`), ...pv.people.map(p => person(p, p.state === "invited" ? `<span class="muted" style="font-size:12px">等对方同意</span>` : ""))] : [];
   return `<aside class="gpanel">
     <div class="gp-top"><b>群聊</b><button class="icon-btn" aria-label="收起" title="收起" onclick="toggleGroup(false)">${ICON.x}</button></div>
-    ${c.agent && ms.length ? `<h3>群聊说明 ${boss ? `<button class="link" onclick="editNote()">${c.note ? "编辑" : "写一段"}</button>` : ""}</h3>
-    ${c.note ? `<div class="gdesc">${esc(c.note)}</div>` : boss ? `<p class="muted" style="font-size:13px;margin:0 0 20px">这个群在做什么、有什么约定。群里每个 Agent 回答时都会照着做。</p>` : ""}` : ""}
-    ${ppl.length ? `<h3>人 ${hs.length} <button class="link" onclick="pullMenu(event)">拉人</button></h3>${ppl.join("")}` : ""}
-    ${c.agent ? `<h3>Agent ${ms.length + 1} ${ppl.length || notCreator() ? "" : `<button class="link" onclick="pullMenu(event)">拉人</button>`}</h3>
-    ${row(c.agent, true)}${ms.map(m => row(m, false)).join("")}` : ""}</aside>`;
+    ${c.agent && ms.length ? `<div class="gp-sec"><h3>群聊说明 ${boss ? `<button class="link" onclick="editNote()">${c.note ? "编辑" : "写一段"}</button>` : ""}</h3>
+    ${c.note ? `<div class="gdesc">${esc(c.note)}</div>` : boss ? `<p class="muted">这个群在做什么、有什么约定。群里每个 Agent 回答时都会照着做。</p>` : ""}</div>` : ""}
+    ${ppl.length ? `<div class="gp-sec"><h3>人<span class="n">${hs.length}</span><button class="link" onclick="pullMenu(event)">拉人</button></h3>${ppl.join("")}</div>` : ""}
+    ${c.agent ? `<div class="gp-sec"><h3>Agent<span class="n">${ms.length + 1}</span>${ppl.length || notCreator() ? "" : `<button class="link" onclick="pullMenu(event)">拉人</button>`}</h3>
+    ${row(c.agent, true)}${ms.map(m => row(m, false)).join("")}</div>` : ""}</aside>`;
 }
 async function pullMenu(e){
   const c = detail, home = ctxMachine || S.me, anchor = {currentTarget: e.currentTarget, stopPropagation(){}};

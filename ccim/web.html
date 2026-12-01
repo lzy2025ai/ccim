@@ -2396,12 +2396,10 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 }
 .nbadge,.ucount{background:var(--yellow);color:var(--ink);font-weight:800;box-shadow:none}
 .nbadge.work{background:var(--yellow);color:var(--ink)}
-/* 任务面板角标（#648）：黄底加一圈一明一暗的黑虚线 = 在干活；红底 = 有新回答；在干活时还有新回答的，右上角多一个红点 */
+/* 任务面板角标（#648）：黄底加一圈一明一暗的黑虚线 = 在干活；没有在干活时红底 = 有新回答 */
 .nbadge.work .ring{inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px)}
 .nbadge.work .ring rect{stroke:var(--ink);rx:10.25px;ry:10.25px}
 .nbadge.fresh{background:var(--zhu);color:#fff}
-.nbadge.work.fresh::after{content:"";position:absolute;top:-4px;right:-4px;width:7px;height:7px;border-radius:50%;background:var(--zhu);box-shadow:0 0 0 1.5px var(--paper)}
-.nbadge.work.fresh{background:var(--yellow);color:var(--ink)}
 .nbadge.work.stuck .ring rect{stroke:var(--stuck);stroke-dasharray:none}
 .nbadge.work.stuck{background:var(--stuck);color:#fff}
 /* 标题统一粗体无衬线 */
@@ -6862,11 +6860,11 @@ function drawAttention(){
   const n = waiting().length, b = $("#nav-board-n");
   const work = busyChats();
   if (b) {
-    // 有在干活的显示在干活的对话条数（和面板「正在干活」同一个数），同时有新回答的加个红点；没有在干活的显示几条新回答（#557、#648）
+    // 有在干活的只显示在干活的对话条数（和面板「正在干活」同一个数）；没有在干活的显示几条新回答（#557、#648）
     const busy = work.length;
     const k = busy || n;
     b.hidden = !k;
-    b.className = "nbadge" + (busy ? " work" : "") + (n ? " fresh" : "") + (busy && work.some(c => c.stall) ? " stuck" : "");
+    b.className = "nbadge" + (busy ? " work" : "") + (!busy && n ? " fresh" : "") + (busy && work.some(c => c.stall) ? " stuck" : "");
     b.innerHTML = (k > 99 ? "99+" : k) + (busy ? `<svg class="ring" aria-hidden="true"><rect/></svg>` : "");
     b.parentElement.title = [busy ? `${busy} 条对话在干活` : "", n ? `${n} 条新回答` : ""].filter(Boolean).join(" · ");
   }

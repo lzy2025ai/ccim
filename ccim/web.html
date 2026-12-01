@@ -3158,6 +3158,55 @@ html.embed .send{width:36px;height:36px}
 .gmem .danger-link:hover{background:#FFE3DD}
 @media (hover:none){.gmem .danger-link{opacity:1}}
 
+/* ---- 右侧的文件预览、侧边对话（#638）：电脑上是浮在点阵底上的白色大卡片，和对话区一样；标签、按钮跟全站一致 ---- */
+@media (min-width:1280px){
+  .docpane{top:12px;right:12px;bottom:12px;border-left:0;border-radius:26px;overflow:hidden;box-shadow:0 1px 2px rgba(60,50,30,.05)}
+  body.doc-open .app{margin-right:calc(var(--doc-w) + 12px)}
+  body.doc-open .docpane{box-shadow:0 1px 2px rgba(60,50,30,.05)}
+  body.doc-open .main{margin-right:12px}
+  body.doc-open .toc{display:none}   /* 右边开着文件或侧边对话时对话区变窄，章节先收起，输入框也不再给章节让位 */
+  body.doc-open .ws-convo.toc-on .composer{margin-left:auto;margin-right:auto;width:auto}
+  .sd-drag{left:-10px}
+}
+@media (min-width:761px) and (max-width:1279px){.docpane{border-left:0;box-shadow:-18px 0 50px -20px rgba(60,50,30,.35)}}
+.doc-top{padding:12px 14px 12px 16px;gap:8px;border-bottom-color:var(--line);min-height:60px}
+.doc-top .nm{font-weight:800;font-size:15px}
+.doc-top .nm .dot{background:#E5484D}
+.doc-top>.icon-btn,.doc-top>a.icon-btn{width:34px;height:34px;border-radius:50%;border:1.5px solid #E2DED6;background:#fff;color:var(--ink);flex:none}
+.doc-top>.icon-btn svg{width:14px;height:14px}
+.doc-top .vbtn{border-radius:999px;background:#F3F0EA;font-weight:700;color:#5f5b53;padding:5px 11px}
+.doc-top .vbtn:hover{background:#ECE8E0;color:var(--ink)}
+.doc-top .vbtn.on{color:#fff;background:var(--ink)}
+.doc-top .seg.mini{padding:3px}
+.doc-top .seg.mini button{padding:4px 12px;font-size:12.5px;font-weight:700}
+.doc-top .btn.primary{padding:6px 16px}
+.doc-old{background:#FFF6D6;border-radius:14px;margin:10px 14px 0;padding:8px 12px;font-weight:600}
+.wx-bar{padding:10px 16px;gap:8px}
+.wx-bar .wx-lb{font-weight:700;color:var(--muted);font-size:12.5px}
+.wx-bar .select{border-radius:999px;font-weight:700}
+/* 侧边对话：顶上的标签是一个个胶囊，当前的黑底 */
+.sd-head{padding:10px 10px 8px 12px;gap:6px}
+.sd-head.scrolled::after{left:12px;right:12px}
+.sd-tabs{gap:4px;background:var(--track);border-radius:999px;padding:3px;flex:0 1 auto;max-width:calc(100% - 110px);margin-right:auto}
+.sd-tab{border-radius:999px;min-width:0;max-width:160px;color:#77736b}
+.sd-tab:hover{background:rgba(255,255,255,.6);color:var(--ink)}
+.sd-tab.on{background:var(--ink);color:#fff}
+.sd-tab>button[role=tab]{padding:5px 4px 5px 12px;font-size:12.5px;font-weight:700}
+.sd-tab:not(:has(.sd-x))>button[role=tab],.sd-tab:not(.on):not(:hover)>button[role=tab]{padding-right:12px}
+.sd-tab.on .sd-x{color:#bdb8ae}
+.sd-tab.on .sd-x:hover{background:rgba(255,255,255,.15);color:#fff}
+.sd-x{border-radius:50%;width:20px;height:20px}
+.sd-tab:not(.on):not(:hover) .sd-x{display:none}
+.sd-head>.icon-btn{width:32px;height:32px;border-radius:50%;color:var(--ink)}
+.sd-head>.icon-btn:hover{background:#F3F0EA}
+.sd-head>.icon-btn svg{width:15px;height:15px}
+.sd-drag:hover::after,body.sd-dragging .sd-drag::after{background:var(--ink);opacity:.25;border-radius:2px}
+/* 侧边对话、助理还没聊过时的几句建议：白色圆角卡片，和 Skill 助手的一样 */
+.pk-empty h3{font:800 18px/1.4 var(--sans);letter-spacing:-.01em}
+.pk-sugg{border-top:0;display:flex;flex-direction:column;gap:8px}
+.pk-sugg button{border:1.5px solid #E5E1D9;border-bottom-width:1.5px;border-radius:14px;padding:10px 14px;background:#fff;box-shadow:0 2px 0 #ECE8E0;font-weight:600;color:var(--ink)}
+.pk-sugg button:hover{border-color:var(--ink)}
+
 /* ---- 卡片总览页（AI 员工、共享 Skill 等）：不要外面那层白底板，白卡片直接放在点阵底上（#612） ---- */
 @media (min-width:761px){
   .app.cards .main:has(>.overview),.app.cards .main:has(>.sk-shell){background:transparent;box-shadow:none}

@@ -648,15 +648,20 @@ def _before_restart(path):
     registry.write_state(path, **changes)
 
 
+RESUME = ("[刚才这一轮被 ccim 重启打断了，现在重启好了，接着做原来的事。"
+          "先看一眼刚才做到哪了（文件、命令的结果），不要从头重来；做完照常把结果写清楚]")
+
+
 def after_restart_note(path):
-    """重启后的新进程调用：[(对话, 要说的话)]。发起重启的那个对话：等各个进程都起来（最多 2 分钟）再说结果。"""
+    """重启后的新进程调用：(要接着做的对话, [(对话, 要说的话)])。被打断的对话交给调用方唤醒（#644）；
+    发起重启的那个对话：等各个进程都起来（最多 2 分钟）再说结果。"""
     st = registry.read_state(path)
     cut, rep = st.get("restart_cut") or {}, st.get("restart_report")
     if not cut and not rep:
-        return []
+        return [], []
     registry.write_state(path, restart_cut=None, restart_report=None)
-    out = [(cid, "上一轮被 ccim 重启打断了，没做完。要接着做就跟它说一声。") for cid in cut.get("chats") or []
-           if not rep or cid != rep.get("chat")]
+    resume = [cid for cid in cut.get("chats") or [] if not rep or cid != rep.get("chat")]
+    out = []
     if rep:
         from . import daemon
         deadline = time.monotonic() + 120
@@ -670,7 +675,7 @@ def after_restart_note(path):
         lines = [f"- {proc_label(p)}" + (f"在线，运行的是{describe(s.get('python'))}{'（新版本没起来，先用它顶上）' if s.get('fallback') else ''}"
                                                 if p in ok else "还没起来，用 ccim show 看看") for p, s in rows]
         out.append((rep["chat"], f"已{rep.get('label') or '重启'}：\n" + "\n".join(lines)))
-    return out
+    return resume, out
 
 
 def _prune():

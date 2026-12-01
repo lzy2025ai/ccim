@@ -30,9 +30,24 @@ def _logging(mode):
     logging.getLogger("Lark").propagate = False   # 飞书 SDK 自己会打一遍，别再转给根日志重复打
 
 
-async def _after_restart(path, channel, log):
+RESUME_GAP = 5                                # 被打断的对话一个个错开唤醒（#644）
+
+
+async def _after_restart(path, channel, bridge, log):
     try:
-        notes = await asyncio.to_thread(runtime.after_restart_note, path)
+        resume, notes = await asyncio.to_thread(runtime.after_restart_note, path)
+        for i, cid in enumerate(resume):      # 被重启打断的：接着做（#644）
+            if i:
+                await asyncio.sleep(RESUME_GAP)
+            try:
+                if not await bridge.resume_cut(cid):
+                    continue
+            except Exception:
+                log.warning("没能接着做（%s）", cid, exc_info=True)
+                try:
+                    await channel.send_text(getattr(channel, "outer", lambda c: c)(cid), "上一轮被 ccim 重启打断了，没做完。要接着做就跟它说一声。")
+                except Exception:
+                    pass
         for cid, text in notes:
             try:
                 await channel.send_text(getattr(channel, "outer", lambda c: c)(cid), text)
@@ -93,7 +108,7 @@ async def _serve(path, entry, secret, mode):
     if entry.get("claim_code"):
         log.info("先在飞书里私聊「%s」，发送 %s 认领这个机器人。", name, entry["claim_code"])
     if entry.get("kind") != "weixin":         # 重启前没做完的对话、发起重启的对话：说一声（#136；微信主动发的消息可能被丢，不发）
-        asyncio.create_task(_after_restart(path, channel, log))
+        asyncio.create_task(_after_restart(path, channel, bridge, log))
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

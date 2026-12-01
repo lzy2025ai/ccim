@@ -2978,8 +2978,6 @@ class Platform:
         if cid.startswith("x:") or src == "earlier":
             return self._fork_history(cid, index)
         m = self.meta(cid)
-        if m.get("busy"):
-            raise Problem("等它这一轮做完再分叉。")
         rows = self.channel.logs.read(cid)
         index = self._locate(rows, index, at, "answer")
         if not isinstance(index, int) or not 0 <= index < len(rows) or rows[index].get("type") != "answer":
@@ -2988,7 +2986,11 @@ class Platform:
         last = max(i for i, r in enumerate(rows) if r.get("type") == "answer")
         fork = rows[index].get("fork") or {}
         sid = m.get(registry.sid_key(base))
-        if index == last and sid:
+        busy = bool(m.get("busy"))
+        # 执行中（#634）：只能按记下的位置分（Claude Code），不能「接到最新」，否则会带上正在做的这一轮
+        if busy and (base == "codex" or not fork.get("at")):
+            raise Problem("等它这一轮做完再分叉。")
+        if index == last and sid and not busy:
             at = None if base == "codex" else fork.get("at")
         elif fork.get("at") and base != "codex":
             sid, at = fork.get("sid") or sid, fork["at"]

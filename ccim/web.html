@@ -4242,7 +4242,7 @@ function onEvent(ev){
         if (wk) deskCardSwap(wk, detail.log[i]); else drawThread();   // 总台：派活卡片更新只换这一张（#564）
         if (ev.type === "file" || ev.type === "edit") docChanged(rec, ev.chat);
         if (ev.type === "app") openAppPane(rec.app, rec.mid || ownerOf(ev.chat) || ctxMachine);
-        if (ev.type === "answer") wsAnswer(rec);
+        if (ev.type === "answer") { wsAnswer(rec); rewindSoon(); }
       }
     }
     if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) markSeen(ev.chat, true);
@@ -4782,6 +4782,19 @@ function msgTime(ts){
   return `<span class="msg-time">${day}${hm(ts)}</span>`;
 }
 const timeActs = r => r.at && !r.sending ? `<div class="msg-acts">${msgTime(r.at)}</div>` : "";
+// 哪些消息能退回是打开对话时后台算的；一轮结束（回答、停止、出错）后重新取一次，刚发的消息不刷新页面也能退回（#630）
+function rewindSoon(){
+  clearTimeout(window._rwt);
+  window._rwt = setTimeout(async () => {
+    const d = detail;
+    if (!d || !d.id || d.id.startsWith("x:")) return;
+    let nd;
+    try { nd = await api(`/api/chat?id=${encodeURIComponent(d.id)}`); } catch { return; }
+    if (detail !== d || !nd || (nd.log || []).length !== d.log.length) return;   // 期间又来了新记录：下标对不上，等下一轮
+    d.rewind = nd.rewind || {};
+    drawThread();
+  }, 400);
+}
 let rewindFiles = true;
 let rewindHas = false;
 async function rewindAt(i){

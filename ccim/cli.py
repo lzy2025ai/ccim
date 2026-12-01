@@ -898,10 +898,11 @@ def cmd_schedule(args):
             raise SystemExit('用法：ccim schedule add "每次要做的事" --name 名字 --every 30m（或 --at 09:00）')
         target, deliver = _sched_target(args)
         f = dict(_sched_fields(args), target=target, deliver=deliver, quiet=not args.always_reply,
-                 session="new" if args.new_session else "same")
+                 session="same" if args.same_session else "new")
         sid = _platform_api("/api/schedule/save", {"id": None, "fields": f})["id"]
         s = _platform_api(f"/api/schedule?id={sid}")
-        where = ("到点后在这个对话里交给你" if target["kind"] == "chat" else
+        where = (("到点后在这个对话里交给你" if args.same_session else "到点后另开一个会话做，过程和结果显示在这个对话里")
+                 if target["kind"] == "chat" else
                  "到点后交给这个 Agent" + ("，结果私聊发回来" if deliver else "，结果在网页的定时任务页"))
         print(f"建好了：「{s['name']}」（编号 {sid}），{_sched_freq(s)}，下一次 {_sched_when(s.get('next_run'))}。{where}"
               + ("；没有值得说的就不会出声。" if f["quiet"] else "。"))
@@ -1192,7 +1193,7 @@ def parser():
     s.add_argument("--result", metavar="任务编号", help="取之前 --no-wait 派的任务的结果")
     s.set_defaults(fn=cmd_ask)
     s = sub.add_parser("schedule", help="定时任务（给 agent 用）：add 建、list 列、pause / resume / delete / run 编号",
-                       description="在网页平台建定时任务。在网页对话里建的，到点后回到这个对话里交给你；"
+                       description="在网页平台建定时任务。在网页对话里建的，到点后另开一个会话做，结果显示在这个对话里；"
                                    "在飞书、微信里建的，到点后交给这个 Agent，结果私聊发回去。")
     s.add_argument("action", choices=("add", "list", "pause", "resume", "delete", "run"))
     s.add_argument("task", nargs="?", help="add：每次要做的事；pause / resume / delete / run：任务编号")
@@ -1204,7 +1205,9 @@ def parser():
     s.add_argument("--monthly", type=int, help="和 --at 一起：每月几号（1-28）")
     s.add_argument("--date", help="和 --at 一起：只跑一次，哪天（2026-10-23）")
     s.add_argument("--always-reply", action="store_true", help="每次都把结果告诉用户（默认没有值得说的就不出声）")
-    s.add_argument("--new-session", action="store_true", help="交给 Agent 时每次开新对话（默认接着同一个，记得之前跑过的）")
+    s.add_argument("--same-session", action="store_true",
+                   help="每次接着同一个对话的上下文跑，记得之前聊过、跑过的（默认每次新开，只带任务说明，结果照样回到原处）")
+    s.add_argument("--new-session", action="store_true", help=argparse.SUPPRESS)   # 以前的写法，现在就是默认
     s.add_argument("--agent", help="交给哪个 Agent（名字或编号）；不写就是你自己")
     s.add_argument("--all", action="store_true", help="list：列出这台电脑上所有的定时任务")
     s.set_defaults(fn=cmd_schedule)

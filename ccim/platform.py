@@ -302,13 +302,20 @@ class WebChannel(Channel):
             ev["rec_chat"] = rec["chat"]
         self.events.publish(ev)
 
+    def shown_in(self, chat_id):
+        """定时任务另开会话跑的对话（#632，s-<任务>-fresh）：过程、回答、文件、卡片都记到建任务的那个对话里。
+        别的对话就是它自己。上下文占用、后台任务这些属于会话自己的，不转。"""
+        if not str(chat_id).startswith("s-") or not getattr(self, "platform", None):
+            return chat_id
+        return (self.platform.chats().get(chat_id) or {}).get("shown_in") or chat_id
+
     def context(self, chat_id, ctx):
         """答完取到了上下文占用：开着这个对话的网页更新进度圈（#183）。"""
         self._emit(chat_id, {"type": "ctx", "ctx": ctx})
 
     def idle(self, chat_id):
         """这一轮结束的状态已经记下：叫网页再取一次列表。"""
-        self.events.publish({"type": "idle", "chat": chat_id})
+        self.events.publish({"type": "idle", "chat": self.shown_in(chat_id)})
 
     def background(self, chat_id, tasks, moved=False):
         if tasks:
@@ -325,7 +332,7 @@ class WebChannel(Channel):
         else:
             self.progress_of.pop(chat_id, None)
             self.done_steps[chat_id] = dict(snap, done_at=time.monotonic())
-        self._emit(chat_id, {"type": "progress", **snap})
+        self._emit(self.shown_in(chat_id), {"type": "progress", **snap})
 
     async def send_text(self, chat_id, markdown, reply_to=None, uid=None):
         done = self.done_steps.pop(chat_id, None)
@@ -347,9 +354,12 @@ class WebChannel(Channel):
                 rec["changed"] = changed
         else:
             rec = {"type": "note", "text": markdown or ""}
-        self._emit(chat_id, self.logs.append(chat_id, rec))
+        shown = self.shown_in(chat_id)
+        if shown != chat_id:                  # 定时任务另开会话跑的（#632）：记在原对话里，标上是哪个会话答的
+            rec.update(run_chat=chat_id, sched_name=(self.platform.chats().get(chat_id) or {}).get("title") or "")
+        self._emit(shown, self.logs.append(shown, rec))
         if rec["type"] == "answer" and getattr(self, "on_answer", None):
-            self.on_answer(chat_id)
+            self.on_answer(shown)
 
     async def _changed(self, chat_id, done):
         """这一轮 AI 改了工作目录里的哪些文件（#206）：[{path, new}]。"""
@@ -380,7 +390,8 @@ class WebChannel(Channel):
     async def send_card(self, chat_id, card, reply_to=None):
         mid = "card-" + uuid.uuid4().hex[:10]
         self.card_chat[mid] = chat_id
-        self._emit(chat_id, self.logs.append(chat_id, {"type": "card", "id": mid, **card}))
+        shown = self.shown_in(chat_id)
+        self._emit(shown, self.logs.append(shown, {"type": "card", "id": mid, **card}))
         # 群里 @ 它的那一轮弹的确认卡片（#601）：群聊看不到子对话，群里也放一份，不然只能等到超时；
         # 群里还有别的真人时不放，和管理员权限卡片一样
         of = self.group_turn(chat_id)
@@ -392,7 +403,8 @@ class WebChannel(Channel):
     async def update_card(self, message_id, card):
         chat = self.card_chat.get(message_id)
         if chat:
-            self._emit(chat, self.logs.append(chat, {"type": "card", "id": message_id, **card}))
+            shown = self.shown_in(chat)
+            self._emit(shown, self.logs.append(shown, {"type": "card", "id": message_id, **card}))
         of = self.card_group.get(message_id)
         if of:
             self._emit(of, self.logs.append(of, {"type": "card", "id": message_id, **card, "sub": chat}))
@@ -401,12 +413,16 @@ class WebChannel(Channel):
         """在群聊里点子对话放进来的卡片（#601）：交给发卡片的子对话处理。"""
         if self.card_group.get(mid) == cid and self.card_chat.get(mid):
             return self.card_chat[mid]
+        own = self.card_chat.get(mid)         # 定时任务另开会话弹的卡片（#632），显示在原对话里
+        if own and own != cid and self.shown_in(own) == cid:
+            return own
         return cid
 
     async def delete_message(self, message_id):
         pass
 
     async def send_file(self, chat_id, path):
+        chat_id = self.shown_in(chat_id)
         rec = {"type": "file", "path": os.path.realpath(path), "name": os.path.basename(path), "size": os.path.getsize(path)}
         old = docs.prev_snap(self.logs.read(chat_id), path) if docs.kind(path) in ("md", "docx") else None
         snap = docs.snapshot(self.logs.folder, chat_id, path)      # 文档存一份，之后能切换看各版本
@@ -441,6 +457,7 @@ class WebChannel(Channel):
     def _post(self, chat_id, rec):
         """Agent 发的文件、应用、聊天记录：记在它自己的对话里；群里 @ 它的那一轮，群聊里也记一份（#357、#409），
         记下是哪个子对话发的，网页里跟着它的回答排（#380）。"""
+        chat_id = self.shown_in(chat_id)
         self._emit(chat_id, self.logs.append(chat_id, dict(rec)))
         of = self.group_turn(chat_id)
         if of:
@@ -452,6 +469,7 @@ class WebChannel(Channel):
 
     async def send_chatlog(self, chat_id, log):
         """聊天记录（#218）：网页里显示成卡片。图片存一份，原图之后被删、被覆盖也还看得到。"""
+        chat_id = self.shown_in(chat_id)
         items = []
         for it in log["items"]:
             it = dict(it)
@@ -476,6 +494,7 @@ class WebChannel(Channel):
 
     async def ask_secret(self, chat_id, command, reason, timeout):
         """管理员权限：弹卡片让用户看命令、输开机密码。返回密码，不同意或超时返回 None。密码不记下来。"""
+        chat_id = self.shown_in(chat_id)
         sid = "sec-" + uuid.uuid4().hex[:10]
         fut = asyncio.get_running_loop().create_future()
         self.secrets[sid] = (chat_id, fut)
@@ -1416,7 +1435,8 @@ class Platform:
             text = text[:head] + text[head + q.end():]
         if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
             from . import groups
-            text = groups.note_prefix(self, cid, groups.MAIN) + self.mentions.unseen(cid) + self._doc_edits(cid) + text if text else text
+            text = (groups.note_prefix(self, cid, groups.MAIN) + self.mentions.unseen(cid) + self.schedules.unseen(cid)
+                    + self._doc_edits(cid) + text) if text else text
         if text and self.held.get(cid):       # 交回来但没自动处理的（#586）
             text = self.held_note(cid) + text
         if m.get("mention_of") and text:       # 群成员的子对话里直接说的：外层对话里还在 Word 开着的文档也要说（#515）
@@ -2178,6 +2198,11 @@ class Platform:
 
     async def stop_chat(self, cid):
         hit = await self.mentions.stop_all(cid)
+        for run in [k for k, x in self.chats().items() if x.get("shown_in") == cid]:   # 定时任务另开会话正在跑的（#632）
+            for b in list(self.bridges.values()):
+                c = b.chats.get(run)
+                if c and c.busy:
+                    hit = bool(await c.stop()) or hit
         b = self._bridge(cid)
         c = b.chats.get(cid)
         return bool(c and await c.stop()) or hit
@@ -2321,7 +2346,8 @@ class Platform:
                 r.update(state="expired")
             elif r.get("type") == "work" and r.get("state") == "working" and r["id"] not in self.works:
                 r.update(state="lost")
-        v["progress"] = self.channel.progress_of.get(cid)
+        v["progress"] = self.channel.progress_of.get(cid) or next(   # 定时任务另开会话正在跑的（#632）
+            (p for k, p in list(self.channel.progress_of.items()) if k.startswith("s-") and self.channel.shown_in(k) == cid), None)
         try:
             v["ws_root"] = os.path.realpath(self.chat_dir(cid))
         except Problem:
@@ -2983,7 +3009,8 @@ class Platform:
         if not isinstance(index, int) or not 0 <= index < len(rows) or rows[index].get("type") != "answer":
             raise Problem("找不到这条回答。")
         base = self._effective(m)["base"]
-        last = max(i for i, r in enumerate(rows) if r.get("type") == "answer")
+        # 定时任务另开会话答的（#632，run_chat）不是这个对话的会话，从它分就分它自己的会话
+        last = max([i for i, r in enumerate(rows) if r.get("type") == "answer" and not r.get("run_chat")] or [-1])
         fork = rows[index].get("fork") or {}
         sid = m.get(registry.sid_key(base))
         busy = bool(m.get("busy"))
@@ -3086,7 +3113,8 @@ class Platform:
         """退回到第 i 条（自己发的消息）之前：返回 (文件恢复到哪条消息, 接到哪个会话, 接到哪条)；退不了返回 None。"""
         if base != "claude" or not 0 <= i < len(rows) or rows[i].get("type") != "user" or rows[i].get("by"):
             return None
-        prev = [r for r in rows[:i] if r.get("type") == "answer"]
+        own = [r.get("type") == "answer" and not r.get("run_chat") for r in rows]   # 定时任务另开会话答的不算（#632）
+        prev = [r for r, o in zip(rows[:i], own) if o]
         sid = at = None
         if not prev and m and m.get("continued_at") and m.get("origin"):
             # 接着终端、桌面端的对话聊的第一条：接回转过来之前那边的最后一条回答
@@ -3102,7 +3130,7 @@ class Platform:
             if not f.get("at"):
                 return None
             sid, at = f.get("sid"), f["at"]
-        nxt = next((r for r in rows[i + 1:] if r.get("type") == "answer"), None)
+        nxt = next((r for r, o in zip(rows[i + 1:], own[i + 1:]) if o), None)
         return (nxt or {}).get("prompt"), sid, at
 
     def rewindable(self, cid, rows):
@@ -3143,7 +3171,8 @@ class Platform:
         if not plan:
             raise Problem("这条消息退不回去。")
         files_at, sid, at = plan
-        left = {m.get("session_id"), m.get("codex_session_id")} | {(r.get("fork") or {}).get("sid") for r in rows[index:]}
+        left = {m.get("session_id"), m.get("codex_session_id")} | {(r.get("fork") or {}).get("sid") for r in rows[index:]
+                                                                    if not r.get("run_chat")}
         left -= {m.get("origin")}             # 接着终端、桌面端聊的：原来那个对话照常列
         c = self._bridge(cid).chat(cid, "p2p")
         try:

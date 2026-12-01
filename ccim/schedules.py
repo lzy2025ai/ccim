@@ -4,11 +4,13 @@
 平台进程里一个循环每 30 秒看一次：到点了就跑，然后按频率算下一次（next_run，存盘）。电脑睡着、ccim 没在运行错过了的，
 醒来发现已经过点就补跑一次（catchup），不管错过几次只补一次——下一次总是从「现在」往后算。
 
-给 Agent 的：默认一直用同一个网页对话 s-<任务>-<Agent>（session=same，记得之前跑过的，#132），它进对话列表，
-用户也能在里面接着问；每次运行在对话里记成定时任务那条提问、加一个章节，连续两次出错就换个新会话。
-或者每次一个新网页对话 s-<任务>-<运行>（session=new），不进对话列表。这些对话 meta 里都有 schedule。给项目的：走项目派活（一起做，不对比），等各人都做完。
+给 Agent 的：默认每次一个新网页对话 s-<任务>-<运行>（session=new），不进对话列表；
+选了接着同一个（session=same，记得之前跑过的，#132）就一直用 s-<任务>-<Agent>，它进对话列表，
+用户也能在里面接着问；每次运行在对话里记成定时任务那条提问、加一个章节，连续两次出错就换个新会话。这些对话 meta 里都有 schedule。给项目的：走项目派活（一起做，不对比），等各人都做完。
 deliver 里有 feishu / weixin 的，做完用这个 Agent 接的机器人私聊主人（channels.send_once）。
-给对话的（kind=chat，Agent 用 ccim schedule 在网页对话里建的，#122）：到点在那个对话里跑，接着它的上下文。
+给对话的（kind=chat，Agent 用 ccim schedule 在网页对话里建的，#122）：默认每次开一个新会话跑（#632，s-<任务>-fresh，
+同一个 Agent、同一个工作目录，只带任务说明），过程和回答照样显示在那个对话里（WebChannel.shown_in）；
+那个对话的会话下次开口时带上它没看过的结果（unseen）。session=same 是接着那个对话的上下文跑。
 quiet：提示里让它没有值得说的就只回 QUIET，这种回答网页不记（WebChannel.send_text），对话里那条任务也去掉，也不发飞书、微信。
 """
 import asyncio, datetime as dt, logging, time, uuid
@@ -30,6 +32,10 @@ IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 QUIET_NOTE = (f"\n\n（这是定时任务到点自动发来的，用户这时不一定在看。这次没有值得告诉用户的新情况时，"
               f"只回复「{QUIET}」这几个字，不要别的；有就照常回答。）")
 PROJECT_WAIT = 4 * 3600                      # 项目任务最多等这么久
+SEEN_LIMIT = 1500                            # 带给原对话会话的每次结果最多这么多字
+SEEN_MAX = 3                                 # 最多带最近几次
+# 新开会话跑时，从原对话带过去的设置：同一个 Agent、工作目录、知识库、模型和权限
+FRESH_KEYS = ("agent", "cwd", "temp", "account", "kbs", "app", "app_note", "model", "effort", "perm", "perm_once")
 
 
 def listed(cid, meta):
@@ -180,7 +186,7 @@ class Schedules:
                "days": sorted({int(d) for d in f.get("days") or [] if 0 <= int(d) <= 6}),
                "dom": min(max(int(f.get("dom") or 1), 1), 28), "date": f.get("date"),
                "deliver": [d for d in f.get("deliver") or [] if d in ("feishu", "weixin")],
-               "session": "new" if f.get("session") == "new" else "same", "quiet": bool(f.get("quiet")),
+               "session": "same" if f.get("session") == "same" else "new", "quiet": bool(f.get("quiet")),
                "every": min(max(int(f.get("every") or 60), EVERY[0]), EVERY[1])}
         if isinstance(f.get("account"), str) and f["account"]:   # 共享电脑上访客建的（#154，share.check 定）
             out["account"] = f["account"]
@@ -461,7 +467,20 @@ class Schedules:
             for s in data.values():
                 s.setdefault("seen_at", time.time())
             self._write(data)
+        self._migrate_fresh()
         self.loop_task = asyncio.create_task(self._loop())
+
+    def _migrate_fresh(self):
+        """#632 之前发到对话的任务（kind=chat）存的 session 是默认的 same，而且当时对它不起作用：
+        一律改成每次新开会话，只改一次（之后再选 same 的照用）。"""
+        if registry.read_state(self.pf.home).get("sched_fresh"):
+            return
+        data = self.all()
+        for s in data.values():
+            if (s.get("target") or {}).get("kind") == "chat":
+                s["session"] = "new"
+        self._write(data)
+        registry.write_state(self.pf.home, sched_fresh=True)
 
     async def _loop(self):
         while True:
@@ -519,7 +538,8 @@ class Schedules:
             prompt += FEED_NOTE
         try:
             if s["target"]["kind"] == "chat":
-                upd.update(await self._run_chat(s["target"]["id"], s, prompt, sid, chapter=_chaptered(s)))
+                upd.update(await self._run_chat(s["target"]["id"], s, prompt, sid, chapter=_chaptered(s),
+                                                fresh=s.get("session") != "same"))
             elif s["target"]["kind"] == "group":
                 upd.update(await self._run_group(s, prompt))
             elif s["target"]["kind"] == "project":
@@ -604,23 +624,28 @@ class Schedules:
             return {"state": "error", "text": "等了太久还没做完，去群聊里看看。", "chat": cid}
         return await self._run_chat(cid, s, prompt, chapter=_chaptered(s))
 
-    async def _run_chat(self, cid, s, prompt, sid=None, chapter=False):
-        """在这个网页对话（单聊或群聊的主 Agent）里跑，接着它的上下文。对话里记一条任务（sched），不出声的那次再去掉。"""
+    async def _run_chat(self, cid, s, prompt, sid=None, chapter=False, fresh=False):
+        """在这个网页对话（单聊或群聊的主 Agent）里跑，接着它的上下文。对话里记一条任务（sched），不出声的那次再去掉。
+        fresh（#632）：不带这个对话的上下文，另开一个新会话跑（_fresh_chat），过程和回答照样记在这个对话里。
+        群聊（有成员的）先照旧接着群聊的会话跑：群里的说明、@ 成员都挂在群聊的会话上。"""
         from .session import Task
         from . import groups
         start = time.time()
         c = self.pf.chats().get(cid)
         if not c:
             raise Problem("建这个定时任务的对话已经删掉了。")
-        b = self.pf._bridge(cid)
-        chat = b.chat(cid, "p2p")
+        run = self._fresh_chat(sid, cid, c, s) if fresh and sid and not c.get("members") else cid
+        b = self.pf._bridge(run)
+        chat = b.chat(run, "p2p")
+        if run != cid:
+            await chat.reset()                    # 每次都是新会话，上一次跑的也不带
         rec = self.pf.channel.logs.append(cid, {"type": "user", "id": "sched-" + uuid.uuid4().hex[:10], "text": s["prompt"],
                                                 "files": [], "sched": s["name"], "sched_id": sid})
         self.pf.channel._emit(cid, rec)
         key = f"user:{rec['at']}"
         if chapter:                               # 目录里按日期跳到某一次
             self.pf.set_chapter(cid, key, _chapter_name(s, rec["at"], shared=not cid.startswith("s-")))
-        head = groups.note_prefix(self.pf, cid, groups.MAIN) + self.pf.mentions.unseen(cid) if c.get("members") else ""
+        head = groups.note_prefix(self.pf, cid, groups.MAIN) + self.pf.mentions.unseen(cid) if c.get("members") and run == cid else ""
         task = Task(head + prompt)
         chat.submit(task)
         state, answer = await task.future
@@ -632,9 +657,51 @@ class Schedules:
             self.pf.channel.events.publish({"type": "drop", "chat": cid, "id": rec["id"]})
             return {"state": "done", "text": QUIET, "elapsed": round(time.time() - start, 1), "chat": cid}
         last = next((r for r in reversed(self.pf.channel.logs.read(cid))
-                     if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
+                     if r.get("type") == "answer" and r.get("at", 0) >= start and (run == cid or r.get("run_chat") == run)),
+                    {}) if state == "done" else {}
         return {"state": state, "text": answer or last.get("text") or "", "steps": last.get("steps") or [],
                 "elapsed": last.get("elapsed") or round(time.time() - start, 1), "chat": cid}
+
+    def _fresh_chat(self, sid, cid, c, s):
+        """新开会话跑用的对话 s-<任务>-fresh（#632）：一个任务一个，每次跑前重置会话，不会越攒越多。
+        Agent、工作目录、模型等跟原对话一样（每次照原对话现在的设置更新）；不进对话列表，
+        渠道把它的过程、回答、文件、卡片都记到原对话里（shown_in）。"""
+        run = f"s-{sid}-fresh"
+        self.pf.store.deleted.discard(run)
+        chats = self.pf.chats()
+        m = {k: v for k, v in (chats.get(run) or {}).items() if k not in FRESH_KEYS}
+        m.update({k: c[k] for k in FRESH_KEYS if k in c})
+        t = c.get("temp")
+        if t and not t.get("dir"):                # 没选目录的临时对话：用原对话那个临时目录
+            m["temp"] = dict(t, scratch=t.get("scratch") or cid)
+        m.setdefault("type", "p2p")
+        m.setdefault("created", registry.now())
+        m.update(schedule=sid, shown_in=cid, title=s["name"], last_active=registry.now())
+        chats[run] = m
+        self.pf.store.write(chats)
+        return run
+
+    def unseen(self, cid):
+        """新开会话跑出的结果（#632），这个对话自己的会话还没看过：拼成一段放在用户下一条消息前面，看过就记下。"""
+        chats = self.pf.chats()
+        m = chats.get(cid)
+        if not m:
+            return ""
+        seen = m.get("sched_seen") or 0
+        rows = [r for r in self.pf.channel.logs.read(cid)
+                if r.get("type") == "answer" and r.get("run_chat") and (r.get("at") or 0) > seen and (r.get("text") or "").strip()]
+        if not rows:
+            return ""
+        m["sched_seen"] = time.time()
+        self.pf.store.write(chats)
+        parts = []
+        for r in rows[-SEEN_MAX:]:
+            t = r["text"].strip()
+            when = time.strftime("%m-%d %H:%M", time.localtime(r.get("at") or 0))
+            parts.append(f"【定时任务「{r.get('sched_name') or ''}」{when}】\n{t[:SEEN_LIMIT]}{'…' if len(t) > SEEN_LIMIT else ''}")
+        more = f"（更早还有 {len(rows) - SEEN_MAX} 次，在对话记录里）\n\n" if len(rows) > SEEN_MAX else ""
+        return ("（这个对话里的定时任务另开会话跑过，你还没看到结果，如下，供参考）\n\n" + more
+                + "\n\n".join(parts) + "\n\n——\n\n")
 
     async def _deliver(self, s, text):
         """把结果用这个 Agent 接的飞书、微信机器人私聊主人。发不出去不影响这次运行的结果。"""

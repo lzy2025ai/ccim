@@ -2396,7 +2396,13 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 }
 .nbadge,.ucount{background:var(--yellow);color:var(--ink);font-weight:800;box-shadow:none}
 .nbadge.work{background:var(--yellow);color:var(--ink)}
-.nbadge.work .ring{display:none}
+/* 任务面板角标（#648）：黄底加一圈一明一暗的黑虚线 = 在干活；红底 = 有新回答；在干活时还有新回答的，右上角多一个红点 */
+.nbadge.work .ring{inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px)}
+.nbadge.work .ring rect{stroke:var(--ink);rx:10.25px;ry:10.25px}
+.nbadge.fresh{background:var(--zhu);color:#fff}
+.nbadge.work.fresh::after{content:"";position:absolute;top:-4px;right:-4px;width:7px;height:7px;border-radius:50%;background:var(--zhu);box-shadow:0 0 0 1.5px var(--paper)}
+.nbadge.work.fresh{background:var(--yellow);color:var(--ink)}
+.nbadge.work.stuck .ring rect{stroke:var(--stuck);stroke-dasharray:none}
 .nbadge.work.stuck{background:var(--stuck);color:#fff}
 /* 标题统一粗体无衬线 */
 .list-head h1{font-size:26px}
@@ -2630,6 +2636,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .bsec{margin-top:24px}
 .bsec h2{font:800 17px/1.3 var(--sans);color:var(--ink);gap:9px;margin:0 0 10px 4px}
 .bsec h2 .n{font-size:14px;font-weight:700;color:var(--faint)}
+.bsec h2 .bfresh{margin-left:8px;padding:1px 8px;border-radius:9px;background:var(--zhu);color:#fff;font-size:12px;font-weight:700;vertical-align:2px}
 .bsec h2 .btn{font-size:13px;padding:5px 13px}
 /* 正在干活：白卡片加一圈黑细边，后面是黄色「在干活」和键帽写着在做什么 */
 .brow.work{background:#fff;border:0;border-radius:20px;padding:14px 18px;box-shadow:inset 0 0 0 1.5px var(--ink);margin-bottom:10px}
@@ -6840,30 +6847,28 @@ function seeOpen(){
 addEventListener("visibilitychange", seeOpen);
 // 和「等你处理」同一口径（#486）：只数列表里会显示的，不然旧版本的电脑少回传字段时，角标有数字、列表里找不到
 function waiting(){ return (S.chats || []).filter(c => onBoard(c) && c.attention && !schedTurn(c) && isOpen(c)); }
-// 对话列表顶上的大数字（#608）：和任务面板角标同一口径
-function busyCount(){
-  const work = (S.chats || []).filter(c => onBoard(c) && busyNow(c));
-  return new Set(work.flatMap(c => { const ids = crewIds(c); return ids.length ? ids : [c.id]; })).size;
-}
+// 对话列表顶上的大数字（#608）、任务面板角标、面板「正在干活」同一口径：数对话条数（#648）
+function busyChats(){ return (S.chats || []).filter(c => onBoard(c) && busyNow(c)); }
+function busyCount(){ return busyChats().length; }
 function chatStats(){
   const b = busyCount(), n = waiting().length;
   const one = (k, a, z) => `<span class="${k ? "" : "zero"}"><b>${k > 99 ? "99+" : k}</b><small>${a}<br>${z}</small></span>`;
-  return one(b, "个 Agent", "在干活") + one(n, "件", "等你处理");
+  return one(b, "条对话", "在干活") + one(n, "条", "新回答");
 }
 function waitOf(aid){ return waiting().filter(c => c.agent === aid).length; }
 function drawAttention(){
   feedBadgeSync();
   const cst = $("#chat-stats"); if (cst) { const h = chatStats(); if (cst.innerHTML !== h) cst.innerHTML = h; }
   const n = waiting().length, b = $("#nav-board-n");
-  const work = (S.chats || []).filter(c => onBoard(c) && busyNow(c));   // 和任务面板「正在干活」同一口径
+  const work = busyChats();
   if (b) {
-    // 有在干活的只显示干活（数字是在干活的 Agent 个数），没有了才显示等你处理（#557）
-    const busy = new Set(work.flatMap(c => { const ids = crewIds(c); return ids.length ? ids : [c.id]; })).size;
+    // 有在干活的显示在干活的对话条数（和面板「正在干活」同一个数），同时有新回答的加个红点；没有在干活的显示几条新回答（#557、#648）
+    const busy = work.length;
     const k = busy || n;
     b.hidden = !k;
-    b.className = "nbadge" + (busy ? " work" : "") + (busy && work.some(c => c.stall) ? " stuck" : "");
+    b.className = "nbadge" + (busy ? " work" : "") + (n ? " fresh" : "") + (busy && work.some(c => c.stall) ? " stuck" : "");
     b.innerHTML = (k > 99 ? "99+" : k) + (busy ? `<svg class="ring" aria-hidden="true"><rect/></svg>` : "");
-    b.parentElement.title = [busy ? `${busy} 个 Agent 在干活` : "", n ? `${n} 个等你处理` : ""].filter(Boolean).join(" · ");
+    b.parentElement.title = [busy ? `${busy} 条对话在干活` : "", n ? `${n} 条新回答` : ""].filter(Boolean).join(" · ");
   }
   const sn = (S.schedules || []).reduce((n, x) => n + (+x.unseen || 0), 0), snb = $("#nav-sched-n");   // 定时任务跑出了几次没看的结果（#447）
   if (snb) { snb.hidden = !sn; snb.textContent = sn > 99 ? "99+" : sn; snb.parentElement.title = sn ? `${sn} 次新结果没看` : ""; }
@@ -7525,7 +7530,7 @@ async function renderBoard(quick){
     <div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
       ${work.length ? sec("正在干活", "var(--warn)", work.length, work.map(c => boardRow(c, "work")).join("")) : ""}
-      ${sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
+      ${sec("等你处理", "var(--zhu)", wait.length + (waiting().length ? `<span class="bfresh">${waiting().length} 条新</span>` : ""), wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
     </div><div class="bright">
       <div class="bcard"><h2>活跃度<span class="sp"></span><small>点一天查看</small></h2>${boardStats ? heatHtml(st.heat || {}, st.today, st.done || {}) : `<p class="bempty">…</p>`}</div>
       ${finCard(st)}

@@ -3165,7 +3165,7 @@ html.embed .send{width:36px;height:36px}
   body.doc-open .docpane{box-shadow:0 1px 2px rgba(60,50,30,.05)}
   body.doc-open .main{margin-right:12px}
   body.doc-open .toc{display:none}   /* 右边开着文件或侧边对话时对话区变窄，章节先收起，输入框也不再给章节让位 */
-  body.doc-open .ws-convo.toc-on .composer{margin-left:auto;margin-right:auto;width:auto}
+  body.doc-open .ws-convo.toc-on .composer{margin-left:auto;margin-right:auto;width:100%}
   .sd-drag{left:-10px}
 }
 @media (min-width:761px) and (max-width:1279px){.docpane{border-left:0;box-shadow:-18px 0 50px -20px rgba(60,50,30,.35)}}
@@ -3201,6 +3201,23 @@ html.embed .send{width:36px;height:36px}
 .sd-head>.icon-btn:hover{background:#F3F0EA}
 .sd-head>.icon-btn svg{width:15px;height:15px}
 .sd-drag:hover::after,body.sd-dragging .sd-drag::after{background:var(--ink);opacity:.25;border-radius:2px}
+/* 输入框变窄时（右边开着文件、侧边对话，或窗口小）：底下的选项只显示当前值、不换行，「@ Agent」只留 @ */
+.composer{container-type:inline-size;container-name:comp}
+@container comp (max-width:620px){
+  .box .bar .opts{flex-wrap:nowrap;gap:5px}
+  .box .bar .chip{padding:5px 10px;flex:none}
+  .box .bar .chip .cl{display:none}
+  .box .bar .chip .cv{color:var(--ink)}
+  #chip-at.chip{font-size:0;padding:5px 9px;gap:0}
+  #chip-at.chip::before{content:"@";font-size:13px;font-weight:700}
+  #chip-at.chip svg{display:none}
+  .composer .hint{gap:10px;font-size:11.5px}
+}
+@container comp (max-width:430px){
+  .box .bar .opts{overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);padding-right:24px}   /* 再窄就左右滑着看，选项一个不少；右边渐隐提示还有 */
+  .box .bar .opts::-webkit-scrollbar{display:none}
+  .composer .hint{display:none}
+}
 /* 侧边对话、助理还没聊过时的几句建议：白色圆角卡片，和 Skill 助手的一样 */
 .pk-empty h3{font:800 18px/1.4 var(--sans);letter-spacing:-.01em}
 .pk-sugg{border-top:0;display:flex;flex-direction:column;gap:8px}

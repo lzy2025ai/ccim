@@ -11822,9 +11822,9 @@ async function renderScheduleForm(id){
   const today = new Date(), tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
   const iso = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   sd = s ? {name: s.name, target: JSON.parse(JSON.stringify(s.target)), prompt: s.prompt, freq: s.freq, time: s.time, days: s.days || [], dom: s.dom || 1,
-            date: s.date || iso(tomorrow), deliver: s.deliver || [], session: s.session || "same", every: s.every || 60, quiet: !!s.quiet}
+            date: s.date || iso(tomorrow), deliver: s.deliver || [], session: s.session || "new", every: s.every || 60, quiet: !!s.quiet}
          : {name: "", target: {kind: "agent", id: (S.agents[0] || {}).id}, prompt: "", freq: "workday", time: "09:00", days: [0], dom: 1,
-            date: iso(tomorrow), deliver: [], session: "same", every: 60, quiet: false};
+            date: iso(tomorrow), deliver: [], session: "new", every: 60, quiet: false};
   sd._id = id || null;
   drawScheduleForm();
   loadGroups().then(() => { if (sd && sd._id === (id || null) && $("#sd-name")) drawScheduleForm(); });
@@ -11885,6 +11885,8 @@ function drawScheduleForm(){
       </div>
       ${d.target.kind === "agent" && a ? `<label>对话</label><div><div class="seg" id="sd-sess"><button class="${d.session === "same" ? "on" : ""}" data-s="same">接着同一个对话</button><button class="${d.session === "new" ? "on" : ""}" data-s="new">每次开新对话</button></div>
         <div class="help">${d.session === "new" ? "每次从头开始，互不影响，不出现在对话列表里。" : "记得之前每次跑的结果，对话列表里能找到它，也能在里面接着问。"}</div></div>` : ""}
+      ${d.target.kind === "chat" ? `<label>对话</label><div><div class="seg" id="sd-sess"><button class="${d.session !== "same" ? "on" : ""}" data-s="new">每次从头开始</button><button class="${d.session === "same" ? "on" : ""}" data-s="same">接着这个对话聊</button></div>
+        <div class="help">${d.session === "same" ? "记得这个对话里之前聊过的内容；对话越长，每次用的额度越多。" : "只带任务内容，结果照样回到这个对话，之后接着问它也知道。"}</div></div>` : ""}
       <span></span><div class="row" style="margin-top:6px"><button class="btn primary" id="sd-save">${d._id ? "保存" : "新建"}</button><button class="btn" id="sd-try">先试跑一次</button></div>
     </div></div></div>`;
   document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { const m = b.dataset.m; sd.target.agents = sd.target.agents.includes(m) ? sd.target.agents.filter(x => x !== m) : [...sd.target.agents, m]; drawScheduleForm(); });

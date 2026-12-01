@@ -3218,6 +3218,13 @@ html.embed .send{width:36px;height:36px}
   .box .bar .opts::-webkit-scrollbar{display:none}
   .composer .hint{display:none}
 }
+/* 侧边对话还没聊过时：居中一个键帽图标、一句标题、一行灰字 */
+html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
+.pk-empty.side{margin:auto 0;padding:0 24px 40px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.pk-empty.side .pk-ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:var(--ink);background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:3px;margin-bottom:16px}
+.pk-empty.side .pk-ic svg{width:22px;height:22px}
+.pk-empty.side h3{margin:0 0 6px;font-size:17px}
+.pk-empty.side p{margin:0;font-size:13px;color:var(--faint);font-weight:500}
 /* 侧边对话、助理还没聊过时的几句建议：白色圆角卡片，和 Skill 助手的一样 */
 .pk-empty h3{font:800 18px/1.4 var(--sans);letter-spacing:-.01em}
 .pk-sugg{border-top:0;display:flex;flex-direction:column;gap:8px}
@@ -12365,9 +12372,8 @@ function sideDrag(h){
   h.ondblclick = () => { try { localStorage.removeItem(SIDE_W); } catch {} sideWidth(); };   // 双击回到默认宽度
 }
 addEventListener("resize", () => { if (SIDE) sideWidth(); });
-function sideEmpty(){   // 嵌在侧边栏里、还没说过话
-  return `<div class="pk-empty"><h3>有疑问，或者要顺手做点事</h3><div class="pk-sugg">${["它现在在做什么，做到哪一步了", "刚才那条回答是什么意思", "照现在的做法，有什么要注意的"]
-    .map(t => `<button onclick="pocketFill(${q(t)})"><span>${esc(t)}</span>${ICON.chev}</button>`).join("")}</div></div>`;
+function sideEmpty(){   // 嵌在侧边栏里、还没说过话（#638）：不列建议问题，居中放一个图标和一句话
+  return `<div class="pk-empty side"><span class="pk-ic">${ICON.side}</span><h3>顺手问一句</h3><p>主对话接着干活，不会被打断</p></div>`;
 }
 // 新开对话去做的进度卡片：侧边对话（#290）、群聊（#359）、主对话派的任务（#586）共用
 function workCard(r, cls, mid){

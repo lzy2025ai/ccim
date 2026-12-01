@@ -4831,9 +4831,10 @@ async function doRewind(i){
   if (input) { input.value = r.text; input.focus(); input.dispatchEvent(new Event("input")); }
 }
 function canFork(i, r, src = "log"){
-  if (src === "elsewhere" || r.type !== "answer" || detail.busy) return false;
-  if (src === "earlier" || detail.readonly) return !!r.uuid && detail.base === "claude";   // 终端、桌面端里的回答
+  if (src === "elsewhere" || r.type !== "answer") return false;
+  if (src === "earlier" || detail.readonly) return !detail.busy && !!r.uuid && detail.base === "claude";   // 终端、桌面端里的回答
   if (r.state !== "done") return false;
+  if (detail.busy) return !!(r.fork && r.fork.at) && detail.base === "claude";   // 执行中：已经答完的回答照样能分（#634）
   const last = detail.log.map(x => x.type).lastIndexOf("answer");
   return i === last || (!!r.fork && detail.base === "claude");
 }

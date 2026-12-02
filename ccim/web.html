@@ -2640,18 +2640,25 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .bsec h2 .n{font-size:14px;font-weight:700;color:var(--faint)}
 .bsec h2 .bfresh{margin-left:8px;padding:1px 8px;border-radius:9px;background:var(--zhu);color:#fff;font-size:12px;font-weight:700;vertical-align:2px}
 .bsec h2 .btn{font-size:13px;padding:5px 13px}
-/* 正在干活：白卡片加一圈黑细边，后面是黄色「在干活」和键帽写着在做什么 */
-.brow.work{background:#fff;border:0;border-radius:20px;padding:14px 18px;box-shadow:inset 0 0 0 1.5px var(--ink);margin-bottom:10px}
-.brow.work .ants{display:none}
-.brow.work .bico .seal,.brow.work .bico .chaticon{width:40px;height:40px;border-radius:13px}
+/* 正在干活（#659）：几条收进一张白卡片，和「等你处理」一个样子；在干活用头像外一圈慢慢转的黄弧表示。
+   黄弧是一块静止的锥形渐变，只转 transform，交给合成层，不每帧重画；外框圆角把它裁成一圈，头像加一圈底色描边盖住里面 */
+.bwork{background:var(--panel);border-radius:22px;box-shadow:0 1px 2px rgba(60,50,30,.04);padding:4px 8px;margin-bottom:10px}
+.brow.work{background:none;border:0;border-radius:14px;padding:13px 12px;box-shadow:none;margin:0;gap:16px}
+.brow.work+.brow.work{border-top:1px solid var(--line);border-top-left-radius:0;border-top-right-radius:0}
+.brow.work .bico .seal,.brow.work .bico .chaticon{position:relative;z-index:1;width:40px;height:40px;border-radius:13px;box-shadow:0 0 0 2.5px var(--panel)}
+.bring{position:absolute;left:-4.5px;top:-4.5px;width:49px;height:49px;border-radius:17px;overflow:hidden;isolation:isolate}
+.bring i{position:absolute;left:-50%;top:-50%;width:200%;height:200%;background:conic-gradient(var(--yellow) 0 22%,transparent 22% 100%);
+  animation:spin 2.4s linear infinite;will-change:transform}
+.brow.work.stall .bring i{background:var(--stuck);animation:none}
 .brow.work .btitle{font-size:15px;font-weight:800}
-.brow.work .bprog{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:12.5px;min-width:0}
-.brow.work .bagent{font-weight:700;color:#5f5b53}
+.brow.work .bprog{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;min-width:0;color:var(--muted)}
+.brow.work .bagent{font-weight:700;color:var(--ink-2);flex:none}
 .brow.work .bagent::after{content:none}
-.brow.work .working{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:7px;padding:0 8px 0 7px;line-height:20px;font-size:12px;gap:6px;flex:none}
-.brow.work .working .spin{width:7px;height:7px;border:0;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
-.brow.work .working.stuck{background:var(--stuck-soft);color:var(--stuck-ink)}
-.bdoing{min-width:0;max-width:440px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.bdoing{min-width:0;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.bstate{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bstate.stuck{color:var(--stuck-ink);font-weight:600}
+.brow.work .bround{width:auto}
+.brow.work .bside:empty{display:none}
 .brow.work .bwho{color:var(--faint)}
 /* 等你处理：每个 Agent 一张白卡片；组里的记录和 Agent 名字对齐，新回答的红点放在左边的空白里 */
 .glass-bed::before{display:none}
@@ -2723,7 +2730,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .abar{height:9px;background:var(--track);border-radius:99px}
 .abar i{background:var(--ink);border-radius:99px}
 .acnt{font-weight:600}
-@media (prefers-reduced-motion:reduce){.brow.work .working .spin{animation:none}}
+@media (prefers-reduced-motion:reduce){.bring i{animation:none}}
 @media (max-width:760px){
   .bhead{padding:16px 16px 4px}
   .bhead h1{font-size:24px}
@@ -2731,8 +2738,8 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
   .kpi{padding:13px 15px 11px}
   .kpi .big{font-size:34px;margin:8px 0 6px}
   .brow.w .bside{width:auto}
-  .brow.work{padding:12px 14px}
-  .bdoing{max-width:150px}
+  .bwork{padding:2px 4px}
+  .brow.work{padding:12px 10px;gap:12px}
   .glass-bed .brow{padding:12px 14px}
   .glass-bed .bgrp{padding:4px 4px 6px}
   .bghead{padding:10px 10px 6px}
@@ -2912,7 +2919,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 
 /* 叠在一起的卡片之间只隔十来像素，正好露出一排点阵，卡片高低不一时那排点就像一条条错位的虚线（#612）。
    卡片外面描一圈和底色一样的 6px 边，把缝里的点盖住；点阵只在大片空白里出现 */
-:where(.glass-bed .bgrp,.glass-bed .brow:not(.kid),.brow.work,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
+:where(.glass-bed .bgrp,.glass-bed .brow:not(.kid),.bwork,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
 @media (max-width:760px){.main:has(>.board){background:transparent}}   /* 手机上任务面板也是点阵底，白卡片才分得出来 */
 
 /* ---- 章节（#612）：一张浅灰圆角小卡片，一行一章，当前章白底 + 黑点 + 加粗，底部渐隐 ---- */
@@ -2995,6 +3002,12 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .dtag{font-weight:700;border-radius:6px;padding:0 7px}
 .dtag.run{background:var(--yellow);color:var(--ink)} .dtag.wait{background:#FFE3DD;color:#C2331A} .dtag.fin{background:#E2F5E8;color:#1F8A4C}
 .dside{font-weight:700;color:var(--ink)}
+/* 进行中（#659）：和任务面板「正在干活」一样用转动的黄弧，不用黄底标签 */
+.dlive{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px;font-weight:700;color:var(--ink-2);line-height:18px}
+.dlive i{width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s linear infinite;will-change:transform}
+.dlive.wait i{width:7px;height:7px;border:0;background:var(--zhu);animation:none;margin:0 1px}
+.dlive.fin{color:var(--muted)} .dlive.fin svg{width:13px;height:13px;color:var(--ok)}
+@media (prefers-reduced-motion:reduce){.dlive i{animation:none}}
 .dm{font-weight:600}
 .hours i{background:var(--ink);border-radius:4px 4px 0 0;opacity:1}
 .hours i.z{background:#EFECE6}
@@ -7008,6 +7021,11 @@ function openAge(c){                  // 开了多久
   return h < 1 ? "刚开" : h < 24 ? `开了 ${Math.floor(h)} 小时` : `开了 ${Math.floor(h / 24)} 天`;
 }
 function boardHref(c){ return c.company && opc() ? "#/opc/group" : c.staff && opcM(c.staff) ? `#/opc/${encodeURIComponent(c.staff)}` : c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
+function runFor(c){                    // 这一轮跑了多久：[数字, 单位]
+  if (!c.since) return null;
+  const min = Math.max(1, Math.floor((Date.now() / 1000 - c.since) / 60));
+  return min < 60 ? [min, "分钟"] : min < 1440 ? [Math.floor(min / 60), "小时"] : [Math.floor(min / 1440), "天"];
+}
 function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 Agent 分组下面，不再画头像和 Agent 名（#548）
   // 一行两层：左边「你说的话 / Agent 汇报的进度」，右边「时间 / 哪台电脑」（#119）
   // 群聊：头像和名字用在干活的、或最后回答的那个成员（#192）
@@ -7024,10 +7042,10 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
     : plain ? (a ? a.name : c.title)
     : c.ask && !c.ask.startsWith("/") ? c.ask : c.title;                   // 最后一句是斜杠命令时用标题
   const prog = plain ? esc(c.brief)
-    : kind === "work" && bgRun(c) ? `<span class="working"><span class="spin"></span>后台 ${c.bg.length} 个任务在跑</span>${c.bg[0].desc ? `<span class="kbd bdoing">${esc(c.bg[0].desc)}</span>` : ""}`
-    : kind === "work" && c.stall ? `<span class="working stuck">${stallText(c.stall, true)}</span>`
-    : kind === "work" ? (many > 1 ? `<span class="working"><span class="spin"></span>${esc(`等 ${many} 人在干活`)}</span>`
-      : `<span class="working"><span class="spin"></span>在干活</span>${doing ? `<span class="kbd bdoing">${esc(doing)}</span>` : ""}`)
+    : kind === "work" && bgRun(c) ? `<span class="bstate">后台 ${c.bg.length} 个任务在跑</span>${c.bg[0].desc ? `<span class="kbd bdoing">${esc(c.bg[0].desc)}</span>` : ""}`
+    : kind === "work" && c.stall ? `<span class="bstate stuck">${stallText(c.stall, true)}</span>`
+    : kind === "work" ? (many > 1 ? `<span class="bstate">${esc(`等 ${many} 人在干活`)}</span>`
+      : doing ? `<span class="kbd bdoing">${esc(doing)}</span>` : `<span class="bstate">在干活</span>`)
     : esc(c.brief || (said !== c.title ? c.title : ""));
   const r = REASON[c.attention];
   const replying = boardReply && boardReply.id === c.id;
@@ -7038,8 +7056,9 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const dot = c.attention !== "ask" && (c.attention || c.unread) ? `<span class="udot"></span>` : "";   // 回答还没看过
   const age = wait ? openAge(c) : "";
   const side = wait ? [age, who].filter(Boolean).join(" · ") : who;
-  const round = wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
-  const row = `<a class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${kind === "work" ? ANTS : ""}${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${iconOf(c, a, "sm")}${dot}</span>`}
+  const ran = kind === "work" ? runFor(c) : null;
+  const round = ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
+  const row = `<a class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, a, "sm")}${dot}</span>`}
     <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
     <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${esc(a.name)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}</span></span>
     ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
@@ -7263,15 +7282,16 @@ function renderBoardDay(quick){
     <div class="kpi"><span class="lab">Agent</span><span class="big">${L || named.length}</span><span class="sub">${top && named.length > 1 ? `${esc(agentOf(top.aid).name)} 聊得最多` : "&nbsp;"}</span></div>
     <div class="kpi"><span class="lab">你发的消息</span><span class="big">${L || msgs}</span><span class="sub">${waits ? `等你 ${waits} 件` : "&nbsp;"}</span></div>
     <div class="kpi"><span class="lab">Token</span><span class="big">${L || (data.tokens ? tokBig(data.tokens[0]) : "—")}</span><span class="sub">${data && data.tokens && data.tokens[1] ? `另有缓存读取 ${fmtTok(data.tokens[1])}` : "&nbsp;"}</span></div></div>`;
+  const manyM = multi() && new Set(rows.map(r => r.machine)).size > 1;   // 都在同一台电脑上就不逐行写电脑名（#659）
   const row = r => {
     const c = r.c || {id: r.id, agent: r.agent, title: r.title};
     const title = c.issue ? `#${c.issue.n} ${c.issue.title || c.title}` : c.title || r.title;
-    const st = r.c && working(r.c) ? `<span class="dtag run">进行中</span>` : r.c && r.c.attention ? `<span class="dtag wait">等你</span>`
-      : (r.c ? r.c.archived : r.archived) ? `<span class="dtag fin">已完成</span>` : "";
+    const st = r.c && working(r.c) ? `<span class="dlive"><i aria-hidden="true"></i>进行中</span>` : r.c && r.c.attention ? `<span class="dlive wait"><i aria-hidden="true"></i>等你</span>`
+      : (r.c ? r.c.archived : r.archived) ? `<span class="dlive fin">${ICON.check}已完成</span>` : "";
     const span = hm(r.first) === hm(r.last) ? hm(r.first) : `${hm(r.first)} – ${hm(r.last)}`;
     return `<a class="drow" href="${boardHref(c)}"><span class="dtm">${span}</span>
       <span class="dmid"><span class="dt"><span class="dtt">${esc(title)}</span>${st}</span><span class="ds">${esc((r.c && r.c.brief) || r.brief || "")}</span></span>
-      <span class="dside"><span>${r.tokens[0] ? fmtTok(r.tokens[0]) : ""}</span>${multi() ? `<span class="dm">${esc((machineOf(r.machine) || {}).name || "")}</span>` : ""}</span></a>`;
+      <span class="dside"><span>${r.tokens[0] ? fmtTok(r.tokens[0]) : ""}</span>${manyM ? `<span class="dm">${esc((machineOf(r.machine) || {}).name || "")}</span>` : ""}</span></a>`;
   };
   const list = !data ? `<p class="bempty">…</p>` : !rows.length ? `<p class="bempty">这一天没有对话。</p>` : order.map(g => {
     const a = g.aid ? agentOf(g.aid) : null;
@@ -7611,7 +7631,7 @@ async function renderBoard(quick){
   $("#main").innerHTML = `<div class="board"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("board")}</div>
     <div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
-      ${work.length ? sec("正在干活", "var(--warn)", work.length, work.map(c => boardRow(c, "work")).join("")) : ""}
+      ${work.length ? sec("正在干活", "var(--warn)", work.length, `<div class="bwork">${work.map(c => boardRow(c, "work")).join("")}</div>`) : ""}
       ${sec("等你处理", "var(--zhu)", wait.length + (waiting().length ? `<span class="bfresh">${waiting().length} 条新</span>` : ""), wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
     </div><div class="bright">
       <div class="bcard"><h2>活跃度<span class="sp"></span><small>点一天查看</small></h2>${boardStats ? heatHtml(st.heat || {}, st.today, st.done || {}) : `<p class="bempty">…</p>`}</div>

@@ -168,6 +168,18 @@ def tool_procs(root, within):
     return found
 
 
+def _tokens(n):
+    return f"{n / 10000:.1f}".rstrip("0").rstrip(".") + " 万" if n >= 10000 else f"{n / 1000:.1f}".rstrip("0").rstrip(".") + " 千" if n >= 1000 else str(n)
+
+
+def compact_note(meta):
+    """/compact 做完回的一句（#663）。"""
+    a, b = meta.get("pre_tokens"), meta.get("post_tokens")
+    if isinstance(a, int) and isinstance(b, int) and a > b:
+        return f"已压缩上下文：{_tokens(a)} → {_tokens(b)} token。"
+    return "已压缩上下文。"
+
+
 class Turn:
     def __init__(self):
         self.start = time.monotonic()
@@ -178,6 +190,7 @@ class Turn:
         self.steps = []
         self.text = ""                        # 最近一段写完的文字
         self.live = ""                        # 正在写的文字（流式）
+        self.compacted = None                 # 这一轮是 /compact：压缩前后的 token 数
         self.said = []                        # 这一轮说过的每段话 [第几步之前, 文字]，网页按顺序夹在步骤中间（#203）
         self.card_id = None
         self.shown = None
@@ -837,6 +850,9 @@ class Chat:
                         t.retry = (m.data or {}).get("attempt") or 1
                     elif not isinstance(m, RateLimitEvent):
                         t.retry = None
+                    if (isinstance(m, SystemMessage) and m.subtype == "compact_boundary"
+                            and ((m.data or {}).get("compact_metadata") or {}).get("trigger") == "manual"):
+                        t.compacted = (m.data or {}).get("compact_metadata") or {}   # /compact（#663）
                     if isinstance(m, SystemMessage) and m.subtype == "init":
                         sid = (m.data or {}).get("session_id")
                         if sid and sid != self.session_id:  # 一开始就记下，第一轮就被打断也能接上
@@ -876,6 +892,8 @@ class Chat:
                             t.live += ev["delta"].get("text", "")
                         elif ev.get("type") == "message_start":
                             t.live = ""
+                    elif isinstance(m, AssistantMessage) and t.compacted is not None and m.model == "<synthetic>":
+                        pass                      # 压缩后 Claude Code 把上一条回答原样再报一遍，不当成这一轮的回答
                     elif isinstance(m, AssistantMessage):
                         if m.uuid and not m.parent_tool_use_id:
                             t.uuid = m.uuid       # 以后要从这一轮的回答分叉，接到这条为止
@@ -905,6 +923,9 @@ class Chat:
                             self.b.save(self.chat_id, **{self.SID_KEY: m.session_id})
                         if m.is_error and not self.stopping:
                             error = m.result or "; ".join(m.errors or []) or m.subtype
+                        elif t.compacted is not None and not t.steps:
+                            result = t.text = compact_note(t.compacted)
+                            t.said = []
                         else:
                             result = f"{result}\n\n{m.result}" if result and m.result else (m.result or result)
                         said = (m.result or t.text or "").strip()

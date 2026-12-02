@@ -42,5 +42,24 @@ class SlashTests(unittest.TestCase):
         self.assertNotIn("ship", got)
 
 
+
+
+
+class BuiltinTests(unittest.TestCase):
+    def test_follow_session_list(self):
+        """Claude Code 自带的命令（#663）：按会话报的名单列，和 Skill 同名的不算；没报过的全列。"""
+        with tempfile.TemporaryDirectory() as tmp, patch.object(registry, "HOME", tmp):
+            names = [x["name"] for x in slash.builtins("/p")]
+            self.assertIn("compact", names)
+            self.assertNotIn("model", names)
+            slash.remember("/p", {"skills": ["todo", "init"], "slash_commands": ["todo", "init", "compact", "context", "model"]})
+            self.assertEqual([x["name"] for x in slash.builtins("/p")], ["compact", "context", "clear"])
+
+    def test_compact_note(self):
+        from ccim.session import compact_note
+        self.assertEqual(compact_note({"pre_tokens": 20638, "post_tokens": 3169}), "已压缩上下文：2.1 万 → 3.2 千 token。")
+        self.assertEqual(compact_note({}), "已压缩上下文。")
+
+
 if __name__ == "__main__":
     unittest.main()

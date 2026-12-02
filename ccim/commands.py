@@ -140,7 +140,7 @@ async def handle(bridge, chat, text, reply_to, sender=None):
         return True
     if cmd == "/help":
         await say((HELP if not codex else CODEX_HELP).format(name=bridge.name) + bridge.help_extra)
-    elif cmd == "/new":
+    elif cmd in ("/new", "/clear"):           # /clear：Claude Code 自己清会换会话，ccim 接不上（#663）
         await chat.reset()
         await say("已开始新对话。")
     elif cmd == "/resume":

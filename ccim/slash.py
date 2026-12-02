@@ -37,7 +37,8 @@ def remember(cwd, data, commands=None):
         if isinstance(c, dict) and c.get("name") in names and c.get("description"):
             d = re.sub(r"\s*\((user|project)\)\s*$", "", re.sub(r"^\([^)]*\)\s*", "", c["description"]))
             desc[c["name"]] = _short(d)
-    entry = {"skills": names, "plugins": plugins, "desc": desc}
+    entry = {"skills": names, "plugins": plugins, "desc": desc,
+             "builtin": [n for n in (data or {}).get("slash_commands") or [] if isinstance(n, str) and n not in names]}
     with LOCK:
         cur = _load()
         if cur.get(cwd or "") == entry and cur.get("*") == entry:
@@ -55,6 +56,28 @@ def remember(cwd, data, commands=None):
             os.replace(tmp, _cache_path())
         except OSError:
             pass
+
+
+# Claude Code 自带的命令里，网页对话用得上的（#663）：名字、说明、参数提示。
+# 弹终端设置界面的、和 ccim 自己的命令重复的（/model /effort /usage）不列；/clear 由 ccim 当 /new 处理
+BUILTIN = [
+    ("compact", "压缩上下文：前面的对话总结成摘要，腾出空间", "侧重点"),
+    ("context", "看上下文用了多少", ""),
+    ("clear", "清空上下文，开始新会话", ""),
+    ("recap", "一句话回顾这次对话做到哪了", ""),
+    ("goal", "定个目标，做到为止", "目标"),
+    ("init", "给项目写一份 CLAUDE.md", ""),
+    ("security-review", "检查当前分支改动里的安全问题", ""),
+    ("insights", "分析最近的使用情况，出一份报告", ""),
+]
+
+
+def builtins(cwd=""):
+    """[{name, desc, arg}]：这个目录的会话认的 Claude Code 自带命令；还没报过名单的按全部列。"""
+    cache = _load()
+    entry = cache.get(cwd or "") or cache.get("*") or {}
+    have = entry.get("builtin")
+    return [{"name": n, "desc": d, "arg": a} for n, d, a in BUILTIN if have is None or n in have or n == "clear"]
 
 
 def _short(desc):

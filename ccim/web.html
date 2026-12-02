@@ -6013,7 +6013,7 @@ function chatAt(e){
 function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 / 命令列表一样从输入框左边展开（#163）
   if (e.data === "@" || e.data === "＠") setTimeout(() => chatAt({currentTarget: $("#box"), stopPropagation(){}}), 0);
 }
-// 开头打 / ：列出能用的命令（#82），下面一组是这个对话能用的 Skill（#381）
+// 开头打 / ：列出能用的命令（#82），再是 Claude Code 自带的命令（#663），下面一组是这个对话能用的 Skill（#381）
 const SLASH = [
   ["/queue", "排在后面，手头这件做完再处理", "内容"],
   ["/diary", "记一笔日记，不打断手头的事", "内容", "", true],
@@ -6025,20 +6025,20 @@ const SLASH = [
   ["/effort", "换思考深度", "等级"],
   ["/review", "复盘：写下复盘哪段时间、看什么", "要求", "", true],   // 第五项：新对话页也能用（#364）
 ];
-const SKILLS = {};   // 电脑|目录|Agent → Skill 列表（取一次，刷新网页再取）
+const SKILLS = {};   // 电脑|目录|Agent → {skills, builtin}（取一次，刷新网页再取）
 function slashCtx(){
   return detail ? {m: ownerOf(detail.id) || S.me, dir: detail.dir || "", agent: detail.agent || "", base: detail.base || "claude"}
     : {m: draft.machine || S.me, dir: draft.dir || "", agent: "", base: draft.base || "claude"};
 }
-function slashSkills(){
+function slashSkills(part = "skills"){
   const c = slashCtx(); if (c.base !== "claude") return [];
   const k = [c.m, c.dir, c.agent].join("|");
   if (!SKILLS[k]) {
     SKILLS[k] = "loading";
     api0(`/api/slash?dir=${encodeURIComponent(c.dir)}&agent=${encodeURIComponent(c.agent)}`, undefined, c.m)
-      .then(r => { SKILLS[k] = r.skills || []; slashTyped(true); }).catch(() => { delete SKILLS[k]; });
+      .then(r => { SKILLS[k] = {skills: r.skills || [], builtin: r.builtin || []}; slashTyped(true); }).catch(() => { delete SKILLS[k]; });
   }
-  return Array.isArray(SKILLS[k]) ? SKILLS[k] : [];
+  return SKILLS[k] === "loading" ? [] : SKILLS[k][part];
 }
 function slashMark(name, w){   // 名字里对上的那段标出来
   const i = w ? name.toLowerCase().indexOf(w) : -1;
@@ -6052,18 +6052,23 @@ function slashTyped(again){
   const rank = n => (n.startsWith(w) ? 0 : 1);
   const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
     .sort((x, y) => rank(x[0].slice(1)) - rank(y[0].slice(1))) : [];
+  const own = new Set(cmds.map(x => x[0]));
+  const cc = m && detail ? slashSkills("builtin").filter(x => x.name.includes(w) && !own.has("/" + x.name))
+    .sort((x, y) => rank(x.name) - rank(y.name)) : [];   // 新对话页不列：还没有会话可压缩、清空
   const sks = m ? slashSkills().filter(x => x.name.toLowerCase().includes(w)).sort((x, y) => rank(x.name.toLowerCase()) - rank(y.name.toLowerCase())) : [];
-  const all = cmds.length + sks.length;
-  if (!all || all === 1 && (cmds[0] ? cmds[0][0] : "/" + sks[0].name) === v) { if (old) old.remove(); return; }
+  const all = cmds.length + cc.length + sks.length;
+  if (!all || all === 1 && (cmds[0] ? cmds[0][0] : "/" + (cc[0] || sks[0]).name) === v) { if (old) old.remove(); return; }
   if (old && old.dataset.v === v && again !== true) return;
   const cap = w ? 8 : 6, shown = sks.slice(0, cap);
-  const on = old ? Math.min(+old.dataset.on || 0, cmds.length + shown.length - 1) : 0;
+  const on = old ? Math.min(+old.dataset.on || 0, cmds.length + cc.length + shown.length - 1) : 0;
   let n = 0;
   const row = (k, d, arg, src) => `<button class="${n++ === on ? "on" : ""}" onmousedown="event.preventDefault()" onclick="slashPick(${q(k)}, ${arg ? 1 : 0})"><b>/${slashMark(k.slice(1), w)}${arg && arg !== 1 ? ` <span class="arg">${esc(arg)}</span>` : ""}</b>${src ? `<span class="src">${esc(src)}</span>` : ""}<span class="desc">${esc(d)}</span></button>`;
   let h = "";
-  if (cmds.length && sks.length) h += `<div class="sec">命令</div>`;
+  if (cmds.length && (cc.length || sks.length)) h += `<div class="sec">命令</div>`;
   h += cmds.map(([k, d, arg]) => row(k, d, arg)).join("");
-  if (sks.length) h += (cmds.length ? "<hr>" : "") + `<div class="sec">Skill</div>` + shown.map(x => row("/" + x.name, x.desc, 1, x.src)).join("");
+  if (cc.length) h += (cmds.length ? "<hr>" : "") + (cmds.length || sks.length ? `<div class="sec">Claude Code</div>` : "")
+    + cc.map(x => row("/" + x.name, x.desc, x.arg)).join("");
+  if (sks.length) h += (cmds.length || cc.length ? "<hr>" : "") + `<div class="sec">Skill</div>` + shown.map(x => row("/" + x.name, x.desc, 1, x.src)).join("");
   if (sks.length > cap) h += `<div class="more">还有 ${sks.length - cap} 个，继续输入筛选</div>`;
   const p = pop({currentTarget: $("#box"), stopPropagation(){}}, h);
   p.classList.add("slash"); if (sks.length) p.classList.add("wide"); p.dataset.v = v; p.dataset.on = on;

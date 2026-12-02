@@ -3690,7 +3690,7 @@ def _handler(pf):
                 "/api/fs/scan": lambda: pf.cleaner.view(),
                 "/api/fs/perms": lambda: {"perms": devices.perms(fresh=True)},
                 "/api/remote": lambda: remote_mod.info(),
-                "/api/slash": lambda: {"skills": slash_skills(q, acct)},          # 输入 / 时列出的 Skill（#381）
+                "/api/slash": lambda: {"skills": slash_skills(q, acct), "builtin": slash_builtin(q)},          # 输入 / 时列出的 Skill（#381）
                 "/api/models": lambda: models_now(),                             # 打开模型选择时取最新的（#499）
                 "/api/usage": lambda: {"text": pf.run(usage_report(q.get("dir") or "", q.get("base")), timeout=90)},   # 新对话页的 /usage
                 "/api/perf": lambda: perf.summary(q.get("hours") or 24),
@@ -4057,6 +4057,11 @@ def slash_skills(q, acct):
     from . import slash
     a = agents.get(q.get("agent")) if q.get("agent") else None
     return slash.listing(os.path.expanduser(q.get("dir") or ""), a, acct or (a or {}).get("account"))
+
+
+def slash_builtin(q):
+    from . import slash
+    return slash.builtins(os.path.expanduser(q.get("dir") or ""))
 
 
 async def usage_report(d, base=None):

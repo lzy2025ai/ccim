@@ -4869,6 +4869,7 @@ function crewText(c){             // 「ccim 在干活」「ccim 等 2 人在干
 }
 const isToday = ts => { if (!ts) return false; const d = new Date(ts.replace(" ", "T")), n = new Date(); return d.toDateString() === n.toDateString(); };
 function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层，再往下的排在同一层
+  if (bgRun(c)) c = {...c, attention: null};   // 后台任务还在跑：先回的那句不算新回答，跑完答出来再提醒（#666）
   const a = c.agent ? agentOf(c.agent) : null;
   const today = isToday(c.last_active) ? "today" : "";     // 今天聊过的：标题实一些，时间用主色（#52）
   if (inAgent) {                            // Agent 页里：不要印章，链接留在 Agent 页
@@ -7345,7 +7346,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const btn = c.attention === "ask" && !picking ? `<button class="btn primary" onclick="event.preventDefault();location.hash=${q(boardHref(c))}">去批准</button>`
     : "";
   const more = wait && !replying && !picking ? `<button class="bmore-btn" aria-label="更多操作" title="更多操作" onclick="boardMenu(event,${q(c.id)})">${ICON.more}</button>` : "";
-  const dot = c.attention !== "ask" && (c.attention || c.unread) ? `<span class="udot"></span>` : "";   // 回答还没看过
+  const dot = c.attention !== "ask" && (c.attention || c.unread) && kind !== "work" ? `<span class="udot"></span>` : "";   // 回答还没看过
   const age = wait ? openAge(c) : "";
   const side = wait ? [age, who].filter(Boolean).join(" · ") : who;
   const ran = kind === "work" ? runFor(c) : null;

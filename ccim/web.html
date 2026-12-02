@@ -3005,6 +3005,8 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 /* 进行中（#659）：和任务面板「正在干活」一样用转动的黄弧，不用黄底标签 */
 .dlive{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px;font-weight:700;color:var(--ink-2);line-height:18px}
 .dlive i{width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s linear infinite;will-change:transform}
+.dlive.wait i{width:7px;height:7px;border:0;background:var(--zhu);animation:none;margin:0 1px}
+.dlive.fin{color:var(--muted)} .dlive.fin svg{width:13px;height:13px;color:var(--ok)}
 @media (prefers-reduced-motion:reduce){.dlive i{animation:none}}
 .dm{font-weight:600}
 .hours i{background:var(--ink);border-radius:4px 4px 0 0;opacity:1}
@@ -7284,8 +7286,8 @@ function renderBoardDay(quick){
   const row = r => {
     const c = r.c || {id: r.id, agent: r.agent, title: r.title};
     const title = c.issue ? `#${c.issue.n} ${c.issue.title || c.title}` : c.title || r.title;
-    const st = r.c && working(r.c) ? `<span class="dlive"><i aria-hidden="true"></i>进行中</span>` : r.c && r.c.attention ? `<span class="dtag wait">等你</span>`
-      : (r.c ? r.c.archived : r.archived) ? `<span class="dtag fin">已完成</span>` : "";
+    const st = r.c && working(r.c) ? `<span class="dlive"><i aria-hidden="true"></i>进行中</span>` : r.c && r.c.attention ? `<span class="dlive wait"><i aria-hidden="true"></i>等你</span>`
+      : (r.c ? r.c.archived : r.archived) ? `<span class="dlive fin">${ICON.check}已完成</span>` : "";
     const span = hm(r.first) === hm(r.last) ? hm(r.first) : `${hm(r.first)} – ${hm(r.last)}`;
     return `<a class="drow" href="${boardHref(c)}"><span class="dtm">${span}</span>
       <span class="dmid"><span class="dt"><span class="dtt">${esc(title)}</span>${st}</span><span class="ds">${esc((r.c && r.c.brief) || r.brief || "")}</span></span>

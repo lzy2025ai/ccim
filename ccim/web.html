@@ -3002,6 +3002,10 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .dtag{font-weight:700;border-radius:6px;padding:0 7px}
 .dtag.run{background:var(--yellow);color:var(--ink)} .dtag.wait{background:#FFE3DD;color:#C2331A} .dtag.fin{background:#E2F5E8;color:#1F8A4C}
 .dside{font-weight:700;color:var(--ink)}
+/* 进行中（#659）：和任务面板「正在干活」一样用转动的黄弧，不用黄底标签 */
+.dlive{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px;font-weight:700;color:var(--ink-2);line-height:18px}
+.dlive i{width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s linear infinite;will-change:transform}
+@media (prefers-reduced-motion:reduce){.dlive i{animation:none}}
 .dm{font-weight:600}
 .hours i{background:var(--ink);border-radius:4px 4px 0 0;opacity:1}
 .hours i.z{background:#EFECE6}
@@ -7276,15 +7280,16 @@ function renderBoardDay(quick){
     <div class="kpi"><span class="lab">Agent</span><span class="big">${L || named.length}</span><span class="sub">${top && named.length > 1 ? `${esc(agentOf(top.aid).name)} 聊得最多` : "&nbsp;"}</span></div>
     <div class="kpi"><span class="lab">你发的消息</span><span class="big">${L || msgs}</span><span class="sub">${waits ? `等你 ${waits} 件` : "&nbsp;"}</span></div>
     <div class="kpi"><span class="lab">Token</span><span class="big">${L || (data.tokens ? tokBig(data.tokens[0]) : "—")}</span><span class="sub">${data && data.tokens && data.tokens[1] ? `另有缓存读取 ${fmtTok(data.tokens[1])}` : "&nbsp;"}</span></div></div>`;
+  const manyM = multi() && new Set(rows.map(r => r.machine)).size > 1;   // 都在同一台电脑上就不逐行写电脑名（#659）
   const row = r => {
     const c = r.c || {id: r.id, agent: r.agent, title: r.title};
     const title = c.issue ? `#${c.issue.n} ${c.issue.title || c.title}` : c.title || r.title;
-    const st = r.c && working(r.c) ? `<span class="dtag run">进行中</span>` : r.c && r.c.attention ? `<span class="dtag wait">等你</span>`
+    const st = r.c && working(r.c) ? `<span class="dlive"><i aria-hidden="true"></i>进行中</span>` : r.c && r.c.attention ? `<span class="dtag wait">等你</span>`
       : (r.c ? r.c.archived : r.archived) ? `<span class="dtag fin">已完成</span>` : "";
     const span = hm(r.first) === hm(r.last) ? hm(r.first) : `${hm(r.first)} – ${hm(r.last)}`;
     return `<a class="drow" href="${boardHref(c)}"><span class="dtm">${span}</span>
       <span class="dmid"><span class="dt"><span class="dtt">${esc(title)}</span>${st}</span><span class="ds">${esc((r.c && r.c.brief) || r.brief || "")}</span></span>
-      <span class="dside"><span>${r.tokens[0] ? fmtTok(r.tokens[0]) : ""}</span>${multi() ? `<span class="dm">${esc((machineOf(r.machine) || {}).name || "")}</span>` : ""}</span></a>`;
+      <span class="dside"><span>${r.tokens[0] ? fmtTok(r.tokens[0]) : ""}</span>${manyM ? `<span class="dm">${esc((machineOf(r.machine) || {}).name || "")}</span>` : ""}</span></a>`;
   };
   const list = !data ? `<p class="bempty">…</p>` : !rows.length ? `<p class="bempty">这一天没有对话。</p>` : order.map(g => {
     const a = g.aid ? agentOf(g.aid) : null;

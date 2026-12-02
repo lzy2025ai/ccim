@@ -1500,8 +1500,10 @@ body.pocket-tight:not(.side-open) .composer{padding-right:max(22px,calc(84px - m
 /* 嵌在面板里的对话页 */
 html.embed,html.embed body{background:var(--panel)}
 html.embed .rail,html.embed .list,html.embed .resizer,html.embed .pback,html.embed .chat-head,html.embed .composer .hint,html.embed #ext-notice,html.embed #pocket-fab,html.embed #pocket{display:none!important}
-html.embed .app{display:block;height:100vh;padding-top:0}
-html.embed .app .main{display:flex!important;height:100vh;padding-bottom:0!important;background:var(--panel)}
+/* 按所在框的高度排（iPad 上框里的 100vh、手势条留白不是这个框的，底部会被裁掉，#675） */
+html.embed,html.embed body{height:100%;overflow:hidden}
+html.embed .app,html.embed .app.list-off,html.embed .app.cards,html.embed .app.cards.list-off{display:block;height:100%;padding-top:0;padding-bottom:0}
+html.embed .app .main{display:flex!important;height:100%;padding-bottom:0!important;background:var(--panel)}
 html.embed .thread{display:flex;flex-direction:column;padding:14px 0 4px;font-size:13.5px}
 html.embed .thread::before{content:"";flex:1 0 0}              /* 不满一屏时贴着输入框往上排 */
 html.embed .thread>*{margin-left:0;margin-right:0;max-width:none}

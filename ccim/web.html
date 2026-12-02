@@ -2558,6 +2558,10 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .steps{border:0;background:#F4F2EE;border-radius:14px;margin:4px 0 14px}
 .steps>button{gap:10px;padding:10px 16px;font-size:13.5px;font-weight:600;color:var(--ink-2)}
 .steps>button .chev{color:var(--faint)}
+/* 标题换两行时，转圈和勾都对齐第一行；转圈、箭头不被长标题挤扁，转圈和做完后的勾占一样宽（#680） */
+.steps>button{align-items:flex-start} .steps>button .chev{flex:none;align-self:center}
+.steps>button>.spin{flex:none;width:16px;height:16px;margin:3px 1px 0;border-width:2.5px}
+.steps>button::before{margin-top:2px}
 .steps:not(.bg)>button:not(:has(.spin))::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;
   background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}
 .steps ol{padding:0 16px 12px 44px}

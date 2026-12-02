@@ -2347,7 +2347,7 @@ class Platform:
                 if m.get("dispatched_from") else None,
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
-                else "群聊" if m.get("mention_of") else m["source"] if self._linked(m)
+                else "群聊" if m.get("mention_of") else "待办" if m.get("todo_of") else m["source"] if self._linked(m)
                 else (t.get("app") or m.get("app") or {}).get("name") or "网页", "app": t.get("app") or m.get("app"), "project": m.get("project"), "schedule": m.get("schedule"),
                 "listed": listed(cid, m), "company": m.get("company"), "staff": m.get("staff"), "pocket": bool(m.get("pocket")), "review": bool(m.get("review")), "review_span": board_mod.span(m),
                 "origin_source": m.get("source"),
@@ -3042,8 +3042,9 @@ class Platform:
         hit = [i for i, r in enumerate(rows) if r.get("type") == kind and abs((r.get("at") or 0) - at) < 1e-3]
         return min(hit, key=lambda i: abs(i - index) if isinstance(index, int) else 0) if hit else index
 
-    def fork_chat(self, cid, index, src="log", at=None):
+    def fork_chat(self, cid, index, src="log", at=None, title=None, todo=False):
         """从这个对话的第 index 条回答分出一个新对话：之前的内容带过去，之后两边各聊各的。
+        todo：待办里回复、原对话已经往后聊了（#667），分出来的叫待办的标题、列表里标「待办」。
         src=earlier：从接着聊之前（终端、桌面端里）的回答分；终端、桌面端的对话（x:）直接按记录里的编号分。"""
         if cid.startswith("x:") or src == "earlier":
             return self._fork_history(cid, index)
@@ -3076,6 +3077,9 @@ class Platform:
         if new in chats:
             chats[new].update(fork_note=True, fork_upto=sum(1 for r in rows[:index + 1] if r.get("type") in FORK_COPY))
             chats[new]["fork_row"] = rows[index].get("at")   # 原对话里从哪条回答分的：Codex 没有 fork_at，靠它在原回答下标出来
+            if todo:
+                tt = " ".join(str(title or "").split())[:60]
+                chats[new].update(todo_of=True, **({"title": tt, "title_set": True} if tt else {}))
             if t and not t.get("dir"):        # 没选目录的临时对话：接着用原来那个临时目录（会话记录按目录存）
                 chats[new]["temp"]["scratch"] = t.get("scratch") or cid
             self.store.write(chats)
@@ -3816,7 +3820,7 @@ def _handler(pf):
                 "/api/ws/put": lambda: pf.ws_call(b("chat"), workspace.put, os.path.join(registry.pdir(pf.home), "uploads"),
                                                   b("key"), b("path") or "", b("name")),
                 "/api/chat/chapter": lambda: pf.call(pf.set_chapter, b("id"), b("key"), b("name")),
-                "/api/chat/fork": lambda: pf.call(pf.fork_chat, b("id"), b("index"), b("src") or "log", b("at")),
+                "/api/chat/fork": lambda: pf.call(pf.fork_chat, b("id"), b("index"), b("src") or "log", b("at"), b("title"), bool(b("todo"))),
                 "/api/chat/rewind_preview": lambda: pf.run(pf.rewind_preview(b("id"), b("index"), b("at")), timeout=90),
                 "/api/chat/rewind": lambda: pf.run(pf.rewind_chat(b("id"), b("index"), bool(b("files")), b("at")), timeout=120),
                 "/api/peer/task": lambda: pf.run(pf.peer_task(b("chat"), b("agent"), b("prompt") or "", b("title") or "项目",
@@ -3856,10 +3860,10 @@ def _handler(pf):
                 "/api/schedule/hide": lambda: pf.call(pf.schedules.hide, b("id"), b("run"), b("on") is not False),
                 "/api/schedule/star": lambda: pf.call(pf.schedules.star, b("id"), b("run"), bool(b("on"))),
                 "/api/space/todo/add": lambda: space_mod.todo_add(acct, b("text"), b("src"), b("quote")),   # 个人空间（#542）
-                "/api/space/todo/set": lambda: space_mod.todo_set(acct, b("id"), b("done"), b("text")),
+                "/api/space/todo/set": lambda: space_mod.todo_set(acct, b("id"), b("done"), b("text"), b("defer"), b("branch")),
                 "/api/space/todo/del": lambda: space_mod.todo_del(acct, b("id")),
                 "/api/space/todo/restore": lambda: space_mod.todo_restore(acct, b("item")),
-                "/api/space/todo/chat": lambda: space_mod.todo_chat(acct, b("chat"), bool(b("on")), b("src")),   # 对话加到待办（#554）
+                "/api/space/todo/chat": lambda: space_mod.todo_chat(acct, b("chat"), bool(b("on")), b("src"), b("text")),   # 对话加到待办（#554）
                 "/api/space/note/save": lambda: space_mod.note_save(acct, b("id"), b("title"), b("body")),
                 "/api/space/note/del": lambda: space_mod.note_del(acct, b("id")),
                 vault.SELECT: lambda: vault.select(acct, body, pf.peers.machines(), pf.peers.forward),

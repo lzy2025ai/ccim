@@ -2988,6 +2988,96 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .td-dh .td-title{font-size:17px}
 .td-quote{background:#F6F4F0;border-radius:14px}
 .td-chat,.td-chat iframe{background:#fff}
+/* 待办一次处理一件（#667）：顶上队列（第一张是当前这件，后面锁着），下面整块是当前这件 */
+.tdb.tq{display:flex;flex-direction:column;height:100%;min-height:0}
+.tq .bhead,.tq-dn .bhead{gap:10px}
+.tq .bhead .sp,.tq-dn .bhead .sp{flex:1}
+.tq .bhead .btn svg{width:15px;height:15px}
+.tq-strip{flex:none;display:flex;gap:10px;align-items:stretch;padding:0 14px 14px 22px;min-width:0}
+.tq-cnt{flex:none;width:112px;display:flex;flex-direction:column;justify-content:center;padding-left:2px}
+.tq-roll{display:inline-block;position:relative;overflow:hidden;height:52px}
+.tq-roll span{display:block;font-size:56px;line-height:52px}
+.tq-cnt small{font-size:13.5px;font-weight:700;margin-top:8px;color:var(--ink)}
+.tq-q{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none;padding:2px 0;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 48px),transparent)}
+.tq-q::-webkit-scrollbar{display:none}
+.tq.empty .tq-q{display:none}
+.tq-c{flex:none;width:200px;margin-right:10px;background:#fff;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;overflow:hidden;box-shadow:0 1px 2px rgba(60,50,30,.04);
+  transition:background-color .32s cubic-bezier(.22,.8,.24,1),color .32s}
+.tq-c .top{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--faint);font-weight:700;white-space:nowrap;min-width:0;transition:color .32s}
+.tq-c .top .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tq-c .top .seal,.tq-c .top .td-ic{width:22px;height:22px;border-radius:7px;flex:none;transition:filter .32s,opacity .32s}
+.tq-c .top .td-ic svg{width:12px;height:12px}
+.tq-c .rt{margin-left:auto;display:grid;place-items:center;flex:none}
+.tq-c .rt>*{grid-area:1/1}
+.tq-c .tq-lk{opacity:0;color:var(--faint);transition:opacity .2s}
+.tq-c b{font-size:14px;font-weight:800;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .32s}
+.tq-c .dl{font-size:11px;font-weight:800;color:#8a6d00;background:#FFF1B8;border-radius:6px;padding:0 6px;align-self:flex-start}
+.tq-c.on{background:var(--ink);color:#fff}.tq-c.on .top{color:#aaa49a}
+.tq-c.lock{background:rgba(255,255,255,.6)}.tq-c.lock b{color:#9a958b}.tq-c.lock .top .seal,.tq-c.lock .top .td-ic{filter:grayscale(1);opacity:.55}
+.tq-c.lock time{opacity:0}.tq-c.lock .tq-lk{opacity:1}
+.tq-lk .sh{transform-box:fill-box;transform-origin:100% 100%;transition:transform .28s cubic-bezier(.22,.8,.24,1)}
+.tq-c.opening .tq-lk .sh{transform:translateY(-2.5px) rotate(28deg)}
+.tq-c.opening .tq-lk{opacity:0;transition:opacity .22s .2s}
+.tq-stage{flex:1;min-height:0;margin:0 14px 14px 22px;background:#fff;border-radius:26px;box-shadow:0 1px 2px rgba(60,50,30,.05);display:flex;flex-direction:column;overflow:hidden;padding:22px 30px 0}
+.tq-hd{display:flex;align-items:center;gap:12px;min-width:0}
+.tq-who{display:flex;align-items:center;gap:12px;min-width:0}
+.tq-who>.seal,.tq-who>.td-ic{width:40px;height:40px;border-radius:13px;flex:none}
+.tq-who b{font-size:15px;font-weight:800;display:block}
+.tq-who small{display:block;font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tq-who>div{min-width:0}
+.tq-act{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.tq-lnk{background:none;border:0;padding:0;font:700 13.5px var(--sans);color:var(--ink);text-decoration:underline;text-decoration-color:#CFCAC0;text-underline-offset:4px;cursor:pointer}
+.tq-more{width:30px;height:30px;border:0;background:none;border-radius:9px;display:grid;place-items:center;color:var(--muted);cursor:pointer;transition:background-color .15s}
+.tq-more:hover,.tq-more[aria-expanded=true]{background:#F3F0EA;color:var(--ink)}
+.tq-more svg{width:17px;height:17px}
+.tq-done{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:9px 16px;font-weight:700}
+.tq-done .kbd{background:#333;border-color:#555;color:#ddd;margin-left:2px;font-size:11px}
+.tq-ttl{display:flex;align-items:center;gap:11px;margin:16px 0 14px}
+.tq-ttl .td-title{font:800 24px/1.3 var(--sans);letter-spacing:-.02em;position:relative;cursor:text;min-width:0;flex:0 1 auto}
+.tq-ttl .td-title:has(textarea){flex:1}
+.tq-ttl .td-title::after{content:"";position:absolute;left:0;top:54%;height:2.5px;border-radius:3px;background:var(--ink);width:100%;transform:scaleX(0);transform-origin:left;transition:transform .34s cubic-bezier(.22,.8,.24,1) .06s}
+.tq-ttl .td-title textarea{width:100%;font:inherit;border:0;outline:0;resize:none;background:#F6F4F0;border-radius:10px;padding:2px 8px;margin:-2px -8px;color:var(--ink)}
+.tq-chk{width:22px;height:22px;border-radius:50%;border:2px solid #CFCAC0;background:#fff;flex:none;display:grid;place-items:center;color:#fff;padding:0;cursor:pointer;transition:background-color .2s,border-color .2s,transform .2s cubic-bezier(.22,.8,.24,1)}
+.tq-chk svg path{stroke-dasharray:20;stroke-dashoffset:20;transition:stroke-dashoffset .26s cubic-bezier(.22,.8,.24,1) .08s}
+.tq-chk:hover{border-color:var(--ink)}
+.tq-stage.done .tq-chk{background:var(--ink);border-color:var(--ink);transform:scale(1.1)}
+.tq-stage.done .tq-chk svg path{stroke-dashoffset:0}
+.tq-stage.done .tq-ttl .td-title{color:#9a958b;transition:color .3s .1s}
+.tq-stage.done .tq-ttl .td-title::after{transform:scaleX(1)}
+.tq-body{flex:1;min-height:0;display:flex;flex-direction:column;margin:0 -30px;border-top:1px solid var(--line)}
+.tq-body .td-chat{flex:1;min-height:0;background:#fff}
+.tq-body .td-chat[hidden],.tq-plain[hidden]{display:none}
+.tq-plain{flex:1;overflow:auto;padding:18px 30px 24px}
+.tq-plain .td-quote{max-width:820px;white-space:pre-wrap}
+.tq.empty .tq-body{border-top:0}
+.tq-none{height:100%;display:grid;place-items:center;text-align:center;align-content:center}
+.tq-none .num{font-size:88px;line-height:1}.tq-none p{font-size:15px;font-weight:700;color:var(--muted);margin-top:12px}
+.tq-dlist{margin:0 14px 14px 22px;background:#fff;border-radius:22px;padding:6px 10px;overflow:auto;flex:1;min-height:0}
+.tq-dn{display:flex;flex-direction:column;height:100%;min-height:0}
+.tda-in{width:100%;font-size:16px;font-weight:700;padding:11px 14px;border-radius:14px}
+.tda-src{margin-top:12px;padding:11px 14px;background:#F6F4F0;border-radius:14px;font-size:13px;color:var(--muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+.dialog .btn .kbd{background:#333;border-color:#555;color:#ddd;margin-left:6px;font-size:11px}
+@media (prefers-reduced-motion:reduce){.tq *,.tq-c{transition-duration:.01ms!important}}
+@media (max-width:760px){
+  .tq .bhead .btn{padding:6px 10px;font-size:12.5px;flex:none}
+  .tq .bhead h1{white-space:nowrap}
+  .tq .bhead .bmodes a{white-space:nowrap}.tq .bhead .bmodes .exp-tag{display:none}
+  .tq .bhead .tq-new{width:32px;height:32px;padding:0;justify-content:center;border-radius:50%}.tq .bhead .tq-new span{display:none}
+  .tq-strip{flex-direction:column;gap:10px;padding:0 12px 10px}
+  .tq-cnt{width:auto;flex-direction:row;align-items:flex-end;justify-content:flex-start;gap:8px}
+  .tq-roll{height:40px}.tq-roll span{font-size:44px;line-height:40px}.tq-cnt small{margin:0 0 2px}
+  .tq-q{margin:0 -12px;padding:2px 12px;-webkit-mask-image:none}
+  .tq-c{width:156px;padding:10px 12px;border-radius:16px}.tq-c b{font-size:13px}
+  .tq-stage{margin:0 12px 12px;padding:16px 18px 0;border-radius:22px}
+  #tq-top{display:flex;flex-direction:column}
+  .tq-hd{display:contents}
+  .tq-who{order:0}.tq-ttl{order:1;margin:12px 0 10px}.tq-act{order:2;margin:0 0 12px;width:100%}
+  .tq-act .tq-done{flex:1;justify-content:center}.tq-done .kbd{display:none}
+  .tq-ttl .td-title{font-size:19px}.tq-chk{width:20px;height:20px}
+  .tq-who>.seal,.tq-who>.td-ic{width:36px;height:36px;border-radius:12px}
+  .tq-body{margin:0 -18px}.tq-plain{padding:14px 18px 18px}
+  .tq-dlist{margin:0 12px 12px}
+}
 /* 当天详情：头部和数据卡同概览；每个 Agent 一张白卡片；状态标签用全站的黄、红、绿 */
 .dhead .crumb{display:inline-flex;align-items:center;font-size:13.5px;font-weight:700;color:var(--ink);background:#fff;border:1.5px solid #E2DED6;border-radius:999px;padding:5px 14px;box-shadow:0 2px 0 #E9E5DD;text-decoration:none}
 .dhead .crumb::before{content:"‹";margin-right:6px;font-size:16px;line-height:1}
@@ -5634,6 +5724,12 @@ async function sendChat(){
     return;
   }
   if (detail.readonly && starting) return;
+  const tb = EMBED_TODO && !detail.readonly ? parent.tdBranchFor?.(detail) : null;
+  if (tb) {                               // 待办里回复、原话之后又聊过（#667）：从原话分出一个对话接着聊
+    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); drawPending(); drawComposerState();
+    try { await parent.tdBranchSend(tb, v, files); } catch { back(); }
+    return;
+  }
   $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); drawPending();
   if (detail.readonly) {                 // 接着别处的对话：转成网页里的新对话
     starting = true;
@@ -5808,7 +5904,9 @@ async function markChat(id, changes){
 async function chatTodo(id, on){
   const c = rowOf(id); if (!c) return;
   const src = {title: c.title || "", agent: c.agent || "", machine: machineOfChat(c) || ""};
-  const d = await act(() => api("/api/space/todo/chat", {chat: id, on, src}, spM()));
+  let text = null;
+  if (on && !SP.chats.has(id)) { text = await tdAsk(c.title || "", ""); if (!text) return; }   // 自己写标题（#667）
+  const d = await act(() => api("/api/space/todo/chat", {chat: id, on, src, ...(text ? {text} : {})}, spM()));
   if (on) useMark("act.chat_todo");
   await spaceLoad();
   if (on) spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad())], ["去看看", () => { location.hash = "#/board/todo"; }]]);
@@ -7663,93 +7761,99 @@ async function renderBoard(quick){
   }
 }
 
-// ================= 任务面板的待办（#588）：左边按来源筛，中间清单，右边看选中那条；手机上来源是顶上一排，点一条就地展开 =================
-// #606：电脑上中间是信息流卡片（tdCard），右边直接是那条待办的对话（tdRight）；手机上不变
+// ================= 任务面板的待办（#588 → #667）：一次处理一件 =================
+// 顶上是队列（先加的在前，延后的排到最后），第一张是当前这件，后面的锁着；下面整块只放当前这件：
+// 有对话的直接嵌那个对话（?embed=todo，滚到原话，能接着聊），自己记的显示内容。做完 / 延后 / 删除才轮到下一件。
+// 回复：原话就是那个对话最后一条回答、对话空着，就在原对话里接着聊；否则从原话分出一个对话（tdBranchFor / tdBranchSend）。
 // 数据还是个人空间那份（SP.d，存在本机 S.me）
-const TD = {f: "all", sel: null, newText: "", shown: null, want: null, brought: {}};   // shown：右边嵌着的是哪条待办的对话；brought：从动态加的 → 那次运行的对话
+const TD = {view: "q", shown: null, want: null, brought: {}, anim: false, cur: null};   // shown：嵌着的是哪条待办的对话；brought：从动态加的 → 那次运行的对话；cur：当前这件
 const tdOn = () => current.view === "board" && current.id === "todo";
-function tdKey(t){ const s = t.src || {}; return s.feed ? "feed:" + s.feed : s.chat ? (s.agent && agentOf(s.agent) ? "agent:" + s.agent : "chat:" + s.chat) : "self"; }
-function tdSources(open){
-  const m = new Map();
-  for (const t of open) {
-    const k = tdKey(t); if (k === "self") continue;
-    let g = m.get(k);
-    if (!g) { const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null; g = {k, feed: !!s.feed, a, name: s.feed ? (s.name || "动态") : a ? a.name : (s.title || "对话"), n: 0, last: 0}; m.set(k, g); }
-    g.n++; g.last = Math.max(g.last, t.at || 0);
-  }
-  return [...m.values()].sort((x, y) => y.last - x.last);
+const tdQueue = () => (SP.d ? SP.d.todos.filter(t => !t.done) : []).sort((a, b) => (a.q || a.at || 0) - (b.q || b.at || 0));
+const TD_LOCK = `<svg class="tq-lk" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="11" width="15" height="10" rx="2.5"/><path class="sh" d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>`;
+const TD_TICK = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const tdRM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const tdWait = ms => new Promise(r => setTimeout(r, tdRM() ? 0 : ms));
+function tdWho(t){
+  const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null;
+  return {a, name: a ? a.name : s.feed ? (s.name || "动态") : s.chat ? (s.title || "对话") : "自己记的",
+          sub: a ? (s.feed ? s.name : s.title) || "" : ""};
 }
-const tdIc = a => a ? seal(a, "xs", false) : `<span class="td-ic">${ICON.chat}</span>`;
+const tdAv = (a, t) => a ? seal(a, "", false) : `<span class="td-ic">${t.src ? ICON.chat : ICON.check}</span>`;
+function tqCard(t, i){
+  const w = tdWho(t);
+  return `<div class="tq-c ${i ? "lock" : "on"}" data-id="${esc(t.id)}" ${i ? `aria-disabled="true"` : `aria-current="true"`}>
+    <div class="top">${tdAv(w.a, t)}<span class="nm">${esc(w.name)}</span><span class="rt"><time>${esc(spWhen(t.at))}</time>${TD_LOCK}</span></div>
+    <b>${esc(t.text)}</b>${t.defer ? `<span class="dl">延后 ${t.defer} 次</span>` : ""}</div>`;
+}
+function tqTop(t){
+  const w = tdWho(t), s = t.src || {}, src = esc(JSON.stringify(s));
+  const open = s.feed ? `<button class="tq-lnk" onclick="spGoFeed(event,${src})">回到动态</button>` : s.chat ? `<button class="tq-lnk" onclick="tdGoChat(event)">打开对话</button>` : "";
+  return `<div class="tq-hd"><div class="tq-who">${tdAv(w.a, t)}<div><b>${esc(w.name)}</b><small>${esc([w.sub, spWhen(t.at)].filter(Boolean).join(" · "))}</small></div></div>
+      <div class="tq-act">${open}<button class="tq-more" onclick="tqMenu(event)" title="更多" aria-label="更多" aria-haspopup="menu">${ICON.more}</button>
+        <button class="btn primary tq-done" onclick="tqGo('done')">${TD_TICK}做完了，下一件<span class="kbd">E</span></button></div></div>
+    <div class="tq-ttl"><button class="tq-chk" role="checkbox" aria-checked="false" aria-label="做完了" onclick="tqGo('done')">${TD_TICK}</button>
+      <h2 class="td-title" tabindex="0" title="点一下修改" onclick="tdEdit(this,${q(t.id)})" onkeydown="if(event.key==='Enter'){event.preventDefault();this.click()}">${esc(t.text)}</h2></div>`;
+}
+function tqHead(n, done){
+  return `<div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("todo")}<span class="sp"></span>
+    <button class="btn tq-new" onclick="tdNew()" aria-label="记一件事">${ICON.plus}<span>记一件事</span></button>${done ? `<button class="btn" onclick="tdView('done')">已完成 ${done}</button>` : ""}</div>`;
+}
 function renderBoardTodo(){
-  const head = `<div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("todo")}</div>`;
   if (!SP.d) {
-    $("#main").innerHTML = `<div class="tdb">${head}<div class="td-none">${SP.err ? spErr() : ""}</div></div>`;
+    $("#main").innerHTML = `<div class="tdb">${tqHead()}<div class="td-none">${SP.err ? spErr() : ""}</div></div>`;
     if (!SP.err) spaceLoad(true);
     return;
   }
   if (Date.now() - (SP.at || 0) > 30000 && !SP.loading) spaceLoad(true);   // 别处（另一个页面、别的电脑）加的也看得到
-  const had = document.activeElement && document.activeElement.id === "td-new";
-  const scr = $(".td-list") ? $(".td-list").scrollTop : 0;
-  const open = SP.d.todos.filter(t => !t.done), done = SP.d.todos.filter(t => t.done).sort((a, b) => (b.done_at || 0) - (a.done_at || 0));
-  const srcs = tdSources(open);
-  if (!["all", "self", "done"].includes(TD.f) && !srcs.some(g => g.k === TD.f)) TD.f = "all";
-  const list = TD.f === "done" ? done : TD.f === "all" ? open : open.filter(t => tdKey(t) === TD.f);
-  if (TD.sel && !list.some(t => t.id === TD.sel)) TD.sel = null;
-  if (!TD.sel && !narrow() && list.length) TD.sel = list[0].id;
-  const sel = list.find(t => t.id === TD.sel);
-  const fb = (k, label, n, ic = "") => `<button class="td-f ${TD.f === k ? "on" : ""}" aria-pressed="${TD.f === k}" onclick="tdFilter(${q(k)})">${ic}<span class="t">${esc(label)}</span><span class="n">${n || ""}</span></button>`;
-  const chats = srcs.filter(g => !g.feed), feeds = srcs.filter(g => g.feed);
-  const self = open.filter(t => tdKey(t) === "self").length;
-  const side = narrow()
-    ? [fb("all", "全部", open.length), self ? fb("self", "自己记的", self) : "", ...srcs.map(g => fb(g.k, g.name, g.n, tdIc(g.a))), done.length ? fb("done", "已完成", done.length) : ""].join("")
-    : fb("all", "全部", open.length) + fb("self", "自己记的", self)
-      + (chats.length ? `<div class="td-sec">从对话来的</div>` + chats.map(g => fb(g.k, g.name, g.n, tdIc(g.a))).join("") : "")
-      + (feeds.length ? `<div class="td-sec">从动态来的</div>` + feeds.map(g => fb(g.k, g.name, g.n, tdIc(g.a))).join("") : "")
-      + `<div class="td-gap"></div>` + fb("done", "已完成", done.length);
-  const add = TD.f === "done" ? "" : `<label class="td-add">${ICON.plus}<input id="td-new" placeholder="记一件要做的事" maxlength="500" value="${esc(TD.newText)}" oninput="TD.newText=this.value"
-      onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();tdAdd()}"></label>`;
-  const cards = !narrow();
-  const rows = list.map(cards ? tdCard : tdRow).join("") || `<div class="td-empty">${TD.f === "done" ? "还没有做完的" : "没有要做的"}</div>`;
-  if ($("#td-shell") && cards === !!$("#td-chatdet")) {      // 已经画着：只换左边和中间，右边嵌着的对话留着（重画会让它重新加载）
-    const b = $("#td-shell .bmodes"); if (b) b.outerHTML = boardModes("todo");
-    $("#td-shell .td-side").innerHTML = side;
-    const l = $("#td-shell .td-list"); l.innerHTML = add + rows;
+  if (TD.anim) return;                    // 动效做完会自己画到位
+  const Q = tdQueue(), done = SP.d.todos.filter(t => t.done).sort((a, b) => (b.done_at || 0) - (a.done_at || 0));
+  if (TD.view === "done") return tdDoneList(done);
+  const t = Q[0] || null;
+  if (!$("#tq-shell")) {
+    $("#main").innerHTML = `<div class="tdb tq" id="tq-shell">${tqHead(Q.length, done.length)}
+      <div class="tq-strip"><div class="tq-cnt"><span class="tq-roll num" id="tq-n"><span>${Q.length}</span></span><small>件等你处理</small></div><div class="tq-q" id="tq-q"></div></div>
+      <div class="tq-stage" id="tq-stage"><div id="tq-top"></div><div class="tq-body" id="tq-body"><div class="tq-plain" id="tq-plain"></div><div class="td-chat" id="td-chat" hidden></div></div></div></div>`;
+    TD.shown = null; TD.cur = null;
   } else {
-    $("#main").innerHTML = `<div class="tdb" id="td-shell">${head}<div class="td-wrap">
-      <nav class="td-side" aria-label="按来源看">${side}</nav>
-      <div class="td-list ${cards ? "cards" : ""}">${add}${rows}</div>
-      ${cards ? `<aside class="td-det plain" id="td-plain"></aside><aside class="td-det chat" id="td-chatdet" hidden><div class="td-dh" id="td-dh"></div><div class="td-chat" id="td-chat"></div></aside>` : ""}</div></div>`;
-    TD.shown = null;
+    const h = $("#tq-shell > .bhead"); if (h) h.outerHTML = tqHead(Q.length, done.length);
+    const n = $("#tq-n"); if (n && n.textContent !== String(Q.length)) n.innerHTML = `<span>${Q.length}</span>`;
   }
-  if (scr) $(".td-list").scrollTop = scr;
-  if (had) $("#td-new")?.focus();
-  if (cards) tdRight(sel);
+  $("#tq-q").innerHTML = Q.slice(0, 30).map(tqCard).join("");
+  $("#tq-shell").classList.toggle("empty", !t);
+  if (!t) { TD.cur = null; tqEmpty(); return; }
+  if (TD.cur !== t.id || !$("#tq-top").innerHTML || $("#tq-top .td-title textarea") === null && $("#tq-top .td-title").textContent !== t.text) {
+    TD.cur = t.id; $("#tq-top").innerHTML = tqTop(t);
+  }
+  tdBody(t);
 }
-// 右边（#606）：有对话的待办直接嵌那个对话（?embed=todo，和总台同一套），滚到原话，能接着聊；自己记的照旧只显示内容。
-// 从动态加的：打开那次运行的对话（和动态里「去对话回复」一样走 /api/schedule/bring，在动态里回复过的几轮也带过来）
-function tdWin(){ try { const w = $("#td-frame")?.contentWindow; return w && w.pkReady ? w : null; } catch { return null; } }
-function tdForward(ev){ if (tdOn()) try { tdWin()?.pkEvent(structuredClone(ev)); } catch {} }
-function tdJump(s){ return s.msg === undefined || s.msg === "" ? null : typeof s.msg === "number" ? {at: s.msg} : {rid: s.msg}; }
-function tdRight(t){
-  const plain = $("#td-plain"), det = $("#td-chatdet"); if (!plain || !det) return;
-  const s = t && t.src || {};
-  if (!t || !(s.chat || s.feed)) { det.hidden = true; plain.hidden = false; plain.innerHTML = t ? tdDetail(t) : ""; TD.want = null; return; }
-  plain.hidden = true; det.hidden = false;
-  const a = s.agent ? agentOf(s.agent) : null, src = esc(JSON.stringify(s));
-  const from = s.feed ? `从「${s.name || "动态"}」的动态加的` : `从「${s.title || "对话"}」加的`;
-  const ed = $("#td-dh textarea");
-  if (!ed) $("#td-dh").innerHTML = `<h2 class="td-title" tabindex="0" title="点一下修改" onclick="tdEdit(this,${q(t.id)})" onkeydown="if(event.key==='Enter'){event.preventDefault();this.click()}">${esc(t.text)}</h2>
-    <div class="td-dr"><div class="td-from">${a ? seal(a, "xs", false) : ""}<span>${esc(from)} · ${esc(spWhen(t.at))}</span></div>
-      <button class="btn" onclick="tdDone(${q(t.id)},${!t.done})">${t.done ? "改回没做完" : "做完了"}</button><button class="btn" onclick="tdDel(${q(t.id)})">删除</button>
-      ${s.feed ? `<button class="btn" onclick="spGoFeed(event,${src})">回到动态</button>` : `<button class="btn" onclick="spGoSrc(event,${src})">打开对话页</button>`}</div>`;
+function tqEmpty(){
+  $("#tq-top").innerHTML = "";
+  $("#tq-plain").hidden = false; $("#td-chat").hidden = true; TD.want = null;
+  $("#tq-plain").innerHTML = `<div class="tq-none"><span class="num">0</span><p>待办都处理完了</p></div>`;
+}
+// 下面那块：有对话的嵌那个对话，滚到原话；分出去接着聊过的打开分出来的那个。从动态加的打开那次运行的对话
+// （和动态里「去对话回复」一样走 /api/schedule/bring，在动态里回复过的几轮也带过来）
+function tdBody(t){
+  const plain = $("#tq-plain"), box = $("#td-chat"); if (!plain || !box) return;
+  const s = t.src || {};
+  if (!(s.chat || s.feed)) {
+    box.hidden = true; plain.hidden = false; TD.want = null;
+    plain.innerHTML = t.quote ? `<div class="td-quote">${esc(t.quote)}</div>` : "";
+    return;
+  }
+  plain.hidden = true; box.hidden = false;
+  if (s.branch) return tdOpenChat(t.id, s.branch, s.machine || null, null);
   if (s.chat) return tdOpenChat(t.id, s.chat, s.machine || null, tdJump(s));
   const got = TD.brought[t.id];
   if (got) return got.chat ? tdOpenChat(t.id, got.chat, null, got.at ? {at: got.at} : null) : tdGone(t);
   if (TD.want === t.id) return;
   TD.want = t.id;
   api("/api/schedule/bring", {id: s.feed, run: s.run}).then(r => { TD.brought[t.id] = {chat: r.chat, at: r.at}; }, () => { TD.brought[t.id] = {}; })
-    .then(() => { if (tdOn() && TD.sel === t.id) { TD.want = null; renderBoardTodo(); } });
+    .then(() => { if (tdOn() && TD.cur === t.id) { TD.want = null; tdBody(t); } });
 }
+function tdWin(){ try { const w = $("#td-frame")?.contentWindow; return w && w.pkReady ? w : null; } catch { return null; } }
+function tdForward(ev){ if (tdOn()) try { tdWin()?.pkEvent(structuredClone(ev)); } catch {} }
+function tdJump(s){ return s.msg === undefined || s.msg === "" ? null : typeof s.msg === "number" ? {at: s.msg} : {rid: s.msg}; }
 function tdGone(t){
   TD.want = null; TD.shown = null; $("#td-frame")?.remove();
   $("#td-chat").innerHTML = `<div class="td-gone">这条动态的对话已经不在了。${t.quote ? `<div class="td-quote" style="margin-top:12px">${esc(t.quote)}</div>` : ""}</div>`;
@@ -7773,76 +7877,184 @@ function tdOpenChat(tid, chat, mid, jump){
   };
   go();
 }
-function tdCard(t){
-  const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null, on = TD.sel === t.id;
-  const name = a ? a.name : s.feed ? (s.name || "动态") : s.chat ? (s.title || "对话") : "自己记的";
-  const sub = a ? (s.feed ? s.name : s.title) || "" : "";
-  const flat = x => String(x || "").replace(/\s+/g, " ").trim();
-  const dup = t.quote && flat(t.quote).startsWith(flat(t.text).replace(/…$/, "").slice(0, 40));   // 标题就是原话的开头：只显示原话，不说两遍
-  return `<div class="td-c ${on ? "sel" : ""} ${t.done ? "done" : ""}" role="button" tabindex="0" aria-pressed="${on}" onclick="tdPick(${q(t.id)})" onkeydown="if(event.key==='Enter'&&event.target===this)tdPick(${q(t.id)})">
-    ${a ? seal(a, "", false) : `<span class="td-ic">${t.src ? ICON.chat : ICON.check}</span>`}
-    <div class="cb"><div class="cw"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</div>
-      <div class="ct">${esc(dup ? t.quote : t.text)}</div>
-      ${t.quote && !dup ? `<div class="cq">${esc(t.quote)}</div>` : ""}
-      <div class="cf"><time>${esc(spWhen(t.done ? t.done_at : t.at))}</time><span class="sp"></span>
-        <button class="cdone" onclick="event.stopPropagation();tdDone(${q(t.id)},${!t.done})"><span class="sp-ck" role="checkbox" aria-checked="${!!t.done}">${ICON.check}</span>${t.done ? "已做完" : "做完了"}</button></div></div></div>`;
+function tdGoChat(e){
+  const t = tdQueue()[0]; if (!t) return;
+  const s = t.src || {};
+  spGoSrc(e, s.branch ? {chat: s.branch, machine: s.machine || ""} : s);
 }
-function tdRow(t){
-  const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null, on = TD.sel === t.id;
-  const tail = t.done ? `<span class="tm">${esc(spWhen(t.done_at))}</span>` : t.src ? tdIc(a) : `<span class="tm">自己记的</span>`;
-  return `<div class="td-it ${on ? "sel" : ""} ${t.done ? "done" : ""}" role="button" tabindex="0" aria-expanded="${on}" onclick="tdPick(${q(t.id)})" onkeydown="if(event.key==='Enter'&&event.target===this)tdPick(${q(t.id)})">
-    <button class="sp-ck" role="checkbox" aria-checked="${!!t.done}" aria-label="${t.done ? "改回没做完" : "做完了"}" onclick="event.stopPropagation();tdDone(${q(t.id)},${!t.done})">${ICON.check}</button>
-    <span class="tx">${esc(t.text)}</span>${tail}</div>${on && narrow() ? `<div class="td-det in">${tdDetail(t, true)}</div>` : ""}`;
+// ---- 回复时分出对话（#667） ----
+// 嵌着的对话页发消息前问一句：当前这件的原话不是那个对话的最后一条回答（之后又聊过），或者对话正在干活，就分出去
+function tdBranchFor(d){
+  const t = tdQueue()[0]; if (!tdOn() || !t || !d || TD.cur !== t.id) return null;
+  const s = t.src || {}; if (s.branch) return null;
+  const got = TD.brought[t.id] || {}, chat = s.chat || got.chat;
+  if (!chat || d.id !== chat) return null;
+  const j = s.chat ? tdJump(s) : got.at ? {at: got.at} : null; if (!j) return null;
+  const i = d.log.findIndex(r => j.rid ? r.id === j.rid : r.at === j.at);
+  if (i < 0 || d.log[i].type !== "answer") return null;
+  const later = d.log.slice(i + 1).some(r => r.type === "user" || r.type === "answer");
+  return later || d.busy ? {tid: t.id, chat, index: i, at: d.log[i].at, mid: s.chat ? s.machine || null : null} : null;
 }
-function tdDetail(t, inline){   // inline：手机上展开在那一行下面，标题就是那一行，不再写一遍
-  const s = t.src || {}, a = s.agent ? agentOf(s.agent) : null, src = esc(JSON.stringify(s));
-  const from = s.feed ? `从「${s.name || "动态"}」的动态加的` : s.chat ? `从「${s.title || "对话"}」加的` : "自己记的";
-  const back = s.feed ? `<button class="btn primary" onclick="spGoFeed(event,${src})">回到动态</button>`
-    : s.chat ? `<button class="btn primary" onclick="spGoSrc(event,${src})">回到对话</button>` : "";
-  const who = a ? a.name : (s.name || s.title || "");
-  return `${inline ? "" : `<h2 class="td-title" tabindex="0" title="点一下修改" onclick="tdEdit(this,${q(t.id)})" onkeydown="if(event.key==='Enter'){event.preventDefault();this.click()}">${esc(t.text)}</h2>`}
-    <div class="td-from">${a ? seal(a, "xs", false) : ""}<span>${esc(from)} · ${esc(spWhen(t.at))}</span></div>
-    ${t.quote ? `<div class="td-quote">${who ? `<div class="w">${a ? seal(a, "xs", false) : ""}${esc(who)}</div>` : ""}${esc(t.quote)}</div>` : ""}
-    <div class="td-btns">${back}<button class="btn" onclick="tdDone(${q(t.id)},${!t.done})">${t.done ? "改回没做完" : "做完了"}</button>${inline ? `<button class="btn" onclick="tdEditRow(${q(t.id)})">修改</button>` : ""}<button class="btn" onclick="tdDel(${q(t.id)})">删除</button></div>`;
+async function tdBranchSend(b, text, files){
+  const t = SP.d.todos.find(x => x.id === b.tid); if (!t) throw new Error("gone");
+  const {id} = await act(() => api("/api/chat/fork", {id: b.chat, index: b.index, at: b.at, title: t.text, todo: true}, b.mid));
+  t.src = {...t.src, branch: id};
+  api("/api/space/todo/set", {id: t.id, branch: id}, spM()).catch(() => {});
+  await act(() => api("/api/chat/send", {id, text, files}, b.mid));
+  if (b.mid) t.src.machine = t.src.machine || b.mid;
+  refreshSoon();
+  if (tdOn() && TD.cur === t.id) tdOpenChat(t.id, id, b.mid, null);
 }
-function tdEditRow(id){ const el = document.querySelector(".td-it.sel .tx"); if (el) tdEdit(el, id); }
-function tdFilter(k){ TD.f = k; TD.sel = null; renderBoardTodo(); }
-function tdPick(id){ TD.sel = narrow() && TD.sel === id ? null : id; renderBoardTodo(); }
-function tdSync(){ if (tdOn()) renderBoardTodo(); spChatsSync(); }
-async function tdAdd(){
-  const text = TD.newText.trim(); if (!text) return;
-  const d = await act(() => api("/api/space/todo/add", {text}, spM()));
-  TD.newText = ""; SP.d.todos.unshift(d.item);
-  if (TD.f !== "all" && TD.f !== "self") TD.f = "all";
-  TD.sel = d.item.id; tdSync(); $("#td-new")?.focus();
+// ---- 做完 / 延后 / 删除：动效 ----
+function tqRoll(v){
+  const n = $("#tq-n"); if (!n) return;
+  const o = n.firstElementChild, s = document.createElement("span"); s.textContent = v; n.append(s);
+  if (tdRM() || !o) { o?.remove(); return; }
+  s.style.cssText = "position:absolute;left:0;top:0";
+  const k = {duration: 420, easing: "cubic-bezier(.22,.8,.24,1)"};
+  o.animate([{transform: "translateY(0)", opacity: 1}, {transform: "translateY(-70%)", opacity: 0}], k);
+  s.animate([{transform: "translateY(70%)", opacity: 0}, {transform: "none", opacity: 1}], k).finished.then(() => { o.remove(); s.style.cssText = ""; });
 }
-async function tdDone(id, done){
+function tqCollapse(el){
+  const w = el.offsetWidth, cs = getComputedStyle(el);
+  return el.animate([{width: w + "px", marginRight: cs.marginRight, paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, opacity: 1, transform: "scale(1)"},
+    {opacity: 0, transform: "scale(.92)", offset: .35},
+    {width: "0px", marginRight: "0px", paddingLeft: "0px", paddingRight: "0px", opacity: 0, transform: "scale(.92)"}],
+    {duration: tdRM() ? 1 : 440, easing: "cubic-bezier(.65,0,.25,1)", fill: "forwards"}).finished;
+}
+async function tqUnlock(el){
+  if (!el) return;
+  el.classList.add("opening"); await tdWait(240);
+  el.classList.remove("lock", "opening"); el.classList.add("on"); el.removeAttribute("aria-disabled");
+  if (!tdRM()) el.animate([{transform: "scale(1)"}, {transform: "scale(1.035)"}, {transform: "scale(1)"}], {duration: 380, easing: "cubic-bezier(.22,.8,.24,1)"});
+}
+function tqMenu(e){
+  pop(e, `<button class="ico" onclick="closePop();tqGo('defer')">${ICON.clock}延后到最后</button>
+    <button class="ico danger" onclick="closePop();tqGo('del')">${ICON.x}不用做了，删除</button>`);
+}
+async function tqGo(kind){
+  const Q = tdQueue(), t = Q[0];
+  if (TD.anim || !t || !$("#tq-shell")) return;
+  TD.anim = true; closePop();
+  const first = $("#tq-q .tq-c"), next = first && first.nextElementSibling, stage = $("#tq-stage");
+  const before = {done: t.done, done_at: t.done_at, q: t.q, defer: t.defer};
+  const now = Date.now() / 1000;
+  if (kind === "done") { t.done = true; t.done_at = now; }
+  else if (kind === "defer") { t.q = now; t.defer = (t.defer || 0) + 1; }
+  else SP.d.todos = SP.d.todos.filter(x => x !== t);
+  const req = kind === "done" ? api("/api/space/todo/set", {id: t.id, done: true}, spM())
+    : kind === "defer" ? api("/api/space/todo/set", {id: t.id, defer: true}, spM()) : api("/api/space/todo/del", {id: t.id}, spM());
+  try {
+    if (kind === "done") { stage.classList.add("done"); $("#tq-top .tq-chk")?.setAttribute("aria-checked", "true"); await tdWait(400); }
+    const parts = [$("#tq-top"), $("#tq-body")];
+    const out = Promise.all(parts.map(p => p.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: kind === "defer" ? "translateX(18px)" : "translateY(-14px)"}],
+      {duration: tdRM() ? 1 : 220, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards"}).finished));
+    if (first) tqCollapse(first).then(() => {
+      first.remove();
+      if (kind === "defer") {
+        const q = $("#tq-q"); q.insertAdjacentHTML("beforeend", tqCard(t, 1));
+        const el = q.lastElementChild, w = el.offsetWidth, cs = getComputedStyle(el);
+        if (!tdRM()) el.animate([{width: "0px", marginRight: "0px", paddingLeft: "0px", paddingRight: "0px", opacity: 0},
+          {width: w + "px", marginRight: cs.marginRight, paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, opacity: 1}], {duration: 400, easing: "cubic-bezier(.22,.8,.24,1)"});
+      }
+    });
+    const Q2 = tdQueue();
+    tqRoll(Q2.length);
+    tqUnlock(next);
+    await out;
+    stage.classList.remove("done");
+    const nt = Q2[0];
+    parts.forEach(p => p.getAnimations().forEach(a => a.cancel()));
+    if (nt) { TD.cur = nt.id; $("#tq-top").innerHTML = tqTop(nt); tdBody(nt); }
+    else { TD.cur = null; $("#tq-shell").classList.add("empty"); tqEmpty(); }
+    if (!tdRM()) [...$("#tq-top").children, $("#tq-body")].forEach((k, i) => k.animate([{opacity: 0, transform: "translateY(16px)"}, {opacity: 1, transform: "none"}],
+      {duration: 420, delay: i * 45, easing: "cubic-bezier(.22,.8,.24,1)", fill: "backwards"}));
+    await tdWait(460);
+  } finally { TD.anim = false; }
+  const h = $("#tq-shell > .bhead"); if (h) h.outerHTML = tqHead(tdQueue().length, SP.d.todos.filter(x => x.done).length);
+  spChatsSync();
+  const s = t.src || {}, bm = s.chat ? s.machine || null : null;
+  if (kind === "done" && s.branch) api("/api/chat/mark", {id: s.branch, changes: {archived: true, pin: null}}, bm).then(() => refreshSoon()).catch(() => {});
+  try { await req; } catch (e) { toast(e.message); spaceLoad(true); return; }
+  const undo = async () => {
+    if (kind === "del") await api("/api/space/todo/restore", {item: t}, spM());
+    else if (kind === "done") {
+      await api("/api/space/todo/set", {id: t.id, done: false}, spM());
+      if (s.branch) api("/api/chat/mark", {id: s.branch, changes: {archived: null}}, bm).then(() => refreshSoon()).catch(() => {});
+    } else await api("/api/space/todo/set", {id: t.id, defer: -1}, spM());
+    Object.assign(t, before); if (kind === "del") SP.d.todos.push(t);
+    if (tdOn()) { $("#tq-shell")?.remove(); TD.cur = null; renderBoardTodo(); }
+    spaceLoad(true);
+  };
+  spToast(kind === "done" ? "已做完" : kind === "defer" ? "已延后到最后" : "已删除", [["撤销", () => undo().catch(e => toast(e.message))]]);
+}
+document.addEventListener("keydown", e => {
+  if (!tdOn() || TD.view !== "q" || e.key.toLowerCase() !== "e" || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const a = document.activeElement;
+  if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  if (document.querySelector(".scrim, .pop")) return;
+  e.preventDefault(); tqGo("done");
+});
+// ---- 已完成 ----
+function tdView(v){ TD.view = v; $("#tq-shell")?.remove(); TD.cur = null; TD.shown = null; renderBoardTodo(); }
+function tdDoneList(done){
+  const rows = done.map(t => { const w = tdWho(t);
+    return `<div class="td-it done"><button class="sp-ck" role="checkbox" aria-checked="true" aria-label="改回没做完" onclick="tdUndone(${q(t.id)})">${ICON.check}</button>
+      <span class="tx">${esc(t.text)}</span><span class="tm">${esc(w.name)} · ${esc(spWhen(t.done_at))}</span></div>`; }).join("");
+  $("#main").innerHTML = `<div class="tdb tq-dn"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("todo")}<span class="sp"></span><button class="btn" onclick="tdView('q')">回到待办</button></div>
+    <div class="tq-dlist">${rows || `<div class="td-empty">还没有做完的</div>`}</div></div>`;
+}
+async function tdUndone(id){
   const t = SP.d.todos.find(x => x.id === id); if (!t) return;
-  t.done = done; t.done_at = done ? Date.now() / 1000 : undefined; tdSync();
-  try { await api("/api/space/todo/set", {id, done}, spM()); } catch (e) { toast(e.message); spaceLoad(true); return; }
-  if (done) spToast("已完成", [["撤销", () => tdDone(id, false)]]);
+  t.done = false; delete t.done_at; renderBoardTodo(); spChatsSync();
+  try { await api("/api/space/todo/set", {id, done: false}, spM()); } catch (e) { toast(e.message); spaceLoad(true); return; }
+  const s = t.src || {}; if (s.branch) api("/api/chat/mark", {id: s.branch, changes: {archived: null}}, s.chat ? s.machine || null : null).then(() => refreshSoon()).catch(() => {});
+}
+function tdSync(){ if (tdOn()) renderBoardTodo(); spChatsSync(); }
+// ---- 加待办：自己写标题（#667），预先填好原话的第一句并选中 ----
+function tdFirst(text){
+  const p = spPlain(text, 200);
+  const m = p.match(/^.{4,}?(?:[。！？!?]|\.(?=\s|$))/);
+  return (m ? m[0] : p).slice(0, 80);
+}
+function tdAsk(def, quote, title){
+  return new Promise(res => {
+    dialog(title || "加到待办", `<input id="tda-in" class="input tda-in" maxlength="500" placeholder="要做什么" aria-label="待办">${quote ? `<div class="tda-src">${esc(quote)}</div>` : ""}`,
+      `<button class="btn" id="tda-no">取消</button><button class="btn primary" id="tda-ok">加到待办<span class="kbd">↵</span></button>`);
+    const s = document.querySelector(".scrim:not(.dirpick)"), inp = $("#tda-in");
+    inp.value = def || ""; inp.focus(); inp.select();
+    let fin = false;
+    const end = v => { if (fin) return; fin = true; ob.disconnect(); closeDialog(); res(v); };
+    const ob = new MutationObserver(() => { if (!s.isConnected) end(null); });
+    ob.observe(document.body, {childList: true});
+    $("#tda-no").onclick = () => end(null);
+    $("#tda-ok").onclick = () => { const v = inp.value.trim(); if (!v) return inp.focus(); end(v); };
+    inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#tda-ok").click(); } else if (e.key === "Escape") end(null); };
+  });
+}
+async function tdNew(){
+  const text = await tdAsk("", "", "记一件要做的事"); if (!text) return;
+  const d = await act(() => api("/api/space/todo/add", {text}, spM()));
+  SP.d.todos.unshift(d.item); tdSync();
+  spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad(true))]]);
 }
 function tdEdit(el, id){
   const t = SP.d.todos.find(x => x.id === id); if (!t || el.querySelector("textarea")) return;
-  el.innerHTML = `<textarea maxlength="500" rows="2" aria-label="改待办"></textarea>`;
+  el.innerHTML = `<textarea maxlength="500" rows="1" aria-label="改待办"></textarea>`;
   const inp = el.firstChild; inp.value = t.text; inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
   let fin = false;
   const save = async keep => {
     if (fin) return; fin = true;
     const v = inp.value.trim();
-    if (!keep || !v || v === t.text) { renderBoardTodo(); return; }
-    t.text = v; renderBoardTodo();
+    if (keep && v && v !== t.text) t.text = v;
+    el.textContent = t.text; const c = $(`#tq-q .tq-c[data-id="${CSS.escape(id)}"] b`); if (c) c.textContent = t.text;
+    if (!keep || !v || v === inp.defaultValue) return;
     try { await api("/api/space/todo/set", {id, text: v}, spM()); } catch (e) { toast(e.message); spaceLoad(true); }
   };
+  inp.defaultValue = t.text;
   inp.onclick = e => e.stopPropagation();
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); save(true); } else if (e.key === "Escape") save(false); };
   inp.onblur = () => save(true);
-}
-async function tdDel(id){
-  const t = SP.d.todos.find(x => x.id === id); if (!t) return;
-  SP.d.todos = SP.d.todos.filter(x => x.id !== id); TD.sel = null; tdSync();
-  try { await api("/api/space/todo/del", {id}, spM()); } catch (e) { toast(e.message); spaceLoad(true); return; }
-  spToast("已删除", [["撤销", () => api("/api/space/todo/restore", {item: t}, spM()).then(() => spaceLoad(true))]]);
 }
 
 // ================= 平台 Skill（#101） =================
@@ -9308,7 +9520,8 @@ function spSrcOf(r){
 }
 async function spTodoMsg(src, i){
   const r = spRow(src, i); if (!r) return;
-  const d = await act(() => api("/api/space/todo/add", {text: spPlain(r.text, 80), src: spSrcOf(r), quote: spPlain(r.text, 400, true)}, spM()));
+  const text = await tdAsk(tdFirst(r.text), spPlain(r.text, 400, true)); if (!text) return;
+  const d = await act(() => api("/api/space/todo/add", {text, src: spSrcOf(r), quote: spPlain(r.text, 400, true)}, spM()));
   useMark("act.todo");
   spaceLoad();
   spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad(true))], ["去看看", () => { location.hash = "#/board/todo"; }]]);
@@ -9548,7 +9761,8 @@ function ntMemoMenu(e, key){
 }
 async function ntMemoTodo(key){
   const x = ntFind(key); if (!x) return;
-  const d = await act(() => api("/api/space/todo/add", {text: spPlain(x.text, 80) || "笔记", quote: spPlain(x.text, 400, true)}, spM()));
+  const text = await tdAsk(tdFirst(x.text) || "笔记", spPlain(x.text, 400, true)); if (!text) return;
+  const d = await act(() => api("/api/space/todo/add", {text, quote: spPlain(x.text, 400, true)}, spM()));
   spaceLoad();
   spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad())], ["去看看", () => { location.hash = "#/board/todo"; }]]);
 }
@@ -11757,7 +11971,8 @@ function feedMenu(e, rid){                // 「⋯」：去对话回复、加�
 async function feedTodo(rid){            // 加到个人空间的待办（#554）：内容取第一段，来源记这个任务的这次运行
   const p = FEED.posts.find(x => x.rid === rid); if (!p) return;
   const src = {feed: p.sid, run: rid, name: p.name || "", agent: p.agent || ""};
-  const d = await act(() => api("/api/space/todo/add", {text: spPlain(p.text, 80) || p.name || "动态", src, quote: spPlain(p.text, 400, true)}, spM()));
+  const text = await tdAsk(tdFirst(p.text) || p.name || "动态", spPlain(p.text, 400, true)); if (!text) return;
+  const d = await act(() => api("/api/space/todo/add", {text, src, quote: spPlain(p.text, 400, true)}, spM()));
   useMark("feed.todo");
   spaceLoad();
   spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad())], ["去看看", () => { location.hash = "#/board/todo"; }]]);

@@ -4559,7 +4559,10 @@ function onEvent(ev){
       if (c) { const n = (c.bg || []).length; c.bg = ev.tasks; if (n !== ev.tasks.length) { renderList(); drawAttention(); if (current.view === "board") renderBoard(true); } }
       if (detail && detail.id === ev.chat) { detail.bg = ev.tasks; drawThread(); }
     }
-    if (ev.type === "brief") { const c = chatById(ev.chat); if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; renderList(); } }
+    if (ev.type === "brief") {           // 一句话进度是答完以后才生成的：任务面板也要重画，不然等到下一轮刷新才换上（#670）
+      const c = chatById(ev.chat);
+      if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; renderList(); if (current.view === "board") renderBoard(true); }
+    }
     if (ev.type === "ctx") { const c = chatById(ev.chat); if (c) c.ctx = ev.ctx; }
     if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState().then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }

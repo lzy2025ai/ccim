@@ -53,7 +53,7 @@ def _src(src):
     """来源：哪个对话（的哪条回答），或动态里哪个任务的哪次运行。只留认识的字段。"""
     if not isinstance(src, dict):
         return None
-    out = {k: str(src[k])[:200] for k in ("chat", "title", "agent", "machine", "feed", "run", "name") if isinstance(src.get(k), str) and src[k]}
+    out = {k: str(src[k])[:200] for k in ("chat", "title", "agent", "machine", "feed", "run", "name", "branch") if isinstance(src.get(k), str) and src[k]}
     m = src.get("msg")
     if out.get("chat") and isinstance(m, (int, float, str)) and m != "":
         out["msg"] = m if not isinstance(m, str) else m[:80]
@@ -108,7 +108,7 @@ def todo_add(acct, text, src=None, quote=None):
     return {"item": item}
 
 
-def todo_chat(acct, chat, on, src=None):
+def todo_chat(acct, chat, on, src=None, text=None):
     """对话列表里的「加到待办」/「完成待办」（#554）。
     加：这个对话已经有没做完的待办就不再加；没有就加一条，内容是对话标题。
     完成：这个对话名下没做完的待办（包括从某条回答转来的）全部勾掉，返回勾掉的编号，好撤销。"""
@@ -123,7 +123,7 @@ def todo_chat(acct, chat, on, src=None):
             s = dict(src) if isinstance(src, dict) else {}
             s["chat"] = chat
             s.pop("msg", None)
-            item = _add(d, _text(s.get("title"), 500) or "对话", s)
+            item = _add(d, _text(text, 500) or _text(s.get("title"), 500) or "对话", s)
             _write(acct, d)
             return {"item": item}
         now = time.time()
@@ -134,7 +134,9 @@ def todo_chat(acct, chat, on, src=None):
         return {"ids": [t["id"] for t in mine]}
 
 
-def todo_set(acct, tid, done=None, text=None):
+def todo_set(acct, tid, done=None, text=None, defer=None, branch=None):
+    """defer：延后到最后（#667，待办按 q 从早到晚一件件处理，延后就把 q 改成现在、记一次 defer）；
+    branch：回复时从原话分出来接着聊的对话（#667），之后打开这条待办就是它。"""
     with _lock:
         d = _read(acct)
         t = next((x for x in d["todos"] if x.get("id") == tid), None)
@@ -146,6 +148,17 @@ def todo_set(acct, tid, done=None, text=None):
                 t["done_at"] = time.time()
             else:
                 t.pop("done_at", None)
+        if defer == -1:                   # 撤销延后：放回原来的位置
+            if "q_prev" in t:
+                q = t.pop("q_prev")
+                t.pop("q", None) if q is None else t.update(q=q)
+            t["defer"] = max(0, int(t.get("defer") or 0) - 1)
+        elif defer:
+            t["q_prev"] = t.get("q")
+            t["q"] = time.time()
+            t["defer"] = int(t.get("defer") or 0) + 1
+        if isinstance(branch, str) and branch and t.get("src"):
+            t["src"]["branch"] = branch[:200]
         if text is not None:
             text = _text(text, 500)
             if not text:
@@ -172,6 +185,9 @@ def todo_restore(acct, item):
         if not any(x.get("id") == item["id"] for x in d["todos"]):
             keep = {"id": str(item["id"])[:20], "text": _text(item["text"], 500), "done": bool(item.get("done")),
                     "at": item.get("at") if isinstance(item.get("at"), (int, float)) else time.time()}
+            for k in ("q", "defer", "q_prev"):
+                if isinstance(item.get(k), (int, float)):
+                    keep[k] = item[k]
             if keep["done"]:
                 keep["done_at"] = item.get("done_at") if isinstance(item.get("done_at"), (int, float)) else time.time()
             s = _src(item.get("src"))

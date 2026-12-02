@@ -2355,6 +2355,7 @@ class Platform:
                 **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, archive_days()), "kbs": m.get("kbs") or [],
                 **self._board_marks(cid, m), "issue": self._issue(cid, m),
                 "brief": m.get("brief"), "doing": ((self.channel.progress_of.get(cid) or {}).get("steps") or [None])[-1],
+                "since": int(self.channel.turn_t0[cid]) if m.get("busy") and cid in self.channel.turn_t0 else None,   # 任务面板显示这一轮跑了多久（#659）
                 "stall": self._stall(cid), "bg": self.channel.bg_of.get(cid) or [],
                 "limit": {"until": m["limit"].get("until"), "text": limits.text(m["limit"].get("until") or 0)}
                 if isinstance(m.get("limit"), dict) and not m.get("busy") else None,

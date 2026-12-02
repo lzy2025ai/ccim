@@ -11691,10 +11691,16 @@ function feedPost(p){
       <button class="btn fmenu" aria-label="更多" title="更多" onclick="feedMenu(event,${q})">${ICON.more}</button></div>
     ${reps.length || wait ? `<div class="frep">${reps.map((r, i) => r.who === "me" ? `<div class="fr"><b>我${r.to ? `</b> 回复 <b>${esc(who)}` : ""}：</b>${(r.at_agents || []).map(a => `<span class="fat">@${esc((agentOf(a) || {name: "Agent"}).name)}</span> `).join("")}${esc(r.text)}</div>`
       : feedReply(p, r, i, r.agent ? (agentOf(r.agent) || {name: "Agent"}).name : who)).join("")}
-      ${wait ? `<div class="fwait"><span class="spin"></span>${esc(who)}正在回复</div>` : ""}</div>` : ""}
+      ${wait ? `<div class="fwait"><span class="spin"></span>${esc(feedWaitWho(reps, who))}正在回复</div>` : ""}</div>` : ""}
     ${ask ? `${(FEED.at[p.rid] || []).length ? `<div class="fat-row">${FEED.at[p.rid].map(a => `<span class="at">${seal(agentOf(a), "sm", false)}${esc((agentOf(a) || {name: "Agent"}).name)}<button aria-label="去掉" onclick="feedAtDrop(${q},'${esc(a)}')">${ICON.x}</button></span>`).join("")}</div>` : ""}
       <div class="fask"><textarea rows="1" placeholder="${esc(quoted ? `回复${who}：${quoted.text.replace(/\s+/g, " ").slice(0, 24)}…` : `回复${who}，打 @ 叫别的 Agent`)}" oninput="feedGrow(this,${q},event)" onkeydown="feedKey(event,${q})">${esc(FEED.draft[p.rid] || "")}</textarea><button class="btn fat-btn" aria-label="@ 其他 Agent" title="@ 其他 Agent" onclick="feedAtPick(event,${q})">@</button><button class="btn primary" onclick="feedSend(${q})">发送</button></div>` : ""}
   </div></article>`;
+}
+// 等谁回答（#641）：最后那句追问 @ 了别的 Agent 就写它们，没 @ 写这条动态的 Agent
+function feedWaitWho(reps, who){
+  const mine = [...reps].reverse().find(r => r.who === "me");
+  const at = (mine && mine.at_agents) || [];
+  return at.length ? at.map(a => (agentOf(a) || {name: "Agent"}).name).join("、") : who;
 }
 function feedReply(p, r, i, who){         // Agent 的回答：长的先收起，点「展开」看全文；右下角能回复这一条
   const k = `${p.rid}:${i}`, long = r.text.length > 140 || r.text.split("\n").length > 4, open = FEED.openRep.has(k), q = JSON.stringify(p.rid).replace(/"/g, "&quot;");

@@ -1864,7 +1864,7 @@ body.sd-dragging iframe{pointer-events:none}
 .msg>.work-card{max-width:480px}
 .work-out .sentimg{max-width:100%}
 .docpane{position:fixed;top:0;right:0;bottom:0;width:var(--doc-w);background:var(--panel);border-left:1px solid var(--line);box-shadow:-10px 0 34px rgba(29,34,43,.12);z-index:15;display:flex;flex-direction:column}
-body{--doc-w:min(52vw,780px)}
+body{--doc-w:var(--doc-w2,min(52vw,780px))}   /* --doc-w2：拖动过就用拖的宽度（#654） */
 body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 @media (min-width:1280px){body.doc-open .app{margin-right:var(--doc-w)}body.doc-open .docpane{box-shadow:none}}
 .doc-top{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);min-height:56px}
@@ -3360,7 +3360,8 @@ html.embed .send{width:36px;height:36px}
   body.doc-open .main{margin-right:12px}
   body.doc-open .toc{display:none}   /* 右边开着文件或侧边对话时对话区变窄，章节先收起，输入框也不再给章节让位 */
   body.doc-open .ws-convo.toc-on .composer{margin-left:auto;margin-right:auto;width:100%}
-  .sidepane{overflow:visible}   /* 圆角卡片不能裁掉左边缘外的拖动条（#638 第二轮）；圆角由里面的内容自己裁 */
+  .docpane{overflow:visible}
+  .docpane>.doc-body{border-radius:0 0 26px 26px}   /* 圆角卡片不能裁掉左边缘外的拖动条（#638 第二轮）；圆角由里面的内容自己裁 */
   .sidepane .sd-body{border-radius:0 0 26px 26px;overflow:hidden}
   .sd-drag{left:-12px;width:12px}
   .sd-drag::before{content:"";position:absolute;left:4px;top:50%;width:4px;height:44px;margin-top:-22px;border-radius:4px;background:#D3CEC4;opacity:0;transition:opacity .15s}
@@ -3402,7 +3403,7 @@ html.embed .send{width:36px;height:36px}
 .sd-drag:hover::after,body.sd-dragging .sd-drag::after{background:var(--ink);opacity:.25;border-radius:2px}
 /* 输入框变窄时（右边开着文件、侧边对话，或窗口小）：底下的选项只显示当前值、不换行，「@ Agent」只留 @ */
 .composer{container-type:inline-size;container-name:comp}
-@container comp (max-width:620px){
+@container comp (max-width:720px){
   .box .bar .opts{flex-wrap:nowrap;gap:5px}
   .box .bar .chip{padding:5px 10px;flex:none}
   .box .bar .chip .cl{display:none}
@@ -3417,6 +3418,10 @@ html.embed .send{width:36px;height:36px}
   .box .bar .opts::-webkit-scrollbar{display:none}
   .composer .hint{display:none}
 }
+/* 公众号排版预览（#654）：主题选择不再占一整条灰底，文章卡片按面板宽度铺开、四周只留一圈窄边 */
+.doc-body:has(.wx-page){background:#F6F4F0}
+.wx-bar{position:sticky;top:0;background:#F6F4F0;border-bottom:0;padding:12px 16px 0}
+.wx-page{max-width:720px;margin:12px auto 24px;width:calc(100% - 32px);padding:36px clamp(22px,5%,44px) 50px;border-radius:18px;box-shadow:0 1px 2px rgba(60,50,30,.06)}
 /* 侧边对话还没聊过时：居中一个键帽图标、一句标题、一行灰字 */
 html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 .pk-empty.side{margin:auto 0;padding:0 24px 40px;display:flex;flex-direction:column;align-items:center;text-align:center}
@@ -12839,7 +12844,32 @@ function sideDrag(h){
   };
   h.ondblclick = () => { try { localStorage.removeItem(SIDE_W); } catch {} sideWidth(); };   // 双击回到默认宽度
 }
-addEventListener("resize", () => { if (SIDE) sideWidth(); });
+addEventListener("resize", () => { if (SIDE) sideWidth(); docWidth(); });
+// 文件预览面板也能拖左边缘改宽度（#654），和侧边对话同一种拖动条；记在这台电脑的浏览器里，双击恢复
+const DOC_W = "ccim.docW";
+function docWidth(){
+  const w = +(localStorage.getItem(DOC_W) || 0);
+  if (w && !narrow()) document.body.style.setProperty("--doc-w2", sideClamp(w) + "px");
+  else document.body.style.removeProperty("--doc-w2");
+}
+function docGrip(el){
+  if (narrow() || el.querySelector(":scope>.sd-drag")) return;
+  const h = document.createElement("div"); h.className = "sd-drag"; h.setAttribute("aria-hidden", "true"); el.prepend(h);
+  h.onpointerdown = e => {
+    if (narrow() || e.button) return;
+    e.preventDefault(); h.setPointerCapture(e.pointerId);
+    document.body.classList.add("sd-dragging");
+    let w = 0;
+    h.onpointermove = ev => { w = sideClamp(innerWidth - ev.clientX); document.body.style.setProperty("--doc-w2", w + "px"); };
+    h.onpointerup = h.onpointercancel = () => {
+      h.onpointermove = h.onpointerup = h.onpointercancel = null;
+      document.body.classList.remove("sd-dragging");
+      if (w) try { localStorage.setItem(DOC_W, w); } catch {}
+    };
+  };
+  h.ondblclick = () => { try { localStorage.removeItem(DOC_W); } catch {} docWidth(); };
+}
+docWidth();
 function sideEmpty(){   // 嵌在侧边栏里、还没说过话（#638）：不列建议问题，居中放一个图标和一句话
   return `<div class="pk-empty side"><span class="pk-ic">${ICON.side}</span><h3>顺手问一句</h3><p>主对话接着干活，不会被打断</p></div>`;
 }
@@ -13208,6 +13238,7 @@ function drawDoc(){
         <div class="doc-body">${docBody()}</div>`;
       appPaneMount();
     }
+    docGrip(el);
     return;
   }
   delete el.dataset.app;
@@ -13226,6 +13257,7 @@ function drawDoc(){
     ${d && !d.latest ? `<div class="doc-old"><span>${esc(verLabel(vs[d.v], d.v))}</span><span class="sp"></span>
       ${d.editable ? `<button class="btn" onclick="docRestore()">用这一版的内容</button>` : ""}<button class="btn" onclick="openDoc(DOC.path)">看最新的</button></div>` : ""}
     <div class="doc-body">${docBody()}</div>`;
+  docGrip(el);
   docMounted();
 }
 // 手机浏览器里嵌着的 PDF 可能只显示第一页，新标签页里能完整翻。主屏幕图标打开的网页新标签页没登录，不给这个按钮

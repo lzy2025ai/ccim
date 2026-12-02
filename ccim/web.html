@@ -4007,12 +4007,24 @@ function md(src){
 
 // ---- 弹出菜单、下拉框（不用原生 select） ----
 function closePop(){ document.querySelectorAll(".pop").forEach(p => p.remove()); document.querySelectorAll(".select[aria-expanded=true]").forEach(b => b.setAttribute("aria-expanded", "false")); }
+let POP_SHUT = null;   // 刚被「再点一次打开它的按钮」收起的菜单：记下按钮，紧跟着的这次 pop 就不再打开（#677）
+addEventListener("click", ev => {
+  const o = document.querySelector(".pop");
+  POP_SHUT = o && o._src && o._src.contains(ev.target) ? {src: o._src, t: Date.now()} : null;
+}, true);
 function pop(e, html, below){
-  e.stopPropagation(); closePop();
+  e.stopPropagation();
+  const src = e.currentTarget;
+  if (POP_SHUT && POP_SHUT.src === src && Date.now() - POP_SHUT.t < 1500) {   // 等数据的菜单也算：点完到弹出之间有一会儿
+    POP_SHUT = null; closePop();
+    const d = document.createElement("div"); d.className = "pop"; d.innerHTML = html; return d;   // 没挂到页面上，调用方照常给它绑事件也不会显示
+  }
+  closePop();
   const p = document.createElement("div"); p.className = "pop"; p.innerHTML = html; document.body.append(p);
   p.addEventListener("click", ev => ev.stopPropagation());
   const r = e.currentTarget.getBoundingClientRect();
   const box = !below && e.currentTarget.closest && e.currentTarget.closest("#box, #side-box");
+  if (src && src.nodeType === 1 && src !== box) p._src = src;   // 打字弹出的列表挂在整个输入框上，不记：在输入框里点一下不该当成「再点一次按钮」
   if (box) {   // 输入框上的列表挂在输入框里往上展开：iPad、手机弹出键盘时 Safari 推页面，按屏幕坐标放会和输入框错开（#163）
     box.append(p); p.classList.add("in-box");
     const b = box.getBoundingClientRect(), vv = window.visualViewport;
@@ -4107,8 +4119,7 @@ function optList(opts, value, pickJs){
 }
 function openDD(e, id){
   const d = DD[id], btn = e.currentTarget;
-  pop(e, optList(d.opts, d.value, v => `pickDD('${id}',${q(v)})`), true);
-  btn.setAttribute("aria-expanded", "true");
+  if (pop(e, optList(d.opts, d.value, v => `pickDD('${id}',${q(v)})`), true).isConnected) btn.setAttribute("aria-expanded", "true");
 }
 function pickDD(id, v){
   const d = DD[id]; d.value = v; closePop();
@@ -7507,8 +7518,7 @@ function pickReviewTpl(ev, d){
     pop({currentTarget: btn, stopPropagation(){}}, `<div class="sec">提示词模板</div>` + list.map(v =>
       `<button role="option" aria-selected="${v.id === cur}" onclick="closePop();localStorage.setItem('ccim.reviewTpl', ${q(v.id)});renderBoardDay(true)"><span><div>${esc(v.name)}</div>${v.desc ? `<div class="desc">${esc(v.desc)}</div>` : ""}</span>${v.id === cur ? `<span class="ck">✓</span>` : ""}</button>`).join("")
       + `<button class="rv-more" onclick="closePop();editReviewViews(${q(cur || "")})">${ICON.edit}编辑模板</button>`
-      + (list.length < 12 ? `<button class="rv-more" onclick="closePop();editReviewViews(null, true)">${ICON.plus}新加模板</button>` : ""), true);
-    btn.setAttribute("aria-expanded", "true");
+      + (list.length < 12 ? `<button class="rv-more" onclick="closePop();editReviewViews(null, true)">${ICON.plus}新加模板</button>` : ""), true).isConnected && btn.setAttribute("aria-expanded", "true");
   };
   ev.stopPropagation();
   loadReviewViews().then(show).catch(e => toast(e.message));

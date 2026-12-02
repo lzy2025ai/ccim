@@ -3277,6 +3277,43 @@ html.embed .send{width:36px;height:36px}
 .gmem .danger-link:hover{background:#FFE3DD}
 @media (hover:none){.gmem .danger-link{opacity:1}}
 
+/* ---- 对话页右边的「动态」（#665）：和右侧文件预览一样是浮在点阵底上的大圆角卡片；浅灰底上每条动态一张白卡 ---- */
+.afeed{background:#F6F4F0;border-left:0;box-shadow:-18px 0 50px -20px rgba(60,50,30,.35)}
+@media (min-width:761px){.afeed{top:12px;right:12px;bottom:12px;width:min(480px,calc(100vw - 24px));border-radius:26px;overflow:hidden;box-shadow:0 24px 60px -18px rgba(60,50,30,.38),0 2px 6px rgba(60,50,30,.06)}}
+.afeed-h{background:transparent;border-bottom:0;padding:14px 14px 4px 18px;min-height:60px}
+.afeed-h .seal{width:32px;height:32px}
+.afeed-h b{font:800 16px/1.3 var(--sans);letter-spacing:-.01em}
+.afeed-h .btn.sm{padding:5px 13px;font-weight:700;color:var(--ink)}
+.afeed-h .icon-btn{width:34px;height:34px;border-radius:50%;border:1.5px solid #E2DED6;background:#fff;color:var(--ink);display:grid;place-items:center;flex:none}
+.afeed-h .icon-btn:hover{border-color:#CFC9BE}
+.afeed-h .icon-btn svg{width:14px;height:14px}
+.afeed .feed-head{padding:8px 14px 10px}
+.afeed .feed-tabs button{padding:5px 14px;font-size:13px}
+.afeed .feed-fail{margin:0 12px 10px;padding:11px 16px;border-radius:16px;font-weight:600}
+.afeed .feed-fail a{text-underline-offset:3px}
+.afeed .feed-day{padding:12px 18px 8px;font-size:12.5px;font-weight:700;color:var(--muted)}
+.afeed .feed-in{padding-bottom:28px}
+.afeed .fpost{background:#fff;border:0;border-radius:20px;margin:0 12px 10px;padding:16px 16px 12px;gap:11px;box-shadow:0 1px 2px rgba(60,50,30,.05)}
+.afeed .fpost > .seal,.afeed .fpost > .chaticon,.afeed .fpost > .pmark{width:36px;height:36px}
+.afeed .fpost .fwho b{font-size:14.5px;font-weight:700;color:var(--ink)}
+.afeed .fpost .fwho a{font-weight:500}
+.afeed .fpost .ftitle{font-size:15px;font-weight:700;margin:4px 0 6px}
+.afeed .fpost .ftext{font-size:13.5px;line-height:1.7}
+.afeed .fpost .fmore{font-size:12.5px;font-weight:700;color:var(--muted);margin-top:4px}
+.afeed .fpost .fmore:hover{color:var(--ink)}
+.afeed .fpost .fnote{font-size:12px}
+.afeed .fpost .ffoot{margin-top:12px;padding-top:10px;border-top:1px solid #F1EEE8;gap:6px}
+.afeed .fpost .ffoot time{font-weight:500}
+.afeed .fpost .ffoot .btn{padding:4px 12px;font-size:12.5px;font-weight:700;color:var(--ink);box-shadow:none}
+.afeed .fpost .ffoot .btn.fmenu{width:30px;height:28px;padding:0;justify-content:center}
+.afeed .fpost .frep{background:#F6F4F0;border-radius:14px;padding:10px 14px}
+.afeed .feed-top{width:38px;height:38px;border:1.5px solid #E2DED6;box-shadow:0 6px 18px -6px rgba(60,50,30,.3)}
+.afeed-btn.on{border-color:var(--ink);color:#fff;background:var(--ink);box-shadow:none}
+@media (max-width:760px){.afeed-h{padding-top:calc(12px + env(safe-area-inset-top))}}
+/* 动态条目的「⋯」菜单：每项带图标，右边和按钮对齐 */
+.pop.fmenu-pop{min-width:180px}
+.pop.fmenu-pop button svg{width:16px;height:16px;color:var(--ink-2)}
+.pop.fmenu-pop button.danger svg{color:currentColor}
 /* ---- 右侧的文件预览、侧边对话（#638）：电脑上是浮在点阵底上的白色大卡片，和对话区一样；标签、按钮跟全站一致 ---- */
 @media (min-width:1280px){
   .docpane{top:12px;right:12px;bottom:12px;border-left:0;border-radius:26px;overflow:hidden;box-shadow:0 1px 2px rgba(60,50,30,.05)}
@@ -11971,9 +12008,13 @@ function feedReply(p, r, i, who){         // Agent 的回答：长的先收起�
 function feedMenu(e, rid){                // 「⋯」：去对话回复、加到待办（#554）、不显示这条（#537）
   const p = FEED.posts.find(x => x.rid === rid); if (!p) return;
   const q = JSON.stringify(rid).replace(/"/g, "&quot;");
-  pop(e, `${p.chat ? `<button onclick="closePop();feedGoChat(${q})">去对话回复</button>` : p.project ? `<button onclick="closePop();location.hash='#/projects/${encodeURIComponent(p.project)}'">去项目里看</button>` : ""}
-    <button onclick="closePop();feedTodo(${q})">加到待办</button>
-    <button onclick="closePop();feedHide(${q})">不显示这条</button>`, true);
+  const r = e.currentTarget.getBoundingClientRect();
+  const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const pp = pop(e, `${p.chat ? `<button onclick="closePop();feedGoChat(${q})">${ic('<path d="M4 5h16v11H9l-5 4z"/>')}去对话回复</button>` : p.project ? `<button onclick="closePop();location.hash='#/projects/${encodeURIComponent(p.project)}'">${ic('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')}去项目里看</button>` : ""}
+    <button onclick="closePop();feedTodo(${q})">${ic('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/>')}加到待办</button>
+    <hr><button onclick="closePop();feedHide(${q})">${ic('<path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.2 2.3-2.4 3.5M6.6 6.6C4.4 8 2.8 10.2 2 12c1 2.5 5 7 10 7 1.9 0 3.6-.6 5.1-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>')}不显示这条</button>`, true);
+  pp.classList.add("fmenu-pop");
+  if (!pp.classList.contains("in-box")) pp.style.left = Math.max(10, Math.min(r.right - pp.offsetWidth, innerWidth - pp.offsetWidth - 10)) + "px";   // 右边和「⋯」对齐，往左展开
 }
 async function feedTodo(rid){            // 加到个人空间的待办（#554）：内容取第一段，来源记这个任务的这次运行
   const p = FEED.posts.find(x => x.rid === rid); if (!p) return;

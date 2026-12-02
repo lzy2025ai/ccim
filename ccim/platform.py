@@ -3622,7 +3622,7 @@ def _handler(pf):
             if u.path == "/api/events":
                 return self._events()
             if u.path == "/api/file":
-                return self._file(q.get("chat", ""), q.get("path", ""), q.get("part", ""))
+                return self._file(q.get("chat", ""), q.get("path", ""), q.get("part", ""), q.get("as", ""))
             if u.path == "/api/file/part":
                 return self._file_part(q)
             routes = {
@@ -3960,7 +3960,7 @@ def _handler(pf):
                 return True
             return self.headers.get("Sec-Fetch-Site") in (None, "same-origin", "none")
 
-        def _file(self, chat, path, part=""):
+        def _file(self, chat, path, part="", as_=""):
             if not self._host_ok() or not self._fs_ok():
                 return self._send(403, b"forbidden", "text/plain")
             if not self._file_ok(chat, path):
@@ -3971,6 +3971,14 @@ def _handler(pf):
                 except docs.Problem:
                     return self._send(404, b"not found", "text/plain")
                 return self._send(200, data, ctype, {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+            if as_ == "pdf" and docs.kind(path) == "pptx":    # PPT 转成的 PDF（#651）
+                try:
+                    pdf = docs.ppt_pdf(path)
+                except (docs.Problem, OSError):
+                    pdf = None
+                if not pdf:
+                    return self._send(404, b"not found", "text/plain")
+                return filesend.serve_local(self, pdf)
             filesend.serve_local(self, path)
 
         def _file_part(self, q):

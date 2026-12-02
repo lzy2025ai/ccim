@@ -4,10 +4,11 @@ Agent 每发一次文档存一份副本（snaps/<对话>/），面板里能切�
 文档里用相对路径引用的图片（HTML 还有样式表、脚本）读出来打包成 data: 地址一起交给网页，
 这样别的电脑、服务器上打开也能显示，HTML 放进隔离的 iframe（srcdoc）里也不用再请求。
 """
-import base64, html as htmllib, mimetypes, os, re, shutil, tarfile, time, uuid, zipfile
+import base64, hashlib, html as htmllib, mimetypes, os, re, shutil, subprocess, tarfile, tempfile, threading, time, uuid, zipfile
 import xml.etree.ElementTree as ET
 
-KINDS = {".md": "md", ".markdown": "md", ".html": "html", ".htm": "html", ".docx": "docx", ".pdf": "pdf"}
+KINDS = {".md": "md", ".markdown": "md", ".html": "html", ".htm": "html", ".docx": "docx", ".pdf": "pdf",
+         ".pptx": "pptx", ".ppt": "pptx"}
 # 工作区（#206）里能直接看、直接改的纯文本和代码
 TEXT_EXT = {".txt", ".text", ".log", ".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env",
             ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".less", ".sh", ".zsh", ".bash",
@@ -177,6 +178,17 @@ def view(path, base=None):
             return {"kind": k, "mtime": os.path.getmtime(path), "editable": False}
         except OSError:
             raise Problem("文件已经不在了。")
+    if k == "pptx":     # PPT（#651）：有 LibreOffice 就转成 PDF，网页按 PDF 显示（/api/file 带 as=pdf 取）；没有就按页列文字
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            raise Problem("文件已经不在了。")
+        if ppt_pdf(path):
+            return {"kind": k, "mtime": mtime, "editable": False, "pdf": True}
+        html = ppt_text_html(path)
+        if html is None:
+            return {"kind": "other", "mtime": mtime, "editable": False, "error": "这个文件不能在这里预览"}
+        return {"kind": k, "mtime": mtime, "editable": False, "html": html}
     if k == "docx":     # 正文转网页，图片不塞进来，网页翻到哪张再按 parts 里的名字单独取（#495）
         try:
             mtime = os.path.getmtime(path)
@@ -557,3 +569,84 @@ def office_open(path):
         return True
     locks = [x[2:] for x in files if x.startswith(("~$", ".~")) and not x.startswith(".~lock.")]
     return any(r == name or len(r) >= len(name) - 2 and r and name.endswith(r) for r in locks)
+
+
+# ----- PPT（#651） -----
+
+PPT_KEEP = 60               # 转好的 PDF 最多留这么多份
+PPT_TIMEOUT = 180
+_ppt_lock = threading.Lock()  # LibreOffice 同一份配置不能同时开两个，一个个转
+
+
+def soffice():
+    for p in (shutil.which("soffice"), "/Applications/LibreOffice.app/Contents/MacOS/soffice"):
+        if p and os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def _ppt_cache():
+    from . import registry
+    return os.path.join(registry.HOME, "cache", "ppt")
+
+
+def ppt_pdf(path):
+    """PPT 转成的 PDF（按文件路径、修改时间、大小留着，没改过不重转）。没装 LibreOffice 返回 None；转失败报 Problem。"""
+    exe = soffice()
+    if not exe:
+        return None
+    st = os.stat(path)
+    key = hashlib.sha1(f"{os.path.realpath(path)}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:20]
+    d = _ppt_cache()
+    out = os.path.join(d, key + ".pdf")
+    if os.path.isfile(out):
+        return out
+    with _ppt_lock:
+        if os.path.isfile(out):
+            return out
+        os.makedirs(d, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "deck" + os.path.splitext(path)[1].lower())   # 文件名里的空格、特殊字符不交给它
+            shutil.copy(path, src)
+            prof = "file://" + os.path.join(d, ".profile")
+            try:
+                subprocess.run([exe, f"-env:UserInstallation={prof}", "--headless", "--norestore", "--convert-to", "pdf",
+                                "--outdir", tmp, src], capture_output=True, timeout=PPT_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                raise Problem("这个文件太大了，转不出来预览。")
+            got = os.path.join(tmp, "deck.pdf")
+            if not os.path.isfile(got):
+                raise Problem("这个文件打不开，可能已经损坏。")
+            shutil.move(got, out + ".tmp")
+            os.replace(out + ".tmp", out)
+        olds = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".pdf")), key=os.path.getmtime)
+        for f in olds[:-PPT_KEEP]:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+    return out
+
+
+def ppt_text_html(path):
+    """没有 LibreOffice 时：按页列出每页的文字。老的 .ppt（不是 zip）读不了，返回 None。"""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+            names.sort(key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+            pages = []
+            for n in names:
+                if z.getinfo(n).file_size > DOCX_XML:
+                    pages.append([])
+                    continue
+                root = ET.fromstring(z.read(n))
+                paras = ["".join(t.text or "" for t in p.iter(A + "t")).strip() for p in root.iter(A + "p")]
+                pages.append([x for x in paras if x])
+    except (zipfile.BadZipFile, OSError, ET.ParseError, KeyError):
+        return None
+    out = []
+    for i, paras in enumerate(pages, 1):
+        body = "".join(f"<h2>{htmllib.escape(x)}</h2>" if j == 0 else f"<p>{htmllib.escape(x)}</p>" for j, x in enumerate(paras))
+        out.append(f'<section class="ppt-page"><div class="ppt-no">{i}</div>{body}</section>')
+    return "".join(out)

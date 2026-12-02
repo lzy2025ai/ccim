@@ -69,6 +69,14 @@ class ShipTests(unittest.TestCase):
         self.assertIn("#228 没合上：落后于最新代码", out)
         self.assertIn("这一轮先收尾", out)
 
+    def test_in_chat_queued(self):
+        """排队等重启（#672）：说清楚等对话做完再重启，不再说最多等几分钟。"""
+        check = {"items": [{"pr": 227, "issue": 226, "title": "b", "problem": None}]}
+        jobs = [{"kind": "ship", "state": "done", "queued": True, "note": "#226 已上线，这台 Mac 等手头的对话做完再重启生效"}]
+        calls, out, err = self.run_ship(check, jobs, {"CCIM_PROCESS": "/p", "CCIM_CHAT": "c1"})
+        self.assertIn("都做完再重启", out)
+        self.assertNotIn("最多等", out)
+
     def test_in_terminal_no_caller(self):
         check = {"items": [{"pr": 227, "issue": 226, "title": "b", "problem": None}]}
         calls, out, err = self.run_ship(check, [{"kind": "ship", "state": "done", "note": "#226 已上线"}])

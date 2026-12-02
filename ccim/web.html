@@ -3214,6 +3214,7 @@ html.embed .send{width:36px;height:36px}
 #dev-usage{max-width:1000px}
 .dv-upd{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:14px;font-size:14px;font-weight:700}
 .dv-upd .btn{margin-left:auto}
+.dv-upd small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 /* 性能、功能使用的表格 */
 .dev-pg .perf{width:100%;border-collapse:collapse;font-size:13px}
 .dev-pg .perf th{font-size:12px;font-weight:700;color:var(--faint);padding:8px 10px;border-bottom:1px solid var(--line);background:none}
@@ -10586,7 +10587,7 @@ function drawDev(){
     : after && !d.stale ? `<p class="upg ok">${shipped ? `${esc(shipped)}，` : ""}${mac}已更新好</p>`
     : shipped ? `<p class="upg ok">${esc(shipped)}</p>` : "") + missed;
   clearTimeout(window._devPoll);
-  if (updating) devPoll();
+  if (updating || d.queue) devPoll();
   const review = d.review || [];
   shipPick = new Set([...shipPick].filter(n => review.some(r => r.pr === n && r.checks !== "fail")));
   const st = r => r.trying ? "试用中" : r.checks === "fail" ? "检查没通过，回到对话让 Agent 看看" : r.checks === "running" ? "检查中" : "等你验收";
@@ -10603,7 +10604,8 @@ function drawDev(){
   const tryLine = d.trying ? `<span class="dv-try"><span class="dv-st y">试用中</span>${esc(tried ? `#${tried.issue || tried.pr} ${tried.title}` : d.trying.label)}<a href="${esc(d.local_url)}" target="_blank" rel="noopener">在${mac}上打开</a></span>` : "";
   const banner = (jobLine || tryLine) ? `<div class="dv-banner">${jobLine}${tryLine}</div>` : "";
   const body = devTab === "perf" ? `<div id="dev-perf"></div>` : devTab === "use" ? `<div class="dv-card" id="dev-usage"></div>`
-    : `${behind && !busy && !updating ? `<div class="dv-card dv-upd"><span>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上</span><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
+    : `${d.queue && !busy && !updating ? `<div class="dv-card dv-upd"><span>${d.queue.labels.length} 个改动等重启生效${d.queue.chats ? `<small>等 ${d.queue.chats} 个对话做完手头这一轮</small>` : ""}</span><button class="btn primary" onclick="devRestartNow()">立即重启</button></div>`
+      : behind && !busy && !updating ? `<div class="dv-card dv-upd"><span>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上</span><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
       <div class="dv-grid"><div class="dv-card"><div class="dv-h">等你验收<small>${review.length || ""}</small></div>${rows || `<p class="dv-none">没有等验收的需求。</p>`}
         ${shipPick.size ? `<div class="dv-foot"><span>已选 ${shipPick.size} 个</span>${shipPick.size > 1 ? `<button class="btn primary" ${busy ? "disabled" : ""} onclick="devShip([...shipPick])">一起上线 ${shipPick.size} 个</button>` : ""}</div>` : ""}</div>
       ${(d.shipped || []).length ? `<div class="dv-card"><div class="dv-h">已上线<label class="search dev-q">${ICON.search}<input placeholder="编号或标题" aria-label="搜索已上线的需求" value="${esc(shippedQ)}" oninput="shippedQ=this.value;shippedN=20;drawShipped()"></label></div>
@@ -10723,6 +10725,11 @@ async function devShip(prs){
     `<button class="btn" onclick="closeDialog()">${ok.length ? "取消" : "知道了"}</button>${go}`);
   if (!ok.length) return;
   $("#dev-ship-ok").onclick = async () => { closeDialog(); await act(() => api("/api/dev/ship", {prs: ok.map(r => r.pr)}, devMachine())); shipPick = new Set(); renderDev(true); };
+}
+async function devRestartNow(){
+  if (!await confirmBox("立即重启", `正在做的对话会被打断，${devMac()}重启好后自动接着做。网页断开十几秒。`, "重启")) return;
+  await act(() => api("/api/dev/update", {}, devMachine()));
+  renderDev(true);
 }
 async function devUpdate(){
   if (DEVP && DEVP.restart !== false && !await confirmBox(`更新${devMac()}`, `${devMac()}上的机器人会重启一次（等手头的活做完），网页断开十几秒。`, "更新")) return;

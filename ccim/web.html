@@ -3456,10 +3456,9 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 .ast{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap;flex:none}
 .ast.idle{color:var(--faint)} .ast.idle i{width:6px;height:6px;border-radius:50%;background:#CFCAC0}
 .ast.off{color:var(--muted)} .ast.off i{width:6px;height:6px;border-radius:50%;background:#B9B3A8}
-.ast.busy{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:7px;padding:0 8px 0 7px;line-height:20px;font-size:12px}
+.ast.busy{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:999px;padding:1px 11px 1px 9px;line-height:20px;font-size:12px}
 .ast.busy i{width:7px;height:7px;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
-.ast.wait{background:#FFE3DD;color:#C2331A;font-weight:700;border-radius:7px;padding:0 8px;line-height:20px;font-size:12px}
-.ast-doing{flex:0 1 auto;min-width:0;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ast.wait{background:#FFE3DD;color:#C2331A;font-weight:700;border-radius:999px;padding:1px 11px;line-height:20px;font-size:12px}
 .acard.off .role,.acard.off .nm{opacity:.6}
 @media (prefers-reduced-motion:reduce){.ast.busy i{animation:none}}
 @media (hover:none){.acard .pin.on{right:46px}}
@@ -8897,11 +8896,11 @@ function overviewHtml(title, items, body, newJs, tabs, extra, cls){
     ${tabs ?? machineTabs(items)}<div class="ov-body">${body}</div></div>`;
 }
 function agentCard(a){
-  // 卡片底部只说一件事（#612）：离线 > 有对话等你 > 在干活（后面键帽写着在做什么）> 空闲；要处理的那张按钮是黑色
+  // 卡片底部只说一件事（#612）：离线 > 有对话等你 > 在干活 > 空闲（#678）；要处理的那张按钮是黑色
   const off = (machineOf(a.machine || S.me) || {online: true}).online === false, wait = waitOf(a.id);
   const st = off ? `<span class="ast off"><i></i>电脑离线</span>`
     : wait ? `<span class="ast wait">${wait} 个对话等你</span>`
-    : a.busy ? `<span class="ast busy"><i></i>在干活</span>${a.doing ? `<span class="kbd ast-doing">${esc(a.doing)}</span>` : ""}`
+    : a.busy ? `<span class="ast busy"><i></i>在干活</span>`
     : `<span class="ast idle"><i></i>空闲</span>`;
   const ch = (a.channels || []).map(c => `<span class="tag ${c.kind === "weixin" ? "weixin" : "feishu"}">${c.kind === "weixin" ? "微信" : "飞书"}</span>`).join("");
   return `<a class="ccard acard ${off ? "off" : ""}" href="#/agents/${encodeURIComponent(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">

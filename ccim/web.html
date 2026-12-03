@@ -1807,6 +1807,8 @@ table.perf td.nm{max-width:320px;overflow:hidden;text-overflow:ellipsis}
 .docfile{display:inline-flex;align-items:center;gap:10px;padding:9px 14px 9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);text-align:left;max-width:100%}
 .docfile:hover{border-color:var(--line-strong)}
 .docfile .di{width:30px;height:30px;border-radius:7px;background:var(--qing-soft);color:var(--qing);display:grid;place-items:center;flex:none}
+.docfile .di.ft{background:none}
+.docfile .di.ft svg{width:28px;height:28px}
 .docfile .t{min-width:0}
 .docfile b{display:block;font-weight:500;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .docfile small{display:block;font-size:12px;color:var(--muted)}
@@ -1904,6 +1906,9 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .doc-md a{color:var(--qing)}
 .doc-md .miss{display:inline-block;padding:2px 8px;border:1px dashed var(--line-strong);border-radius:6px;font-size:12.5px;color:var(--muted)}
 .doc-loading{padding:40px;text-align:center;color:var(--muted)}
+.doc-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:13.5px;background:var(--panel);z-index:1}
+.doc-wait .spin{width:22px;height:22px;border-width:2.5px}
+.doc-wait.done{display:none}
 @media (max-width:760px){
   .docpane{left:0;width:auto;z-index:26;border-left:0;box-shadow:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
   .doc-md{padding:22px 18px 60px;font-size:16px}
@@ -13081,14 +13086,17 @@ async function closeDoc(force){
   if (!force && DOC.dirty && !await confirmBox("还没保存", "刚才改的内容还没保存，关掉就丢掉了。", "丢掉")) return;
   DOC = null; DOC_BACK = null; drawDoc();
 }
+// 预览还没出来时盖一层转圈（#695）：PPT 要先在电脑上转成 PDF，PDF 阅读器加载也要一会儿
+const docWait = t => `<div class="doc-wait"><span class="spin"></span>${esc(t)}</div>`;
+function docWaitDone(f){ const w = f.previousElementSibling; if (w && w.classList.contains("doc-wait")) w.classList.add("done"); }
 function docBody(){
   const d = DOC.d;
-  if (!d) return `<div class="doc-loading">…</div>`;
+  if (!d) return docWait(/\.pptx?$/i.test(DOC.path) ? "正在转换演示文稿…" : "正在打开…");
   if (d.kind === "img") return `<div class="ws-img"><img src="${esc(docFileUrl())}" alt="${esc(d.name)}"></div>`;
   if (d.kind === "video") return `<div class="ws-img"><video src="${esc(docFileUrl())}" controls playsinline></video></div>`;
   if (d.kind === "audio") return `<div class="ws-img"><audio src="${esc(docFileUrl())}" controls></audio></div>`;
-  if (d.kind === "pdf") return `<iframe src="${esc(docFileUrl())}" title="${esc(d.name)}"></iframe>`;   // 浏览器自带的阅读器，按需分段取
-  if (d.kind === "pptx" && d.pdf) return `<iframe src="${esc(docPdfUrl())}" title="${esc(d.name)}"></iframe>`;   // PPT 在电脑上转成 PDF（#651）
+  if (d.kind === "pdf") return docWait("正在打开…") + `<iframe src="${esc(docFileUrl())}" title="${esc(d.name)}" onload="docWaitDone(this)"></iframe>`;   // 浏览器自带的阅读器，按需分段取
+  if (d.kind === "pptx" && d.pdf) return docWait("正在打开…") + `<iframe src="${esc(docPdfUrl())}" title="${esc(d.name)}" onload="docWaitDone(this)"></iframe>`;   // PPT 在电脑上转成 PDF（#651）
   if (d.kind === "pptx") return `<article class="doc-md ppt-text">${d.html || ""}</article>`;
   if (d.kind === "archive") return arcView(d);
   if (d.kind === "folder") return folderView(d);
@@ -13418,7 +13426,7 @@ function docChanged(rec, chat){   // 对话里来了这个文件的新版本
   if (DOC.d.latest) openDoc(DOC.path);
 }
 function docChip(path, name, sub){
-  return `<button class="docfile" onclick="openDoc(${q(path)})"><span class="di">${ICON.file}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span></button>`;
+  return `<button class="docfile" onclick="openDoc(${q(path)})"><span class="di ft">${wsIcon({name: path || name || ""})}</span><span class="t"><b>${esc(name)}</b><small>${esc(sub)}</small></span></button>`;
 }
 
 // ---- 公众号排版（#35）：Markdown 按公众号版式显示，样式全写成内联的（公众号编辑器只认内联样式），一键复制 ----
@@ -14057,7 +14065,7 @@ const FT = [
   [/^(json|jsonl)$/, "#C08A2E", "{}"], [/^(md|markdown|mdx)$/, "#5B8DEF", "MD"], [/^(html|htm|xml|svg|vue)$/, "#E06A3B", "<>"],
   [/^(css|scss|less)$/, "#7E57C2", "#"], [/^(sh|bash|zsh|fish|command)$/, "#5FA05A", "$"], [/^(yml|yaml|toml|ini|cfg|conf|env|plist)$/, "#B8545A", "⚙"],
   [/^(png|jpe?g|gif|webp|heic|bmp|ico)$/, "#A66BC9", "◩"], [/^(mp4|mov|webm|m4v|mp3|wav|m4a)$/, "#D2577F", "▶"],
-  [/^(pdf)$/, "#D24B3E", "PDF"], [/^(docx?|pages)$/, "#2F6DB5", "W"], [/^(xlsx?|csv|numbers)$/, "#2E8B57", "X"], [/^(zip|gz|tgz|tar|7z|rar|whl)$/, "#8A8F98", "ZIP"],
+  [/^(pdf)$/, "#D24B3E", "PDF"], [/^(docx?|pages)$/, "#2F6DB5", "W"], [/^(pptx?|key)$/, "#C8502E", "P"], [/^(xlsx?|csv|numbers)$/, "#2E8B57", "X"], [/^(zip|gz|tgz|tar|7z|rar|whl)$/, "#8A8F98", "ZIP"],
   [/^(go)$/, "#3FA7C9", "GO"], [/^(rs)$/, "#C4734B", "RS"], [/^(java|kt)$/, "#C7623A", "J"], [/^(c|h|cpp|hpp|cc|m|swift)$/, "#5C7FB8", "C"],
   [/^(txt|log|lock)$/, "#8A8F98", ""],
 ];

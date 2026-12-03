@@ -48,6 +48,10 @@ def describe_tool(name, inp):
         return "翻日记：" + short(inp.get("query"), 40)
     if name.startswith("mcp__ccim__open_chat"):
         return "读以前的对话"
+    if "mark_done" in name:                     # #692
+        ids = inp.get("ids") or []
+        n = 1 if isinstance(ids, str) else len(ids)
+        return f"把 {n} 个对话{'移回对话列表' if inp.get('undo') else '标为已完成'}"
     if "review_material" in name:             # #364（Codex 里没有 mcp__ccim__ 前缀）
         a, b = str(inp.get("start") or ""), str(inp.get("end") or "")
         return "翻这段时间的对话：" + (a if not b or a == b else f"{a} 到 {b}")

@@ -8,7 +8,7 @@
 """
 import os, time
 
-from . import agents, handoff, history, share
+from . import agents, handoff, history, registry, share
 from .groups import members
 
 TERMINAL = 100                                # 终端、桌面端的对话最多看最近这么多个
@@ -76,12 +76,16 @@ def sources(pf, aid, acct):
             note = f"{owner_name}的对话，你在里面被 @ 过"
         else:
             note = ""
+        if m.get("archived") and not outer:
+            note = (note + " · " if note else "") + "已完成"
         out[cid] = (title, where, (lambda cid=cid: pf.channel.logs.read(cid)), owner_name, note, m.get("last_active") or "")
     if not aid or share.of_agent(a) != acct:  # 飞书、微信、终端里的对话是电脑主人的；助理没有
         return out
     cwd = agents.cwd(a)
+    marks = registry.read_state(pf.home).get("marks") or {}
+    done = lambda cid: "已完成" if (marks.get(cid) or {}).get("archived") else ""
     for r in pf.external_chats(aid):          # 飞书、微信（网页里接着聊过的已经去掉）
-        out[r["id"]] = (r["title"], r["source"], (lambda r=r: _ext_log(r["base"], r["sid"], cwd)), ME, "", r.get("last_active") or "")
+        out[r["id"]] = (r["title"], r["source"], (lambda r=r: _ext_log(r["base"], r["sid"], cwd)), ME, done(r["id"]), r.get("last_active") or "")
     if (a.get("base") or "claude") == "claude":
         mine = {m.get("session_id") for m in chats.values()} | {k[2:] for k in out if k.startswith("x:")}
         try:
@@ -93,7 +97,7 @@ def sources(pf, aid, acct):
             if x.session_id in mine:
                 continue
             title = " ".join((x.custom_title or x.summary or x.first_prompt or "终端里的对话").split())[:30]
-            out["x:" + x.session_id] = (title, "终端或桌面端", (lambda sid=x.session_id: _ext_log("claude", sid, cwd)), ME, "",
+            out["x:" + x.session_id] = (title, "终端或桌面端", (lambda sid=x.session_id: _ext_log("claude", sid, cwd)), ME, done("x:" + x.session_id),
                                         time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(x.last_modified / 1000)))
     return out
 
@@ -214,13 +218,63 @@ def short(cid):
     return cid[:10] if cid.startswith("x:") else cid
 
 
+def _resolve(src, cid):
+    """结果里的编号是缩短的；也认 list_chats 那种不带 x: 的会话编号。找不到或对不上唯一一个给 None。"""
+    if cid in src:
+        return cid
+    key = cid[2:] if cid.startswith("x:") else cid
+    hits = [k for k in src if len(key) >= 8 and (k.startswith("x:" + key) or k == key)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def mark_done(pf, aid, acct, ids, undo=False):
+    """Agent 把自己的对话标为已完成 / 移回来（#692），和网页列表里手动标的一样（Platform.mark_chat）。
+    只认它自己的：它的网页对话（不含群里的子对话、别人当主 Agent 的群聊），它在飞书、微信、终端里的对话；正在干活的不标。"""
+    src = sources(pf, aid, acct)
+    chats = pf.chats()
+    ext = None
+    done, skip = [], []
+    for raw in dict.fromkeys(str(x).strip() for x in ids or [] if str(x).strip()):
+        cid = _resolve(src, raw)
+        if not cid:
+            skip.append(f"{raw}：没有这个对话，编号用 search_chats 给的")
+            continue
+        title = src[cid][0]
+        if cid.startswith("x:"):
+            if ext is None:
+                ext = {r["id"]: r for r in pf.external_chats(aid)}
+            busy = bool((ext.get(cid) or {}).get("busy"))
+            was = bool(((registry.read_state(pf.home).get("marks") or {}).get(cid) or {}).get("archived"))
+        else:
+            m = chats.get(cid) or {}
+            if m.get("mention_of"):
+                skip.append(f"「{title}」：群里的子对话，跟着群聊一起标")
+                continue
+            if m.get("agent") != aid:
+                skip.append(f"「{title}」：不是你的对话，只能标你自己的")
+                continue
+            busy, was = bool(m.get("busy")), bool(m.get("archived"))
+        if busy:
+            skip.append(f"「{title}」：正在干活，做完再标")
+        elif was != bool(undo):
+            skip.append(f"「{title}」：本来就{'不' if undo else ''}是已完成")
+        else:
+            pf.call(pf.mark_chat, cid, {"archived": not undo})   # state.json 只在主循环里改；这里跑在线程里
+            done.append(f"「{title}」")
+    lines = []
+    if done:
+        lines.append(("移回对话列表" if undo else "标为已完成") + f" {len(done)} 个：" + "、".join(done))
+    if skip:
+        lines.append("没动的：\n" + "\n".join("- " + x for x in skip))
+    return "\n".join(lines) or "没给对话编号。"
+
+
 def open_chat(pf, aid, acct, cid, around=None, n=10):
     src = sources(pf, aid, acct)
-    if cid not in src:                        # 结果里的编号是缩短的；也认 list_chats 那种不带 x: 的会话编号
-        key = cid[2:] if cid.startswith("x:") else cid
-        hits = [k for k in src if len(key) >= 8 and (k.startswith("x:" + key) or k == key)]
-        if len(hits) == 1:
-            cid = hits[0]
+    if cid not in src:
+        hit = _resolve(src, cid)
+        if hit:
+            cid = hit
         else:                                 # 复盘材料（#364）给的是用户所有对话的编号，不只它参与过的
             m = pf.chats().get(cid)
             if not m or share.owner_map(pf).get(cid) != acct or m.get("helper") or m.get("side_of"):

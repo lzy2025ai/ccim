@@ -1149,6 +1149,12 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 #perm-strip:empty{display:none}
 #perm-strip{display:flex;align-items:center;gap:8px;margin:0 0 6px;padding:6px 8px 6px 12px;border-radius:9px;background:#F7E1DC;color:#8E2F22;font-size:12.5px}
 #perm-strip .btn{margin-left:auto;padding:2px 10px;font-size:12px}
+/* 上下文太长、隔了很久再打开：提示开新对话（#686） */
+#ctx-tip:empty{display:none}
+#ctx-tip{display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:5px 4px 5px 12px;border-radius:9px;background:var(--sunk);color:var(--ink-2);font-size:12.5px}
+#ctx-tip .t{flex:1;min-width:0}
+#ctx-tip .btn{padding:2px 10px;font-size:12px;flex:none}
+#ctx-tip .icon-btn{width:24px;height:24px;flex:none;color:var(--muted)} #ctx-tip .icon-btn svg{width:14px;height:14px}
 .chip svg{width:12px;height:12px}
 .send{margin-left:auto;width:32px;height:32px;border-radius:9px;background:var(--qing);color:#fff;display:grid;place-items:center}
 .send:disabled{background:var(--line-strong);cursor:default}
@@ -5607,6 +5613,7 @@ function drawChat(){
     <div class="chat-mid"><div class="thread" id="thread" onscroll="tocSpy()"></div><aside class="toc" id="toc" hidden></aside></div>
     <div class="composer">
       <div id="perm-strip"></div>
+      <div id="ctx-tip"></div>
       <div class="box" id="box">
         <div id="ws-ctx"></div>
         <div class="rcpt" id="rcpt-chat"></div>
@@ -5690,6 +5697,7 @@ const ringSvg = x => { const r = 7, len = 2 * Math.PI * r;
   return `<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="${r}" class="bg"/><circle cx="9" cy="9" r="${r}" class="fg"
     stroke-dasharray="${len * ctxPct(x) / 100} ${len}" transform="rotate(-90 9 9)"/></svg>`; };
 function drawCtxRing(c){
+  drawCtxTip(c);
   const el = $("#ctx-ring"); if (!el) return;
   const x = c.ctx; el.hidden = !x || c.readonly;
   if (el.hidden) return;
@@ -5697,6 +5705,52 @@ function drawCtxRing(c){
   el.title = `上下文已用 ${ctxPct(x)}%`;
   el.setAttribute("aria-label", el.title);
   el.innerHTML = ringSvg(x);
+}
+// 上下文太长（#686）：输入框上方提示开新对话；隔了一阵再打开的，到一半就提示，另给个「压缩」。叉掉后记下当时的用量，再多 20 万才重新提示
+// 到多少提示在「设置 → 对话」里选（S.global.ctx_tip，单位万，off 不提示）
+const CTX_STALE_MS = 3600e3, CTX_AGAIN = 200000, CTX_TIP = "ccim.ctxTip.";
+const CTX_TIPS = [["20", "20 万"], ["40", "40 万"], ["60", "60 万"], ["80", "80 万"], ["off", "不提示"]];
+const ctxTipAt = () => (S.global || {}).ctx_tip || "40";
+const wan = n => Math.round(n / 1e4) + " 万";
+function idleText(ts){
+  const d = new Date((ts || "").replace(" ", "T")), ms = Date.now() - d;
+  if (isNaN(d) || ms < CTX_STALE_MS) return "";
+  const h = Math.floor(ms / 3600e3);
+  return h < 24 ? `${h} 小时` : `${Math.floor(h / 24)} 天`;
+}
+function drawCtxTip(c){
+  const el = $("#ctx-tip"); if (!el) return;
+  const x = c.ctx, used = x && x.used || 0;
+  const at = ctxTipAt(), CTX_BIG = +at * 1e4, CTX_STALE = CTX_BIG / 2;
+  const off = at === "off" || !x || c.readonly || c.busy || EMBED || (c.members || []).length || c.invite || c.company;
+  const idle = off ? "" : idleText(c.last_active);
+  const stale = idle && used >= CTX_STALE, big = used >= CTX_BIG;
+  const shut = +localStorage.getItem(CTX_TIP + c.id) || 0;
+  if (off || !stale && !big || shut && used < shut + CTX_AGAIN) { el.innerHTML = ""; return; }
+  el.innerHTML = `<span class="t">${stale ? `${idle}没聊了，` : ""}上下文已有 ${wan(used)} token，换件事建议开个新对话</span>
+    ${stale && c.base === "claude" ? `<button class="btn" onclick="ctxCompact()">压缩</button>` : ""}
+    <button class="btn" onclick="ctxFresh()">开新对话</button>
+    <button class="icon-btn" aria-label="不再提示" title="不再提示" onclick="ctxTipShut()">${ICON.x}</button>`;
+}
+function ctxTipShut(){
+  const c = detail; if (!c || !c.ctx) return;
+  try { localStorage.setItem(CTX_TIP + c.id, c.ctx.used || 0); } catch {}
+  drawCtxTip(c);
+}
+async function ctxCompact(){
+  const c = detail; if (!c) return;
+  await act(() => api("/api/chat/send", {id: c.id, text: "/compact"}, machineOfChat(c)));
+  c.busy = true; drawComposerState();
+}
+async function ctxFresh(){
+  const c = detail; if (!c) return;
+  const m = machineOfChat(c), typed = $("#input") ? $("#input").value : "";
+  const body = c.agent ? {agent: c.agent}
+    : {temp: {base: c.base, dir: c.dir, model: c.model_custom ? c.model : null, effort: c.effort_custom ? c.effort : null}};
+  const {id} = await act(() => api("/api/chat/new", body, m));
+  if (typed.trim()) { prefill = typed; $("#input").value = ""; saveDraft(); }
+  await loadState();
+  location.hash = current.view === "agents" && c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(id)}` : `#/chats/${encodeURIComponent(id)}`;
 }
 function ctxPop(e){
   const c = detail, x = c && c.ctx; if (!x) return;
@@ -11324,10 +11378,14 @@ function renderChatSettings(){
   const dyOn = (ro ? shared : S.global || {}).diary_cards !== "off";
   const dyStyle = (ro ? shared : S.global || {}).diary_style || "";
   const kbOn = (ro ? shared : S.global || {}).kb === "on";
+  const tipAt = (ro ? shared : S.global || {}).ctx_tip || "40";
   $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>对话</h2></div></div>
     <div class="pane"><div class="sect"><h3>已完成的对话</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">标为已完成后，多久没有新消息就清理<div class="muted" style="font-size:12.5px">${kbOn ? "存进知识库的内容、" : ""}任务面板里的完成统计会保留</div></div>
         <div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setArchiveDays('${v}')"`}>${l}</button>`).join("")}</div></div>
+    </div><div class="sect"><h3>上下文提醒</h3>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">上下文到多少 token 时提示开新对话<div class="muted" style="font-size:12.5px">隔了一小时以上再打开的对话，到一半就提示</div></div>
+        <div class="seg" role="radiogroup">${CTX_TIPS.map(([v, l]) => `<button role="radio" aria-checked="${tipAt === v}" class="${tipAt === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setCtxTip('${v}')"`}>${l}</button>`).join("")}</div></div>
     </div><div class="sect"><h3>工作区</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">在对话旁边看文件、改文件<div class="muted" style="font-size:12.5px">打开后，对话的三点菜单里有「打开工作区」</div></div>
         ${setSw(wsOn, `setWorkspace(${!wsOn})`, ro, "工作区")}</div>
@@ -11415,6 +11473,13 @@ async function setPocket(change){
   const {pocket} = await act(() => api("/api/pocket/settings", change, S.me));
   S.global = {...(S.global || {}), pocket};
   renderChatSettings(); drawPocket();
+}
+async function setCtxTip(v){   // 上下文提醒（#686）：每台电脑各存一份，一起改
+  const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];
+  let fail = 0;
+  for (const mid of targets) { try { await api("/api/ctx_tip", {value: v}, mid); } catch { fail++; } }
+  toast(fail ? "有电脑没连上，那台下次再改" : "已保存");
+  await loadState(); renderChatSettings();
 }
 async function setArchiveDays(v){
   const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];   // 每台电脑各自清理，一起改

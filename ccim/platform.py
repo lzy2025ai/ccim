@@ -3794,6 +3794,7 @@ def _handler(pf):
                 "/api/voice/polish": lambda: pf.run(voice.polish(str(b("text") or ""), str(b("context") or ""), bool(b("light"))), 120),
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
+                "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
                 "/api/workspace": lambda: set_workspace(bool(b("on"))),
                 "/api/kb_on": lambda: pf.call(pf.set_kb_on, bool(b("on"))),
                 "/api/diary_cards": lambda: set_diary_cards(bool(b("on"))),
@@ -4558,6 +4559,17 @@ def set_pocket(body):
             s[k] = str(body[k] or "").strip()[:60] or None
     registry.set_global(pocket=s)
     return {"pocket": s}
+
+
+CTX_TIPS = ("20", "40", "60", "80", "off")
+
+
+def set_ctx_tip(v):
+    """上下文到多少万 token 提示开新对话（#686），off = 不提示。"""
+    if v not in CTX_TIPS:
+        raise Problem("没有这个选项。")
+    registry.set_global(ctx_tip=v)
+    return {"ctx_tip": v}
 
 
 def set_archive_days(v):

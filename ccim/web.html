@@ -1899,9 +1899,10 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .doc-md pre{font:13px/1.65 var(--mono);background:#1F242C;color:#E4E7EB;padding:14px 16px;border-radius:8px;overflow:auto;margin:0 0 1.2em}
 .doc-md pre code{background:none;padding:0;color:inherit;font:inherit}
 .doc-md table{border-collapse:collapse;margin:0 0 1.2em;display:block;max-width:100%;overflow-x:auto;font-size:14px;line-height:1.6}
-.doc-md th,.doc-md td{border:1px solid var(--line);padding:6px 11px;min-width:3em}
+.doc-md th,.doc-md td{border:1px solid var(--line);padding:6px 11px;min-width:7em}   /* 某一列很长时，别的列至少留 7 个字宽，不被挤成一两个字一行 */
 .doc-md th{background:var(--paper);font-weight:600}
 .doc-md td p,.doc-md th p{margin:0}
+.doc-md.sk-md{max-width:1040px}   /* Skill 预览里表格多，宽屏放宽些 */
 .doc-md hr{border:0;border-top:1px solid var(--line);margin:2em 0}
 .doc-md a{color:var(--qing)}
 .doc-md .miss{display:inline-block;padding:2px 8px;border:1px dashed var(--line-strong);border-radius:6px;font-size:12.5px;color:var(--muted)}

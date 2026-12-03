@@ -45,6 +45,7 @@ STATIC = {"/manifest.webmanifest": "application/manifest+json", "/apple-touch-ic
 STATIC["/moment-2.30.1.js"] = "text/javascript; charset=utf-8"
 STATIC["/codemirror-6.js"] = "text/javascript; charset=utf-8"   # 笔记的编辑器（#597），源头和版本见 deploy/codemirror
 STATIC.update({f"/avatars/{name}.webp": "image/webp" for name in agents.AVATARS})
+STATIC.update({f"/src-{k}.png": "image/png" for k in ("feishu", "weixin", "wecom")})   # 聊天记录卡片上的来源图标（#682）
 
 
 def static_file(path):
@@ -483,7 +484,10 @@ class WebChannel(Channel):
                 except OSError:
                     pass
             items.append(it)
-        self._post(chat_id, {"type": "chatlog", "title": log["title"], "items": items, "text": chatlog_text(log)})
+        rec = {"type": "chatlog", "title": log["title"], "items": items, "text": chatlog_text(log)}
+        if log.get("source"):
+            rec["source"] = log["source"]
+        self._post(chat_id, rec)
 
     async def download(self, message_id, kind, key, name, folder):
         """网页上传的文件先放在平台的 uploads 里，这里挪到项目的收件箱。"""

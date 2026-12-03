@@ -71,6 +71,7 @@ PROMOTE = __import__("re").compile(r"(^|[\s;&|/(])ccim\s+promote(?![\w-])(?!.*--
 WRONG_SEND = "SendUserFile"
 WRONG_SEND_HINT = "（ccim）这里没有 SendUserFile，刚才的文件没发出去。发文件改用 mcp__ccim__send_file，参数一样是 path，现在重新发一次。"
 CHATLOG_MAX = 300         # 一份聊天记录最多几条
+CHATLOG_SOURCES = ("feishu", "weixin", "wecom", "dingtalk")   # 聊天记录的来源应用，网页上显示对应的图标（#682）
 CRON_TOOLS = ["CronCreate", "CronDelete", "CronList"]   # 只在 Claude 进程活着时触发；ccim 的对话空闲会断开（#122）
 SKILL_SHARE = """
 - 装 Skill 照你自己平常的方式和位置装，不要动 ccim 平台；用户没说装到哪，按你的习惯问一句。只有用户明确说要把某个 Skill 共享 / 同步到平台（ccim Skill 库）时，
@@ -1288,7 +1289,9 @@ class Chat:
               "用在给用户看微信、飞书等地方某人或某个群说过的话。text 照抄原文，不改写、不总结；你的总结写在回答里。"
               "图片消息把图片存到本机，image 写路径；语音、视频、文件等写成「[语音]」这样的占位文字。",
               {"type": "object", "properties": {
-                  "title": {"type": "string", "description": "这份聊天记录的标题，比如「破局行动家群的聊天记录」「和老妈的聊天记录」"},
+                  "title": {"type": "string", "description": "这份聊天记录的标题，比如「破局行动家群的聊天记录」「和老妈的聊天记录」；不用写来自哪个应用，写在 source"},
+                  "source": {"type": "string", "enum": list(CHATLOG_SOURCES),
+                             "description": "这些消息来自哪个应用：feishu 飞书、weixin 微信、wecom 企业微信、dingtalk 钉钉；别的或不确定就不写"},
                   "messages": {"type": "array", "description": "按时间先后排列", "items": {"type": "object", "properties": {
                       "sender": {"type": "string", "description": "发言人，用聊天里显示的名字"},
                       "time": {"type": "string", "description": "发送时间，比如 10-23 23:05"},
@@ -1321,6 +1324,8 @@ class Chat:
                     return _err(f"{it['sender'] or '有一条'}的消息没有内容。")
                 items.append(it)
             log = {"title": str(args.get("title") or "").strip() or "聊天记录", "items": items}
+            if args.get("source") in CHATLOG_SOURCES:
+                log["source"] = args["source"]
             ch = chat.b.channel
             try:
                 if hasattr(type(ch), "send_chatlog"):

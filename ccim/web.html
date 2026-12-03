@@ -1604,6 +1604,8 @@ html.embed .send{width:30px;height:30px;border-radius:50%}
 .feed-fail{display:flex;align-items:center;gap:10px;margin:0 22px 8px;padding:9px 14px;border-radius:8px;background:var(--stuck-soft);color:var(--stuck-ink);font-size:13px}
 .feed-fail span{flex:1;min-width:0}
 .feed-fail a{color:inherit;font-weight:600;white-space:nowrap}
+.feed-fail .ff-x{flex:none;display:grid;place-items:center;width:24px;height:24px;margin:-4px -6px -4px 0;padding:0;border:0;border-radius:6px;background:none;color:inherit;opacity:.65;cursor:pointer}
+.feed-fail .ff-x:hover{opacity:1;background:rgba(0,0,0,.06)}
 .feed-day{padding:16px 22px 2px;color:var(--muted);font-size:12px}
 .fpost{display:flex;gap:12px;padding:16px 22px;border-bottom:1px solid var(--line)}
 .fpost > .seal,.fpost > .chaticon,.fpost > .pmark{width:42px;height:42px;flex:none}
@@ -11987,7 +11989,7 @@ function drawFeed(pos){
   box.innerHTML = `<div class="feed-in"><div class="feed-head">${current.view === "board" || FEED_AG ? "" : narrow() ? `<div class="sfh"><h1>定时任务</h1><a class="btn primary" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建</a></div><div class="lstats">${schedStats(S.schedules || [])}</div>${schedSeg("feed")}` : "<h2>动态</h2>"}
       <div class="feed-tabs" role="tablist"><button role="tab" aria-selected="${!FEED.starOnly}" class="${FEED.starOnly ? "" : "on"}" onclick="feedTab(false)">全部</button><button role="tab" aria-selected="${FEED.starOnly}" class="${FEED.starOnly ? "on" : ""}" onclick="feedTab(true)">收藏</button></div>
       ${FEED_AG || narrow() && current.view === "schedules" ? "" : `<a class="btn" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建定时任务</a>`}</div>
-    ${FEED.starOnly ? "" : FEED.failing.map(f => `<div class="feed-fail"><span>「${esc(f.name)}」上次没跑成</span><a href="#/schedules/${encodeURIComponent(f.id)}">去看看</a></div>`).join("")}
+    ${FEED.starOnly ? "" : feedFailing().map(f => `<div class="feed-fail"><span>「${esc(f.name)}」上次没跑成</span><a href="#/schedules/${encodeURIComponent(f.id)}">去看看</a><button class="ff-x" title="关闭" aria-label="关闭" data-k="${esc(feedFailKey(f))}" onclick="feedFailHide(this.dataset.k)">${ICON.x}</button></div>`).join("")}
     ${body || `<div class="empty"><p>${FEED.starOnly ? "还没有收藏的动态。" : FEED_AG ? "它的定时任务跑出结果后，会一条条出现在这里。" : has ? "定时任务跑出结果后，会一条条出现在这里。" : "让 Agent 按时自己干活：每天早上汇总进展、每周五跑一遍测试、每月出一份复盘。跑出的结果会一条条出现在这里。"}</p></div>`}</div>`;
   const el = keep && keep.rid && !wasTop && box.querySelector(`.fpost[data-rid="${CSS.escape(keep.rid)}"]`);
   box.scrollTop = el ? box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - (keep.off || 0) : wasTop || !pos ? (wasTop ? 0 : box.scrollTop) : 0;
@@ -12024,6 +12026,16 @@ function feedSeen(){
   if (items.length) { FEED.quiet = Date.now(); api("/api/schedule/seen_upto", {items}).then(() => loadState()).catch(() => {}); }
 }
 function feedToTop(){ const box = $("#feed"); if (box) box.scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
+// 上次没跑成的提醒可以关掉；按任务 + 出错时间记，同一个任务之后又出错会重新出现（#689）
+function feedFailKey(f){ return f.id + "@" + (f.at || 0); }
+function feedFailHidden(){ try { return JSON.parse(localStorage.getItem("ccim.feedFailHidden") || "[]"); } catch { return []; } }
+function feedFailing(){ const h = new Set(feedFailHidden()); return (FEED.failing || []).filter(f => !h.has(feedFailKey(f))); }
+function feedFailHide(k){
+  const live = new Set((FEED.failing || []).map(feedFailKey));   // 只留还在出错的，免得越攒越多
+  const h = feedFailHidden().filter(x => live.has(x)).concat(k);
+  try { localStorage.setItem("ccim.feedFailHidden", JSON.stringify(h)); } catch {}
+  drawFeed();
+}
 function feedTab(star){                  // 全部 / 收藏：收藏从头看，回到全部接着上次的位置
   if (FEED.starOnly === star) return;
   if (star) feedSavePos();

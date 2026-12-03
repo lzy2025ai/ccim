@@ -229,11 +229,12 @@ def _resolve(src, cid):
 
 def mark_done(pf, aid, acct, ids, undo=False):
     """Agent 把自己的对话标为已完成 / 移回来（#692），和网页列表里手动标的一样（Platform.mark_chat）。
-    只认它自己的：它的网页对话（不含群里的子对话、别人当主 Agent 的群聊），它在飞书、微信、终端里的对话；正在干活的不标。"""
+    只认它自己的：它的网页对话、@ 过它的临时对话（没有主 Agent 的；给子对话编号也是标这个临时对话），
+    它在飞书、微信、终端里的对话。别人当主 Agent 的群聊、那里面的子对话不标；对话或里面任何一个子对话正在干活的不标。"""
     src = sources(pf, aid, acct)
     chats = pf.chats()
     ext = None
-    done, skip = [], []
+    done, skip, seen = [], [], set()
     for raw in dict.fromkeys(str(x).strip() for x in ids or [] if str(x).strip()):
         cid = _resolve(src, raw)
         if not cid:
@@ -247,13 +248,21 @@ def mark_done(pf, aid, acct, ids, undo=False):
             was = bool(((registry.read_state(pf.home).get("marks") or {}).get(cid) or {}).get("archived"))
         else:
             m = chats.get(cid) or {}
-            if m.get("mention_of"):
+            outer = m.get("mention_of")
+            if outer and outer in chats and not chats[outer].get("agent"):
+                cid, m = outer, chats[outer]      # 临时对话里 @ 它干的活：标的是那个临时对话，子对话跟着走
+            elif outer:
                 skip.append(f"「{title}」：群里的子对话，跟着群聊一起标")
                 continue
-            if m.get("agent") != aid:
-                skip.append(f"「{title}」：不是你的对话，只能标你自己的")
+            elif m.get("agent") != aid and (m.get("agent") or not any(
+                    c.get("mention_of") == cid and c.get("agent") == aid for c in chats.values())):
+                skip.append(f"「{title}」：不是你的对话，只能标你自己的")    # 别人当主 Agent 的；临时对话要 @ 过它
                 continue
-            busy, was = bool(m.get("busy")), bool(m.get("archived"))
+            if cid in seen:
+                continue
+            busy = bool(m.get("busy")) or any(c.get("busy") for c in chats.values() if c.get("mention_of") == cid)
+            was = bool(m.get("archived"))
+        seen.add(cid)
         if busy:
             skip.append(f"「{title}」：正在干活，做完再标")
         elif was != bool(undo):

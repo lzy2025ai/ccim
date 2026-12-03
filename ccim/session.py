@@ -1897,7 +1897,7 @@ def _search_tools(chat, pf):
           "用户让你理一理对话、看哪些做完了时用：先用 search_chats（不写关键词）列出来、open_chat 读最后几条，判断真做完了"
           "（需求交付了、用户说可以了、最后一轮已经收尾），没把握的不算。先把要标的列给用户（对话名 + 一句理由）等用户确认再标；"
           "用户说过不用确认的直接标。标完告诉用户标了哪些，标错了用 undo 移回来。"
-          "只能标你自己的：别人当主 Agent 的群聊、群里的子对话、正在干活的不标。",
+          "能标你自己的对话和 @ 过你的临时对话（没有主 Agent 的，给子会话的编号也行）；别人当主 Agent 的群聊、正在干活的不标。",
           {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "string"}, "description": "对话编号，search_chats 给的"},
                                              "undo": {"type": "boolean", "description": "为真时把已完成的移回对话列表"}},
            "required": ["ids"]})

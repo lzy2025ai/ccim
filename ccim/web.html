@@ -1503,7 +1503,7 @@ html.embed .rail,html.embed .list,html.embed .resizer,html.embed .pback,html.emb
 /* 按所在框的高度排（iPad 上框里的 100vh、手势条留白不是这个框的，底部会被裁掉，#675） */
 html.embed,html.embed body{height:100%;overflow:hidden}
 html.embed .app,html.embed .app.list-off,html.embed .app.cards,html.embed .app.cards.list-off{display:block;height:100%;padding-top:0;padding-bottom:0}
-html.embed .app .main{display:flex!important;height:100%;padding-bottom:0!important;background:var(--panel)}
+html.embed .app .main{display:flex!important;height:100%;margin:0!important;padding-bottom:0!important;background:var(--panel)}   /* 电脑上 .main 带外边距，嵌着时会超出框（#688） */
 html.embed .thread{display:flex;flex-direction:column;padding:14px 0 4px;font-size:13.5px}
 html.embed .thread::before{content:"";flex:1 0 0}              /* 不满一屏时贴着输入框往上排 */
 html.embed .thread>*{margin-left:0;margin-right:0;max-width:none}
@@ -9655,7 +9655,9 @@ function spGoSrc(e, src){
   e.stopPropagation(); e.preventDefault();
   if (src.machine) ctxMachine = src.machine;
   if (src.msg !== undefined && src.msg !== "") jumpTo = typeof src.msg === "number" ? {chat: src.chat, at: src.msg} : {chat: src.chat, rid: src.msg};
-  location.hash = "#/chats/" + encodeURIComponent(src.chat);
+  const to = "#/chats/" + encodeURIComponent(src.chat);
+  if (to !== location.hash) { linkTrail.push({hash: location.hash || "#/", sel: null, top: 0, title: null}); linkNav = true; }   // 对话页顶上有返回，回到待办（#688）
+  location.hash = to;
   return false;
 }
 // 笔记：左边列表，右边正文（手机上一层层点进去）

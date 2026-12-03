@@ -5604,7 +5604,7 @@ function drawChat(){
     if (slashKey(e)) return;
     if (sendKey(e)) { e.preventDefault(); sendChat(); }
   });
-  input.addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+  input.addEventListener("paste", e => { const fs = pastedFiles(e.clipboardData); if (fs.length) { e.preventDefault(); addFiles(fs); } });
   dropZone($("#box"));
   if (prefill && !c.readonly) { input.value = prefill; prefill = ""; drawComposerState(); }
   useFiles("c:" + c.id);
@@ -6417,6 +6417,13 @@ function pickFiles(e){
     closePop(); inp.click();
   });
 }
+// 粘贴的文件：Mac 上复制图片时剪贴板里同一张图常有 PNG、TIFF 等几种格式，同名的图片只留一份（优先 PNG / JPG）
+function pastedFiles(cd){
+  const fs = [...(cd?.files || [])], rank = f => /png|jpe?g/.test(f.type) ? 0 : f.type === "image/tiff" ? 2 : 1;
+  const stem = f => f.name.replace(/\.[^.]*$/, ""), best = new Map();
+  for (const f of fs) if (f.type.startsWith("image/")) { const o = best.get(stem(f)); if (!o || rank(f) < rank(o)) best.set(stem(f), f); }
+  return fs.filter(f => !f.type.startsWith("image/") || best.get(stem(f)) === f);
+}
 async function addFiles(list, k = draftKeys.input, machine = ctxMachine){   // k、machine：放进哪个对话（语音转文字失败时录音放回开始录音的那个对话）
   for (const file of list){
     const f = {name: file.name || "粘贴的图片.png"};
@@ -6787,7 +6794,7 @@ function renderNewChat(){
     if (slashKey(ev)) return;
     if (sendKey(ev)) { ev.preventDefault(); startTemp(); }
   });
-  i.addEventListener("paste", ev => { const fs = [...(ev.clipboardData?.files || [])]; if (fs.length) { ev.preventDefault(); addFiles(fs); } });
+  i.addEventListener("paste", ev => { const fs = pastedFiles(ev.clipboardData); if (fs.length) { ev.preventDefault(); addFiles(fs); } });
   dropZone($("#box"));
 }
 function draftPick(e, k){
@@ -10010,7 +10017,7 @@ function cmMount(el, o){
     C.EditorView.updateListener.of(u => { if (u.docChanged) o.onChange?.(u.state.doc.toString()); }),
     C.EditorView.contentAttributes.of({spellcheck: "false", autocapitalize: "off", "aria-label": o.label || "编辑笔记"}),
     C.EditorView.domEventHandlers({
-      paste(e){ const fs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")); if (fs.length && o.onImages) { e.preventDefault(); o.onImages(fs); return true; } },
+      paste(e){ const fs = pastedFiles(e.clipboardData).filter(f => f.type.startsWith("image/")); if (fs.length && o.onImages) { e.preventDefault(); o.onImages(fs); return true; } },
       drop(e, view){ const fs = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(f.name));
         if (fs.length && o.onImages) { e.preventDefault(); const p = view.posAtCoords({x: e.clientX, y: e.clientY}); if (p != null) view.dispatch({selection: {anchor: p}}); o.onImages(fs); return true; } },
       blur(){ o.onBlur?.(); },

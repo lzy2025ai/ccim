@@ -10,10 +10,10 @@ sha="${SSH_ORIGINAL_COMMAND:-}"
 [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]] || { echo "需要提交编号"; exit 2; }
 
 exec 9>deploy.lock
-flock -n 9 || { echo "另一次部署还没完"; exit 3; }
+flock -w 300 9 || { echo "另一次部署还没完"; exit 3; }
 
 rm -rf src.new && mkdir src.new
-head -c 50000000 | tar -x -C src.new
+timeout 180 head -c 50000000 | tar -x -C src.new || { echo "上传没传完"; rm -rf src.new; exit 5; }
 [ -f src.new/pyproject.toml ] && [ -f src.new/ccim/hubserver.py ] || { echo "包不对"; rm -rf src.new; exit 4; }
 
 rm -rf src.prev

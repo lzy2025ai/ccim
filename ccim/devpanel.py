@@ -14,6 +14,8 @@ log = logging.getLogger("ccim.dev")
 REFRESH = 120
 QUEUE_TICK = 10                               # 排队等重启（#672）：隔多久看一次手头的对话做完没有
 QUEUE_REMIND = 2 * 3600                       # 排了这么久还没重启，在飞书提醒一次
+DEPLOY_GIVEUP = 30 * 60                       # 上线后服务器还没换上这一版（#701）：等这么久再提醒
+DEPLOY_TICK = 60                              # 隔多久问一次服务器的版本
 
 
 def enabled():
@@ -233,14 +235,44 @@ def _save_queue(q):
     os.replace(f + ".tmp", f)
 
 
+def _deploy_file():
+    return os.path.join(runtime._stable(), "deploy-watch.json")
+
+
+def load_deploy():
+    try:
+        with open(_deploy_file(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _save_deploy(d):
+    f = _deploy_file()
+    if not d:
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+        return
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f + ".tmp", "w", encoding="utf-8") as fp:
+        json.dump(d, fp, ensure_ascii=False)
+    os.replace(f + ".tmp", f)
+
+
 def _remind(q, pf=None):
-    """排了很久还没重启：在飞书提醒主人一次。发起上线的对话是飞书里的就发到那个机器人，网页对话发到它的 Agent 接的飞书，
+    """排了很久还没重启：在飞书提醒主人一次。"""
+    return _tell_owner(f"{'、'.join(q.get('labels') or [])} 已经合并，这台 Mac 等手头的对话做完再重启，已经等了 {QUEUE_REMIND // 3600} 小时。"
+                       "要马上生效，到网页「设置 → 开发」点「立即重启」；不急就不用管，对话都做完会自动重启。", q.get("caller"), pf)
+
+
+def _tell_owner(text, caller=None, pf=None):
+    """在飞书提醒主人：发起上线的对话是飞书里的就发到那个机器人，网页对话发到它的 Agent 接的飞书，
     都没有就找一个认了主人的飞书机器人。"""
     from . import agents, daemon
-    text = (f"{'、'.join(q.get('labels') or [])} 已经合并，这台 Mac 等手头的对话做完再重启，已经等了 {QUEUE_REMIND // 3600} 小时。"
-            "要马上生效，到网页「设置 → 开发」点「立即重启」；不急就不用管，对话都做完会自动重启。")
     feishu = lambda p: (registry.get(p) or {}).get("kind") not in ("platform", "weixin") and (registry.get(p) or {}).get("owner_open_id")
-    c = q.get("caller") or {}
+    c = caller or {}
     if c.get("process") and feishu(c["process"]):
         runtime.post_note(c["process"], runtime.OWNER, text)
         return True
@@ -547,6 +579,12 @@ class Dev:
                 log.warning("排队重启出错", exc_info=True)
 
     def _tick(self):
+        if time.time() - getattr(self, "deploy_at", 0) >= DEPLOY_TICK:
+            self.deploy_at = time.time()
+            try:
+                self._deploy_tick()
+            except Exception:
+                log.warning("看服务器版本出错", exc_info=True)
         q = load_queue()
         if not q or (self.job and self.job.get("state") == "running"):
             return
@@ -563,6 +601,53 @@ class Dev:
                 self._publish()
             return
         self._start("update", self._run_queue)
+
+    # ----- 上线后盯着服务器换上新版本（#701）-----
+
+    def _watch_deploy(self, done):
+        """合并完记下这一版，之后 _deploy_tick 看服务器有没有换上。又上线了就换成更新的那一版（包含之前的）。"""
+        from . import peers
+        if not peers._load("hub.json", None):
+            return
+        runtime._git("fetch", "-q", "origin", "main")
+        sha = runtime._git("rev-parse", "origin/main").stdout.strip()
+        old = load_deploy() or {}
+        _save_deploy({"sha": sha, "at": time.time(), "labels": (old.get("labels") or []) + [t for t in done if t not in (old.get("labels") or [])],
+                      "caller": getattr(self, "caller", None) or old.get("caller")})
+
+    def _deploy_tick(self):
+        d = load_deploy()
+        if not d:
+            return
+        from . import upgrade
+        try:
+            have = (upgrade._hub_version() or {}).get("commit") or ""
+        except Exception:
+            have = ""                         # 一时连不上服务器：下次再问
+        if have:
+            runtime._git("fetch", "-q", "origin", "main")
+            if runtime._git("merge-base", "--is-ancestor", d["sha"], have).returncode == 0:
+                _save_deploy(None)            # 服务器已经是这一版或更新的
+                return
+        repo = _repo()
+        if not d.get("rerun") and repo:       # 部署失败了：自动重跑一次
+            r = _gh(repo, ["run", "list", "-c", d["sha"], "-w", "deploy.yml", "--json", "databaseId,status,conclusion", "-L", "1"])
+            runs = json.loads(r.stdout or "[]") if r.returncode == 0 else []
+            if runs and runs[0].get("status") == "completed" and runs[0].get("conclusion") == "failure":
+                log.info("服务器部署失败，重跑一次：%s", d["sha"][:7])
+                _gh(repo, ["run", "rerun", str(runs[0]["databaseId"]), "--failed"])
+                d.update(rerun=True, at=time.time())   # 重跑的从现在重新计时
+                _save_deploy(d)
+                return
+        if time.time() - d.get("at", 0) < DEPLOY_GIVEUP:
+            return
+        _save_deploy(None)
+        text = (f"{'、'.join(d.get('labels') or [])} 已经合并，但服务器过了 {DEPLOY_GIVEUP // 60} 分钟还没换上这一版，"
+                "通过服务器打开的网页还是旧的。到 GitHub 的「检查和部署」里看看最近一次部署，重跑一次。")
+        c = d.get("caller") or {}
+        if c.get("process") and c.get("chat"):
+            runtime.post_note(c["process"], c["chat"], text)
+        _tell_owner(text, c, self.pf)
 
     def _run_queue(self):
         q = load_queue()
@@ -606,6 +691,10 @@ class Dev:
             heads[it["pr"]] = it["head"]
         if not done:
             raise RuntimeError("一个都没合上")
+        try:
+            self._watch_deploy(done)
+        except Exception:
+            log.warning("记下要盯的服务器版本出错", exc_info=True)
         quiet = self._enqueue(done)
         if quiet is None:
             self.job["queued"] = True

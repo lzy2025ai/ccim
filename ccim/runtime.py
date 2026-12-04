@@ -52,6 +52,19 @@ def _is_dev_install():
     return os.path.exists(os.path.join(SRC, ".git"))       # 工作目录（git worktree）里的 .git 是文件
 
 
+def code_dir():
+    """ccim 的代码目录（git 仓库）。开发版就是自己；跑的是稳定版（比如开发版没起来、先用稳定版顶上）时，
+    用 channel.json 记的 dev_src，没记的从 dev_python（<代码目录>/.venv/bin/python）推（#694）。这台电脑没有就是 None。"""
+    if _is_dev_install():
+        return SRC
+    c = _channel()
+    py = c.get("dev_python")
+    for d in (c.get("dev_src"), os.path.dirname(os.path.dirname(os.path.dirname(py))) if py else None):
+        if d and os.path.exists(os.path.join(d, ".git")) and os.path.isdir(os.path.join(d, "ccim")):
+            return d
+    return None
+
+
 def _in_stable(python):
     return _env(python).startswith(os.path.realpath(_stable()) + os.sep)
 
@@ -183,8 +196,9 @@ def dev_projects():
 
 def set_try(what, caller=None, label=None):
     """what 为 main / None 就切回主目录。返回 [说明]。
-    caller：{process, chat}，由平台代为执行时（ccim ship，#282）发起的对话；label：重启后说明里的说法。"""
-    if not _is_dev_install():
+    caller：{process, chat}，由平台代为执行时（ccim ship，#282）发起的对话；label：重启后说明里的说法。
+    跑稳定版的平台（开发版没起来顶上的）也能调用，按 code_dir 找代码目录（#694）。"""
+    if not code_dir():
         raise SystemExit("要在 ccim 的代码目录（开发版）里运行。")
     text = label
     if what in (None, "", "main"):
@@ -252,6 +266,7 @@ def inside(path):
 # ---------- 安全重启 ----------
 
 WAIT_IDLE = 180                               # 重启前最多等手头的对话做完这么久（#136）
+LOCK_WAIT = WAIT_IDLE + 300                   # 同一个进程已经有一次重启在做：最多等它这么久（#694）
 
 
 def schedule_restart(path, delay=15, target=None, notify=True, env=None):
@@ -269,9 +284,32 @@ def schedule_restart(path, delay=15, target=None, notify=True, env=None):
 
 
 def safe_restart(path, delay=0, target=None, notify=True):
-    """在独立进程里执行。返回 (成功, 说明)。"""
-    from . import daemon
+    """在独立进程里执行。返回 (成功, 说明)。
+    同一个进程同一时间只做一次（#694）：两次重启交叉时，后一次的停进程会把前一次刚起来的新版本停掉，
+    前一次以为新版本起不来，换成稳定版顶上。后来的等前一次做完再做。"""
+    import fcntl
     time.sleep(delay)
+    lock = open(os.path.join(registry.pdir(path), ".restart.lock"), "w")
+    end = time.time() + LOCK_WAIT
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if time.time() > end:
+                lock.close()
+                msg = f"{proc_label(path)}前一次重启 {LOCK_WAIT // 60} 分钟还没做完，这次没有重启。"
+                print(msg, flush=True)
+                return False, msg
+            time.sleep(2)
+    try:
+        return _safe_restart(path, target, notify)
+    finally:
+        lock.close()
+
+
+def _safe_restart(path, target, notify):
+    from . import daemon
     entry = registry.get(path)
     name = proc_label(path)
     r = daemon.running(path)
@@ -329,7 +367,7 @@ def _tell(path, entry, text, notify):
 # ---------- 验收后升级 ----------
 
 def _git(*args):
-    return _run(["git", "-C", SRC, *args], timeout=60)
+    return _run(["git", "-C", code_dir() or SRC, *args], timeout=60)
 
 
 TIMEOUT_RC = -999                             # _run 超时时的返回码
@@ -366,7 +404,7 @@ def _repo():
     """主目录：在试某个需求时代码在它的工作目录里，从那里装也一律装主仓库里的提交。"""
     r = _git("rev-parse", "--path-format=absolute", "--git-common-dir")
     d = r.stdout.strip()
-    return os.path.dirname(d) if r.returncode == 0 and d.endswith("/.git") else SRC
+    return os.path.dirname(d) if r.returncode == 0 and d.endswith("/.git") else (code_dir() or SRC)
 
 
 def build_stable():
@@ -419,7 +457,7 @@ def promote(wait=180):
     if old == label:
         print(f"稳定版已经是 {label}。")
     else:
-        _save_channel(current=label, previous=old, dev_python=sys.executable)
+        _save_channel(current=label, previous=old, dev_python=sys.executable, dev_src=SRC)
         print(f"稳定版：{old or '无'} → {label}")
     results = []
     for path, e in sorted(registry.all_projects().items()):

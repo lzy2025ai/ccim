@@ -2687,7 +2687,8 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .bsec{margin-top:24px}
 .bsec h2{font:800 17px/1.3 var(--sans);color:var(--ink);gap:9px;margin:0 0 10px 4px}
 .bsec h2 .n{font-size:14px;font-weight:700;color:var(--faint)}
-.bsec h2 .bfresh{margin-left:8px;padding:1px 8px;border-radius:9px;background:var(--zhu);color:#fff;font-size:12px;font-weight:700;vertical-align:2px}
+.bsec h2 .bfresh{margin-left:10px;font-size:12.5px;font-weight:500;color:var(--zhu);vertical-align:1px}
+.bsec h2 .bfresh::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--zhu);margin-right:5px;vertical-align:2px}
 .bsec h2 .btn{font-size:13px;padding:5px 13px}
 /* 正在干活（#659）：几条收进一张白卡片，和「等你处理」一个样子；在干活用头像外一圈慢慢转的黄弧表示。
    黄弧是一块静止的锥形渐变，只转 transform，交给合成层，不每帧重画；外框圆角把它裁成一圈，头像加一圈底色描边盖住里面 */

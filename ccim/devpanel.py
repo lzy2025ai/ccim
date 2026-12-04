@@ -17,7 +17,7 @@ QUEUE_REMIND = 2 * 3600                       # 排了这么久还没重启，�
 
 
 def enabled():
-    return runtime._is_dev_install()
+    return runtime.code_dir() is not None    # 跑稳定版顶上时也有开发页，照样能上线（#694）
 
 
 def _run(cmd, timeout=60, cwd=None, env=None):
@@ -268,7 +268,7 @@ class Dev:
         self.pf = pf
         self.cache, self.at, self.lock = None, 0, threading.Lock()
         self.job = None                       # 正在做的上线 / 更新：{kind, prs, names, state, step, note, error, at}
-        self.started = runtime._git("rev-parse", "HEAD").stdout.strip()   # 这个进程启动时用的代码
+        self.started = runtime._git("rev-parse", "HEAD").stdout.strip() if runtime._is_dev_install() else None   # 这个进程启动时用的代码
         self.job = self._load_job()
         threading.Thread(target=self._watch, daemon=True).start()
 
@@ -339,7 +339,8 @@ class Dev:
         phase = _phase()                      # 更新做到一半时按旧版本算会说「有改动没用上」，这时不算
         updating = bool(phase)
         promote = bool(main) and runtime.stable_behind(main)
-        restart = bool(main and self.started) and not trying and runtime.needs_restart(self.started, main, live=True)
+        restart = not trying and (not runtime._is_dev_install() or   # 跑着稳定版顶上的：「更新这台 Mac」换回开发版（#694）
+                                  bool(main and self.started) and runtime.needs_restart(self.started, main, live=True))
         if main and not updating and not promote and not restart and not trying and not load_queue():
             # 只改了文档、网页这类不用重启的（#228）：代码目录直接跟上，不提示「更新这台 Mac」
             if not runtime._git("rev-parse", "HEAD").stdout.strip().startswith(main):
@@ -530,6 +531,8 @@ class Dev:
         t = runtime.trying()
         if t:
             return not self._branch_open(t.get("branch"))
+        if not runtime._is_dev_install():     # 设成开发版、却跑着稳定版（没起来顶上的）：上线时换回开发版（#694）
+            return True
         return bool(self.started) and runtime.needs_restart(self.started, new, live=True)
 
     def _branch_open(self, branch):

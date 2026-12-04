@@ -1209,7 +1209,7 @@ class Chat:
         """这条 gh pr merge 合的是不是 ccim 自己的仓库（只在跑开发版、有开发页的电脑上管）。"""
         import re
         from . import devpanel, runtime
-        if not runtime._is_dev_install():
+        if not runtime.code_dir():
             return False
         repo = devpanel._repo()
         if not repo:
@@ -1217,7 +1217,7 @@ class Chat:
         m = re.search(r"(?:--repo|-R)[=\s]+(\S+)", cmd)
         if m:
             return m.group(1).strip("'\"").removeprefix("https://github.com/").rstrip("/").lower() == repo.lower()
-        if repo.lower() in cmd.lower() or "ccim-issue-" in cmd or runtime.SRC in cmd:
+        if repo.lower() in cmd.lower() or "ccim-issue-" in cmd or runtime.code_dir() in cmd:
             return True
         try:                                  # 在哪个仓库里跑的：看它的 origin
             url = subprocess.run(["git", "-C", cwd or ".", "remote", "get-url", "origin"], capture_output=True,

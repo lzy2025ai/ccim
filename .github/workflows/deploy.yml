@@ -45,5 +45,15 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
-          git archive HEAD | ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -i ~/.ssh/deploy \
-            "$HOST" "$GITHUB_SHA"
+          git archive HEAD > /tmp/src.tar
+          # 服务器的网络偶尔会断（#701）：卡住就超时，断了隔一会儿重来
+          for i in 1 2 3 4; do
+            if timeout 300 ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+                -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -i ~/.ssh/deploy \
+                "$HOST" "$GITHUB_SHA" < /tmp/src.tar; then
+              exit 0
+            fi
+            echo "第 $i 次没部署上，等一会儿重试"
+            sleep $((i * 30))
+          done
+          exit 1

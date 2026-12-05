@@ -1,0 +1,161 @@
+"""ACP 底座（#703）：用 tests/fake_acp_agent.py 当 Agent，走真实的 Bridge → AcpChat：
+回复、接着聊（session/load 回放的旧话不算）、审批卡片、停止、没登录、工具步骤的写法。"""
+import asyncio
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from ccim import acp, registry
+from ccim.bridge import Bridge
+from ccim.channels.base import Channel, Incoming
+
+FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_acp_agent.py")
+
+
+class FakeChannel(Channel):
+    name, label, live = "feishu", "飞书", False
+
+    def __init__(self):
+        self.texts, self.cards, self.n = [], [], 0
+        self.on_card = None
+
+    def _id(self):
+        self.n += 1
+        return f"m{self.n}"
+
+    async def send_text(self, chat_id, text, reply_to=None, **k):
+        self.texts.append(text)
+        return self._id()
+
+    async def send_card(self, chat_id, card, reply_to=None, **k):
+        self.cards.append(card)
+        if self.on_card:
+            self.on_card(card)
+        return self._id()
+
+    async def update_card(self, mid, card, **k):
+        self.cards.append(card)
+
+    async def delete_message(self, *a, **k):
+        pass
+
+    async def add_reaction(self, *a, **k):
+        return None
+
+    async def remove_reaction(self, *a, **k):
+        pass
+
+    async def send_file(self, *a, **k):
+        return self._id()
+
+    async def download(self, *a, **k):
+        return None
+
+
+class AcpTurnTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ccim-acp-test-")
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(home)
+        self.patches = [mock.patch.object(registry, "HOME", home),
+                        mock.patch.object(registry, "REG", os.path.join(home, "registry.json")),
+                        mock.patch.object(acp, "ROOT", os.path.join(home, "acp")),
+                        mock.patch.dict(acp.AGENTS, {"hermes": {"cmd": [sys.executable, "-I", FAKE], "login": "fake login"}})]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_turns(self, msgs, project="proj", during=None):
+        async def go():
+            proj = os.path.join(self.tmp, project)
+            os.makedirs(proj, exist_ok=True)
+            b = Bridge(proj, {"agent": "hermes", "channel": "feishu", "owner_open_id": "u"})
+            ch = FakeChannel()
+            b.attach(ch)
+            ended = asyncio.Event()
+            orig = acp.AcpChat._finish
+
+            async def fin(chat, t, result, error, reply_to):
+                self.results.append((result, error, list(t.steps)))
+                await orig(chat, t, result, error, reply_to)
+                ended.set()
+
+            with mock.patch.object(acp.AcpChat, "_finish", fin):
+                for i, m in enumerate(msgs):
+                    ended.clear()
+                    await b.on_message(Incoming(chat_id="c1", chat_type="p2p", sender_id="u", message_id=f"in{i}", text=m))
+                    if during:
+                        await during(b, ch)
+                    await asyncio.wait_for(ended.wait(), 60)
+            return b, ch
+
+        self.results = []
+        return asyncio.run(go())
+
+    def test_reply_and_continue(self):
+        b, ch = self.run_turns(["hello", "again"])
+        self.assertEqual(self.results[0][:2], ("echo: hello", None))
+        self.assertEqual(self.results[1][:2], ("echo: again", None))   # session/load 回放的旧话不算进这一轮
+        self.assertEqual(b.saved("c1").get("hermes_session_id"), "s-1")
+        with open(os.path.join(acp.ROOT, "history", "s-1.jsonl"), encoding="utf-8") as f:
+            rows = [json.loads(l) for l in f]
+        self.assertEqual([r["type"] for r in rows], ["user", "answer"] * 2)
+
+    def _approve(self, choice):
+        async def during(b, ch):
+            for _ in range(100):
+                if b.approvals.pending:
+                    break
+                await asyncio.sleep(0.1)
+            pid = next(iter(b.approvals.pending))
+            b.approvals.resolve(pid, choice)
+        return during
+
+    def test_approval_allow(self):
+        _, ch = self.run_turns(["please ask"], during=self._approve("allow"))
+        self.assertEqual(self.results[0][0], "outcome=selected option=yes")
+        self.assertTrue(any("rm -rf build" in json.dumps(c, ensure_ascii=False) for c in ch.cards))
+        self.assertIn("运行：rm -rf build", self.results[0][2])
+
+    def test_approval_deny(self):
+        self.run_turns(["please ask"], during=self._approve("deny"))
+        self.assertEqual(self.results[0][0], "outcome=selected option=no")
+
+    def test_stop(self):
+        async def during(b, ch):
+            await asyncio.sleep(1.5)
+            await b.chats["c1"].stop()
+        self.run_turns(["slow"], during=during)
+        self.assertIsNone(self.results[0][1])
+
+    def test_not_logged_in(self):
+        self.run_turns(["hello"], project="need-login")
+        self.assertIn("还没登录", self.results[0][1])
+        self.assertIn("fake login", self.results[0][1])
+        self.assertFalse(acp.status("hermes")["login"])
+
+
+class StepTest(unittest.TestCase):
+    def test_steps(self):
+        self.assertEqual(acp.step_of({"title": "terminal: ls", "kind": "execute"}), "运行：ls")
+        self.assertEqual(acp.step_of({"title": "search: *.txt", "kind": "search"}), "搜索：*.txt")
+        self.assertEqual(acp.step_of({"title": "Read", "kind": "read", "rawInput": {"path": "a.py"}}), "读取：a.py")
+        self.assertEqual(acp.step_of({"title": "mcp_ccim_send_file"}), "发送文件")
+
+    def test_kimi_request(self):
+        tool = {"title": "Shell", "kind": "execute",
+                "content": [{"type": "content", "content": {"type": "text", "text": "Requesting approval to delete build/"}}]}
+        self.assertEqual(acp.request_of("kimi", tool), ("delete build/", {}))
+        self.assertEqual(acp.request_of("hermes", {"rawInput": {"command": "ls"}, "title": "t"})[0], "Bash")
+
+
+if __name__ == "__main__":
+    unittest.main()

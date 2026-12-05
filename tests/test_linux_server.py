@@ -82,8 +82,9 @@ class BaseTests(unittest.TestCase):
         self.env.stop()
 
     def status(self, claude=True, codex=None, dsh=None):
-        from ccim import codex as cx, dsh as ds
+        from ccim import acp, codex as cx, dsh as ds
         with mock.patch.object(bases, "_claude_cli", return_value="/x/claude" if claude else None), \
+             mock.patch.object(acp, "find", return_value=None), \
              mock.patch.object(cx, "find_codex", return_value=codex), \
              mock.patch.object(ds, "status", return_value=dsh or {"ready": False, "key": False}):
             return bases.status()

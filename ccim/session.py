@@ -250,6 +250,7 @@ class Turn:
 
 class Chat:
     agent = "claude"
+    plain_error = False                       # 出错的话已经写全了（谁报的错），不再加「出错了：」（ACP 底座，#703）
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
@@ -1004,7 +1005,7 @@ class Chat:
         answer = None if error or self.stopping else result or t.text
         self.outcome = ("stopped", "") if self.stopping else ("error", error) if error else ("ok", answer or "")
         if error:
-            await self._safe_text(error if quota else f"出错了：{short(error, 500)}", reply_to)
+            await self._safe_text(error if quota or self.plain_error else f"出错了：{short(error, 500)}", reply_to)
         elif self.skipping:
             if not t.card_id:
                 await self._safe_text("结束了卡住的一步，接着做。", reply_to)

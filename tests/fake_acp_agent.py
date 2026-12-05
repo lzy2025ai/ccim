@@ -2,6 +2,7 @@
 
 - 含 ask：先发一个要执行命令的 tool_call，再请求权限，把审批结果写进回复
 - 含 slow：一直等，直到收到 session/cancel，回 stopReason cancelled
+- 含 warn：像 agy 那样把报错当回复发：一段 ⚠ 开头的话
 - 含 login：session/new 报 Authentication required
 - 其他：回一句 echo: <消息>
 会话编号固定为 s-1；session/load 时回放一句旧话（ccim 不该把它当成这一轮的回复）。
@@ -49,6 +50,9 @@ def prompt(rid, params):
         out = ((r or {}).get("result") or {}).get("outcome") or {}
         update({"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed"})
         say(f"outcome={out.get('outcome')} option={out.get('optionId')}")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+    elif "warn" in text:
+        say("\u26a0 request failed (code 429): RESOURCE_EXHAUSTED")
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
     elif "slow" in text:
         say("working")

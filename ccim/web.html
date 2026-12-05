@@ -3655,7 +3655,70 @@ const AVATARS = [["01-navigator","领航员"],["02-coder","程序员"],["03-desi
   ["21-capybara","慢慢"],["22-red-panda","栗栗"],["23-koala","考拉"],["24-tiger","小虎"],
   ["25-dragon","小龙"],["26-whale","蓝鲸"],["27-axolotl","六六"],["28-hedgehog","刺刺"],
   ["29-mushroom","菇菇"],["30-cloud","云朵"],["31-sun","暖阳"],["32-catbot","猫机"]];
-const BASE = {claude:"Claude Code", codex:"Codex", dsh:"DeepSeek"};
+const BASE = {claude:"Claude Code", codex:"Codex", dsh:"DeepSeek", kimi:"Kimi Code", agy:"Antigravity", hermes:"Hermes", pi:"Pi", openclaw:"OpenClaw"};
+const ACP_BASES = ["kimi", "agy", "hermes", "pi", "openclaw"];   // 走 ACP 的底座（#703）：模型、思考深度用它自己的设置
+const noModel = b => b === "dsh" || ACP_BASES.includes(b);
+const ACP_LOGIN = ["agy", "kimi"];     // 能在网页上登录的（#703）
+
+// 网页上登录 ACP 底座（#703）：打开登录页 →（Antigravity）贴回授权码 → 自动确认登录好了
+document.addEventListener("click", e => {
+  const a = e.target.closest?.('a[href^="#/login/"]');
+  if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  acpLogin(a.getAttribute("href").slice(8), detail ? machineOfChat(detail) : null);
+}, true);
+let LOGIN = null;
+async function acpLogin(base, machine){
+  if (LOGIN) api("/api/acp/login/cancel", {id: LOGIN.id}, LOGIN.machine).catch(() => {});
+  const me = LOGIN = {base, machine: machine || undefined, id: null};
+  dialog(`登录 ${BASE[base] || base}`, `<div id="lg-body"><p class="muted">正在打开登录…</p></div>`);
+  const s = document.querySelector(".scrim:not(.dirpick)");
+  const done = () => { if (LOGIN === me) { if (me.id && me.state !== "done") api("/api/acp/login/cancel", {id: me.id}, me.machine).catch(() => {}); LOGIN = null; } };
+  new MutationObserver((_, o) => { if (!s.isConnected) { o.disconnect(); done(); } }).observe(document.body, {childList: true});
+  let r;
+  try { r = await api("/api/acp/login", {base}, me.machine); }
+  catch (err) { if (LOGIN === me) $("#lg-body").innerHTML = `<p class="state-err">${esc(err.message)}</p>`; return; }
+  me.id = r.id;
+  while (LOGIN === me && s.isConnected) {
+    me.state = r.state;
+    acpLoginDraw(r);
+    if (r.state === "done" || r.state === "failed") break;
+    await new Promise(res => setTimeout(res, 2000));
+    if (LOGIN !== me || !s.isConnected) break;
+    try { r = await api0("/api/acp/login?id=" + encodeURIComponent(me.id), undefined, me.machine); } catch (err) { r = {...r, state: "failed", error: err.message}; }
+  }
+}
+function acpLoginDraw(r){
+  const box = $("#lg-body"); if (!box) return;
+  const open = r.url ? `<a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">打开登录页</a>` : "";
+  if (r.state === "done") {
+    const info = basesInfo(LOGIN && LOGIN.machine || S.me); if (info && info[r.base]) Object.assign(info[r.base], {ready: true, need: null});
+    box.innerHTML = `<p><span class="status on"><i></i>已登录</span></p><p class="muted">回到对话再发一次就行。</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" onclick="closeDialog()">好</button></div>`;
+    return;
+  }
+  if (r.state === "failed") {
+    box.innerHTML = `<p class="state-err">${esc(r.error || "登录没有完成")}</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" onclick="acpLogin(${q(r.base)}, ${q(LOGIN && LOGIN.machine || "")})">重新登录</button></div>`;
+    return;
+  }
+  if (r.state === "checking") { box.innerHTML = `<p class="muted"><span class="spin"></span> 正在确认登录…</p>`; return; }
+  if (r.paste) {
+    if ($("#lg-code")) return;                // 已经画好了：别冲掉正在输入的授权码
+    box.innerHTML = `<div class="form">
+      <label>第一步</label><div><p style="margin:0 0 8px">打开登录页，用你的账号登录。</p>${open}</div>
+      <label for="lg-code">第二步</label><div><p style="margin:0 0 8px">登录后页面会给出一串授权码，复制贴到这里。</p>
+        <input id="lg-code" class="input" autocomplete="off" placeholder="授权码"></div></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" id="lg-ok">完成登录</button></div>`;
+    $("#lg-ok").onclick = async () => {
+      const code = $("#lg-code").value.trim(); if (!code) return toast("先把授权码贴进来");
+      try { const v = await api("/api/acp/login/code", {id: r.id, code}, LOGIN && LOGIN.machine); acpLoginDraw(v); } catch (err) { toast(err.message); }
+    };
+    return;
+  }
+  box.innerHTML = `<p>打开登录页，确认页面上的确认码是 <b>${esc(r.code || "")}</b>，点确认授权。</p>
+    <div class="row" style="gap:12px;align-items:center">${open}<span class="muted"><span class="spin"></span> 授权后这里会自动完成</span></div>`;
+}
 const CLAUDE_MODELS = [["opus","Opus","最强，复杂任务"],["sonnet","Sonnet","快，日常够用"],["haiku","Haiku","最快最省"],["fable","Fable",""]];
 const EFFORTS = {claude:["low","medium","high","xhigh","max"], codex:["minimal","low","medium","high","xhigh"]};
 const EFF_DESC = {minimal:"几乎不思考，最快", low:"快，适合简单的事", medium:"日常够用", high:"想得更周全", xhigh:"更深入", max:"最深入，最慢"};
@@ -4365,7 +4428,8 @@ const sharedM = id => !!(machineOf(id) || {}).shared;     // 别人共享给我�
 const guestOf = id => ((S.machine_info || {})[id] || {}).guest || {};
 const hasDsh = id => !!(((S.machine_info || {})[id] || {}).dsh ?? S.dsh ?? {}).ready;
 const osOf = id => (((S.machine_info || {})[id || S.me] || {}).os) || (!isRemote(id) ? S.os : null);
-const basesOf = id => noCodex(id) ? ["claude"] : ["claude", "codex"].concat(!sharedM(id) && hasDsh(id) ? ["dsh"] : []);
+const basesOf = id => noCodex(id) ? ["claude"] : ["claude", "codex"].concat(!sharedM(id) && hasDsh(id) ? ["dsh"] : [],
+  sharedM(id) ? [] : ACP_BASES.filter(b => ((basesInfo(id) || {})[b] || {}).installed));
 const noCodex = id => sharedM(id) && !guestOf(id).codex;              // 主人没让用 Codex
 const canCreate = id => !sharedM(id) || guestOf(id).own !== false;     // 主人没让在这台上自己建 Agent
 let ctxMachine = null;            // 当前打开的东西在哪台电脑
@@ -6897,7 +6961,7 @@ function renderNewChat(){
             <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
             ${basesOf(d.machine).length > 1 ? `<button class="chip" onclick="pickBase(event)" title="用哪个 Agent" aria-haspopup="listbox">${BASE[d.base]}${ICON.down}</button>` : ""}
-            ${d.base === "dsh" ? "" : `<button class="chip" onclick="draftPick(event,'model')">${esc(modelName(d.model || dm))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
+            ${noModel(d.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')">${esc(modelName(d.model || dm))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
             <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(d.effort || de || "默认")}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`}
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>
             ${micBtn("input")}
@@ -6922,7 +6986,8 @@ function draftPick(e, k){
   const opts = k === "model" ? modelOpts(draft.base, "跟随默认", draft.model) : effortOpts(draft.base, "跟随默认");
   pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draft.${k}=${q(v)};closePop();renderNewChat()`));
 }
-const BASE_DESC = {claude: "Anthropic 的编程 Agent", codex: "OpenAI 的编程 Agent，用你的 ChatGPT 额度", dsh: "用 DeepSeek 模型"};
+const BASE_DESC = {claude: "Anthropic 的编程 Agent", codex: "OpenAI 的编程 Agent，用你的 ChatGPT 额度", dsh: "用 DeepSeek 模型",
+  kimi: "月之暗面的编程 Agent", agy: "Google 的编程 Agent", hermes: "Nous Research 的开源 Agent", pi: "开源的极简编程 Agent", openclaw: "开源的个人 AI 助手"};
 function pickBase(e){
   const m = draft.machine || S.me, hasCodex = ((S.machine_info || {})[m] || {}).codex ?? S.codex;
   const p = pop(e, `<div class="sec">用哪个 Agent</div>` + basesOf(m).map(b => {
@@ -6931,6 +6996,15 @@ function pickBase(e){
   }).join(""), true);
   popKeys(p);
 }
+// 底座选择：三个以内用分段按钮，多了用下拉（装了 ACP 底座的电脑上会有好几个，#703）
+function baseChoice(id, list, value, hasCodex, onpick){
+  if (list.length <= 3) {
+    BASE_PICK[id] = onpick;
+    return `<div class="seg" id="${id}">${list.map(b => `<button class="${value === b ? "on" : ""}" ${b === "codex" && !hasCodex ? "disabled title='这台电脑上还没装 Codex'" : ""} onclick="BASE_PICK['${id}']('${b}')">${BASE[b]}</button>`).join("")}</div>`;
+  }
+  return `<div id="${id}">${dd(id + "-dd", list.filter(b => b !== "codex" || hasCodex).map(b => [b, BASE[b], BASE_DESC[b] || ""]), value, onpick)}</div>`;
+}
+const BASE_PICK = {};
 function popKeys(p){   // 弹出列表能用键盘选：上下移动、回车选中（Esc 由全局关）
   const bs = () => [...p.querySelectorAll("button:not([disabled])")];
   (bs().find(b => b.getAttribute("aria-selected") === "true") || bs()[0])?.focus({focusVisible: false});
@@ -7019,7 +7093,7 @@ async function startTemp0(v, files){
     if (await sendDiary("", v, [], m0, false, files)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); pendingFiles = []; saveFiles(); drawPending(); drawComposerState(); }
     return;
   }
-  if (/^\/usage\s*$/i.test(v) && draft.base !== "dsh") {
+  if (/^\/usage\s*$/i.test(v) && !noModel(draft.base)) {
     const r = await act(() => api(`/api/usage?dir=${encodeURIComponent(draft.dir || "")}&base=${encodeURIComponent(draft.base || "")}`, undefined, m0));
     $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); drawComposerState();
     return dialog("额度和用量", `<div class="answer">${md(r.text || "")}</div>`);
@@ -9526,7 +9600,7 @@ function formHtml(a){
   if (fd._autoDir) fd.dir = autoDir();
   const hasCodex = ((S.machine_info || {})[fd.machine] || {}).codex ?? S.codex;
   const machineRow = !a && multi() ? `<label>在哪台电脑</label><div>${dd("f-machine", S.machines.filter(m => canCreate(m.id)).map(m => [m.id, m.name + (m.me ? "（这台）" : ""), m.online ? "" : "离线，连上后才能在它上面建"]), fd.machine,
-    v => { fd.machine = v; ctxMachine = v; fd.dir = ""; fd.model = ""; if ((fd.base === "codex" && !((S.machine_info || {})[v] || {}).codex) || (fd.base === "dsh" && !basesOf(v).includes("dsh"))) fd.base = "claude"; redrawForm(); })}</div>` : "";
+    v => { fd.machine = v; ctxMachine = v; fd.dir = ""; fd.model = ""; if ((fd.base === "codex" && !((S.machine_info || {})[v] || {}).codex) || (fd.base !== "codex" && !basesOf(v).includes(fd.base || "claude"))) fd.base = "claude"; redrawForm(); })}</div>` : "";
   fd._sealSet = fd._sealSet ?? !!(a && a.seal);
   return `<div class="form">${machineRow}
     <label>头像</label><div class="avatar-picker">
@@ -9539,8 +9613,8 @@ function formHtml(a){
     <label for="f-name">名字</label><input id="f-name" class="input" value="${esc(fd.name)}" placeholder="${fd._drafting ? "正在按对话起草…" : "比如：前端开发、周报助手"}" oninput="fd.name=this.value;if(!fd._sealSet){fd.seal=autoSeal(this.value);$('#f-seal').value=fd.seal};if(fd._autoDir){fd.dir=autoDir();$('#f-dir').value=tilde(fd.dir)};drawSeal()">
     <label for="f-role">角色说明</label><div><textarea id="f-role" class="textarea" placeholder="${fd._drafting ? "正在按对话起草…" : "它是谁、负责什么、有什么习惯和要求。比如：负责官网前端，用 Vue 3，改完必须跑 lint。"}" oninput="fd.role=this.value">${esc(fd.role || "")}</textarea>
       <div class="help">每次和它对话都会带上这段话，飞书、微信里也一样。</div></div>
-    <label>底座</label><div class="seg">${(fd.from_chat ? [fd.base || "claude"] : basesOf(fd.machine)).map(b => `<button class="${(fd.base || "claude") === b ? "on" : ""}" ${b === "codex" && !hasCodex ? "disabled title='这台电脑上还没装 Codex'" : ""} onclick="fd.base='${b}';fd.model='';fd.effort='';redrawForm()">${BASE[b]}</button>`).join("")}</div>
-    ${fd.base === "dsh" ? "" : `<label>默认模型</label><div id="f-model-box">${dd("f-model", modelOpts(fd.base || "claude", "跟随全局设置", fd.model), fd.model || "", v => fd.model = v)}</div>
+    <label>底座</label>${baseChoice("f-base", fd.from_chat ? [fd.base || "claude"] : basesOf(fd.machine), fd.base || "claude", hasCodex, b => { fd.base = b; fd.model = ""; fd.effort = ""; redrawForm(); })}
+    ${noModel(fd.base) ? "" : `<label>默认模型</label><div id="f-model-box">${dd("f-model", modelOpts(fd.base || "claude", "跟随全局设置", fd.model), fd.model || "", v => fd.model = v)}</div>
     <label>默认思考深度</label><div>${dd("f-effort", effortOpts(fd.base || "claude", "跟随全局设置"), fd.effort || "", v => fd.effort = v)}</div>`}
     ${(fd.base || "claude") === "claude" ? `${sharedM(fd.machine) ? "" : `<label>Chrome 浏览器</label><div><div class="seg">${[[false, "不用"], [true, "可以用"]].map(([v, n]) => `<button class="${!!fd.chrome === v ? "on" : ""}" aria-pressed="${!!fd.chrome === v}" onclick="fd.chrome=${v};redrawForm()">${n}</button>`).join("")}</div>
       <div class="help">能操作你电脑上的 Chrome，直接用你已经登录的网站。</div></div>`}
@@ -10935,11 +11009,12 @@ function baseChip(m){
   if (!b || Object.values(b).some(x => x.ready)) return "";
   return `<a class="upg new" href="${devHref(m.id)}">${Object.values(b).some(x => x.installed) ? "底座没配好" : "没装底座"}</a>`;
 }
-function baseSect(b){
+function baseSect(b, mid){
   if (!b) return "";
-  return `<div class="sect"><h3>底座</h3>${Object.keys(BASE).filter(k => b[k]).map(k => `<div class="mem" style="padding:8px 0">
+  return `<div class="sect"><h3>底座</h3>${Object.keys(BASE).filter(k => b[k] && (!ACP_BASES.includes(k) || b[k].installed)).map(k => `<div class="mem" style="padding:8px 0">
       <span class="t" style="flex:1;min-width:0"><span class="title">${BASE[k]}</span></span>
-      <span class="status ${b[k].ready ? "on" : ""}"><i></i>${b[k].ready ? "可以用" : BASE_NEED[b[k].need] || "不能用"}</span></div>`).join("")}</div>`;
+      ${!b[k].ready && b[k].need === "login" && ACP_LOGIN.includes(k) ? `<button class="btn" onclick="acpLogin('${k}', ${q(mid || "")})">登录</button>`
+        : `<span class="status ${b[k].ready ? "on" : ""}"><i></i>${b[k].ready ? "可以用" : BASE_NEED[b[k].need] || "不能用"}</span>`}</div>`).join("")}</div>`;
 }
 function permSect(p, me){
   if (!p) return "";
@@ -11149,7 +11224,7 @@ async function devOverview(){
     <div class="sect"><h3>这台电脑</h3><dl class="kv">
       ${d.model ? `<dt>型号</dt><dd>${esc(d.model)}</dd>` : ""}<dt>系统</dt><dd>${esc(d.os)}</dd>
       ${v ? `<dt>ccim</dt><dd>${esc([v.kind === "dev" ? "开发版" : "", v.version, v.commit].filter(Boolean).join(" "))}</dd>` : ""}</dl></div>
-    ${baseSect(basesInfo(mid))}
+    ${baseSect(basesInfo(mid), mid)}
     ${permSect(d.perms, m.me)}
     <div id="dev-remote"></div>
     <div class="sect"><h3>Agent</h3>${ags.length ? ags.map(a => `<a class="mem" href="#/agents/${encodeURIComponent(a.id)}" style="text-decoration:none;color:inherit">${seal(a, "sm", false)}
@@ -11841,31 +11916,29 @@ function quickAgent(opts){
       closeDialog(); rcpt = [id]; showMembers = true; await loadState(); await openProject(proj.id); toast(`「${name}」已拉进项目，现在可以 @ 它了`); }};
   let base = "claude", model = "", effort = "", machine = opts.machine || S.me;   // 默认建在这个对话所在的电脑上（#86）
   const hasCodex = () => (((S.machine_info || {})[machine] || {}).codex ?? S.codex);
-  const picks = () => base === "dsh" ? "" : `<label>默认模型</label><div>${dd("q-model", modelOpts(base, "跟随全局设置", model, machine), model, v => model = v)}</div>
+  const picks = () => noModel(base) ? "" : `<label>默认模型</label><div>${dd("q-model", modelOpts(base, "跟随全局设置", model, machine), model, v => model = v)}</div>
       <label>默认思考深度</label><div>${dd("q-effort", effortOpts(base, "跟随全局设置"), effort, v => effort = v)}</div>`;
-  const bases = () => basesOf(machine).map(b => `<button class="${base === b ? "on" : ""}" data-b="${b}" ${b === "codex" && !hasCodex() ? "disabled" : ""}>${BASE[b]}</button>`).join("");
+  const bases = () => baseChoice("q-base-in", basesOf(machine), base, hasCodex(), b => {
+    if (base === b) return;
+    base = b; model = effort = "";
+    $("#q-base").innerHTML = bases();
+    $("#q-picks").innerHTML = picks();
+  });
   const machines = S.machines.filter(m => m.online || m.id === machine);
   dialog(opts.title, `<div class="form">
       ${multi() ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {
         if (v === machine) return;
         machine = v; model = "";
-        if ((base === "codex" && !hasCodex()) || (base === "dsh" && !basesOf(machine).includes("dsh"))) { base = "claude"; effort = ""; }
-        $("#q-dir").value = ""; $("#q-base").innerHTML = bases(); bindBase(); $("#q-picks").innerHTML = picks();
+        if ((base === "codex" && !hasCodex()) || (base !== "codex" && !basesOf(machine).includes(base))) { base = "claude"; effort = ""; }
+        $("#q-dir").value = ""; $("#q-base").innerHTML = bases(); $("#q-picks").innerHTML = picks();
       })}</div>` : ""}
       <label for="q-name">名字</label><input id="q-name" class="input" placeholder="比如：设计、数据分析">
       <label for="q-role">角色说明</label><textarea id="q-role" class="textarea" placeholder="它负责什么、有什么要求"></textarea>
-      <label>底座</label><div class="seg" id="q-base">${bases()}</div>
+      <label>底座</label><div id="q-base">${bases()}</div>
       <div id="q-picks" class="sub">${picks()}</div>
       <label for="q-dir">工作目录</label><div class="row"><input id="q-dir" class="input" style="flex:1" placeholder="不填就用它自己的工作区"><button class="btn" id="q-pick">${ICON.folder}选择…</button></div>
     </div>`,
     `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="q-ok">新建并拉进来</button>`);
-  const bindBase = () => document.querySelectorAll("#q-base button").forEach(b => b.onclick = () => {
-    if (base === b.dataset.b) return;
-    base = b.dataset.b; model = effort = "";
-    document.querySelectorAll("#q-base button").forEach(x => x.classList.toggle("on", x === b));
-    $("#q-picks").innerHTML = picks();
-  });
-  bindBase();
   $("#q-pick").onclick = () => chooseFolder(p => { $("#q-dir").value = tilde(p, machine); }, machine);
   $("#q-name").focus();
   $("#q-ok").onclick = async () => {

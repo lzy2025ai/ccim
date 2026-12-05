@@ -421,7 +421,7 @@ class AcpChat(CodexChat):
         except AcpError as e:
             if e.auth:
                 mark_auth(base, False)
-                error = f"{name_of(base)} 还没登录：在这台电脑的终端里运行 `{a.get('login')}` 登录后再试"
+                error = login_hint(base, getattr(self.b.channel, "live", False))
             elif not self.stopping:
                 error = short(f"{name_of(base)} 出错了：{e}", 300)
         except asyncio.TimeoutError:
@@ -449,3 +449,221 @@ class AcpChat(CodexChat):
         if result:
             result = await self._send_files(result)
         await self._finish(t, result, error, reply_to)
+
+
+# ----- 在网页上登录（#703）：替用户在后台跑登录命令，把登录链接、确认码交给网页，授权码从网页贴回来 -----
+# paste：登录页给的是授权码，要贴回给命令；否则是设备码，在登录页确认后命令自己结束。没写在这里的只能去终端登录。
+LOGIN = {"agy": {"args": ["acp", "--login"], "paste": True},
+         "kimi": {"args": ["login"], "paste": False}}
+LOGIN_WAIT = 30 * 60
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
+_URL = re.compile(r"https://[^\s\"'<>]+")
+_CODE = re.compile(r"(?:enter code|user code|code)[:：]\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+)", re.I)
+_OK = re.compile(r"logged in|login successful|successfully|authenticated|signed in", re.I)
+_logins = {}
+
+
+def verify(base, wait=40):
+    """真的登录了没有：起一次 ACP，建个会话看报不报要登录。True / False，判断不了是 None。"""
+    import subprocess
+    exe = find(base)
+    if not exe:
+        return None
+    env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(exe)] + _dirs())}
+    try:
+        p = subprocess.Popen([exe] + AGENTS[base]["cmd"][1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, cwd=os.path.expanduser("~"), env=env, text=True)
+    except OSError:
+        return None
+    msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": os.path.expanduser("~"), "mcpServers": []}}]
+    end, got = time.time() + wait, None
+    try:
+        for m in msgs:
+            p.stdin.write(json.dumps(m) + "\n")
+            p.stdin.flush()
+            while time.time() < end:
+                line = p.stdout.readline()
+                if not line:
+                    return None
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("id") == m["id"]:
+                    got = r
+                    break
+            else:
+                return None
+            if "error" in got:
+                return False if AcpError(got["error"]).auth else None
+        return True
+    except (OSError, ValueError):
+        return None
+    finally:
+        p.kill()
+
+
+def can_login(base):
+    return base in LOGIN
+
+
+def login_hint(base, web):
+    """没登录时对话里的那句话：网页上能直接登录的给个链接，点了弹登录框（web.html 认 #/login/底座）。"""
+    a, n = AGENTS.get(base) or {}, name_of(base)
+    if can_login(base) and web:
+        return f"{n} 还没登录。[登录 {n}](#/login/{base})，登录好了再发一次。"
+    if can_login(base):
+        return f"{n} 还没登录：在网页上打开这个对话点「登录」，或在这台电脑的终端里运行 `{a.get('login')}`，登录好了再发一次。"
+    return f"{n} 还没登录：在这台电脑的终端里运行 `{a.get('login')}` 登录，登录好了再发一次。"
+
+
+class LoginJob:
+    def __init__(self, base):
+        import secrets
+        self.id, self.base = secrets.token_hex(8), base
+        self.out, self.url, self.code = "", None, None
+        self.state, self.error = "starting", None   # starting → waiting（给了链接）→ checking（贴了码）→ done / failed
+        self.started, self.pid, self.fd, self.lock = time.time(), None, None, __import__("threading").Lock()
+
+    def start(self):
+        import pty, subprocess, threading
+        exe = find(self.base)
+        if not exe:
+            raise RuntimeError(f"这台电脑上还没装 {name_of(self.base)}")
+        env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(exe)] + _dirs()),
+               "BROWSER": "true", "TERM": "dumb", "NO_COLOR": "1"}   # 不在这台电脑上自动开浏览器：用户可能在手机上
+        master, slave = pty.openpty()         # 不用 pty.fork：后台是多线程的，fork 之后子进程可能卡死
+        try:
+            self.proc = subprocess.Popen([exe] + LOGIN[self.base]["args"], stdin=slave, stdout=slave, stderr=slave,
+                                         cwd=os.path.expanduser("~"), env=env, start_new_session=True)
+        finally:
+            os.close(slave)
+        self.pid, self.fd = self.proc.pid, master
+        threading.Thread(target=self._read, daemon=True).start()
+        return self
+
+    def _read(self):
+        while True:
+            try:
+                chunk = os.read(self.fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            with self.lock:
+                self.out = (self.out + _ANSI.sub("", chunk.decode("utf-8", "replace")))[-20000:]
+                if not self.url and (m := _URL.search(self.out)):
+                    self.url = m.group(0).rstrip(".,)")
+                    if self.state == "starting":
+                        self.state = "waiting"
+                if not self.code and (m := _CODE.search(self.out)):
+                    self.code = m.group(1)
+                if self.state == "checking" and _OK.search(self.out.split(self._mark, 1)[-1] if getattr(self, "_mark", None) else ""):
+                    self._finish(True)
+        try:
+            rc = self.proc.wait(timeout=10)
+        except Exception:
+            rc = None
+        with self.lock:
+            if self.state not in ("done", "failed"):
+                self._finish(rc == 0, None if rc == 0 else self._last_line())
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+
+    def _last_line(self):
+        lines = [l.strip() for l in self.out.splitlines() if l.strip()]
+        return short(lines[-1], 200) if lines else "登录没有完成"
+
+    def _finish(self, ok, error=None):
+        self.state = "done" if ok else "failed"
+        self.error = None if ok else (error or "登录没有完成")
+        if ok:
+            mark_auth(self.base, True)
+            self.kill()
+
+    def submit(self, code):
+        code = (code or "").strip()
+        if not code:
+            raise ValueError("先把授权码贴进来")
+        if not LOGIN[self.base]["paste"] or self.state != "waiting":
+            raise ValueError("现在不需要授权码")
+        with self.lock:
+            self._mark = f"\x00{len(self.out)}"
+            self.out += self._mark
+            self.state = "checking"
+        os.write(self.fd, (code.replace("\n", "") + "\n").encode("utf-8"))
+        import threading
+        threading.Thread(target=self._confirm, daemon=True).start()
+
+    def _confirm(self):
+        """贴了授权码之后：命令没退出、也没打出登录成功的话，隔一会儿直接试一次看登录上了没有。"""
+        for wait in (6, 10, 15, 20):
+            time.sleep(wait)
+            if self.state != "checking":
+                return
+            ok = verify(self.base)
+            with self.lock:
+                if self.state != "checking":
+                    return
+                if ok:
+                    self._finish(True)
+                    return
+        with self.lock:
+            if self.state == "checking":
+                self.kill()
+                self._finish(False, "授权码不对或已过期，重新登录一次")
+
+    def kill(self):
+        if self.pid:
+            try:
+                os.kill(self.pid, 9)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+    def view(self):
+        if self.state in ("starting", "waiting", "checking") and time.time() - self.started > LOGIN_WAIT:
+            self.kill()
+            self.state, self.error = "failed", "等太久了，重新登录一次"
+        return {"id": self.id, "base": self.base, "name": name_of(self.base), "state": self.state, "url": self.url,
+                "code": self.code, "paste": LOGIN[self.base]["paste"], "error": self.error}
+
+
+def login_start(base):
+    if not can_login(base):
+        raise ValueError(f"{name_of(base)} 只能在终端里登录：运行 `{AGENTS.get(base, {}).get('login', base)}`")
+    for j in list(_logins.values()):          # 同一家只留一个：旧的收掉
+        if j.base == base or time.time() - j.started > LOGIN_WAIT:
+            j.kill()
+            _logins.pop(j.id, None)
+    j = LoginJob(base).start()
+    _logins[j.id] = j
+    for _ in range(50):                       # 等它把链接打出来（一般一两秒）
+        if j.state != "starting":
+            break
+        time.sleep(0.2)
+    return j.view()
+
+
+def login_view(jid):
+    j = _logins.get(jid or "")
+    if not j:
+        raise ValueError("找不到这次登录，重新开始一次")
+    return j.view()
+
+
+def login_code(jid, code):
+    j = _logins.get(jid or "")
+    if not j:
+        raise ValueError("找不到这次登录，重新开始一次")
+    j.submit(code)
+    return j.view()
+
+
+def login_cancel(jid):
+    j = _logins.pop(jid or "", None)
+    if j and j.state not in ("done",):
+        j.kill()
+    return {}

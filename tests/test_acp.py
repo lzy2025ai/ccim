@@ -143,6 +143,64 @@ class AcpTurnTest(unittest.TestCase):
         self.assertFalse(acp.status("hermes")["login"])
 
 
+LOGIN_FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_acp_login.py")
+
+
+class LoginTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ccim-acp-login-")
+        self.patches = [mock.patch.object(acp, "ROOT", self.tmp),
+                        mock.patch.object(acp, "find", return_value=sys.executable),
+                        mock.patch.dict(acp.LOGIN, {"agy": {"args": ["-I", LOGIN_FAKE, "paste"], "paste": True},
+                                                    "kimi": {"args": ["-I", LOGIN_FAKE, "device"], "paste": False}})]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def wait(self, jid, states, n=50):
+        import time
+        for _ in range(n):
+            v = acp.login_view(jid)
+            if v["state"] in states:
+                return v
+            time.sleep(0.2)
+        return v
+
+    def test_paste_code(self):
+        v = acp.login_start("agy")
+        self.assertEqual((v["state"], v["url"], v["paste"]), ("waiting", "https://example.com/auth?x=1", True))
+        v = acp.login_code(v["id"], "good")
+        self.assertEqual(self.wait(v["id"], ("done", "failed"))["state"], "done")
+        self.assertTrue(acp.status("agy")["login"])
+
+    def test_bad_code(self):
+        v = acp.login_start("agy")
+        acp.login_code(v["id"], "bad")
+        v = self.wait(v["id"], ("done", "failed"))
+        self.assertEqual(v["state"], "failed")
+
+    def test_device(self):
+        acp.mark_auth("kimi", False)
+        v = acp.login_start("kimi")
+        self.assertEqual(v["code"], "AB12-CD34")
+        with self.assertRaises(ValueError):
+            acp.login_code(v["id"], "x")          # 设备码登录不用贴码
+        self.assertEqual(self.wait(v["id"], ("done", "failed"))["state"], "done")
+        self.assertTrue(acp.status("kimi")["login"])
+
+    def test_terminal_only(self):
+        with self.assertRaises(ValueError):
+            acp.login_start("hermes")
+
+    def test_hint(self):
+        self.assertIn("](#/login/agy)", acp.login_hint("agy", True))
+        self.assertIn("hermes --setup", acp.login_hint("hermes", True))
+
+
 class StepTest(unittest.TestCase):
     def test_steps(self):
         self.assertEqual(acp.step_of({"title": "terminal: ls", "kind": "execute"}), "运行：ls")

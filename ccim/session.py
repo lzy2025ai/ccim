@@ -1651,7 +1651,7 @@ def _ask_agent(chat, pf):
         lines = []
         for aid, name, machine, online, a in rows:
             role = " ".join((a.get("role") or "").split())
-            base = {"codex": "Codex", "dsh": "DeepSeek"}.get(a.get("base"), "Claude")
+            base = registry.base_name(a.get("base"))
             lines.append(f"- {name}{'（就是你）' if aid == m.get('agent') else ''} · {machine}{'' if online else '（离线）'} · "
                          f"{base}{' · ' + a['model'] if a.get('model') else ''}" + (f" · {role[:60]}" if role else ""))
         return {"content": [{"type": "text", "text": "\n".join(lines)}]}
@@ -2002,7 +2002,7 @@ def _desk_tools(chat, pf):
         lines = []
         for aid, name, a in rows:
             role = " ".join((a.get("role") or "").split())
-            base = {"codex": "Codex", "dsh": "DeepSeek"}.get(a.get("base"), "Claude")
+            base = registry.base_name(a.get("base"))
             lines.append(f"- {name} · {base}{' · ' + a['model'] if a.get('model') else ''}" + (f" · {role[:80]}" if role else ""))
         return {"content": [{"type": "text", "text": "\n".join(lines)}]}
 

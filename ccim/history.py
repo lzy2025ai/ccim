@@ -191,16 +191,43 @@ def dsh(session_id, limit=200):
     return out[-limit:]
 
 
+def acp_file(session_id):
+    """ccim 自己记的 ACP 底座对话（acp.record 写）。"""
+    from .acp import safe_id
+    if not session_id:
+        return None
+    path = os.path.join(registry.HOME, "acp", "history", safe_id(session_id) + ".jsonl")
+    return path if os.path.isfile(path) else None
+
+
+def acp(session_id, limit=200):
+    path = acp_file(session_id)
+    if not path:
+        return []
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    return out[-limit:]
+
+
 def file_of(base, session_id, cwd=None):
     """这个底座的对话记录文件。"""
     if base == "dsh":
         return dsh_file(session_id)
+    if base in registry.ACP_BASES:
+        return acp_file(session_id)
     return codex_file(session_id) if base == "codex" else handoff.transcript_path(session_id, cwd)
 
 
 def rows_of(base, session_id, cwd=None, limit=200):
     if base == "dsh":
         return dsh(session_id, limit)
+    if base in registry.ACP_BASES:
+        return acp(session_id, limit)
     return codex(session_id, limit) if base == "codex" else claude(session_id, cwd, limit)
 
 

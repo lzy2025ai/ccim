@@ -7,7 +7,7 @@
 """
 import json, os
 
-ORDER = ("claude", "codex", "dsh")
+ORDER = ("claude", "codex", "dsh", "kimi", "agy", "hermes", "pi", "openclaw")
 _cache = {}                                   # 文件 → (修改时间, 结果)
 
 
@@ -71,6 +71,11 @@ def status():
     out["codex"] = _row(cx, cx and _codex_login(), "login")
     d = dsh.status()
     out["dsh"] = _row(d["ready"], d["ready"] and d["key"], "key")
+    from . import acp
+    for b in acp.AGENTS:                      # 只列装了的（#703）；登没登录只有用过才知道：没用过的按已登录算
+        s = acp.status(b)
+        if s["installed"]:
+            out[b] = _row(True, s["login"], "login")
     return out
 
 

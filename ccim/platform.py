@@ -3461,7 +3461,7 @@ def _defaults(base, path):
     if base == "codex":
         from .codex import defaults
         return defaults(path)
-    if base == "dsh":
+    if base == "dsh" or base in registry.ACP_BASES:
         return None, None
     m, e, _ = registry.claude_defaults(path)
     return m, e
@@ -4366,6 +4366,9 @@ def save_agent(pf, aid, fields, acct=None):
             raise Problem("这台电脑上还没装 Codex。装好 ChatGPT 桌面版后再选。")
     if fields.get("base") == "dsh" and not dsh_status()["ready"]:
         raise Problem("这台电脑上还没装 DeepSeek Harness。")
+    if fields.get("base") in registry.ACP_BASES:
+        from . import web as console
+        console._acp_ok(fields["base"])
     if fields.get("dir"):
         d = os.path.realpath(os.path.expanduser(fields["dir"].strip()))
         if not os.path.isdir(d):

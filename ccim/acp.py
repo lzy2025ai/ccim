@@ -277,6 +277,7 @@ def safe_id(session_id):
 
 class AcpChat(CodexChat):
     SID_KEY = "acp_session_id"
+    plain_error = True
 
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         self.agent = bridge.entry.get("agent")
@@ -362,6 +363,7 @@ class AcpChat(CodexChat):
             if method == "session/request_permission":
                 return await self._permission(base, params)
             raise RuntimeError("not supported")
+        web = getattr(self.b.channel, "live", False)
 
         try:
             exe = find(base)
@@ -415,17 +417,24 @@ class AcpChat(CodexChat):
                         + "\n\n" + note.lstrip() + "\n\n" * bool(note) + prompt)
             r = await rpc.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]})
             last = flush()
-            result = last or t.text
+            raw = agent_error(last)
+            if raw:                           # Agent 把自己的报错当回复发了（agy）：标明是它报的
+                error = format_agent_error(base, raw, web)
+            else:
+                result = last or t.text
             if r.get("stopReason") == "refusal" and not result:
                 error = f"{name_of(base)} 拒绝了这个请求"
         except AcpError as e:
             if e.auth:
                 mark_auth(base, False)
-                error = login_hint(base, getattr(self.b.channel, "live", False))
+                error = login_hint(base, web)
             elif not self.stopping:
-                error = short(f"{name_of(base)} 出错了：{e}", 300)
+                error = format_agent_error(base, str(e), web)
         except asyncio.TimeoutError:
-            error = f"{name_of(base)} 没有响应：可能是还没登录，在终端里运行 `{a.get('login')}` 看看"
+            error = f"出错了：{name_of(base)} 没有响应，可能是还没登录。" + (
+                f"[登录 {name_of(base)}](#/login/{base})" if can_login(base) and web else f"在终端里运行 `{a.get('login')}` 看看。")
+        except RuntimeError as e:             # 没装、访客不能用这些 ccim 自己的问题
+            error = f"出错了：{e}"
         finally:
             ticker.cancel()
             p, self.proc, self.rpc = self.proc, None, None
@@ -502,6 +511,37 @@ def verify(base, wait=40):
         return None
     finally:
         p.kill()
+
+
+_WARN = re.compile(r"^\s*\u26a0\ufe0f?\s*")
+# Agent 报错里常见的几种，配一句中文说明；relogin：换个账号登录可能就好
+KNOWN = [(re.compile(r"valid license|#3501", re.I), "这个账号没有 {n} 的使用资格，换个有资格的账号登录试试。", True),
+         (re.compile(r"API key not valid|API_KEY_[A-Z_]+|invalid api key", re.I), "{n} 用的 API Key 无效。", True),
+         (re.compile(r"UNAUTHENTICATED|unauthorized|\b401\b", re.I), "{n} 的登录失效了，重新登录一次。", True),
+         (re.compile(r"RESOURCE_EXHAUSTED|rate limit|quota|\b429\b", re.I), "{n} 的额度或频率用到上限了，过一会儿再试。", False),
+         (re.compile(r"PERMISSION_DENIED|\b403\b", re.I), "{n} 拒绝了这个账号的请求。", True),
+         (re.compile(r"UNAVAILABLE|\b50[0234]\b|overloaded|INTERNAL", re.I), "{n} 的服务暂时出了问题，过一会儿再试。", False)]
+
+
+def agent_error(text):
+    """这一轮的回答其实是 Agent 自己的报错：只有一段、以 ⚠ 开头（agy 把接口错误这样当回复发出来）。返回去掉 ⚠ 的原文。"""
+    t = (text or "").strip()
+    if not t or len(t) > 4000 or not _WARN.match(t) or re.search(r"\n[ \t]*\n", t):
+        return None
+    return _WARN.sub("", t)
+
+
+def format_agent_error(base, raw, web):
+    """Agent 报的错：标明是谁报的，认得的配一句中文，原文照附。"""
+    n = name_of(base)
+    raw = short(raw.strip(), 600)
+    for pat, hint, relogin in KNOWN:
+        if pat.search(raw):
+            line = f"**{n} 报错**：" + hint.format(n=n)
+            if relogin and can_login(base) and web:
+                line += f"[重新登录](#/login/{base})"
+            return f"{line}\n\n原文：{raw}"
+    return f"**{n} 报错**：{raw}"
 
 
 def can_login(base):

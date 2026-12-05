@@ -136,6 +136,13 @@ class AcpTurnTest(unittest.TestCase):
         self.run_turns(["slow"], during=during)
         self.assertIsNone(self.results[0][1])
 
+    def test_agent_error(self):
+        self.run_turns(["warn me"])
+        result, error, _ = self.results[0]
+        self.assertIsNone(result)
+        self.assertTrue(error.startswith("**Hermes 报错**：Hermes 的额度"))
+        self.assertIn("原文：request failed (code 429)", error)
+
     def test_not_logged_in(self):
         self.run_turns(["hello"], project="need-login")
         self.assertIn("还没登录", self.results[0][1])

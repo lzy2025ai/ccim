@@ -1556,7 +1556,7 @@ html.embed .send{width:30px;height:30px;border-radius:50%}
 .ca-card h2{font:600 21px/1.4 var(--song);margin:0 0 10px} .ca-card p{color:var(--ink-2);font-size:14px;line-height:1.7;margin:0 0 12px}
 .ca-card .ca-from{color:var(--muted);font-size:12.5px;word-break:break-all}
 .ca-card .row{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
-.ca-code{display:flex;gap:8px;align-items:center} .ca-code code{flex:1;min-width:0;word-break:break-all;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.ca-code{display:flex;gap:8px;align-items:center} .ca-code code{flex:1;min-width:0;word-break:break-all;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
 .pk-empty h3{font:600 19px/1.4 var(--song);margin:0 0 16px;color:var(--ink)}
 .pk-sugg{border-top:1px solid var(--line)}
 .pk-sugg button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 2px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink-2)}
@@ -10593,7 +10593,7 @@ function renderConnectApp(){
   };
 }
 async function renderAppConns(){
-  $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow"><h2>应用</h2></div></div>
+  $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>应用</h2></div></div>
     <div class="pane"><div class="sect" id="ac-list"><div class="loading">…</div></div></div></div>`;
   let r;
   try { r = await api("/api/appconn", undefined, S.hub ? null : S.me); } catch (e) { $("#ac-list").innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }

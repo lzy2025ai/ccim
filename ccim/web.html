@@ -1552,8 +1552,8 @@ html.embed .send{width:30px;height:30px;border-radius:50%}
 .app-guide h3{font:600 19px/1.4 var(--song);margin:0 0 8px;color:var(--ink)} .app-guide p{color:var(--muted);font-size:13.5px;line-height:1.7;margin:0 0 16px}
 .app-guide .row{display:flex;gap:8px;flex-wrap:wrap}
 .connect-app{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-height:100%}
-.ca-card{max-width:440px;width:100%;padding:28px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.ca-card h2{font:600 21px/1.4 var(--song);margin:0 0 10px} .ca-card p{color:var(--ink-2);font-size:14px;line-height:1.7;margin:0 0 12px}
+.ca-card{max-width:440px;width:100%;padding:28px;border:0;border-radius:22px;background:var(--panel);box-shadow:0 0 0 1.5px var(--line),0 2px 0 var(--line)}
+.ca-card h2{font:800 20px/1.4 var(--sans);margin:0 0 10px} .ca-card p{color:var(--ink-2);font-size:14px;line-height:1.7;margin:0 0 12px}
 .ca-card .ca-from{color:var(--muted);font-size:12.5px;word-break:break-all}
 .ca-card .row{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
 .ca-code{display:flex;gap:8px;align-items:center} .ca-code code{flex:1;min-width:0;word-break:break-all;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
@@ -3203,6 +3203,13 @@ html.embed .mfx .chip{background:#fff;border-radius:999px;padding:5px 11px;font-
 html.embed .mfx .chip+.chip::before{display:none}
 html.embed .bar .icon-btn{width:32px;height:32px;border-radius:50%}
 html.embed .send{width:36px;height:36px}
+/* 深色（应用里切到深色、助理跟着外面的深色）：新视觉里写死的浅色在这里换回深色变量 */
+html.embed.pk-dark,html.embed.pk-dark body,html.embed.pk-dark .app .main{background:var(--panel)}
+html.embed.pk-dark .box,html.embed.pk-dark .steps{background:var(--sunk)}
+html.embed.pk-dark .mfx .chip{background:var(--panel)}
+html.embed.pk-dark .msg.me .bubble{background:var(--qing-soft);color:var(--ink)}
+html.embed.pk-dark .send{background:var(--qing);color:#fff}
+html.embed.pk-dark code.fp{background:var(--sunk)}
 @media (max-width:760px){
   .td-wrap{padding:0 12px 12px;gap:10px}
   .main:has(>.tdb),.main:has(>.desk){background:transparent}

@@ -2492,6 +2492,7 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 .wtext{color:var(--muted)} .wtext.stuck{color:var(--stuck-ink);font-weight:600}
 .minispin{flex:none;width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s linear infinite;will-change:transform;margin:0 2px}
 .minispin.stuck{border-color:var(--stuck);animation:none}
+.askpill{flex:none;font-size:12px;font-weight:600;line-height:18px;padding:1px 9px;border-radius:999px;background:#FFE3DD;color:#C2331A;margin:0 2px;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.minispin{animation:none}}
 .item .working{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:7px;padding:0 8px 0 7px;gap:6px;line-height:20px;font-size:12px}
 .item .working .spin{width:7px;height:7px;border:0;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
@@ -4891,6 +4892,9 @@ const ANTS = `<svg class="ants" aria-hidden="true"><rect/></svg>`;
 // 群聊里被 @ 的成员在干活也算这个对话在干活（#192）；c.busy 只管主 Agent（输入框的停下按钮用它）
 const working = c => !!(c.busy || (c.crew || []).length);
 const showTag = c => c.attention && (c.attention === "ask" || !working(c));   // 列表第二行的提示：干活时只提示等批准
+// 标题行右边的状态：等批准时换成「等你批准」，不然看着像还在干活（#705）
+const spinMark = c => c.attention === "ask" ? `<span class="askpill">等你批准</span>`
+  : working(c) ? `<span class="minispin${c.stall ? " stuck" : ""}" title="在干活" aria-hidden="true"></span>` : "";
 const crewIds = c => [...new Set([...(c.busy && c.agent ? [c.agent] : []), ...(c.crew || []).map(x => x.agent)])];
 function crewText(c){             // 「ccim 在干活」「ccim 等 2 人在干活」
   const ids = crewIds(c), name = (agentOf(ids[0]) || {}).name || "成员";
@@ -4906,7 +4910,7 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
     // 摘要只在有新回复没看时显示，红点放在摘要那行；没有摘要行时红点跟在标题后面（#626）
     const subOn = !child && c.brief && c.attention && !working(c);
     const me = `<a class="item child ag ${today} ${(agentSide && agentSide.on || current.sub) === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="${href}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})" ${c.brief ? `title="${esc(c.brief)}"` : ""}>${working(c) ? ANTS : ""}
-      <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span>${c.attention && !subOn ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? seal(agentOf(c.agent) || {name: "?"}, "sm", false) : ""}${working(c) ? `<span class="minispin${c.stall ? " stuck" : ""}" title="在干活" aria-hidden="true"></span>` : ""}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="padding-left:${Math.max(0, (markOf(c).match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
+      <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span>${c.attention && c.attention !== "ask" && !subOn ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? seal(agentOf(c.agent) || {name: "?"}, "sm", false) : ""}${spinMark(c)}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="padding-left:${Math.max(0, (markOf(c).match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
     return nest(c, me, kids, child, inAgent, depth);
   }
   // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
@@ -4917,7 +4921,7 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
     : c.limit ? `<span class="working">${esc(c.limit.text)}</span>` : `<span>${esc(c.brief || c.agent_name || "临时对话")}</span>`;
   const me = child
     ? `<a class="item child ${today} ${current.id === c.id ? "on" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">
-        <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${working(c) ? `<span class="minispin${c.stall ? " stuck" : ""}" title="在干活" aria-hidden="true"></span>` : `${whenTag(c)}`}${moreBtn(c)}</a>`
+        <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
     : `<a class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
         ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${whenTag(c)}</span>
           <span class="r2"><span class="sub">${showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${sub}</span><span class="item-tags">${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;

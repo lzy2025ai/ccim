@@ -2699,8 +2699,6 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .bsec{margin-top:24px}
 .bsec h2{font:800 17px/1.3 var(--sans);color:var(--ink);gap:9px;margin:0 0 10px 4px}
 .bsec h2 .n{font-size:14px;font-weight:700;color:var(--faint)}
-.bsec h2 .bfresh{margin-left:10px;font-size:12.5px;font-weight:500;color:var(--zhu);vertical-align:1px}
-.bsec h2 .bfresh::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--zhu);margin-right:5px;vertical-align:2px}
 .bsec h2 .btn{font-size:13px;padding:5px 13px}
 /* 正在干活（#659）：几条收进一张白卡片，和「等你处理」一个样子；在干活用头像外一圈慢慢转的黄弧表示。
    黄弧是一块静止的锥形渐变，只转 transform，交给合成层，不每帧重画；外框圆角把它裁成一圈，头像加一圈底色描边盖住里面 */
@@ -7957,7 +7955,7 @@ async function renderBoard(quick){
     <div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
       ${work.length ? sec("正在干活", "var(--warn)", work.length, `<div class="bwork">${work.map(c => boardRow(c, "work")).join("")}</div>`) : ""}
-      ${sec("等你处理", "var(--zhu)", wait.length + (waiting().length ? `<span class="bfresh">${waiting().length} 条新</span>` : ""), wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
+      ${sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
     </div><div class="bright">
       <div class="bcard"><h2>活跃度<span class="sp"></span><small>点一天查看</small></h2>${boardStats ? heatHtml(st.heat || {}, st.today, st.done || {}) : `<p class="bempty">…</p>`}</div>
       ${finCard(st)}

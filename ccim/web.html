@@ -3371,6 +3371,17 @@ html.embed.pk-dark .av-card{background:var(--sunk);border-color:var(--line-stron
 html.embed.pk-dark .av-card-h{border-color:var(--line)}
 html.embed.pk-dark .msheet-box{background:var(--sunk)}
 html.embed .msheet-box.list{display:block}   /* .list 在嵌着时是对话列表、整个藏起来，这里的「⋯」菜单也叫 list */
+/* 语音识别后的「原话 / 整理后」：窄面板里放进输入框右上角，底下那排按钮和平时一样，不被挤成好几行 */
+html.embed-app .box{position:relative}
+html.embed-app .box .voice-seg,html.embed-app .box .voice-undo{position:absolute;top:7px;right:8px;z-index:2;height:24px}
+html.embed-app .box .voice-seg{padding:2px;border-radius:12px}
+html.embed-app .box .voice-seg button{padding:0 8px;border-radius:10px;font-size:12px}
+html.embed-app .box:has(.voice-seg) textarea,html.embed-app .box:has(.voice-undo) textarea{padding-right:118px}
+html.embed.pk-dark .box .voice-seg{background:var(--raise)}
+html.embed.pk-dark .box .voice-seg button.on{background:var(--hover);color:var(--ink);box-shadow:none}
+/* 焦点框只在键盘操作时出现（:focus-visible），深色下用强调色、细一点 */
+html.embed.pk-dark :is(button,a,[role="button"],[role="option"],[tabindex]):focus-visible{outline:1.5px solid var(--link);outline-offset:1px}
+html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visible{outline-offset:0;border-radius:7px}
 @media (max-width:760px){
   .td-wrap{padding:0 12px 12px;gap:10px}
   .main:has(>.tdb),.main:has(>.desk){background:transparent}
@@ -13735,7 +13746,8 @@ if (EMBED_APP) {
     }, 350);
   });
   document.addEventListener("mouseout", e => { if (tipOn && !tipOn.contains(e.relatedTarget)) hide(); });
-  for (const t of ["mousedown", "wheel", "keydown"]) addEventListener(t, hide, true);
+  for (const t of ["mousedown", "wheel", "keydown", "blur"]) addEventListener(t, hide, true);
+  document.documentElement.addEventListener("mouseleave", hide);
 }
 function pocketSuggest(){   // 空对话：最近在助理里交代过的事，点了填进输入框
   const seen = new Set();

@@ -651,11 +651,14 @@ def appconn_list(pf, acct=None):
     return {"apps": rows}
 
 
+APPCONN_API = 1   # 应用接入接口的版本，应用打开对话前问 info 时一起拿到
+
+
 def appconn_info(app_id, acct=None):
-    """嵌入页打开时问：这个应用连接过没有、登记的来源是什么。"""
+    """嵌入页、应用打开对话前问：这个应用连接过没有、登记的来源是什么。本机的应用没连接过就直接调 connect 登记。"""
     _owner_only(acct)
     a = appconn.get(app_id)
-    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin")}
+    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin"), "api": APPCONN_API}
 
 
 def appconn_connect(b, acct=None):

@@ -192,6 +192,7 @@ class PlatformApiTests(TmpHome):
         appconn.connect("obsidian", "Obsidian", "app://obsidian.md")
         platform.appconn_tools(pf, {"app": "obsidian", "client": "c2", "tools": []}, {})
         self.assertEqual(platform.appconn_info("obsidian")["origin"], "app://obsidian.md")
+        self.assertEqual(platform.appconn_info("obsidian")["api"], platform.APPCONN_API)   # 应用先问版本再加载对话页
         with self.assertRaises(platform.Problem):
             platform.appconn_info("obsidian", acct="guest")
         rows = platform.appconn_list(pf)["apps"]

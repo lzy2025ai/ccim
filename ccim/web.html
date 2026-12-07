@@ -1556,16 +1556,28 @@ html.embed #box .bar .opts>.icon-btn{width:28px;height:28px}
 html.embed #box .bar .chip{padding:5px 8px}
 html.embed #box .bar .mfx .chip+.chip{padding-left:8px}
 html.embed #box .ctx-ring{width:26px}
-/* 还没开口时多一颗「用谁」：固定排成两行，上面一行是三颗设置胶囊（用谁、模型 | 思考深度、权限），下面一行左边添加、@，右边语音、发送；
-   深色浅色、哪个底座都是同一种排法 */
-html.embed #box.who-on .bar{flex-wrap:wrap;row-gap:8px;align-items:center}
-html.embed #box.who-on .bar .opts{display:contents}
-html.embed #box.who-on .bar .opts>*{order:3}
-html.embed #box.who-on #chip-who,html.embed #box.who-on .bar .mfx,html.embed #box.who-on #chip-perm{order:1}
-html.embed #box.who-on .bar::before{content:"";order:2;flex-basis:100%;height:0}
-html.embed #box.who-on .bar>:not(.opts){order:4}
-html.embed #box.who-on .bar>.voice{margin-left:auto}
-html.embed #box.who-on .bar>.voice~.send{margin-left:0}
+/* 和网页对话页一样排成一行；宽度不够时选项在左边自己换行，语音、发送一直贴在右下（#616 第三轮） */
+html.embed #box .bar>.voice,html.embed #box .bar>.ctx-ring,html.embed #box .bar>.send{flex:none}
+.box .bar .chip.dir{max-width:140px}
+.box .bar .chip.dir span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.box .bar .chip.dir svg:first-child{width:14px;height:14px;flex:none;opacity:.7}
+/* 空对话里「建一个专用 Agent」：一行小字链接，可以关 */
+.app-hint{display:flex;align-items:center;gap:4px;margin-top:10px;font-size:13px;color:var(--muted)}
+.app-hint>button.go{all:unset;cursor:pointer;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;background:var(--hover,#F2EFE9)}
+.app-hint>button.go:hover{color:var(--ink)}
+.app-hint>button.go svg{width:14px;height:14px}
+.app-hint>button.x{all:unset;cursor:pointer;width:22px;height:22px;display:inline-grid;place-items:center;border-radius:6px;color:var(--muted)}
+.app-hint>button.x:hover{background:var(--hover,#F2EFE9);color:var(--ink)}
+.app-hint>button.x svg{width:12px;height:12px}
+.app-setup .ag-list{display:flex;flex-direction:column;gap:2px;margin:6px -8px 0}
+.app-setup .ag-list button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px}
+.app-setup .ag-list button:hover{background:var(--hover,#F2EFE9)}
+.app-setup .ag-list .seal{width:28px;height:28px;border-radius:8px;font-size:12px;flex:none}
+.app-setup .ag-list .desc{font-size:12px;color:var(--muted)}
+.app-setup p{margin:0 0 6px;color:var(--ink-2);font-size:13.5px;line-height:1.7}
+.app-setup .sub{font-size:12px;color:var(--muted);margin-top:12px}
+html.embed.pk-dark .app-hint>button.go{background:var(--raise)}
+html.embed.pk-dark .app-hint>button.go:hover,html.embed.pk-dark .app-hint>button.x:hover,html.embed.pk-dark .app-setup .ag-list button:hover{background:var(--hover)}
 /* 「用谁」菜单：底座只在选中的那一项显示说明，其余一行一个，窄侧栏里能整个放下；放不下时底部渐隐 */
 html.embed .pop.who-pop button{padding:7px 12px}
 html.embed .pop.who-pop button[data-b]:not([aria-selected="true"]) .desc{display:none}
@@ -5844,7 +5856,7 @@ function drawChat(){
           <button class="icon-btn" aria-label="添加" title="添加" onclick="embedAdd(event)">${ICON.plus}</button>
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
           ${c.readonly || (c.members || []).length ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
-          ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button>` : ""}
+          ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button><button class="chip dir" id="chip-dir" hidden onclick="appDirPick()"></button>` : ""}
           <span class="mfx"><button class="chip" id="chip-model" onclick="chatModel(event)"></button><button class="chip" id="chip-effort" onclick="chatEffort(event)"></button></span>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>` : `
           <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
@@ -13390,10 +13402,11 @@ function appCfg(){
 async function appCreate(){
   const c = appCfg(), temp = {};
   if (c.app) temp.app = {id: c.app, name: c.name || c.app};
-  if (c.dir) temp.dir = c.dir;
+  const agent = APP.pick !== undefined ? APP.pick : c.agent;   // 在面板里换过 Agent 的用换的（空的是临时对话）
+  if (c.dir) temp.dir = c.dir;            // 应用固定了目录就用它；没固定的，临时对话用面板里选的
+  else if (APP.dir && APP.pick === "") temp.dir = APP.dir;
   if (c.note) temp.note = c.note;
   if (APP.base || c.base) temp.base = APP.base || c.base;
-  const agent = APP.pick !== undefined ? APP.pick : c.agent;   // 在面板里换过 Agent 的用换的（空的是临时对话）
   if (APP.pick === "") temp.bound = false;
   return (await api("/api/chat/new", {agent: agent || undefined, temp})).id;
 }
@@ -13401,7 +13414,12 @@ function appAt(id){                       // 现在开着哪个对话：告诉�
   if (!id || APP.chat === id) return;
   APP.chat = id; appSay("chat", {chat: id});
 }
+async function appInfo(){                 // 底座列表、专用 Agent（和自己画界面的应用同一个接口 /api/appagent）
+  try { APP.info = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app)); } catch { APP.info = APP.info || null; }
+  return APP.info;
+}
 async function appBoot(){
+  await appInfo();
   let id = appCfg().chat;
   if (!id) try { id = await appCreate(); await loadState(); }
   catch (e) { $("#main").innerHTML = `<div class="empty"><h2>开不了对话</h2><p>${esc(e.message)}</p></div>`; return false; }
@@ -13468,43 +13486,90 @@ function appTurnDone(){                   // 一轮做完：告诉应用这一�
 }
 function appEmpty(){
   const a = detail && detail.agent ? agentOf(detail.agent) : null;   // 用 Agent 开的：标题就是它
-  return `<div class="pk-empty"><h3>${a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>` : "有什么要做的"}</h3></div>`;
+  return `<div class="pk-empty"><h3>${a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>` : "有什么要做的"}</h3>${a ? "" : appHint()}</div>`;
 }
+// ---- 临时对话 / 专用 Agent（#616 第三轮，和 AI Browser 同一套规则）：
+// 应用可以有一个专用 Agent（/api/appagent/bind）；有的话新对话默认和它聊，也能临时换回临时对话（选底座）。
+// 第一颗胶囊就是「用谁」：临时对话显示底座名，Agent 对话显示头像和名字；换了就开一个新对话（底座之间会话不通用）
+const appBound = () => (APP.info || {}).bound || null;
+const appName = () => appCfg().name || appCfg().app || "这个应用";
+const appHintKey = () => "ccim.appHint." + appCfg().app;
+function appHint(){                       // 没有专用 Agent 时：空对话里一行入口，可以关
+  if (appBound() || !APP.info) return "";
+  try { if (localStorage.getItem(appHintKey())) return ""; } catch {}
+  return `<div class="app-hint"><button class="go" onclick="appSetup()">${ICON.plus}为「${esc(appName())}」建一个专用 Agent</button>
+    <button class="x" title="不用了" aria-label="不用了" onclick="appHintOff()">${ICON.x}</button></div>`;
+}
+function appHintOff(){ try { localStorage.setItem(appHintKey(), "1"); } catch {} document.querySelector(".app-hint")?.remove(); }
 function appAgents(){                     // 这台电脑上的 Agent，这个应用里建的排前面
   const app = appCfg().app;
   return (S.agents || []).filter(a => !a.shared && (a.machine || S.me) === S.me)
     .sort((x, y) => ((y.app || {}).id === app ? 1 : 0) - ((x.app || {}).id === app ? 1 : 0));
 }
-// 「用谁」（#616 第三轮）：和网页新建对话一样能选底座（临时对话），也能选这台电脑上的 Agent；
-// 换了就开一个新对话（底座之间会话不通用），还没开口的那个不进列表
+function appAgentDesc(a){ return a.app ? `${a.app.name} · ${BASE[a.base || "claude"] || a.base}` : (BASE[a.base || "claude"] || a.base); }
+function appBases(){                      // 能选的底座：接口给的列表（装了的都在，含 ACP 底座）；拿不到时退回网页自己的
+  const l = (APP.info || {}).base_list;
+  if (Array.isArray(l) && l.length) return l;
+  const info = (S.machine_info || {})[S.me] || {}, hasCodex = info.codex ?? S.codex;
+  return basesOf(S.me).map(b => ({id: b, name: BASE[b] || b, desc: BASE_DESC[b] || "", ready: b !== "codex" || !!hasCodex, need: "install"}));
+}
+async function appBind(id){               // 设成这个应用的专用 Agent（空的是不用了），然后开一个新对话
+  try { await api0("/api/appagent/bind", {app: appCfg().app, agent: id || null}); } catch (e) { toast(e.message); return; }
+  await appInfo();
+  APP.pick = id || ""; APP.base = "";
+  await appNew();
+}
+function appSetup(){                      // 建一个专用 Agent，或从已有的里选一个
+  const list = appAgents(), nm = esc(appName());
+  dialog(`${appName()} 的专用 Agent`, `<div class="app-setup"><p>以后在「${nm}」里打开，默认就和它聊；它会记住你在这里的习惯。随时能换回临时对话。</p>
+    ${list.length ? `<div class="sub">用已有的</div><div class="ag-list">${list.map(a => `<button data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span></button>`).join("")}</div>` : ""}</div>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="appSetupNew()">新建 Agent</button>`);
+  document.querySelectorAll(".app-setup [data-a]").forEach(b => b.onclick = () => { closeDialog(); appBind(b.dataset.a); });
+}
+function appSetupNew(){
+  closeDialog();
+  const cf = appCfg();
+  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建",
+    fields: {app: {id: cf.app, name: cf.name || cf.app}},
+    done: async id => { closeDialog(); await loadState(); await appBind(id); }});
+}
 function appWhoDraw(c){
   const el = $("#chip-who"); if (!el) return;
-  const empty = !(c.log || []).some(r => r.type === "user" || r.type === "answer") && !c.busy;
-  el.hidden = !empty;
-  $("#box")?.classList.toggle("who-on", empty);
-  if (!empty) return;
+  el.hidden = false;
   const a = c.agent ? agentOf(c.agent) : null;
   el.innerHTML = a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>${ICON.down}` : `<span>${esc(BASE[c.base || "claude"] || c.base)}</span>${ICON.down}`;
-  el.title = "用哪个 Agent";
+  el.title = a ? "换成别的 Agent 或临时对话" : "换底座或 Agent";
+  const d = $("#chip-dir"); if (!d) return;   // 临时对话、应用没固定目录、还没开口：能选工作目录
+  const empty = !(c.log || []).some(r => r.type === "user" || r.type === "answer") && !c.busy;
+  d.hidden = !(empty && !a && !appCfg().dir);
+  if (d.hidden) return;
+  const p = APP.dir || "";
+  d.innerHTML = `${ICON.folder}<span>${p ? esc(p.split("/").filter(Boolean).pop() || p) : "工作目录"}</span>${ICON.down}`;
+  d.title = p ? tilde(p, S.me) : "选工作目录";
 }
+function appDirPick(){ chooseFolder(p => { if (!p || p === APP.dir) return; APP.dir = p; APP.pick = ""; APP.base = (detail || {}).base || APP.base; appNew(); }, S.me); }
 function appWhoMenu(e){
-  const c = detail || {}, curA = c.agent || "", curB = curA ? "" : (c.base || "claude");
-  const info = (S.machine_info || {})[S.me] || {}, hasCodex = info.codex ?? S.codex;
+  const c = detail || {}, curA = c.agent || "", curB = curA ? "" : (c.base || "claude"), bound = appBound();
   const ck = on => on ? `<span class="ck">✓</span>` : "";
-  const bases = basesOf(S.me).map(b => {
-    const off = b === "codex" && !hasCodex;
-    return `<button role="option" aria-selected="${curB === b}" data-b="${b}" ${off ? "disabled" : ""}><span><div>${esc(BASE[b])}</div><div class="desc">${off ? "这台电脑上还没装" : esc(BASE_DESC[b] || "")}</div></span>${ck(curB === b)}</button>`;
-  }).join("");
-  const agents = appAgents().map(a => `<button role="option" aria-selected="${curA === a.id}" data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(a.app ? `${a.app.name} · ${BASE[a.base || "claude"]}` : BASE[a.base || "claude"])}</div></span>${ck(curA === a.id)}</button>`).join("");
-  const pp = pop(e, `<div class="sec">临时对话</div>${bases}<div class="sec">Agent</div>${agents}<button data-new="1">${ICON.plus}<span><div>新建 Agent</div></span></button>`);
+  const need = b => b.need === "install" ? "这台电脑上还没装" : b.need === "key" ? "还没填 Key" : "还没登录";
+  const bases = appBases().map(b => `<button role="option" aria-selected="${curB === b.id}" data-b="${esc(b.id)}" ${b.ready ? "" : "disabled"}><span><div>${esc(b.name)}</div><div class="desc">${esc(b.ready ? b.desc : need(b))}</div></span>${ck(curB === b.id)}</button>`).join("");
+  const item = a => `<button role="option" aria-selected="${curA === a.id}" data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span>${ck(curA === a.id)}</button>`;
+  const ba = bound ? agentOf(bound) : null, others = appAgents().filter(a => a.id !== bound);
+  const pp = pop(e, (ba ? `<div class="sec">专用 Agent</div>${item(ba)}` : "")
+    + `<div class="sec">临时对话</div>${bases}`
+    + (others.length ? `<div class="sec">${ba ? "换成别的 Agent" : "设为专用 Agent"}</div>${others.map(item).join("")}` : "")
+    + `<button data-new="1">${ICON.plus}<span><div>新建专用 Agent</div></span></button>`
+    + (ba ? `<button data-off="1"><span><div>不用专用 Agent</div></span></button>` : ""));
   pp.classList.add("who-pop");
   const fade = () => pp.classList.toggle("more", pp.scrollTop + pp.clientHeight < pp.scrollHeight - 4);   // 下面还有：底部渐隐
   fade(); pp.addEventListener("scroll", fade);
   pp.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.b === curB) return; APP.pick = ""; APP.base = b.dataset.b; appNew(); });
-  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.a === curA) return; APP.pick = b.dataset.a; APP.base = ""; appNew(); });
-  pp.querySelector("[data-new]").onclick = () => { closePop(); const cf = appCfg(); quickAgent({title: "新建 Agent", machine: S.me, ok: "新建",
-    fields: {app: {id: cf.app, name: cf.name || cf.app}},
-    done: async id => { closeDialog(); APP.pick = id; APP.base = ""; await appNew(); }}); };
+  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); const id = b.dataset.a;
+    if (id === bound) { if (id !== curA) { APP.pick = id; APP.base = ""; appNew(); } return; }
+    appBind(id); });                      // 选别的 Agent：设成专用 Agent
+  pp.querySelector("[data-new]").onclick = () => { closePop(); appSetupNew(); };
+  const off = pp.querySelector("[data-off]");
+  if (off) off.onclick = () => { closePop(); appBind(""); };
   popKeys(pp);
 }
 if (EMBED_APP) {

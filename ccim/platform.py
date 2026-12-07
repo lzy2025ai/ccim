@@ -637,7 +637,31 @@ def app_info(app_id, acct=None):
             rows.append({k: a.get(k) for k in ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")})
     a = app_bound(_app_id(app_id))
     av = sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(__file__), "static", "avatars")) if f.endswith(".webp"))
-    return {"bases": bases.status(), "agents": rows, "bound": a["id"] if a else None, "avatars": av, "models": models_now()}
+    st, mods = bases.status(), models_now()
+    return {"bases": st, "base_list": base_list(st, mods), "agents": rows, "bound": a["id"] if a else None, "avatars": av,
+            "models": mods}
+
+
+BASE_DESC = {"claude": "Anthropic 的编程 Agent", "codex": "OpenAI 的编程 Agent，用你的 ChatGPT 额度", "dsh": "用 DeepSeek 模型",
+             "kimi": "月之暗面的编程 Agent", "agy": "Google 的编程 Agent", "hermes": "Nous Research 的开源 Agent",
+             "pi": "开源的极简编程 Agent", "openclaw": "开源的个人 AI 助手"}
+
+
+def base_list(st=None, mods=None):
+    """应用能选的底座（#616 第三轮）：按顺序列出装了的，带名字、说明、能不能用、模型和思考档位。
+    自己画界面的应用（AI Browser 这类）照这个画，不用写死有哪些底座；嵌入页也用同一份。"""
+    from . import web as console
+    st = st if st is not None else bases.status()
+    mods = mods if mods is not None else models_now()
+    eff = {"claude": list(console.EFFORTS), "codex": list(console.CODEX_EFFORTS)}
+    out = []
+    for b in registry.BASES:
+        s = st.get(b)
+        if not s or not s.get("installed"):
+            continue
+        out.append({"id": b, "name": registry.base_name(b), "desc": BASE_DESC.get(b, ""), "ready": bool(s.get("ready")),
+                    "need": s.get("need"), "models": [list(m[:3]) for m in (mods.get(b) or [])], "efforts": eff.get(b, [])})
+    return out
 
 
 def _app_id(v):

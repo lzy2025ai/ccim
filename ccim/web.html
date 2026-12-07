@@ -1556,6 +1556,22 @@ html.embed #box .bar .opts>.icon-btn{width:28px;height:28px}
 html.embed #box .bar .chip{padding:5px 8px}
 html.embed #box .bar .mfx .chip+.chip{padding-left:8px}
 html.embed #box .ctx-ring{width:26px}
+/* 还没开口时多一颗「用谁」：固定排成两行，上面一行是三颗设置胶囊（用谁、模型 | 思考深度、权限），下面一行左边添加、@，右边语音、发送；
+   深色浅色、哪个底座都是同一种排法 */
+html.embed #box.who-on .bar{flex-wrap:wrap;row-gap:8px;align-items:center}
+html.embed #box.who-on .bar .opts{display:contents}
+html.embed #box.who-on .bar .opts>*{order:3}
+html.embed #box.who-on #chip-who,html.embed #box.who-on .bar .mfx,html.embed #box.who-on #chip-perm{order:1}
+html.embed #box.who-on .bar::before{content:"";order:2;flex-basis:100%;height:0}
+html.embed #box.who-on .bar>:not(.opts){order:4}
+html.embed #box.who-on .bar>.voice{margin-left:auto}
+html.embed #box.who-on .bar>.voice~.send{margin-left:0}
+/* 「用谁」菜单：底座只在选中的那一项显示说明，其余一行一个，窄侧栏里能整个放下；放不下时底部渐隐 */
+html.embed .pop.who-pop button{padding:7px 12px}
+html.embed .pop.who-pop button[data-b]:not([aria-selected="true"]) .desc{display:none}
+html.embed .pop.who-pop .sec{padding:8px 12px 3px}
+html.embed .pop.who-pop .seal{width:24px;height:24px;border-radius:7px;font-size:11px}
+html.embed .pop.who-pop.more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent)}
 /* 窄屏时菜单会变成贴底的面板，嵌在电脑上的应用里（用鼠标）还是在输入框上方弹出，不盖住输入框 */
 @media (hover:hover) and (max-width:760px){
   html.embed .pop.in-box{top:auto!important;bottom:calc(100% + 6px)!important;max-height:var(--room,60vh)!important;border-radius:16px;padding:6px;box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06)}
@@ -13465,6 +13481,7 @@ function appWhoDraw(c){
   const el = $("#chip-who"); if (!el) return;
   const empty = !(c.log || []).some(r => r.type === "user" || r.type === "answer") && !c.busy;
   el.hidden = !empty;
+  $("#box")?.classList.toggle("who-on", empty);
   if (!empty) return;
   const a = c.agent ? agentOf(c.agent) : null;
   el.innerHTML = a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>${ICON.down}` : `<span>${esc(BASE[c.base || "claude"] || c.base)}</span>${ICON.down}`;
@@ -13480,6 +13497,9 @@ function appWhoMenu(e){
   }).join("");
   const agents = appAgents().map(a => `<button role="option" aria-selected="${curA === a.id}" data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(a.app ? `${a.app.name} · ${BASE[a.base || "claude"]}` : BASE[a.base || "claude"])}</div></span>${ck(curA === a.id)}</button>`).join("");
   const pp = pop(e, `<div class="sec">临时对话</div>${bases}<div class="sec">Agent</div>${agents}<button data-new="1">${ICON.plus}<span><div>新建 Agent</div></span></button>`);
+  pp.classList.add("who-pop");
+  const fade = () => pp.classList.toggle("more", pp.scrollTop + pp.clientHeight < pp.scrollHeight - 4);   // 下面还有：底部渐隐
+  fade(); pp.addEventListener("scroll", fade);
   pp.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.b === curB) return; APP.pick = ""; APP.base = b.dataset.b; appNew(); });
   pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.a === curA) return; APP.pick = b.dataset.a; APP.base = ""; appNew(); });
   pp.querySelector("[data-new]").onclick = () => { closePop(); const cf = appCfg(); quickAgent({title: "新建 Agent", machine: S.me, ok: "新建",

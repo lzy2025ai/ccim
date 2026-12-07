@@ -54,7 +54,7 @@ def _settings(path):
 
 
 def _effective(path, settings, model=None, effort=None):
-    if settings.get("agent") == "dsh":
+    if settings.get("agent") == "dsh" or settings.get("agent") in registry.ACP_BASES:
         return {"model": "", "effort": "", "model_set": False, "effort_set": False}
     codex = settings.get("agent") == "codex"
     if codex:
@@ -130,6 +130,13 @@ def _codex():
     return bool(find_codex())
 
 
+def _acp_ok(base):
+    if base in registry.ACP_BASES:
+        from . import acp
+        if not acp.find(base):
+            raise Problem(f"这台电脑上还没装 {registry.base_name(base)}。")
+
+
 def _dsh():
     from .dsh import find_dsh
     return bool(find_dsh())
@@ -195,6 +202,7 @@ def save_settings(path, changes):
         raise Problem("这台电脑上还没装 Codex。装好 ChatGPT 桌面版后再切换。")
     if clean.get("agent") == "dsh" and not _dsh():
         raise Problem("这台电脑上还没装 DeepSeek Harness。")
+    _acp_ok(clean.get("agent"))
     procs = []
     if registry.get(path):
         registry.update(path, **clean)
@@ -371,6 +379,7 @@ def connect(path, channel, agent, confirmed=False):
         raise Problem("这台电脑上还没装 Codex。")
     if agent == "dsh" and not _dsh():
         raise Problem("这台电脑上还没装 DeepSeek Harness。")
+    _acp_ok(agent)
     if channel == "feishu" and registry.get(path):
         raise Problem("这个项目已经接到飞书了。")
     if channel == "weixin" and weixin_hub.hubs_of(path):

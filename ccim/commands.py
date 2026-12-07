@@ -64,7 +64,7 @@ def _k(n):
 def _setting(chat):
     """「模型 · 思考深度」，没单独设置的标明跟随 Claude Code 设置。"""
     m, e, m_set, e_set = chat.effective()
-    who = {"codex": "Codex", "dsh": "DeepSeek Harness"}.get(getattr(chat, "agent", None), "Claude Code")
+    who = registry.base_name(getattr(chat, "agent", None))
     follow = f"（跟随 {who} 设置）" if not (m_set or e_set) else ""
     return f"**模型**：{_model_name(m)}　**思考深度**：{e}{follow}"
 
@@ -73,7 +73,7 @@ async def _quota(path, agent=None):
     from . import usage
     if agent == "codex":
         return await asyncio.to_thread(usage.codex_status)
-    if agent == "dsh":
+    if agent == "dsh" or agent in registry.ACP_BASES:
         return None
     if usage.stale():                         # 缓存只在对话跑过一轮时更新，旧了先刷新
         await usage.refresh(path)
@@ -134,9 +134,9 @@ async def handle(bridge, chat, text, reply_to, sender=None):
         return True
 
     agent = getattr(chat, "agent", None)
-    codex = agent in ("codex", "dsh")
-    if cmd == "/resume" and codex or cmd == "/usage" and agent == "dsh":
-        await say(f"这个项目用的是 {'Codex' if chat.agent == 'codex' else 'DeepSeek Harness'}，没有这个功能。")
+    codex = agent in ("codex", "dsh") or agent in registry.ACP_BASES
+    if cmd == "/resume" and codex or cmd == "/usage" and agent != "codex" and codex:
+        await say(f"这个项目用的是 {registry.base_name(chat.agent)}，没有这个功能。")
         return True
     if cmd == "/help":
         await say((HELP if not codex else CODEX_HELP).format(name=bridge.name) + bridge.help_extra)
@@ -173,7 +173,7 @@ async def handle(bridge, chat, text, reply_to, sender=None):
                  f"**状态**：{state}" + (f"，还有 {waiting} 条排队" if waiting else ""),
                  _setting(chat),
                  *([f"**额度**：{q}"] if (q := await _quota(bridge.path, agent)) else []),
-                 *([f"**上下文**：{_ctx(c)}"] if agent != "dsh" and (c := bridge.saved(chat.chat_id).get("ctx")) else []),
+                 *([f"**上下文**：{_ctx(c)}"] if agent != "dsh" and agent not in registry.ACP_BASES and (c := bridge.saved(chat.chat_id).get("ctx")) else []),
                  f"**对话**：{chat.session_id[:8] if chat.session_id else '新对话'}"]
         await say("\n".join(lines))
     elif cmd in ("/model", "/effort") and arg.lower() in ("默认", "default"):

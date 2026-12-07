@@ -70,6 +70,9 @@ class Bridge:
         if self.entry.get("agent") == "dsh":
             from .dsh import DshChat
             return DshChat
+        if self.entry.get("agent") in registry.ACP_BASES:
+            from .acp import AcpChat
+            return AcpChat
         return Chat
 
     def chat(self, addr, chat_type, fork_from=None):

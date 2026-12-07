@@ -3559,7 +3559,7 @@ def _defaults(base, path):
     if base == "codex":
         from .codex import defaults
         return defaults(path)
-    if base == "dsh":
+    if base == "dsh" or base in registry.ACP_BASES:
         return None, None
     m, e, _ = registry.claude_defaults(path)
     return m, e
@@ -3797,6 +3797,7 @@ def _handler(pf):
                 "/api/fs/ls": lambda: devices.ls(q.get("path") or "~", q.get("hidden") == "1"),
                 "/api/fs/scan": lambda: pf.cleaner.view(),
                 "/api/fs/perms": lambda: {"perms": devices.perms(fresh=True)},
+                "/api/acp/login": lambda: _acp_login("login_view", q.get("id")),       # 网页上登录 ACP 底座（#703）
                 "/api/remote": lambda: remote_mod.info(),
                 "/api/slash": lambda: {"skills": slash_skills(q, acct), "builtin": slash_builtin(q)},          # 输入 / 时列出的 Skill（#381）
                 "/api/models": lambda: models_now(),                             # 打开模型选择时取最新的（#499）
@@ -4010,6 +4011,9 @@ def _handler(pf):
                 "/api/fs/scan": lambda: pf.cleaner.start(),
                 "/api/fs/clean": lambda: pf.cleaner.clean(b("paths") or []),
                 "/api/fs/perm": lambda: devices.open_perm(b("key"), bool(b("reveal"))),
+                "/api/acp/login": lambda: _acp_login("login_start", b("base")),
+                "/api/acp/login/code": lambda: _acp_login("login_code", b("id"), b("code")),
+                "/api/acp/login/cancel": lambda: _acp_login("login_cancel", b("id")),
             }
             if u.path in routes:
                 return self._api(routes[u.path])
@@ -4474,6 +4478,9 @@ def save_agent(pf, aid, fields, acct=None):
             raise Problem("这台电脑上还没装 Codex。装好 ChatGPT 桌面版后再选。")
     if fields.get("base") == "dsh" and not dsh_status()["ready"]:
         raise Problem("这台电脑上还没装 DeepSeek Harness。")
+    if fields.get("base") in registry.ACP_BASES:
+        from . import web as console
+        console._acp_ok(fields["base"])
     if fields.get("dir"):
         d = os.path.realpath(os.path.expanduser(fields["dir"].strip()))
         if not os.path.isdir(d):
@@ -4685,6 +4692,14 @@ def set_archive_days(v):
         raise Problem("没有这个选项。")
     registry.set_global(archive_days=v)
     return {"archive_days": v}
+
+
+def _acp_login(fn, *args):
+    from . import acp
+    try:
+        return getattr(acp, fn)(*args)
+    except (ValueError, RuntimeError) as e:
+        raise Problem(str(e))
 
 
 def dsh_status():

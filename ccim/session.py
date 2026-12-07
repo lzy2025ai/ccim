@@ -250,6 +250,7 @@ class Turn:
 
 class Chat:
     agent = "claude"
+    plain_error = False                       # 出错的话已经写全了（谁报的错），不再加「出错了：」（ACP 底座，#703）
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
@@ -1004,7 +1005,7 @@ class Chat:
         answer = None if error or self.stopping else result or t.text
         self.outcome = ("stopped", "") if self.stopping else ("error", error) if error else ("ok", answer or "")
         if error:
-            await self._safe_text(error if quota else f"出错了：{short(error, 500)}", reply_to)
+            await self._safe_text(error if quota or self.plain_error else f"出错了：{short(error, 500)}", reply_to)
         elif self.skipping:
             if not t.card_id:
                 await self._safe_text("结束了卡住的一步，接着做。", reply_to)
@@ -1653,7 +1654,7 @@ def _ask_agent(chat, pf):
         lines = []
         for aid, name, machine, online, a in rows:
             role = " ".join((a.get("role") or "").split())
-            base = {"codex": "Codex", "dsh": "DeepSeek"}.get(a.get("base"), "Claude")
+            base = registry.base_name(a.get("base"))
             lines.append(f"- {name}{'（就是你）' if aid == m.get('agent') else ''} · {machine}{'' if online else '（离线）'} · "
                          f"{base}{' · ' + a['model'] if a.get('model') else ''}" + (f" · {role[:60]}" if role else ""))
         return {"content": [{"type": "text", "text": "\n".join(lines)}]}
@@ -2004,7 +2005,7 @@ def _desk_tools(chat, pf):
         lines = []
         for aid, name, a in rows:
             role = " ".join((a.get("role") or "").split())
-            base = {"codex": "Codex", "dsh": "DeepSeek"}.get(a.get("base"), "Claude")
+            base = registry.base_name(a.get("base"))
             lines.append(f"- {name} · {base}{' · ' + a['model'] if a.get('model') else ''}" + (f" · {role[:80]}" if role else ""))
         return {"content": [{"type": "text", "text": "\n".join(lines)}]}
 

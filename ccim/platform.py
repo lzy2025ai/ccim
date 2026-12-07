@@ -2685,15 +2685,21 @@ class Platform:
                 out.append(self.chat_view(cid))
         return out
 
-    def chat_page(self, acct=None, before=None, archived=False, q="", groups=False):
-        out = self._chat_page(acct, before, archived, q, groups)
+    def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
+        out = self._chat_page(acct, before, archived, q, groups, app)
         share.mark_people(self, out.get("rows") or [], acct)    # 多人群聊（#419）：按这个人自己看到哪算
         return out
 
-    def _chat_page(self, acct=None, before=None, archived=False, q="", groups=False):
-        """/api/chats：「对话」列表里 before 之后（更早）的一页、已归档的一页、按标题和摘要搜；全部群聊。
-        {rows, next}，next 是下一页从哪开始。"""
+    def _chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
+        """/api/chats：「对话」列表里 before 之后（更早）的一页、已归档的一页、按标题和摘要搜；全部群聊；
+        app：这个应用开过的对话（临时对话和 Agent 的都算，#616 应用里的「历史」）。{rows, next}，next 是下一页从哪开始。"""
         tops = self._tops(share.chat_filter(self, acct))
+        if app:
+            aid = _app_of({"id": app, "name": app})
+            aid = aid and aid["id"]
+            mine = [t for t in tops if aid and t[2] is not None and ((t[2].get("temp") or {}).get("app") or t[2].get("app") or {}).get("id") == aid
+                    and not t[2].get("mention_of") and not t[2].get("side_of") and not self._archived(t) and not self._blank_app(t)]
+            return {"rows": [self._row(t) for t in mine[:CHAT_PAGE]], "next": None}
         if groups:                            # 定时任务里选「发到群聊」
             return {"rows": [self._row(t) for t in tops if t[2] is not None and t[2].get("agent") and t[2].get("members")
                              and not self._archived(t)], "next": None}
@@ -3795,7 +3801,7 @@ def _handler(pf):
                 "/api/agent/skill/file": lambda: skills_mod.agent_read(_agent(q.get("id")), q.get("group", ""), q.get("name", ""), q.get("path", "")),
                 "/api/skills/manifest": lambda: skills_mod.manifest(),
                 "/api/chats": lambda: pf.chat_page(acct, q.get("before") or None, q.get("archived") == "1", (q.get("q") or "").strip(),
-                                                   q.get("groups") == "1"),
+                                                   q.get("groups") == "1", (q.get("app") or "").strip()),
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
                 "/api/board": lambda: pf.shared.get(("board", acct), lambda: _snapshot(   # 几个页面差不多同时来要的只算一次（#584）
                     lambda: board_mod.stats(pf, lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct))),

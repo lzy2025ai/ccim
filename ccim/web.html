@@ -1588,6 +1588,9 @@ html.embed .pop.who-pop.more{-webkit-mask-image:linear-gradient(to bottom,#000 c
 @media (hover:hover) and (max-width:760px){
   html.embed .pop.in-box{top:auto!important;bottom:calc(100% + 6px)!important;max-height:var(--room,60vh)!important;border-radius:16px;padding:6px;box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06)}
   html.embed .pop.in-box button{padding:9px 12px}
+  html.embed .pop.float{right:auto!important;bottom:auto!important;min-width:200px!important;max-width:calc(100vw - 12px);max-height:calc(100vh - 24px)!important;border-radius:12px;padding:6px;
+    box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06)}
+  html.embed .pop.float button{padding:8px 12px}
 }
 /* 模型和思考深度并成一颗胶囊，中间一道细线 */
 html.embed .box .bar .mfx{gap:0;background:#fff;border-radius:999px}
@@ -3326,6 +3329,48 @@ html.embed.pk-dark .kbd{background:var(--raise);border-color:var(--line-strong);
 html.embed.pk-dark .notice{background:#352e17;color:#e8d08a}
 html.embed.pk-dark .pk-empty.side .pk-ic{background:var(--raise);border-color:var(--line-strong)}
 html.embed.pk-dark *{scrollbar-color:var(--hover) transparent}
+/* 应用里嵌的（#616 第四轮）：顶上一条薄栏（标题、新对话、历史）；回答上面写是谁答的；回答下面的按钮带字；
+   步骤条和网页一样留边；悬停提示、选中文字的浮条、轻提示在深色下也看得清 */
+html.embed-app .app,html.embed-app .app.list-off,html.embed-app .app.cards,html.embed-app .app.cards.list-off{padding-top:38px;box-sizing:border-box}
+.app-bar{position:fixed;top:0;left:0;right:0;z-index:15;height:38px;display:flex;align-items:center;gap:2px;padding:0 6px 0 16px;
+  background:var(--panel);border-bottom:1px solid var(--line)}
+.app-bar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:var(--ink-2)}
+.app-bar button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:7px;font-size:12.5px;color:var(--muted);flex:none}
+.app-bar button:hover,.app-bar button[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
+.app-bar button svg{width:15px;height:15px}
+.app-bar button:disabled{opacity:.45;cursor:default;background:none;color:var(--muted)}
+.pop.hist-pop{width:min(340px,calc(100vw - 16px));max-height:min(440px,calc(100vh - 60px))}
+.pop.hist-pop button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px}
+.pop.hist-pop button>.tx{flex:1;min-width:0}
+.pop.hist-pop .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink)}
+.pop.hist-pop .desc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop.hist-pop .when{flex:none;font-size:11.5px;color:var(--faint)}
+.pop.hist-pop .seal,.pop.hist-pop .chaticon{width:24px;height:24px;border-radius:7px;font-size:11px}
+.pop.hist-pop .spin{flex:none}
+.pop.hist-pop button[aria-current="true"]{background:var(--sunk)}
+html.embed.pk-dark .pop.hist-pop button[aria-current="true"]{background:var(--raise)}
+.pop.hist-pop .none{padding:14px 12px;font-size:13px;color:var(--muted)}
+html.embed-app .from-row.self{display:flex;margin-bottom:6px}
+html.embed-app .from-row .seal.sm,html.embed-app .from-row .chaticon.sm{width:22px;height:22px;border-radius:7px}
+html.embed-app .from-row b{font:600 13px var(--sans);color:var(--ink-2)}
+html.embed-app .msg-acts{flex-wrap:wrap;row-gap:0}
+html.embed-app .msg-acts button:has(svg){width:auto;height:24px;padding:0 7px;font-size:12px;gap:4px;justify-content:flex-start}
+html.embed-app .steps{margin:2px 0 8px}
+html.embed-app .steps>button{width:100%;padding:7px 12px;gap:9px;font-size:12.5px;color:var(--ink-2)}
+html.embed-app .steps>button>.spin{margin:2px 1px 0}
+html.embed-app .steps ol{padding:0 12px 10px 40px}
+.etip{position:fixed;z-index:60;pointer-events:none;max-width:260px;padding:5px 9px;border-radius:7px;font-size:12px;line-height:1.5;
+  background:var(--ink);color:var(--panel);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+html.embed.pk-dark .etip{background:var(--raise);color:var(--ink);border:1px solid var(--line-strong);box-shadow:0 8px 22px rgba(0,0,0,.5)}
+html.embed.pk-dark .seltool{background:var(--raise);color:var(--ink);border:1px solid var(--line-strong);box-shadow:0 10px 26px rgba(0,0,0,.55)}
+html.embed.pk-dark .seltool button{color:var(--ink)}
+html.embed.pk-dark .seltool button:hover{background:var(--hover)}
+html.embed.pk-dark .toast{background:var(--raise);color:var(--ink);border:1px solid var(--line-strong);box-shadow:0 12px 30px -10px rgba(0,0,0,.7)}
+html.embed.pk-dark .toast.ws-t button{color:var(--link)}
+html.embed.pk-dark .av-card{background:var(--sunk);border-color:var(--line-strong);box-shadow:0 18px 44px -14px rgba(0,0,0,.7)}
+html.embed.pk-dark .av-card-h{border-color:var(--line)}
+html.embed.pk-dark .msheet-box{background:var(--sunk)}
+html.embed .msheet-box.list{display:block}   /* .list 在嵌着时是对话列表、整个藏起来，这里的「⋯」菜单也叫 list */
 @media (max-width:760px){
   .td-wrap{padding:0 12px 12px;gap:10px}
   .main:has(>.tdb),.main:has(>.desk){background:transparent}
@@ -4282,13 +4327,17 @@ function pop(e, html, below){
     p.querySelector("input")?.focus();
     return p;
   }
-  if (below) p.style.minWidth = r.width + "px";
-  p.style.left = Math.max(10, Math.min(r.left, innerWidth - p.offsetWidth - 10)) + "px";
+  // 嵌在电脑上的应用里（窄、但用鼠标）：不变成贴底的面板，照常在按钮旁边弹出（#616）
+  const fl = EMBED && matchMedia("(hover: hover)").matches;
+  if (fl) p.classList.add("float");
+  const set = (k, v) => fl ? p.style.setProperty(k, v, "important") : p.style.setProperty(k, v);
+  if (below) set("min-width", r.width + "px");
+  set("left", Math.max(fl ? 6 : 10, Math.min(r.left, innerWidth - p.offsetWidth - (fl ? 6 : 10))) + "px");
   const h = p.offsetHeight, above = r.top - 16, under = innerHeight - r.bottom - 16;
   let goUp = below ? under < h && above > under : above >= h || above > under;   // 放不下就放空间大的那边，里面滚动
   const room = goUp ? above : under;
-  if (h > room) p.style.maxHeight = room + "px";
-  p.style.top = (goUp ? r.top - 6 - Math.min(h, room) : r.bottom + 6) + "px";
+  if (h > room) set("max-height", room + "px");
+  set("top", (goUp ? r.top - 6 - Math.min(h, room) : r.bottom + 6) + "px");
   p.querySelector("input")?.focus();
   return p;
 }
@@ -5907,7 +5956,7 @@ function drawComposerState(){
   $("#chip-effort").innerHTML = EMBED ? `${esc(c.effort || "默认")}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
     : `<span class="cl">思考</span><span class="cv">${esc(c.effort || "默认")}</span>${ICON.down}`;
   drawPerm(c);
-  if (EMBED_APP) appWhoDraw(c);
+  if (EMBED_APP) { appWhoDraw(c); appBarDraw(); }
   drawCtxRing(c);
   const s = $("#send");
   s.className = "send" + (c.busy ? " stop" : "");
@@ -6837,7 +6886,8 @@ function voicePut(v, text){
 async function voiceStart(target){
   useMark("act.voice");
   if (VOICE.on) return;
-  if (!navigator.mediaDevices?.getUserMedia)
+  const hostMic = EMBED_APP && !!(APP.init && APP.init.mic);   // 应用里嵌的：麦克风由应用录，声音经应用桥交过来（#616）
+  if (!hostMic && !navigator.mediaDevices?.getUserMedia)
     return toast(isSecureContext ? "这个浏览器用不了麦克风" : "这个网址用不了麦克风，换成 https 开头的地址再试");
   voiceUndo = null;
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -6850,22 +6900,29 @@ async function voiceStart(target){
            raw: "", part: "", levels: [], lead, at, len: end - at, shown: ta ? ta.value.slice(at, end) : "", bad: false};
   drawMic();
   fetch("/api/voice/prepare", {method: "POST", headers: {"X-CCIM": "1", ...remoteHeader(ctxMachine)}, body: "{}"}).catch(() => {});
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}}); }
-  catch (e) {
+  const micErr = e => {
     ctx.close(); VOICE = {on: ""}; drawMic();
-    return toast(e.name === "NotAllowedError" ? "没有麦克风权限，在浏览器的网站设置里允许使用麦克风" : e.name === "NotFoundError" ? "没找到麦克风" : "打不开麦克风：" + e.message);
-  }
-  if (VOICE.ctx !== ctx) { stream.getTracks().forEach(t => t.stop()); ctx.close(); return; }   // 等权限时取消了
-  await ctx.resume().catch(() => {});
-  const v = VOICE, src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1);
-  node.onaudioprocess = e => {
-    const c = new Float32Array(e.inputBuffer.getChannelData(0)); v.buf.push(c); v.bufN += c.length;
-    let sq = 0; for (let i = 0; i < c.length; i += 4) sq += c[i] * c[i];
-    v.levels.push(Math.min(1, Math.sqrt(sq / (c.length / 4)) * 6)); if (v.levels.length > 5) v.levels.shift();
+    const denied = EMBED_APP ? `「${appName()}」没有麦克风权限：在系统设置的「隐私与安全性 → 麦克风」里打开它` : "没有麦克风权限，在浏览器的网站设置里允许使用麦克风";
+    toast(e.name === "NotAllowedError" ? denied : e.name === "NotFoundError" ? "没找到麦克风" : "打不开麦克风：" + (e.message || e.name || ""));
   };
-  src.connect(node); node.connect(ctx.destination);
-  Object.assign(v, {on: "rec", stream, src, node, t0: Date.now()});
+  if (hostMic) {
+    const sid = VOICE.sid;
+    let rate;
+    try { rate = await appMicStart(sid); } catch (e) { return micErr(e); }
+    if (VOICE.ctx !== ctx) { appSay("mic_stop", {sid}); ctx.close(); return; }   // 等权限时取消了
+    Object.assign(VOICE, {on: "rec", host: true, rate, t0: Date.now()});
+  } else {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}}); }
+    catch (e) { return micErr(e); }
+    if (VOICE.ctx !== ctx) { stream.getTracks().forEach(t => t.stop()); ctx.close(); return; }   // 等权限时取消了
+    await ctx.resume().catch(() => {});
+    const v = VOICE, src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = e => voiceFeed(v, new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(node); node.connect(ctx.destination);
+    Object.assign(v, {on: "rec", stream, src, node, t0: Date.now()});
+  }
+  const v = VOICE;
   const wave = () => {                          // 按钮上的波形跟着音量跳：一眼看出麦克风收到了声音（#578）
     if (VOICE !== v || v.on !== "rec") return;
     document.querySelectorAll(`[data-mic="${v.target}"] .wave b`).forEach((b, i) => { b.style.height = (3 + 13 * (v.levels[i] || 0)) + "px"; });
@@ -6880,13 +6937,20 @@ async function voiceStart(target){
   v.timer = setInterval(() => {
     if (VOICE !== v || v.on !== "rec") return;
     if (Date.now() - v.t0 >= VOICE_MAX * 1000) { toast("一次最多录 10 分钟，先转这一段"); voiceStop(true); return; }
-    if (v.bufN >= v.ctx.sampleRate * VOICE_CHUNK / 16000) voiceCut(v, false);
+    if (v.bufN >= voiceRate(v) * VOICE_CHUNK / 16000) voiceCut(v, false);
     drawMic();
   }, 500);
   drawMic();
 }
+function voiceFeed(v, c){   // 收到一段声音（浏览器自己录的，或应用录了交过来的）
+  if (VOICE !== v || v.on !== "rec") return;
+  v.buf.push(c); v.bufN += c.length;
+  let sq = 0; for (let i = 0; i < c.length; i += 4) sq += c[i] * c[i];
+  v.levels.push(Math.min(1, Math.sqrt(sq / (c.length / 4)) * 6)); if (v.levels.length > 5) v.levels.shift();
+}
+const voiceRate = v => v.rate || v.ctx.sampleRate;
 function voiceCut(v, final){   // 攒着的声音转成一块排进队，交给 voiceSend 传
-  const pcm = v.bufN ? voicePcm(v.buf, v.ctx.sampleRate) : new ArrayBuffer(0);
+  const pcm = v.bufN ? voicePcm(v.buf, voiceRate(v)) : new ArrayBuffer(0);
   v.buf = []; v.bufN = 0;
   if (pcm.byteLength) v.parts.push(pcm);
   v.queue.push({seq: v.seq++, pcm, final});
@@ -6924,6 +6988,7 @@ async function voiceSend(v){
 }
 function voiceRelease(v){
   clearInterval(v.timer);
+  if (v.host) appSay("mic_stop", {sid: v.sid});
   try { v.src && v.src.disconnect(); v.node && v.node.disconnect(); } catch (e) {}
   v.stream && v.stream.getTracks().forEach(t => t.stop());
   v.ctx && v.ctx.state !== "closed" && v.ctx.close().catch(() => {});
@@ -9907,7 +9972,7 @@ const spRow = (src, i) => (src === "earlier" ? detail.earlier : src === "elsewhe
 function msgMore(e, src, i){
   const r = spRow(src, i); if (!r) return;
   const items = [[SP_IC.todo, "转成待办", "放进任务面板的待办", `spTodoMsg(${q(src)},${i})`]];
-  if (!narrow()) return pop(e, items.map(([, l, , js]) => `<button onclick="closePop();${js}">${l}</button>`).join(""));
+  if (!narrow() || EMBED_APP) return pop(e, items.map(([ic, l, , js]) => `<button onclick="closePop();${js}">${ic}${l}</button>`).join(""));   // 应用里嵌的面板窄，但用鼠标：就地弹出
   e.stopPropagation();
   document.querySelector(".msheet")?.remove();
   const el = document.createElement("div"); el.className = "scrim msheet";
@@ -12870,7 +12935,7 @@ async function openSide(quote){
   else { sideQuoteIn(); sideWin()?.pkFocus(); }
 }
 // 对话页右上角的「⋯」（#430）：重命名、置顶这些在对话列表那一行的「⋯」里已经有了，这里只放侧边对话
-const sideOk = c => !!c && !c.company && !c.staff && !notCreator() && !c.readonly && !c.side_at && !c.side_of && !String(c.id).startsWith("x:");   // 群成员的子对话也能开（#503）
+const sideOk = c => !EMBED_APP && !!c && !c.company && !c.staff && !notCreator() && !c.readonly && !c.side_at && !c.side_of && !String(c.id).startsWith("x:");   // 群成员的子对话也能开（#503）
 function headMenu(e){
   sideWarm();
   const on = SIDE && detail && SIDE.of === detail.id;
@@ -13200,6 +13265,7 @@ let EMBED_HASH = EMBED ? location.hash : null;
 if (EMBED) document.documentElement.classList.add("embed");
 if (EMBED_DESK) document.documentElement.classList.add("embed-desk");
 if (EMBED_TODO) document.documentElement.classList.add("embed-todo");
+if (EMBED_APP) document.documentElement.classList.add("embed-app");
 const POCKET = {open: false, id: null, src: null, busy: false, unread: false, subs: new Set(), synced: false, idle: false};
 function pocketCfg(){ return {on: true, base: "claude", model: null, effort: null, ...((S.global || {}).pocket || {})}; }
 function pocketShown(){ return !EMBED && !narrow() && !!S.me && pocketCfg().on && current.view !== "skills" && !(current.view === "board" && current.id === "desk"); }   // 总台本身就是助手（#543）
@@ -13591,6 +13657,85 @@ function appMsg(m, from){
     else if (m.type === "theme") appTheme(m.theme, m.bg);
     else if (m.type === "new") { if (booted) appNew(); }
     else if (m.type === "open" && m.chat) { if (booted) appShow(String(m.chat)); }
+    else if (m.type === "mic_ok" || m.type === "mic_error") appMicReply(m);
+    else if (m.type === "mic_data") appMicData(m);
+}
+// 麦克风（#616）：嵌着的页面在有些应用里拿不到麦克风权限（Obsidian 只放行它自己的页面），应用在 init 里带 mic: true 的，
+// 由应用录音，按块把单声道 Float32 声音交过来（mic_data，带采样率），这边照常切块识别
+function appMicStart(sid){
+  return new Promise((ok, no) => {
+    APP.mic = {sid, ok, no};
+    appSay("mic_start", {sid});
+    setTimeout(() => { if (APP.mic && APP.mic.sid === sid && APP.mic.ok) { APP.mic = null; no({name: "TimeoutError", message: "应用没有回应"}); } }, 15000);
+  });
+}
+function appMicReply(m){
+  const w = APP.mic; if (!w || w.sid !== m.sid || !w.ok) return;
+  const {ok, no} = w; w.ok = w.no = null;
+  if (m.type === "mic_ok") ok(+m.rate || 48000); else { APP.mic = null; no({name: String(m.name || "Error"), message: String(m.message || "")}); }
+}
+function appMicData(m){
+  const v = VOICE; if (!v || !v.host || v.sid !== m.sid) return;
+  const d = m.data instanceof Float32Array ? m.data : m.data instanceof ArrayBuffer ? new Float32Array(m.data) : null;
+  if (d && d.length) voiceFeed(v, d);
+}
+// 顶上的薄栏：现在这个对话的标题，「新对话」「历史」（这个应用开过的对话）
+function appBarDraw(){
+  if (!EMBED_APP || !booted) return;
+  let bar = document.querySelector(".app-bar");
+  if (!bar) {
+    bar = document.createElement("div"); bar.className = "app-bar";
+    bar.innerHTML = `<span class="t"></span><button class="hist" aria-haspopup="menu" aria-expanded="false" onclick="appHistory(event)">${ICON.clock}历史</button><button class="new" onclick="appNew()">${ICON.compose}新对话</button>`;
+    document.body.prepend(bar);
+  }
+  const c = detail || {}, talked = (c.log || []).some(r => r.type === "user");
+  bar.querySelector(".t").textContent = talked ? (c.title || "新对话") : "新对话";
+  bar.querySelector(".new").disabled = !talked && !c.busy;
+}
+async function appHistory(e){
+  const btn = e.currentTarget;
+  if (btn.getAttribute("aria-expanded") === "true") return closePop();
+  let rows = [];
+  try { rows = (await api0("/api/chats?app=" + encodeURIComponent(appCfg().app))).rows || []; } catch (err) { return toast(err.message); }
+  const cur = (detail || {}).id;
+  const pp = pop({currentTarget: btn, stopPropagation(){}}, rows.length ? rows.map(c => {
+    const a = c.agent ? agentOf(c.agent) : null;
+    return `<button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button>`;
+  }).join("") : `<div class="none">还没有聊过</div>`, true);
+  pp.classList.add("hist-pop");
+  btn.setAttribute("aria-expanded", "true");
+  const mo = new MutationObserver(() => { if (!pp.isConnected) { btn.setAttribute("aria-expanded", "false"); mo.disconnect(); } });
+  mo.observe(document.body, {childList: true});
+  pp.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.c !== cur) appShow(b.dataset.c); });
+  popKeys(pp);
+}
+function appWhen(ts){
+  const d = ts ? new Date(typeof ts === "number" ? ts * 1000 : ts) : null; if (!d || isNaN(d)) return "";
+  const now = new Date(), p = n => String(n).padStart(2, "0");
+  if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getFullYear()}年${d.getMonth() + 1}月`;
+}
+// 悬停提示：应用里嵌的页面，系统自带的提示有的应用里不出来，这里自己画；有字的按钮不用
+if (EMBED_APP) {
+  let tipT = 0, tipEl = null, tipOn = null;
+  const hide = () => { clearTimeout(tipT); tipOn = null; tipEl && tipEl.remove(); tipEl = null; };
+  document.addEventListener("mouseover", e => {
+    const el = e.target.closest?.("[title],[data-tip]");
+    if (!el || el === tipOn) return;
+    if (el.hasAttribute("title")) { el.dataset.tip = el.getAttribute("title"); el.removeAttribute("title"); }
+    hide();
+    const text = el.dataset.tip; if (!text || (el.textContent || "").trim() === text.trim()) return;
+    tipOn = el;
+    tipT = setTimeout(() => {
+      if (tipOn !== el || !el.isConnected) return;
+      tipEl = document.createElement("div"); tipEl.className = "etip"; tipEl.textContent = text; document.body.append(tipEl);
+      const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+      let top = r.top - h - 6; if (top < 4) top = r.bottom + 6;
+      tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + "px"; tipEl.style.top = top + "px";
+    }, 350);
+  });
+  document.addEventListener("mouseout", e => { if (tipOn && !tipOn.contains(e.relatedTarget)) hide(); });
+  for (const t of ["mousedown", "wheel", "keydown"]) addEventListener(t, hide, true);
 }
 function pocketSuggest(){   // 空对话：最近在助理里交代过的事，点了填进输入框
   const seen = new Set();

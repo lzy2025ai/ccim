@@ -1966,10 +1966,8 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .wx-img{display:flex;justify-content:center;gap:6px;margin:6px 0 0}
 .wx-img button{font-size:12px;color:var(--muted);padding:2px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .wx-img button:hover{color:var(--ink);border-color:var(--line-strong)}
-.can-edit [data-l]{cursor:text;border-radius:4px;transition:background .15s}
-.can-edit [data-l]:hover{background:rgba(43,76,111,.05);box-shadow:0 0 0 4px rgba(43,76,111,.05)}
-[data-l].editing,[data-l].editing:hover{outline:2px solid var(--qing);outline-offset:3px;background:none;box-shadow:none}
-textarea.block-src{display:block;width:100%;margin:0 0 1.1em;padding:10px 12px;border:2px solid var(--qing);border-radius:6px;font:13px/1.7 var(--mono);resize:none;overflow:hidden;background:var(--panel);color:var(--ink)}
+.wx-page [data-href]{cursor:pointer}
+.wx-page [data-href]:hover{text-decoration:underline}
 @media (max-width:760px){.wx-page{margin:0;padding:22px 16px 50px;box-shadow:none;border-radius:0}.wx-bar{padding:8px 12px}}
 @media (max-width:980px){.app{grid-template-columns:64px 250px 1fr}.rail a,.rail .unfold{width:52px}}
 /* 手机（#17）：底部标签栏；列表和内容一屏一个（.phone-main 时看内容，否则看列表），进去左上角有返回 */
@@ -13794,7 +13792,7 @@ function wxView(){
   const d = DOC.d;
   return `<div class="wx-bar"><span class="wx-lb">主题</span>${dd("wxtheme", Object.entries(WX_THEMES).map(([k, t]) => [k, t.name]), wxTheme, v => { wxTheme = v; try { localStorage.setItem("ccim.wxTheme", v); } catch {} drawDocBody(); })}
 </div>
-    <div class="wx-page ${canBlock() ? "can-edit" : ""}" onclick="blockClick(event)">${wxHtml(DOC.draft, d.assets)}</div>`;
+    <div class="wx-page" onclick="wxLink(event)">${wxHtml(DOC.draft, d.assets)}</div>`;
 }
 function cleanCopy(el){
   const c = el.cloneNode(true);
@@ -13845,103 +13843,10 @@ function wxImgTools(){   // 每张图下面：复制图片、下载（不进复�
   });
 }
 
-// ---- 在排好版的页面上直接改（#35）：点一段，改完点别处就写回原文的那几行 ----
-const canBlock = () => !!(DOC && DOC.d && DOC.d.latest && DOC.d.editable && DOC.d.kind === "md");
-function blockClick(e){
-  if (!canBlock()) return;
-  if (e.target.closest("button,.wx-img,a,[contenteditable=true],textarea")) return;
-  const el = e.target.closest("[data-l]");
-  if (!el || el.closest("[contenteditable=true]")) return;
-  const [a, b] = el.dataset.l.split("-").map(Number);
-  const rich = /^(P|H[1-6]|BLOCKQUOTE|UL|OL)$/.test(el.tagName) && !el.querySelector("table,pre,figure");
-  if (rich){
-    el.contentEditable = "true"; el.classList.add("editing");
-    const at = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
-    el.focus();
-    if (at){ const s = getSelection(); s.removeAllRanges(); s.addRange(at); }
-    let cancel = false;
-    el.onkeydown = ev => {
-      if (ev.key === "Escape"){ ev.stopPropagation(); cancel = true; el.blur(); }
-      if ((ev.metaKey || ev.ctrlKey) && ev.key === "s"){ ev.preventDefault(); el.blur(); docSave(); }
-      if ((ev.metaKey || ev.ctrlKey) && /^[bi]$/.test(ev.key)){ ev.preventDefault(); document.execCommand(ev.key === "b" ? "bold" : "italic"); }
-    };
-    el.onpaste = ev => { ev.preventDefault(); document.execCommand("insertText", false, ev.clipboardData.getData("text/plain")); };
-    el.onblur = () => { el.onblur = null; cancel ? drawDocBody() : putLines(a, b, blockMd(el)); };
-  } else {
-    const L = DOC.draft.replace(/\r/g, "").split("\n");
-    const ta = document.createElement("textarea"); ta.className = "block-src"; ta.spellcheck = false;
-    ta.value = L.slice(a, b + 1).join("\n");
-    el.replaceWith(ta);
-    const fit = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
-    fit(); ta.oninput = fit; ta.focus();
-    let cancel = false;
-    ta.onkeydown = ev => { if (ev.key === "Escape"){ ev.stopPropagation(); cancel = true; ta.blur(); } if ((ev.metaKey || ev.ctrlKey) && ev.key === "s"){ ev.preventDefault(); ta.blur(); docSave(); } };
-    ta.onblur = () => { ta.onblur = null; cancel ? drawDocBody() : putLines(a, b, ta.value); };
-  }
-}
-function putLines(a, b, text){
-  const L = DOC.draft.replace(/\r/g, "").split("\n"), old = L.slice(a, b + 1).join("\n");
-  if (text.trim() === old.trim() || docMd(text, {}, true) === docMd(old, {}, true)) { drawDocBody(); return; }   // 只是写法不同、显示一样：不算改
-  L.splice(a, b - a + 1, ...(text.trim() ? text.replace(/\s+$/, "").split("\n") : []));
-  DOC.draft = L.join("\n");
-  docInput({value: DOC.draft});
-  drawDocBody();
-}
-// 改过的一段转回 Markdown
-function blockMd(el){
-  const tag = el.tagName;
-  if (/^H[1-6]$/.test(tag)) return "#".repeat(+tag[1]) + " " + inlineMd(el).replace(/\s*\n\s*/g, " ").trim();
-  if (tag === "BLOCKQUOTE") return paras(el).map(p => p.split("\n").map(x => "> " + x).join("\n")).join("\n>\n");
-  if (tag === "UL" || tag === "OL") return listMd(el, 0);
-  return paras(el).join("\n\n");
-}
-function paras(el){   // 段落里按回车会分出 div / p：每个算一段
-  const out = []; let cur = "";
-  for (const n of el.childNodes){
-    if (n.nodeType === 1 && /^(DIV|P)$/.test(n.tagName)){ if (cur.trim()) out.push(cur.trim()); cur = ""; const t = inlineMd(n).trim(); if (t) out.push(t); }
-    else cur += n.nodeType === 3 ? mdText(n.nodeValue) : inlineMd({childNodes: [n]});
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out.length ? out : [""];
-}
-function listMd(el, depth){
-  const ord = el.tagName === "OL"; let k = parseInt(el.getAttribute("start")) || 1;
-  return [...el.children].filter(li => li.tagName === "LI").map(li => {
-    const sub = [...li.children].filter(x => x.tagName === "UL" || x.tagName === "OL");
-    const tick = li.querySelector(":scope > .tick");
-    const own = {childNodes: [...li.childNodes].filter(x => !sub.includes(x) && x !== tick)};
-    const mark = ord ? `${k++}. ` : "- ";
-    const box = tick ? (tick.textContent.includes("☑") ? "[x] " : "[ ] ") : "";
-    return "  ".repeat(depth) + mark + box + inlineMd(own).replace(/\s*\n\s*/g, " ").trim() + sub.map(s => "\n" + listMd(s, depth + 1)).join("");
-  }).join("\n");
-}
-const mdText = s => s.replace(/\u00a0/g, " ").replace(/([*`\\])/g, "\\$1");
-function inlineMd(node){
-  let s = "";
-  for (const n of node.childNodes){
-    if (n.nodeType === 3) { s += mdText(n.nodeValue); continue; }
-    if (n.nodeType !== 1) continue;
-    const t = n.tagName, inner = () => inlineMd(n);
-    if (n.matches("sup[data-note],.wx-img")) continue;
-    if (t === "B" || t === "STRONG") s += wrap(inner(), "**");
-    else if (t === "I" || t === "EM") s += wrap(inner(), "*");
-    else if (t === "S" || t === "DEL" || t === "STRIKE") s += wrap(inner(), "~~");
-    else if (t === "CODE") s += "`" + n.textContent + "`";
-    else if (t === "A" || n.dataset.href){
-      const h = n.getAttribute("href") || n.dataset.href, x = inner();
-      s += x === h ? h : `[${x}](${h})`;
-    }
-    else if (t === "IMG") s += `![${n.getAttribute("alt") || ""}](${n.dataset.src || n.getAttribute("src")})`;
-    else if (n.classList.contains("miss")) s += `![](${n.dataset.src || ""})`;
-    else if (t === "BR") s += "  \n";
-    else if (t === "DIV" || t === "P") s += "\n\n" + inner();
-    else s += inner();
-  }
-  return s;
-}
-function wrap(x, m){   // **加粗** 的空格要放到外面，不然不认
-  const a = x.match(/^\s*/)[0], b = x.match(/\s*$/)[0], core = x.trim();
-  return core ? a + m + core + m + b : x;
+// 预览只读（#708）：外链在公众号版式里是 span[data-href]，点了在新标签页打开
+function wxLink(e){
+  const h = e.target.closest("[data-href]")?.dataset.href;
+  if (h && /^(https?:|mailto:)/i.test(h)) window.open(h, "_blank", "noopener");
 }
 function drawDocBody(){
   const b = docRoot()?.querySelector(".doc-body"); if (!b || !DOC) return;

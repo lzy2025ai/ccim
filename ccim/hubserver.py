@@ -28,6 +28,7 @@ WEB_PORT = 8977
 SESSION_DAYS = 30
 RESUME_SHARE = 10                             # 同一个设备令牌这么多秒内只自动登录一次（#603）
 DEVICE_DAYS = 90                              # 记住这台设备（#421）：这么久里登录不用再输动态码
+APP_SESSION_HOURS = 24                        # 应用里嵌的页面换到的登录（#616）：应用每次打开页面都会重新换
 INVITE_DAYS = 7
 OWNER_NAME = "admin"
 PW_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"   # 去掉了 0 O 1 l I，抄的时候不会看错
@@ -488,6 +489,87 @@ class Hub:
                 self.peers.share(m["id"], aid, None)
         return {}
 
+    # ----- 连接 ccim 的应用（#616）：apps.json {账号: {应用: {id, name, origin, at, seen, tok}}}，tok 只存连接令牌的摘要 -----
+
+    def apps_of(self, aid):
+        return sorted(({k: v for k, v in a.items() if k != "tok"} for a in (_load("apps.json", {}).get(aid) or {}).values()),
+                      key=lambda a: a.get("at") or 0)
+
+    def app_get(self, aid, app_id):
+        a = (_load("apps.json", {}).get(aid) or {}).get(app_id)
+        return {k: v for k, v in a.items() if k != "tok"} if a else None
+
+    def app_origins(self):
+        """所有账号连接过的应用的来源：首页只许这些嵌。"""
+        return sorted({a.get("origin") for m in _load("apps.json", {}).values() for a in m.values() if a.get("origin")})
+
+    def app_connect(self, aid, app_id, name, origin):
+        from . import appconn
+        app_id, name, origin = appconn.clean_id(app_id), appconn.clean_name(name), appconn.clean_origin(origin)
+        if not app_id:
+            raise ValueError("缺少应用编号。")
+        if not origin:
+            raise ValueError("应用的来源不对，从应用里重新发起连接。")
+        tok = secrets.token_urlsafe(32)
+        with self.lock:
+            d = _load("apps.json", {})
+            mine = d.setdefault(aid, {})
+            old = mine.get(app_id) or {}
+            mine[app_id] = {"id": app_id, "name": name or old.get("name") or app_id, "origin": origin,
+                            "at": old.get("at") or time.time(), "seen": old.get("seen"),
+                            "tok": hashlib.sha256(tok.encode()).hexdigest()}   # 重新连接：以前发的令牌作废
+            _save("apps.json", d)
+        self._drop_app_sessions(aid, app_id)
+        return tok, self.app_get(aid, app_id)
+
+    def app_disconnect(self, aid, app_id):
+        with self.lock:
+            d = _load("apps.json", {})
+            if (d.get(aid) or {}).pop(app_id, None) is None:
+                raise ValueError("没有这个应用。")
+            _save("apps.json", d)
+        self._drop_app_sessions(aid, app_id)
+
+    def _drop_app_sessions(self, aid, app_id=None):
+        s = _load("app_sessions.json", {})
+        _save("app_sessions.json", {k: v for k, v in s.items() if not (v.get("acct") == aid and (app_id is None or v.get("app") == app_id))})
+
+    def app_login(self, app_id, token):
+        """应用交来连接令牌，换一个登录（只给这个应用里嵌的页面用）。"""
+        h = hashlib.sha256(str(token or "").encode()).hexdigest()
+        d = _load("apps.json", {})
+        for aid, mine in d.items():
+            a = mine.get(str(app_id or ""))
+            if a and a.get("tok") and hmac.compare_digest(a["tok"], h) and self.active(self.account(aid)) \
+                    and (aid == OWNER or self.accounts_on()):
+                with self.lock:
+                    d = _load("apps.json", {})
+                    if app_id in (d.get(aid) or {}):
+                        d[aid][app_id]["seen"] = time.time()
+                        _save("apps.json", d)
+                tok = secrets.token_urlsafe(32)
+                now = time.time()
+                s = {k: v for k, v in _load("app_sessions.json", {}).items() if v.get("exp", 0) > now}
+                s[hashlib.sha256(tok.encode()).hexdigest()] = {"exp": now + APP_SESSION_HOURS * 3600, "acct": aid,
+                                                               "app": app_id, "tok": a["tok"]}
+                _save("app_sessions.json", s)
+                return tok
+        raise PermissionError("连接已失效，请在应用里重新连接 ccim。")
+
+    def app_session(self, tok):
+        """应用里嵌的页面的登录：(账号, 应用)，失效了返回 (None, None)。"""
+        if not tok:
+            return None, None
+        v = _load("app_sessions.json", {}).get(hashlib.sha256(tok.encode()).hexdigest())
+        if not v or v.get("exp", 0) <= time.time():
+            return None, None
+        a = (_load("apps.json", {}).get(v["acct"]) or {}).get(v.get("app"))
+        if not a or a.get("tok") != v.get("tok"):          # 断开、重新连接过
+            return None, None
+        if v["acct"] != OWNER and not self.accounts_on() or not self.active(self.account(v["acct"])):
+            return None, None
+        return v["acct"], v["app"]
+
     # ----- 接口 -----
 
     def allowed(self, aid):
@@ -707,9 +789,20 @@ def _handler(hub):
             return self.rfile.read(n) if n else b""
 
         def _authed(self):
-            """登录着的账号编号，没登录返回 None。"""
-            self.acct = hub.session_account(self._cookie())
+            """登录着的账号编号，没登录返回 None。应用里嵌的页面用应用换来的登录（#616），self.app 是哪个应用。"""
+            self.acct, self.app = hub.session_account(self._cookie()), None
+            if not self.acct:
+                self.acct, self.app = hub.app_session(self._cookie("ccim_app"))
             return self.acct
+
+        def _app_cookie(self, tok, age=APP_SESSION_HOURS * 3600):
+            # 应用里嵌的页面是第三方上下文，Lax 的登录带不过去；这一份按应用分区存，只在那个应用里用
+            attrs = "; Secure; SameSite=None; Partitioned" if self._https() else "; SameSite=Lax"
+            return {"Set-Cookie": f"ccim_app={tok}; Path=/; HttpOnly; Max-Age={age}{attrs}"}
+
+        def _frame(self):
+            from .platform import frame_headers
+            return frame_headers(hub.app_origins())
 
         def _machine(self, q):
             """这次请求要的电脑：不是这个账号能用的返回 None。"""
@@ -734,6 +827,9 @@ def _handler(hub):
             if u.path == "/setup":
                 return self._send(200, _page(SETUP_BODY, SETUP_SCRIPT), "text/html; charset=utf-8")
             if u.path in ("/", "/index.html"):
+                if q.get("embed") == "app":          # 应用里嵌的（#616）：页面自己拿应用的令牌换登录，不出登录页
+                    code, data, h = page_reply(self.headers, q)
+                    return self._send(code, data, "text/html; charset=utf-8", {**h, **self._frame()})
                 if not self._authed():
                     if hub.setup_token():
                         return self._send(200, _page("<h1>ccim</h1><p>还没设置登录。用服务器上 <code>ccim hub setup-link</code> 给出的链接打开。</p>", ""),
@@ -756,6 +852,11 @@ def _handler(hub):
                 return self._send(200, hub.shared.get(("state", self.acct), lambda: hub.state(self.acct)))
             if u.path == vault.PREFS:
                 return self._send(200, vault.preferences(self.acct))
+            if u.path == "/api/appconn":
+                return self._send(200, {"apps": hub.apps_of(self.acct), "hub": True})
+            if u.path == "/api/appconn/info":
+                a = hub.app_get(self.acct, q.get("app", ""))
+                return self._send(200, {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin")})
             if u.path == "/api/accounts":
                 return self._send(200, hub.account_list()) if self.acct == OWNER and hub.accounts_on() \
                     else self._send(403, {"error": "forbidden"})
@@ -802,6 +903,8 @@ def _handler(hub):
                         return self._send(403, {"error": "请从笔记页选择文件夹。"})
                 if u.path.startswith("/api/accounts"):
                     return self._accounts(u.path, body)
+                if u.path in ("/api/appconn/connect", "/api/appconn/disconnect"):
+                    return self._appconn(u.path, body)
                 if u.path == "/api/peers/code":
                     return self._send(200, hub.peers.new_code(self.acct))
                 if u.path == "/api/peers/remove":
@@ -842,6 +945,9 @@ def _handler(hub):
                                                 f"Max-Age={DEVICE_DAYS * 86400}{secure}"]}
                         return self._send(200, {"device": dev}, extra=extra)   # 网页本地再存一份（#603）
                     return self._send(200, {}, extra=extra)
+                if path == "/auth/app":                       # 应用里嵌的页面拿连接令牌换登录（#616）
+                    tok = hub.app_login(b.get("app"), b.get("token"))
+                    return self._send(200, {}, extra=self._app_cookie(tok))
                 if path == "/auth/resume":
                     try:
                         tok = hub.resume(self._ip(), b.get("device"))
@@ -863,6 +969,19 @@ def _handler(hub):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "not found"})
+
+        def _appconn(self, path, body):
+            """连接、断开应用（#616）：登记在服务器上，按账号。应用自己换来的登录不能用。"""
+            from . import appconn
+            if self.app:
+                return self._send(403, {"error": "forbidden"})
+            b = json.loads(body or b"{}")
+            if path == "/api/appconn/connect":
+                tok, a = hub.app_connect(self.acct, b.get("id"), b.get("name"), b.get("origin"))
+                return self._send(200, {"app": a, "token": tok, "back": appconn.clean_back(b.get("back")) or None,
+                                        "url": hub.public_url or None})
+            hub.app_disconnect(self.acct, appconn.clean_id(b.get("id")))
+            return self._send(200, {})
 
         def _guest_ready(self, mid):
             """访客要用的共享电脑认不认访客：没问过就先问一次 state。"""

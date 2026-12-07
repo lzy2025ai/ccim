@@ -31,6 +31,7 @@ from . import vault
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
+from . import appconn
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
 from .channels.base import CardAction, Channel, Incoming, chatlog_text, inbox_path
 
@@ -78,6 +79,12 @@ def page_reply(headers, q):
     if f'"{v}"' in (headers.get("If-None-Match") or ""):    # nginx 压缩后会变成 W/"…"，照样认
         return 304, b"", h
     return 200, data, h
+def frame_headers(origins):
+    """首页只许自己嵌；应用里嵌的对话页（?embed=app）另外许连接过的应用嵌（#616）。
+    支持 frame-ancestors 的浏览器按它，旧的按 X-Frame-Options。"""
+    return {"X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors " + " ".join(["'self'", *origins])}
+
+
 UPLOAD_LIMIT = 100 * 1024 * 1024
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
 MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档）
@@ -211,6 +218,12 @@ class Logs:
         with self.lock, open(self._f(chat), "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         return rec
+
+    def empty(self, chat):
+        try:
+            return os.path.getsize(self._f(chat)) == 0
+        except OSError:
+            return True
 
     def read(self, chat):
         """卡片会被更新：同一个 id 保留第一次出现的位置、最后一次的内容。"""
@@ -566,6 +579,27 @@ APP_NOTE_MAX = 20000
 APP_NOTE = "这个对话是用户在本机的「{app}」里开的，下面是这个应用给你的说明：\n"
 
 
+def claude_memory_dir(path):
+    """Claude Code 按目录记的记忆在哪：~/.claude/projects/<目录里字母数字以外的字符都换成 -> /memory。"""
+    return os.path.join(os.path.expanduser("~/.claude/projects"),
+                        re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path)), "memory")
+
+
+def own_memory_note(a, path):
+    """Agent 不在自己的目录里干活时（应用、项目、被 @ 进别的对话），告诉它自己的记忆在哪（#616）。
+    这里的记忆跟着当前目录走，它平时记下的东西不混进来，要用时自己去读。"""
+    home = agents.cwd(a)
+    if os.path.realpath(path) == os.path.realpath(home):
+        return ""
+    if (a.get("base") or "claude") == "claude":
+        where = claude_memory_dir(home)
+        if not os.path.isdir(where):
+            return ""
+    else:
+        where = home
+    return f"\n\n这次在 {path} 里干活，这里的记忆跟着这个目录。你平时自己记下的东西在 {where}，需要时去读。"
+
+
 def _app_of(v):
     """临时对话来自哪个应用（#550）：{id, name}，id 只留字母数字和 ._-、以字母数字开头，缺一样就不算。"""
     if not isinstance(v, dict):
@@ -598,6 +632,57 @@ def app_info(app_id, acct=None):
 
 def _app_id(v):
     return re.sub(r"[^\w.-]", "", str(v or ""))[:64]
+
+
+def _owner_only(acct):
+    if acct:
+        raise Problem("只有这台电脑的主人能用。")
+
+
+def appconn_list(pf, acct=None):
+    """设置里的「应用」（#616）：连接过的应用、现在开着没有、默认 Agent。"""
+    _owner_only(acct)
+    on = pf.live.online()
+    rows = []
+    for a in appconn.listing():
+        b = app_bound(a["id"])
+        rows.append(dict(a, online=a["id"] in on, tools=len((on.get(a["id"]) or {}).get("tools") or []),
+                         agent=b["id"] if b else None))
+    return {"apps": rows}
+
+
+def appconn_info(app_id, acct=None):
+    """嵌入页打开时问：这个应用连接过没有、登记的来源是什么。"""
+    _owner_only(acct)
+    a = appconn.get(app_id)
+    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin")}
+
+
+def appconn_connect(b, acct=None):
+    _owner_only(acct)
+    a = appconn.connect(b.get("id"), b.get("name"), b.get("origin"))
+    return {"app": a, "back": appconn.clean_back(b.get("back")) or None}
+
+
+def appconn_disconnect(pf, app_id, acct=None):
+    _owner_only(acct)
+    aid = appconn.disconnect(app_id)
+    pf.live.drop(aid)
+    m = dict(registry.global_config().get("app_agents") or {})
+    if m.pop(aid, None):
+        registry.set_global(app_agents=m or None)
+    return {}
+
+
+def appconn_tools(pf, b, headers, acct=None):
+    """嵌入页登记应用的工具。本机来的要先连接过；经总控来的由总控管连接。"""
+    _owner_only(acct)
+    aid = appconn.clean_id(b.get("app"))
+    if not headers.get("X-From-Peer"):
+        if not appconn.get(aid):
+            raise Problem("这个应用还没连接 ccim。")
+        appconn.touch(aid)
+    return pf.live.register(aid, b.get("name"), b.get("client"), b.get("tools") or [])
 
 
 def app_bind(app_id, agent, acct=None):
@@ -665,6 +750,7 @@ class Platform:
         self.projects = Projects(self)
         self.schedules = Schedules(self)
         self.mentions = Mentions(self)
+        self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
         skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
         from . import devpanel                # 开发页（#156）：只在跑开发版的电脑上有
@@ -1253,6 +1339,7 @@ class Platform:
                 key += "|app:" + app["id"]
             os.makedirs(path, exist_ok=True)
             note = "\n\n" + APP_NOTE.format(app=app.get("name") or "应用") + m["app_note"] if m.get("app_note") else ""
+            note += own_memory_note(a, path)
             entry = {"agent": None if a.get("base") == "claude" else a.get("base"), "model": a.get("model"),
                      "effort": a.get("effort"), "role": (a.get("role") or "") + opc.note_for(self, a["id"]) + note,
                      "chrome": a.get("chrome") and not viewer,
@@ -1296,24 +1383,28 @@ class Platform:
         if account:                           # 共享电脑上访客开的对话（#154）
             rec["account"] = account
         t = temp or {}
-        app = None if agent or account else _app_of(t.get("app"))
-        bound = app and t.get("bound") is not False and app_bound(app["id"])
+        app = None if account else _app_of(t.get("app"))
+        bound = app and not agent and t.get("bound") is not False and app_bound(app["id"])
         if bound:                             # 应用绑定了 Agent（#574）：就是这个 Agent 的对话，应用说明照样带上
             agent = bound["id"]
+        if app and agent:                     # 应用里选了某个 Agent（#616）也一样记下来源和说明
             rec["app"] = app
             note = str(t.get("note") or "").strip()
             if note:
                 rec["app_note"] = note[:APP_NOTE_MAX]
+        d = (t.get("dir") or "").strip()
+        if d:
+            d = os.path.realpath(os.path.expanduser(d))
+            if not os.path.isdir(d):
+                raise Problem("找不到这个文件夹。")
         if agent:
-            if not agents.get(agent):
+            a = agents.get(agent)
+            if not a:
                 raise Problem("找不到这个 Agent。")
             rec["agent"] = agent
+            if d and not account and d != os.path.realpath(agents.cwd(a)):   # 用这个 Agent 在别的目录干活（#616）
+                rec["cwd"] = d
         else:
-            d = (t.get("dir") or "").strip()
-            if d:
-                d = os.path.realpath(os.path.expanduser(d))
-                if not os.path.isdir(d):
-                    raise Problem("找不到这个文件夹。")
             rec["temp"] = {"base": t.get("base") if t.get("base") in registry.BASES else "claude", "dir": d or None,
                            "model": t.get("model") or None, "effort": t.get("effort") or None}
             if app:                           # 本机别的应用开的（#550）：记下是谁，应用说明接在系统提示后面
@@ -2513,6 +2604,13 @@ class Platform:
         """出现在「对话」列表里的：和 Agent 的对话在 Agent 页里列（走 /api/agent），不算在这里。"""
         return not (t[2] if t[2] is not None else t[3]).get("agent")
 
+    def _blank_app(self, t):
+        """应用开的、还没说过话的对话（#616）：不进「对话」列表和 Agent 页，免得应用每开一次就多一条空的。"""
+        m = t[2]
+        if m is None or m.get("busy") or not ((m.get("temp") or {}).get("app") or m.get("app")):
+            return False
+        return self.channel.logs.empty(t[1])
+
     def _joined(self, acct):
         """被拉进别人群里的对话（#419）：和 Agent 的也列在「对话」里（那个 Agent 不在自己的 Agent 页）。"""
         who = people.me(acct)
@@ -2523,7 +2621,7 @@ class Platform:
         （分叉出来的挂在它下面）。另外给列表里更早的、已归档的各有多少，和翻下一页从哪开始。"""
         tops = self._tops(share.chat_filter(self, acct))
         joined = self._joined(acct)
-        listed = [t for t in tops if self._listed(t) or t[1] in joined]
+        listed = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
         live = [t for t in listed if not self._archived(t)]
         keep = {t[1] for t in live[:CHAT_PAGE]} | {t[1] for t in tops if self._hot(t)}
         byid = {t[1]: t for t in tops}
@@ -2563,7 +2661,7 @@ class Platform:
             return {"rows": [self._row(t) for t in tops if t[2] is not None and t[2].get("agent") and t[2].get("members")
                              and not self._archived(t)], "next": None}
         joined = self._joined(acct)
-        tops = [t for t in tops if self._listed(t) or t[1] in joined]
+        tops = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
         if q:
             words = q.lower().split()
             hit = [t for t in tops if all(w in self._text(t) for w in words)]
@@ -3622,7 +3720,7 @@ def _handler(pf):
                 if not self._host_ok():
                     return self._send(403, b"forbidden", "text/plain")
                 code, data, h = page_reply(self.headers, q)
-                return self._send(code, data, "text/html; charset=utf-8", h)
+                return self._send(code, data, "text/html; charset=utf-8", {**h, **frame_headers(appconn.origins() if q.get("embed") == "app" else [])})
             if u.path in STATIC:
                 if not self._host_ok():
                     return self._send(403, b"forbidden", "text/plain")
@@ -3671,6 +3769,8 @@ def _handler(pf):
                 "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v")),
                 "/api/apps": lambda: {"apps": apps_mod.listing()},
                 "/api/appagent": lambda: app_info(q.get("app", ""), acct),
+                "/api/appconn": lambda: appconn_list(pf, acct),
+                "/api/appconn/info": lambda: appconn_info(q.get("app", ""), acct),
                 "/api/app": lambda: apps_mod.page(q.get("id", "")),
                 "/api/app/sig": lambda: {"sig": apps_mod.data_sig(q.get("id", "")), "psig": apps_mod.page_sig(q.get("id", ""))},
                 "/api/app/query": lambda: {"rows": apps_mod.query(q.get("id", ""), q.get("coll", ""), q.get("q", ""))} if not q.get("rid")
@@ -3750,6 +3850,12 @@ def _handler(pf):
             routes = {
                 "/api/chat/new": lambda: _new_reply(pf, pf.call(pf.new_chat, agent=b("agent"), temp=b("temp"), account=acct)),
                 "/api/appagent/bind": lambda: app_bind(b("app"), b("agent"), acct),
+                "/api/appconn/connect": lambda: appconn_connect(body or {}, acct),
+                "/api/appconn/disconnect": lambda: appconn_disconnect(pf, b("id"), acct),
+                "/api/appconn/tools": lambda: appconn_tools(pf, body or {}, self.headers, acct),
+                "/api/appconn/ping": lambda: (_owner_only(acct), pf.live.ping(b("app"), b("client")))[1],
+                "/api/appconn/bye": lambda: (_owner_only(acct), pf.live.bye(b("app"), b("client")))[1],
+                "/api/appconn/result": lambda: (_owner_only(acct), pf.live.result(b("call"), b("ok"), b("result") if b("ok") else (b("error") or "出错了")))[1],
                 "/api/chat/send": lambda: send(pf, b("id"), b("text") or "", b("files") or [], b("ctx"), b("refs"), acct,
                                                bool(b("call")), b("at") or [], b("from_chat")),
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},
@@ -4283,6 +4389,8 @@ def _agent_chats(pf, aid):
             if c.get("dispatched_from") and (chats.get(c["dispatched_from"]) or {}).get("agent") == aid \
                     and not (chats.get(c["dispatched_from"]) or {}).get("mention_of"):
                 rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面
+            continue
+        if pf._blank_app(("", cid, c, None)):
             continue
         v = pf.chat_view(cid)
         if c.get("mention_of"):               # 子对话自己改过名的用自己的名字（#409 第二轮），没改过的用群名

@@ -1546,8 +1546,36 @@ html.embed .msg-acts button svg{width:14px;height:14px}
 html.embed .msg-time{height:24px;font-size:11.5px}
 html.embed .send{width:30px;height:30px;border-radius:50%}
 .pk-empty{padding:0 24px 12px;flex:none}
-.app-who{display:inline-flex;align-items:center;gap:6px;margin:-6px 0 14px;padding:4px 10px 4px 6px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--ink-2);background:var(--panel)}
-.app-who:hover{border-color:var(--qing);color:var(--ink)} .app-who svg{width:12px;height:12px;color:var(--faint)}
+.box .bar .chip.who{gap:6px;padding-left:8px;max-width:150px}
+/* 应用的侧栏窄（300～420）：选项不横向滚动藏起来，放不下就换到第二行，语音和发送贴在右下 */
+html.embed .box .bar{align-items:flex-end}
+html.embed .box .bar .opts{gap:4px}
+html.embed .box .bar .chip{padding:5px 10px;font-size:12.5px}
+html.embed #box .bar{padding:6px 8px 8px 8px;gap:4px}
+html.embed #box .bar .opts>.icon-btn{width:28px;height:28px}
+html.embed #box .bar .chip{padding:5px 8px}
+html.embed #box .bar .mfx .chip+.chip{padding-left:8px}
+html.embed #box .ctx-ring{width:26px}
+/* 窄屏时菜单会变成贴底的面板，嵌在电脑上的应用里（用鼠标）还是在输入框上方弹出，不盖住输入框 */
+@media (hover:hover) and (max-width:760px){
+  html.embed .pop.in-box{top:auto!important;bottom:calc(100% + 6px)!important;max-height:var(--room,60vh)!important;border-radius:16px;padding:6px;box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06)}
+  html.embed .pop.in-box button{padding:9px 12px}
+}
+/* 模型和思考深度并成一颗胶囊，中间一道细线 */
+html.embed .box .bar .mfx{gap:0;background:#fff;border-radius:999px}
+html.embed .box .bar .mfx .chip{background:none!important}
+html.embed .box .bar .mfx .chip+.chip{padding-left:9px;position:relative}
+html.embed .box .bar .mfx .chip+.chip::before{display:block;content:"";position:absolute;left:0;top:7px;bottom:7px;width:1px;background:var(--line-strong);margin:0}
+html.embed.pk-dark .box .bar .mfx{background:var(--raise)}
+html.embed .box .bar .mfx .chip:hover{background:none;filter:none}
+html.embed .box .bar .mfx:has(.chip:hover){background:#F7F5F1}
+html.embed.pk-dark .box .bar .mfx:has(.chip:hover){background:var(--hover)}
+html.embed .box .bar .chip[hidden]{display:none}
+html.embed .box .bar .opts{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none;row-gap:6px;padding-right:0;flex:1;min-width:0}
+.box .bar .chip.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.box .bar .chip.who .seal{width:18px;height:18px;border-radius:50%;font-size:9px;flex:none}
+.pk-empty h3:has(.seal){display:flex;align-items:center;gap:10px}
+.pk-empty h3 .seal{width:28px;height:28px;border-radius:9px;flex:none}
 .app-guide{margin:auto;max-width:320px;padding:24px;text-align:left}
 .app-guide h3{font:600 19px/1.4 var(--song);margin:0 0 8px;color:var(--ink)} .app-guide p{color:var(--muted);font-size:13.5px;line-height:1.7;margin:0 0 16px}
 .app-guide .row{display:flex;gap:8px;flex-wrap:wrap}
@@ -3200,13 +3228,76 @@ html.embed .mfx .chip{background:#fff;border-radius:999px;padding:5px 11px;font-
 html.embed .mfx .chip+.chip::before{display:none}
 html.embed .bar .icon-btn{width:32px;height:32px;border-radius:50%}
 html.embed .send{width:36px;height:36px}
-/* 深色（应用里切到深色、助理跟着外面的深色）：新视觉里写死的浅色在这里换回深色变量 */
-html.embed.pk-dark,html.embed.pk-dark body,html.embed.pk-dark .app .main{background:var(--panel)}
-html.embed.pk-dark .box,html.embed.pk-dark .steps{background:var(--sunk)}
-html.embed.pk-dark .mfx .chip{background:var(--panel)}
-html.embed.pk-dark .msg.me .bubble{background:var(--qing-soft);color:var(--ink)}
-html.embed.pk-dark .send{background:var(--qing);color:#fff}
-html.embed.pk-dark code.fp{background:var(--sunk)}
+/* 嵌着时的深色（应用切到深色、助理跟着外面的深色，#616 第三轮）：
+   一套颜色变量，层次从页面往上一层比一层亮：页面 --pg（应用可以把自己的底色交过来）→ 输入框、步骤条 --sunk → 胶囊、引用卡片 --raise → 悬停 --hover；
+   文字三级 --ink / --muted / --faint。新视觉里写死浅色的地方在下面逐个换成这些变量 */
+html.embed.pk-dark{
+  --pg:#1e1e1e;
+  --paper:var(--pg); --panel:var(--pg);
+  --sunk:color-mix(in srgb,var(--pg),#fff 6%);
+  --raise:color-mix(in srgb,var(--pg),#fff 11%);
+  --hover:color-mix(in srgb,var(--pg),#fff 16%);
+  --line:color-mix(in srgb,var(--pg),#fff 10%); --line-strong:color-mix(in srgb,var(--pg),#fff 17%);
+  --ink:#dcddde; --ink-2:#c3c5c8; --muted:#9a9ca0; --faint:#6e7176;
+  --qing:#dcddde; --qing-soft:var(--raise); --on-ink:var(--pg);
+  --link:#8fb5ea; --track:color-mix(in srgb,var(--pg),#fff 14%); --dot:#4a4a4a;
+  --ok:#62c08a; --bad:#ef8b7a; --zhu:#ef8b7a; --warn:#d8b451; --huang:#e2be5c;
+  --ck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e1e1e' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  color:var(--ink);color-scheme:dark}
+html.embed.pk-dark,html.embed.pk-dark body,html.embed.pk-dark .app .main{background:var(--pg)}
+html.embed.pk-dark ::selection{background:color-mix(in srgb,var(--link),transparent 60%)}
+/* 输入框：比页面亮一层；底下的胶囊再亮一层 */
+html.embed.pk-dark .box,html.embed.pk-dark .box:focus-within{background:var(--sunk)}
+html.embed.pk-dark .box:focus-within{box-shadow:0 0 0 1.5px var(--line-strong)}
+html.embed.pk-dark .box textarea{color:var(--ink)}
+html.embed.pk-dark .box .bar .chip,html.embed.pk-dark .mfx .chip{background:var(--raise);color:var(--ink)}
+html.embed.pk-dark .box .bar .chip:hover{filter:none;background:var(--hover)}
+html.embed.pk-dark .box .bar .chip.perm-ask{background:#3a3220;color:#e8cd7a}
+html.embed.pk-dark .box .bar .chip.perm-free{background:#3d2622;color:#f09a88}
+html.embed.pk-dark .box .bar .opts>.icon-btn,html.embed.pk-dark .box .voice .icon-btn,html.embed.pk-dark .bar .at-btn{color:var(--muted)}
+html.embed.pk-dark .box .bar .opts>.icon-btn:hover,html.embed.pk-dark .box .voice .icon-btn:hover{background:var(--raise);color:var(--ink)}
+html.embed.pk-dark .send{background:var(--ink);color:var(--pg)}
+html.embed.pk-dark .send:disabled{background:var(--raise);color:var(--faint)}
+html.embed.pk-dark .send.stop{background:var(--ink);color:var(--pg)}
+html.embed.pk-dark .box .quote.in-box,html.embed.pk-dark .box .rcpt .at{background:var(--raise);color:var(--ink);box-shadow:none}
+/* 消息：自己的是亮一层的气泡，回答正文、行内代码、代码块、链接 */
+html.embed.pk-dark .msg.me .bubble{background:var(--raise);color:var(--ink)}
+html.embed.pk-dark .msg.me .bubble .bq{border-left-color:var(--line-strong);color:var(--muted)}
+html.embed.pk-dark .msg.me .bubble a{color:var(--link)}
+html.embed.pk-dark .bubble .at{background:var(--hover)}
+html.embed.pk-dark .answer code,html.embed.pk-dark code.fp{background:var(--raise);border-color:var(--line-strong);color:var(--ink)}
+html.embed.pk-dark .answer pre{background:color-mix(in srgb,var(--pg),#000 25%);color:#e4e5e7;border:1px solid var(--line)}
+html.embed.pk-dark .answer pre code{background:none;border:0}
+html.embed.pk-dark .answer a{color:var(--link);text-decoration-color:color-mix(in srgb,var(--link),transparent 55%)}
+html.embed.pk-dark .answer blockquote{border-left-color:var(--line-strong);color:var(--ink-2)}
+html.embed.pk-dark .answer th,html.embed.pk-dark .answer td{border-color:var(--line-strong)}
+html.embed.pk-dark .answer th{background:var(--sunk)}
+/* 做了 N 步、审批卡片 */
+html.embed.pk-dark .steps{background:var(--sunk)}
+html.embed.pk-dark .steps:not(.bg)>button:not(:has(.spin))::before{background:var(--ink) var(--ck) center/11px no-repeat}
+html.embed.pk-dark .approve{background:#2c2819;border-color:#4d4322}
+html.embed.pk-dark .approve pre{background:var(--pg);border-color:var(--line-strong);color:var(--ink)}
+/* 菜单、弹窗、轻提示、按钮、键帽 */
+html.embed.pk-dark .pop{background:var(--sunk);border-color:var(--line-strong);box-shadow:0 18px 44px -14px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.3)}
+html.embed.pk-dark .pop button:hover,html.embed.pk-dark .pop a:hover,html.embed.pk-dark .pop.slash button.on,
+html.embed.pk-dark .pop button[aria-selected="true"],html.embed.pk-dark .pop button:has(>.ck){background:var(--raise)}
+html.embed.pk-dark .pop button .ck{background:var(--ink) var(--ck) center/11px no-repeat}
+html.embed.pk-dark .pop button[disabled]{opacity:.45}
+html.embed.pk-dark .dialog{background:var(--sunk);box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
+html.embed.pk-dark .scrim{background:rgba(0,0,0,.55)}
+html.embed.pk-dark .toast{background:var(--ink);color:var(--pg)}
+html.embed.pk-dark .btn{background:var(--raise);border-color:var(--line-strong);box-shadow:none;color:var(--ink)}
+html.embed.pk-dark .btn:hover{background:var(--hover);border-color:var(--line-strong)}
+html.embed.pk-dark .btn.primary,html.embed.pk-dark .dialog footer .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--pg)}
+html.embed.pk-dark .btn.primary:hover{background:#fff}
+html.embed.pk-dark .input,html.embed.pk-dark .textarea,html.embed.pk-dark .select{background:var(--pg);border-color:var(--line-strong);color:var(--ink)}
+html.embed.pk-dark .input:focus,html.embed.pk-dark .textarea:focus,html.embed.pk-dark .select[aria-expanded="true"]{border-color:var(--muted);box-shadow:0 0 0 3px var(--raise)}
+html.embed.pk-dark .seg{background:var(--pg)} html.embed.pk-dark .seg button.on{background:var(--raise);color:var(--ink)}
+html.embed.pk-dark .sw{background:var(--hover)} html.embed.pk-dark .sw.on{background:var(--ink)} html.embed.pk-dark .sw.on::after{background:var(--pg)}
+html.embed.pk-dark .kbd{background:var(--raise);border-color:var(--line-strong);color:var(--ink-2)}
+html.embed.pk-dark .notice{background:#352e17;color:#e8d08a}
+html.embed.pk-dark .pk-empty.side .pk-ic{background:var(--raise);border-color:var(--line-strong)}
+html.embed.pk-dark *{scrollbar-color:var(--hover) transparent}
 @media (max-width:760px){
   .td-wrap{padding:0 12px 12px;gap:10px}
   .main:has(>.tdb),.main:has(>.desk){background:transparent}
@@ -5737,6 +5828,7 @@ function drawChat(){
           <button class="icon-btn" aria-label="添加" title="添加" onclick="embedAdd(event)">${ICON.plus}</button>
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
           ${c.readonly || (c.members || []).length ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
+          ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button>` : ""}
           <span class="mfx"><button class="chip" id="chip-model" onclick="chatModel(event)"></button><button class="chip" id="chip-effort" onclick="chatEffort(event)"></button></span>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>` : `
           <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
@@ -5787,6 +5879,7 @@ function drawComposerState(){
   $("#chip-effort").innerHTML = EMBED ? `${esc(c.effort || "默认")}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
     : `<span class="cl">思考</span><span class="cv">${esc(c.effort || "默认")}</span>${ICON.down}`;
   drawPerm(c);
+  if (EMBED_APP) appWhoDraw(c);
   drawCtxRing(c);
   const s = $("#send");
   s.className = "send" + (c.busy ? " stop" : "");
@@ -13266,7 +13359,14 @@ function appGoConnect(){
   appSay("need_connect", {url});          // 应用可以自己用系统浏览器打开
   if (!(APP.init && APP.init.opens_links)) window.open(url, "_blank");
 }
-function appTheme(t){ if (t === "dark" || t === "light") document.documentElement.classList.toggle("pk-dark", t === "dark"); }
+function appTheme(t, bg){
+  const h = document.documentElement;
+  if (t === "dark" || t === "light") h.classList.toggle("pk-dark", t === "dark");
+  if (bg !== undefined) {                 // 应用的底色（深色时整页跟它一样，各层在它上面逐层提亮）
+    const ok = typeof bg === "string" && /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\))$/.test(bg.trim());
+    if (ok) h.style.setProperty("--pg", bg.trim()); else h.style.removeProperty("--pg");
+  }
+}
 function appCfg(){
   const u = new URLSearchParams(location.search), i = APP.init || {}, g = k => String(i[k] || u.get(k) || "").trim();
   return {app: g("app"), name: g("name"), dir: g("dir"), agent: g("agent"), base: g("base"), chat: g("chat"), note: String(i.note || "").trim()};
@@ -13276,7 +13376,7 @@ async function appCreate(){
   if (c.app) temp.app = {id: c.app, name: c.name || c.app};
   if (c.dir) temp.dir = c.dir;
   if (c.note) temp.note = c.note;
-  if (c.base) temp.base = c.base;
+  if (APP.base || c.base) temp.base = APP.base || c.base;
   const agent = APP.pick !== undefined ? APP.pick : c.agent;   // 在面板里换过 Agent 的用换的（空的是临时对话）
   if (APP.pick === "") temp.bound = false;
   return (await api("/api/chat/new", {agent: agent || undefined, temp})).id;
@@ -13351,24 +13451,41 @@ function appTurnDone(){                   // 一轮做完：告诉应用这一�
   }, 400);
 }
 function appEmpty(){
-  const a = detail && detail.agent ? agentOf(detail.agent) : null;
-  return `<div class="pk-empty"><h3>有什么要做的</h3><button class="app-who" onclick="appAgentMenu(event)" aria-haspopup="listbox">${a ? seal(a, "sm", false) : ""}<span>${esc(a ? a.name : "临时对话")}</span>${ICON.down}</button></div>`;
+  const a = detail && detail.agent ? agentOf(detail.agent) : null;   // 用 Agent 开的：标题就是它
+  return `<div class="pk-empty"><h3>${a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>` : "有什么要做的"}</h3></div>`;
 }
 function appAgents(){                     // 这台电脑上的 Agent，这个应用里建的排前面
   const app = appCfg().app;
   return (S.agents || []).filter(a => !a.shared && (a.machine || S.me) === S.me)
     .sort((x, y) => ((y.app || {}).id === app ? 1 : 0) - ((x.app || {}).id === app ? 1 : 0));
 }
-function appAgentMenu(e){
-  const cur = detail && detail.agent || "";
-  const row = (id, label, desc, a) => `<button role="option" aria-selected="${cur === id}" data-a="${esc(id)}">${a ? seal(a, "sm", false) : ""}<span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span>${cur === id ? `<span class="ck">✓</span>` : ""}</button>`;
-  const pp = pop(e, `<div class="sec">用哪个 Agent</div>` + row("", "临时对话", "不带角色说明和记忆") +
-    appAgents().map(a => row(a.id, a.name, a.app ? `${a.app.name} · ${BASE[a.base || "claude"]}` : BASE[a.base || "claude"], a)).join("") +
-    `<button data-new="1">${ICON.plus}<span><div>新建 Agent</div></span></button>`, true);
-  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.a === cur) return; APP.pick = b.dataset.a; appNew(); });
-  pp.querySelector("[data-new]").onclick = () => { const c = appCfg(); quickAgent({title: "新建 Agent", machine: S.me, ok: "新建",
-    fields: {app: {id: c.app, name: c.name || c.app}},
-    done: async id => { closeDialog(); APP.pick = id; await appNew(); }}); };
+// 「用谁」（#616 第三轮）：和网页新建对话一样能选底座（临时对话），也能选这台电脑上的 Agent；
+// 换了就开一个新对话（底座之间会话不通用），还没开口的那个不进列表
+function appWhoDraw(c){
+  const el = $("#chip-who"); if (!el) return;
+  const empty = !(c.log || []).some(r => r.type === "user" || r.type === "answer") && !c.busy;
+  el.hidden = !empty;
+  if (!empty) return;
+  const a = c.agent ? agentOf(c.agent) : null;
+  el.innerHTML = a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>${ICON.down}` : `<span>${esc(BASE[c.base || "claude"] || c.base)}</span>${ICON.down}`;
+  el.title = "用哪个 Agent";
+}
+function appWhoMenu(e){
+  const c = detail || {}, curA = c.agent || "", curB = curA ? "" : (c.base || "claude");
+  const info = (S.machine_info || {})[S.me] || {}, hasCodex = info.codex ?? S.codex;
+  const ck = on => on ? `<span class="ck">✓</span>` : "";
+  const bases = basesOf(S.me).map(b => {
+    const off = b === "codex" && !hasCodex;
+    return `<button role="option" aria-selected="${curB === b}" data-b="${b}" ${off ? "disabled" : ""}><span><div>${esc(BASE[b])}</div><div class="desc">${off ? "这台电脑上还没装" : esc(BASE_DESC[b] || "")}</div></span>${ck(curB === b)}</button>`;
+  }).join("");
+  const agents = appAgents().map(a => `<button role="option" aria-selected="${curA === a.id}" data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(a.app ? `${a.app.name} · ${BASE[a.base || "claude"]}` : BASE[a.base || "claude"])}</div></span>${ck(curA === a.id)}</button>`).join("");
+  const pp = pop(e, `<div class="sec">临时对话</div>${bases}<div class="sec">Agent</div>${agents}<button data-new="1">${ICON.plus}<span><div>新建 Agent</div></span></button>`);
+  pp.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.b === curB) return; APP.pick = ""; APP.base = b.dataset.b; appNew(); });
+  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.a === curA) return; APP.pick = b.dataset.a; APP.base = ""; appNew(); });
+  pp.querySelector("[data-new]").onclick = () => { closePop(); const cf = appCfg(); quickAgent({title: "新建 Agent", machine: S.me, ok: "新建",
+    fields: {app: {id: cf.app, name: cf.name || cf.app}},
+    done: async id => { closeDialog(); APP.pick = id; APP.base = ""; await appNew(); }}); };
+  popKeys(pp);
 }
 if (EMBED_APP) {
   addEventListener("message", e => {
@@ -13379,14 +13496,14 @@ if (EMBED_APP) {
     if (APP.origin && e.origin !== APP.origin) return;
     appMsg(m, e.origin);
   });
-  appTheme(new URLSearchParams(location.search).get("theme"));
+  { const u = new URLSearchParams(location.search); appTheme(u.get("theme"), u.get("bg") || undefined); }
 }
 function appMsg(m, from){
-    if (m.type === "init") { if (!APP.init) { APP.init = m; APP.initFrom = from; } appTheme(m.theme); APP.waiters.splice(0).forEach(f => f()); }
+    if (m.type === "init") { if (!APP.init) { APP.init = m; APP.initFrom = from; } appTheme(m.theme, m.bg); APP.waiters.splice(0).forEach(f => f()); }
     else if (m.type === "tools") { APP.tools = Array.isArray(m.tools) ? m.tools : []; appRegister(); }
     else if (m.type === "result") appResult(m);
     else if (m.type === "insert") appInsert(m);
-    else if (m.type === "theme") appTheme(m.theme);
+    else if (m.type === "theme") appTheme(m.theme, m.bg);
     else if (m.type === "new") { if (booted) appNew(); }
     else if (m.type === "open" && m.chat) { if (booted) appShow(String(m.chat)); }
 }

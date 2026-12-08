@@ -854,6 +854,7 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 /* 群聊 */
 #main{position:relative}
 #main.with-panel .thread,#main.with-panel .composer,#main.with-panel .notice{margin-right:300px}
+#main.with-panel .composer{width:calc(100% - 300px);margin-right:calc(300px + max(0px,(100% - 300px - 760px) / 2))}   /* 只有左边距是 auto 时会贴着面板靠右；右边也补上一半余量，和消息列一样居中 */
 .gpanel{position:absolute;right:0;top:var(--head-h,65px);bottom:0;width:300px;border-left:1px solid var(--line);background:var(--panel);padding:16px 18px;overflow:auto;z-index:2}
 .gpanel .gp-top{display:flex;align-items:center;justify-content:space-between;margin:-6px -6px 10px 0}
 .gpanel .gp-top b{font:600 15px var(--song)}
@@ -870,7 +871,7 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .minis .seal{width:16px;height:16px;border-radius:4px;font-size:8px;padding:1px;box-shadow:0 0 0 1.5px var(--paper)}
 .minis .seal.one{font-size:9px}
 .minis .seal+.seal{margin-left:-4px}
-@media (max-width:1100px){#main.with-panel .thread,#main.with-panel .composer{margin-right:0}.gpanel{box-shadow:-8px 0 30px rgba(29,34,43,.14)}}
+@media (max-width:1100px){#main.with-panel .thread,#main.with-panel .composer{margin-right:0}#main.with-panel .composer{width:100%}.gpanel{box-shadow:-8px 0 30px rgba(29,34,43,.14)}}
 /* 卡片总览：Agent、项目（不要中间那一列） */
 .app.cards,.app.cards.list-off{grid-template-columns:76px 1fr}
 .app.cards .list{display:none!important}

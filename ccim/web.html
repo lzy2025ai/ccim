@@ -1576,6 +1576,22 @@ html.embed #box .bar>.voice,html.embed #box .bar>.ctx-ring,html.embed #box .bar>
 .app-setup .ag-list .desc{font-size:12px;color:var(--muted)}
 .app-setup p{margin:0 0 6px;color:var(--ink-2);font-size:13.5px;line-height:1.7}
 .app-setup .sub{font-size:12px;color:var(--muted);margin-top:12px}
+.app-setup .ag-new{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;color:var(--ink-2);font-weight:600}
+.app-setup .ag-new svg{width:28px;height:28px;padding:6px;border-radius:8px;border:1px dashed var(--line-strong);box-sizing:border-box;flex:none}
+.app-setup .ag-new:hover{background:var(--hover,#F2EFE9);color:var(--ink)}
+.app-setup .ag-list .ag .ck{visibility:hidden;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:var(--ink);color:var(--panel)}
+.app-setup .ag-list .ag[aria-selected="true"]{background:var(--sunk)}
+.app-setup .ag-list .ag[aria-selected="true"] .ck{visibility:visible}
+html.embed.pk-dark .app-setup .ag-list .ag[aria-selected="true"]{background:var(--raise)}
+html.embed.pk-dark .app-setup .ag-new:hover{background:var(--hover)}
+.dialog footer .btn:disabled{opacity:.4;cursor:default}
+/* 空对话的欢迎块：消息区正中，和输入框分开 */
+html.embed .thread:has(>.app-welcome)::before{flex:0 0 0}
+.app-welcome>.seal{width:52px;height:52px;border-radius:16px;font-size:20px;margin-bottom:14px}
+.app-welcome h3{margin:0 0 6px}
+.app-welcome p{max-width:300px;line-height:1.6}
+.app-welcome .app-hint{justify-content:center;margin-top:18px}
+html.embed.pk-dark .app-welcome .pk-ic{color:var(--ink)}
 .app-setup .ag-q{margin:6px 0 2px}
 html.embed .app-setup .ag-q,html.embed.pk-dark .app-setup .ag-q{background:var(--sunk);border:1px solid var(--line-strong)}
 html.embed .app-setup .ag-q:focus,html.embed.pk-dark .app-setup .ag-q:focus{box-shadow:none;border-color:var(--muted);outline:0}
@@ -3335,7 +3351,7 @@ html.embed.pk-dark .btn:hover{background:var(--hover);border-color:var(--line-st
 html.embed.pk-dark .btn.primary,html.embed.pk-dark .dialog footer .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--pg)}
 html.embed.pk-dark .btn.primary:hover{background:#fff}
 html.embed.pk-dark .input,html.embed.pk-dark .textarea,html.embed.pk-dark .select{background:var(--pg);border-color:var(--line-strong);color:var(--ink)}
-html.embed.pk-dark .input:focus,html.embed.pk-dark .textarea:focus,html.embed.pk-dark .select[aria-expanded="true"]{border-color:var(--muted);box-shadow:0 0 0 3px var(--raise)}
+html.embed.pk-dark .input:focus,html.embed.pk-dark .textarea:focus,html.embed.pk-dark .select[aria-expanded="true"]{border-color:var(--muted);box-shadow:none;outline:0}
 html.embed.pk-dark .seg{background:var(--pg)} html.embed.pk-dark .seg button.on{background:var(--raise);color:var(--ink)}
 html.embed.pk-dark .sw{background:var(--hover)} html.embed.pk-dark .sw.on{background:var(--ink)} html.embed.pk-dark .sw.on::after{background:var(--pg)}
 html.embed.pk-dark .kbd{background:var(--raise);border-color:var(--line-strong);color:var(--ink-2)}
@@ -3351,6 +3367,8 @@ html.embed-app .app,html.embed-app .app.list-off,html.embed-app .app.cards,html.
 .app-bar button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:7px;font-size:12.5px;color:var(--muted);flex:none}
 .app-bar button:hover,.app-bar button[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
 .app-bar button svg{width:15px;height:15px}
+@keyframes appfade{from{opacity:0;transform:translateY(4px)}}
+#thread.app-fade{animation:appfade .2s ease-out}
 .app-bar button:disabled{opacity:.45;cursor:default;background:none;color:var(--muted)}
 .pop.hist-pop{width:min(340px,calc(100vw - 16px));max-height:min(440px,calc(100vh - 60px))}
 .pop.hist-pop button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px}
@@ -13542,7 +13560,8 @@ function appResult(m){
   const ok = m.ok !== false && m.error === undefined;
   api0("/api/appconn/result", {call: id, ok, result: ok ? (m.result ?? "") : undefined, error: ok ? undefined : String(m.error || "出错了")}, machine).catch(() => {});
 }
-function appShow(id){
+function appShow(id){                    // 原地换成另一个对话：不先清空成「加载中」，内容到了直接换、淡入（#616）
+  quietOpen = id; APP.fade = true;
   EMBED_HASH = `#/chats/${encodeURIComponent(id)}`;
   if (location.hash === EMBED_HASH) route(); else location.hash = EMBED_HASH;
   appAt(id);
@@ -13574,9 +13593,13 @@ function appTurnDone(){                   // 一轮做完：告诉应用这一�
     appSay("turn_done", {chat: id, changed});
   }, 400);
 }
-function appEmpty(){
-  const a = detail && detail.agent ? agentOf(detail.agent) : null;   // 用 Agent 开的：标题就是它
-  return `<div class="pk-empty"><h3>${a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>` : "有什么要做的"}</h3>${a ? "" : appHint()}</div>`;
+function appEmpty(){                      // 空对话：消息区正中一块，大头像、名字、一句说明（Agent 角色说明的第一句；临时对话是底座说明）
+  const c = detail || {}, a = c.agent ? agentOf(c.agent) : null, b = c.base || "claude";
+  const bi = appBases().find(x => x.id === b);
+  const first = t => { const v = String(t || "").replace(/\s+/g, " ").trim(); const m = v.match(/^.+?[。！？!?](?=.)/); return (m ? m[0] : v).slice(0, 80); };
+  const title = a ? a.name : (bi ? bi.name : BASE[b] || b);
+  const line = a ? (first(a.role) || appAgentDesc(a)) : (bi ? bi.desc : BASE_DESC[b] || "");
+  return `<div class="pk-empty side app-welcome">${a ? seal(a, "", false) : `<span class="pk-ic">${ICON.chat}</span>`}<h3>${esc(title)}</h3>${line ? `<p>${esc(line)}</p>` : ""}${a ? "" : appHint()}</div>`;
 }
 // ---- 临时对话 / 专用 Agent（#616 第三轮，和 AI Browser 同一套规则）：
 // 应用可以有一个专用 Agent（/api/appagent/bind）；有的话新对话默认和它聊，也能临时换回临时对话（选底座）。
@@ -13609,25 +13632,30 @@ async function appBind(id){               // 设成这个应用的专用 Agent�
   APP.pick = id || ""; APP.base = "";
   await appNew();
 }
-function appSetup(){                      // 设 / 换专用 Agent：从已有的里选一个（多了能搜），或新建一个
-  const list = appAgents(), nm = esc(appName()), bound = appBound();
-  const row = a => `<button data-a="${esc(a.id)}" data-n="${esc((a.name || "").toLowerCase())}" aria-current="${a.id === bound}">${seal(a, "sm", false)}<span class="tx"><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span>${a.id === bound ? `<span class="ck">✓</span>` : ""}</button>`;
-  dialog(`${appName()} 的专用 Agent`, `<div class="app-setup"><p>以后在「${nm}」里打开，默认就和它聊；它会记住你在这里的习惯。随时能换回临时对话。</p>
-    ${list.length ? `<div class="sub">用已有的</div>${list.length > 6 ? `<input class="input ag-q" type="text" placeholder="按名字找" aria-label="按名字找" autocomplete="off">` : ""}
-    <div class="ag-list">${list.map(row).join("")}<div class="none" hidden>没有叫这个名字的</div></div>` : ""}</div>`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="appSetupNew()">新建 Agent</button>`);
-  document.querySelectorAll(".app-setup [data-a]").forEach(b => b.onclick = () => { closeDialog(); if (b.dataset.a !== bound) appBind(b.dataset.a); });
-  const qi = document.querySelector(".app-setup .ag-q");
-  if (qi) {
-    qi.oninput = () => {
-      const w = qi.value.trim().toLowerCase(); let n = 0;
-      document.querySelectorAll(".app-setup [data-a]").forEach(b => { const hit = !w || b.dataset.n.includes(w); b.hidden = !hit; n += hit; });
-      document.querySelector(".app-setup .none").hidden = n > 0;
-    };
-    if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => qi.focus(), 50);
-  }
-  const ls = document.querySelector(".app-setup .ag-list");
-  if (ls) { const fade = () => ls.classList.toggle("more", ls.scrollTop + ls.clientHeight < ls.scrollHeight - 4); fade(); ls.addEventListener("scroll", fade); qi && qi.addEventListener("input", fade); }   // 下面还有：底部渐隐
+function appSetup(){                      // 选专用 Agent：搜索 + 列表（第一行新建），点一行是选中，「用这个」才生效
+  const list = appAgents(), bound = appBound();
+  let pick = bound && list.some(a => a.id === bound) ? bound : "";
+  const row = a => `<button class="ag" data-a="${esc(a.id)}" data-n="${esc((a.name || "").toLowerCase())}" role="option" aria-selected="${a.id === pick}">${seal(a, "sm", false)}<span class="tx"><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span><span class="ck">✓</span></button>`;
+  dialog("选专用 Agent", `<div class="app-setup"><input class="input ag-q" type="text" placeholder="按名字找" aria-label="按名字找" autocomplete="off">
+    <div class="ag-list" role="listbox" aria-label="Agent"><button class="ag-new" data-new="1">${ICON.plus}<span>新建 Agent</span></button>${list.map(row).join("")}<div class="none" hidden>没有叫这个名字的</div></div></div>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="ag-use" disabled>用这个</button>`);
+  const use = $("#ag-use"), ls = document.querySelector(".app-setup .ag-list"), qi = document.querySelector(".app-setup .ag-q");
+  const sync = () => { use.disabled = !pick || pick === bound; ls.querySelectorAll(".ag").forEach(b => b.setAttribute("aria-selected", String(b.dataset.a === pick))); };
+  ls.querySelectorAll(".ag").forEach(b => { b.onclick = () => { pick = b.dataset.a; sync(); }; b.ondblclick = () => { pick = b.dataset.a; sync(); if (!use.disabled) use.click(); }; });
+  ls.querySelector("[data-new]").onclick = () => appSetupNew();
+  use.onclick = () => { if (!pick || pick === bound) return; closeDialog(); appBind(pick); };
+  const fade = () => ls.classList.toggle("more", ls.scrollTop + ls.clientHeight < ls.scrollHeight - 4);   // 下面还有：底部渐隐
+  qi.oninput = () => {
+    const w = qi.value.trim().toLowerCase(); let n = 0;
+    ls.querySelectorAll(".ag").forEach(b => { const hit = !w || b.dataset.n.includes(w); b.hidden = !hit; n += hit; });
+    ls.querySelector(".none").hidden = n > 0; fade();
+  };
+  qi.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { const f = [...ls.querySelectorAll(".ag")].find(b => !b.hidden); if (f) { pick = f.dataset.a; sync(); } } };
+  sync(); fade(); ls.addEventListener("scroll", fade);
+  const cur = ls.querySelector(".ag[aria-selected=true]");
+  if (cur) ls.scrollTop = Math.max(0, cur.offsetTop - ls.offsetTop - (ls.clientHeight - cur.offsetHeight) / 2);   // 当前的放在列表中间，不压在底部渐隐里
+  fade();
+  if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => qi.focus(), 50);
 }
 function appSetupNew(){
   closeDialog();
@@ -13716,6 +13744,7 @@ function appMicData(m){
 // 顶上的薄栏：现在这个对话的标题，「新对话」「历史」（这个应用开过的对话）
 function appBarDraw(){
   if (!EMBED_APP || !booted) return;
+  if (APP.fade && detail && detail.id === APP.chat) { APP.fade = false; const t = $("#thread"); if (t) { t.classList.remove("app-fade"); void t.offsetWidth; t.classList.add("app-fade"); } }
   let bar = document.querySelector(".app-bar");
   if (!bar) {
     bar = document.createElement("div"); bar.className = "app-bar";

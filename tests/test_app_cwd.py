@@ -116,6 +116,21 @@ class AppCwdTests(unittest.TestCase):
         self.assertIn(cid, ids)
         self.assertEqual(self.pf.chat_view(cid)["source"], "Obsidian")
 
+    def test_app_history(self):
+        """/api/chats?app=：这个应用开过的对话（临时的、Agent 的都算），空的、别的应用的、网页的不算（#616 第四轮）"""
+        app = {"id": "obsidian", "name": "Obsidian"}
+        temp = self.pf.new_chat(temp={"app": app})
+        agent = self.pf.new_chat(agent=self.aid, temp={"app": app, "dir": self.vault})
+        blank = self.pf.new_chat(temp={"app": app})
+        other = self.pf.new_chat(temp={"app": {"id": "ai-browser", "name": "AI Browser"}})
+        plain = self.pf.new_chat(temp={})
+        for c in (temp, agent, other, plain):
+            self.pf.channel.logs.append(c, {"type": "user", "text": "你好"})
+        ids = [r["id"] for r in self.pf.chat_page(app="obsidian")["rows"]]
+        self.assertEqual(set(ids), {temp, agent})
+        self.assertNotIn(blank, ids)
+        self.assertEqual([r["id"] for r in self.pf.chat_page(app="ai-browser")["rows"]], [other])
+
 
 if __name__ == "__main__":
     unittest.main()

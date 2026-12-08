@@ -201,3 +201,21 @@ class PlatformApiTests(TmpHome):
             platform.appconn_disconnect(pf, "obsidian")
             sg.assert_called_with(app_agents=None)
         self.assertEqual(pf.live.online(), {})
+
+
+class BaseListTests(unittest.TestCase):
+    """/api/appagent 的 base_list（#616 第三轮）：装了的底座按顺序列出，带说明、能不能用、模型和思考档位，自己画界面的应用照它画。"""
+    def test_base_list(self):
+        from ccim import platform
+        st = {"claude": {"installed": True, "ready": True, "need": None},
+              "codex": {"installed": True, "ready": False, "need": "login"},
+              "dsh": {"installed": False, "ready": False, "need": "install"},
+              "kimi": {"installed": True, "ready": True, "need": None}}
+        mods = {"claude": [["opus", "Opus", "复杂任务", "x", "more"]], "codex": []}
+        rows = platform.base_list(st, mods)
+        self.assertEqual([r["id"] for r in rows], ["claude", "codex", "kimi"])   # 没装的不列，ACP 底座也在
+        c, x, k = rows
+        self.assertEqual((c["name"], c["models"], c["efforts"][0]), ("Claude Code", [["opus", "Opus", "复杂任务"]], "low"))
+        self.assertEqual((x["ready"], x["need"], x["efforts"][0]), (False, "login", "minimal"))
+        self.assertEqual((k["name"], k["models"], k["efforts"]), ("Kimi Code", [], []))
+        self.assertTrue(k["desc"])

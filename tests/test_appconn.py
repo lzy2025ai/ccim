@@ -219,3 +219,34 @@ class BaseListTests(unittest.TestCase):
         self.assertEqual((x["ready"], x["need"], x["efforts"][0]), (False, "login", "minimal"))
         self.assertEqual((k["name"], k["models"], k["efforts"]), ("Kimi Code", [], []))
         self.assertTrue(k["desc"])
+
+
+class AppInfoDefaultsTests(unittest.TestCase):
+    """/api/appagent 补默认模型、思考深度和 Agent 在不在干活（#717），自己画界面的应用不用再取整体状态。"""
+    def test_base_defaults(self):
+        from ccim import platform
+        st = {"claude": {"installed": True, "ready": True}, "codex": {"installed": True, "ready": True},
+              "kimi": {"installed": True, "ready": True}}
+        g = {"effort": "high", "codex_model": "gpt-x"}
+        with patch.object(platform.registry, "global_config", return_value=g), \
+                patch.object(platform, "_defaults", side_effect=lambda b, p: ("sonnet", "medium") if b == "claude" else ("gpt-def", "low")):
+            rows = {r["id"]: r for r in platform.base_list(st, {})}
+        self.assertEqual((rows["claude"]["default_model"], rows["claude"]["default_effort"]), ("sonnet", "high"))   # 全局设了的优先
+        self.assertEqual((rows["codex"]["default_model"], rows["codex"]["default_effort"]), ("gpt-x", "low"))
+        self.assertEqual((rows["kimi"]["default_model"], rows["kimi"]["default_effort"]), (None, None))
+
+    def test_agent_busy(self):
+        from ccim import platform
+        ags = {"a1": {"id": "a1", "name": "甲"}, "a2": {"id": "a2", "name": "乙"}, "a3": {"id": "a3", "name": "丙"}}
+
+        class PF:
+            def chats(self):
+                return {"w-1": {"agent": "a1", "busy": True}, "w-2": {"agent": "a2"}}
+        with patch.object(platform.agents, "all_agents", return_value=list(ags)), \
+                patch.object(platform.agents, "get", side_effect=ags.get), \
+                patch.object(platform, "_busy_of", side_effect=lambda a: [{"busy": True}] if a["id"] == "a3" else []), \
+                patch.object(platform, "app_bound", return_value=None), \
+                patch.object(platform.bases, "status", return_value={}), \
+                patch.object(platform, "models_now", return_value={}):
+            r = platform.app_info("obsidian", None, PF())
+        self.assertEqual({x["id"]: x["busy"] for x in r["agents"]}, {"a1": True, "a2": False, "a3": True})   # 网页对话或飞书、微信里在干活都算

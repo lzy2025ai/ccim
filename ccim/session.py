@@ -66,6 +66,23 @@ SUDO_CMD = __import__("re").compile(
     r"(?:^|[;&|(`'\"\n]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:env|command|exec|nohup|time|xargs)\s+(?:-\S+\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*)*"
     r"(?:\S*/)?(?:sudo|su|pkexec|doas|run0|sudoedit)(?=$|[\s;&|)`'\"])")
 PR_MERGE = __import__("re").compile(r"\bgh\s+pr\s+merge\b")   # 合并 ccim 的 PR 改用 ccim ship（#230）
+
+
+def _cd_target(cmd, cwd):
+    """合并命令之前最后一个生效的 `cd 目录`（&&、;、||、换行隔开，支持 ~ 和引号）；没有、解析不出就用原来的 cwd（#717）。"""
+    import re, shlex
+    d = cwd
+    for part in re.split(r"&&|\|\||;|\n", PR_MERGE.split(cmd, 1)[0]):
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            continue
+        if len(words) >= 2 and words[0] == "cd" and words[1] != "-":
+            p = os.path.expanduser(words[1])
+            d = p if os.path.isabs(p) else os.path.join(d or os.getcwd(), p)
+    return d
+
+
 PROMOTE = __import__("re").compile(r"(^|[\s;&|/(])ccim\s+promote(?![\w-])(?!.*--help)")   # 升级稳定版：先让用户确认（#146）
 # 从桌面端接过来的对话会照着之前的记录调桌面端的 SendUserFile（这里没有，报「disabled」），钩子接不到，看到就补一句（#190）
 WRONG_SEND = "SendUserFile"
@@ -1222,6 +1239,7 @@ class Chat:
             return m.group(1).strip("'\"").removeprefix("https://github.com/").rstrip("/").lower() == repo.lower()
         if repo.lower() in cmd.lower() or "ccim-issue-" in cmd or runtime.SRC in cmd:
             return True
+        cwd = _cd_target(cmd, cwd)            # 命令里先 cd 到别的目录再合并的，按那个目录算（#717）
         try:                                  # 在哪个仓库里跑的：看它的 origin
             url = subprocess.run(["git", "-C", cwd or ".", "remote", "get-url", "origin"], capture_output=True,
                                  text=True, timeout=10).stdout.strip()

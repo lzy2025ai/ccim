@@ -1576,6 +1576,19 @@ html.embed #box .bar>.voice,html.embed #box .bar>.ctx-ring,html.embed #box .bar>
 .app-setup .ag-list .desc{font-size:12px;color:var(--muted)}
 .app-setup p{margin:0 0 6px;color:var(--ink-2);font-size:13.5px;line-height:1.7}
 .app-setup .sub{font-size:12px;color:var(--muted);margin-top:12px}
+.app-setup .ag-q{margin:6px 0 2px}
+html.embed .app-setup .ag-q,html.embed.pk-dark .app-setup .ag-q{background:var(--sunk);border:1px solid var(--line-strong)}
+html.embed .app-setup .ag-q:focus,html.embed.pk-dark .app-setup .ag-q:focus{box-shadow:none;border-color:var(--muted);outline:0}
+.app-setup .ag-list.more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 40px),transparent)}
+.app-setup .ag-list{max-height:min(320px,46vh);overflow-y:auto;overscroll-behavior:contain}
+.app-setup .ag-list button[hidden]{display:none}
+.app-setup .ag-list .tx{flex:1;min-width:0}
+.app-setup .ag-list .tx div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-setup .ag-list button[aria-current="true"]{background:var(--sunk)}
+.app-setup .ag-list .ck{flex:none;margin-right:4px}
+.app-setup .none{padding:10px 8px;font-size:13px;color:var(--muted)}
+.pop.who-pop .sep{height:1px;background:var(--line);margin:4px 8px}
+html.embed.pk-dark .app-setup .ag-list button[aria-current="true"]{background:var(--raise)}
 html.embed.pk-dark .app-hint>button.go{background:var(--raise)}
 html.embed.pk-dark .app-hint>button.go:hover,html.embed.pk-dark .app-hint>button.x:hover,html.embed.pk-dark .app-setup .ag-list button:hover{background:var(--hover)}
 /* 「用谁」菜单：底座只在选中的那一项显示说明，其余一行一个，窄侧栏里能整个放下；放不下时底部渐隐 */
@@ -13596,12 +13609,25 @@ async function appBind(id){               // 设成这个应用的专用 Agent�
   APP.pick = id || ""; APP.base = "";
   await appNew();
 }
-function appSetup(){                      // 建一个专用 Agent，或从已有的里选一个
-  const list = appAgents(), nm = esc(appName());
+function appSetup(){                      // 设 / 换专用 Agent：从已有的里选一个（多了能搜），或新建一个
+  const list = appAgents(), nm = esc(appName()), bound = appBound();
+  const row = a => `<button data-a="${esc(a.id)}" data-n="${esc((a.name || "").toLowerCase())}" aria-current="${a.id === bound}">${seal(a, "sm", false)}<span class="tx"><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span>${a.id === bound ? `<span class="ck">✓</span>` : ""}</button>`;
   dialog(`${appName()} 的专用 Agent`, `<div class="app-setup"><p>以后在「${nm}」里打开，默认就和它聊；它会记住你在这里的习惯。随时能换回临时对话。</p>
-    ${list.length ? `<div class="sub">用已有的</div><div class="ag-list">${list.map(a => `<button data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span></button>`).join("")}</div>` : ""}</div>`,
+    ${list.length ? `<div class="sub">用已有的</div>${list.length > 6 ? `<input class="input ag-q" type="text" placeholder="按名字找" aria-label="按名字找" autocomplete="off">` : ""}
+    <div class="ag-list">${list.map(row).join("")}<div class="none" hidden>没有叫这个名字的</div></div>` : ""}</div>`,
     `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="appSetupNew()">新建 Agent</button>`);
-  document.querySelectorAll(".app-setup [data-a]").forEach(b => b.onclick = () => { closeDialog(); appBind(b.dataset.a); });
+  document.querySelectorAll(".app-setup [data-a]").forEach(b => b.onclick = () => { closeDialog(); if (b.dataset.a !== bound) appBind(b.dataset.a); });
+  const qi = document.querySelector(".app-setup .ag-q");
+  if (qi) {
+    qi.oninput = () => {
+      const w = qi.value.trim().toLowerCase(); let n = 0;
+      document.querySelectorAll(".app-setup [data-a]").forEach(b => { const hit = !w || b.dataset.n.includes(w); b.hidden = !hit; n += hit; });
+      document.querySelector(".app-setup .none").hidden = n > 0;
+    };
+    if (!matchMedia("(pointer: coarse)").matches) setTimeout(() => qi.focus(), 50);
+  }
+  const ls = document.querySelector(".app-setup .ag-list");
+  if (ls) { const fade = () => ls.classList.toggle("more", ls.scrollTop + ls.clientHeight < ls.scrollHeight - 4); fade(); ls.addEventListener("scroll", fade); qi && qi.addEventListener("input", fade); }   // 下面还有：底部渐隐
 }
 function appSetupNew(){
   closeDialog();
@@ -13631,20 +13657,17 @@ function appWhoMenu(e){
   const need = b => b.need === "install" ? "这台电脑上还没装" : b.need === "key" ? "还没填 Key" : "还没登录";
   const bases = appBases().map(b => `<button role="option" aria-selected="${curB === b.id}" data-b="${esc(b.id)}" ${b.ready ? "" : "disabled"}><span><div>${esc(b.name)}</div><div class="desc">${esc(b.ready ? b.desc : need(b))}</div></span>${ck(curB === b.id)}</button>`).join("");
   const item = a => `<button role="option" aria-selected="${curA === a.id}" data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span>${ck(curA === a.id)}</button>`;
-  const ba = bound ? agentOf(bound) : null, others = appAgents().filter(a => a.id !== bound);
+  const ba = bound ? agentOf(bound) : null;
   const pp = pop(e, (ba ? `<div class="sec">专用 Agent</div>${item(ba)}` : "")
-    + `<div class="sec">临时对话</div>${bases}`
-    + (others.length ? `<div class="sec">${ba ? "换成别的 Agent" : "设为专用 Agent"}</div>${others.map(item).join("")}` : "")
-    + `<button data-new="1">${ICON.plus}<span><div>新建专用 Agent</div></span></button>`
+    + `<div class="sec">临时对话</div>${bases}<div class="sep"></div>`
+    + `<button data-pick="1"><span><div>${ba ? "换专用 Agent…" : "设专用 Agent…"}</div></span></button>`
     + (ba ? `<button data-off="1"><span><div>不用专用 Agent</div></span></button>` : ""));
   pp.classList.add("who-pop");
   const fade = () => pp.classList.toggle("more", pp.scrollTop + pp.clientHeight < pp.scrollHeight - 4);   // 下面还有：底部渐隐
   fade(); pp.addEventListener("scroll", fade);
   pp.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.b === curB) return; APP.pick = ""; APP.base = b.dataset.b; appNew(); });
-  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); const id = b.dataset.a;
-    if (id === bound) { if (id !== curA) { APP.pick = id; APP.base = ""; appNew(); } return; }
-    appBind(id); });                      // 选别的 Agent：设成专用 Agent
-  pp.querySelector("[data-new]").onclick = () => { closePop(); appSetupNew(); };
+  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.a !== curA) { APP.pick = b.dataset.a; APP.base = ""; appNew(); } });   // 专用 Agent 那一项：换回和它聊
+  pp.querySelector("[data-pick]").onclick = () => { closePop(); appSetup(); };
   const off = pp.querySelector("[data-off]");
   if (off) off.onclick = () => { closePop(); appBind(""); };
   popKeys(pp);

@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from . import agents, registry
 from .peers import Server
-from . import bases, devices, docs, filesend, limits, people, perf, share, tokens, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, origin, people, perf, share, tokens, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -118,6 +118,11 @@ HELPERS = {"skills": {"title": "Skill 助手", "role": (
     "- 用户消息开头括号里是他在页面上正看着的 Skill 和文件，「这个」一般就指它。\n"
     "- 回答用中文，简短。")},
            desk_mod.KIND: {"title": desk_mod.TITLE, "role": desk_mod.ROLE}}   # 总台（#543，实验）
+# 以用户的身份操作对话、派活、在别的电脑上执行的接口（#714）：Agent 运行的命令发来的一律拒绝，
+# Agent 要做这些走它自己的工具（send_to_chat、ask_agent、run_on_machine 等），那里有范围限制、用户看得到
+USER_ONLY = ("/api/chat/", "/api/agent/", "/api/remote/", "/api/peer/", "/api/project/", "/api/desk/",
+             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket")
+AGENT_OK = {"/api/chat/seen", "/api/chat/rewind_preview"}   # 网页上很频繁、又不改对话内容的：不查（查一次要零点几秒）
 # 侧边对话（#196）：主对话干活时，在侧栏里另开一个对话问问题，不打断它
 SIDE_ROLE = ("\n\n## 侧边对话\n"
              "你在「侧边对话」里：用户的主对话可能正在干活，用户不想打断它，在旁边另开了你。你是从主对话分出来的，知道之前聊过的内容，"
@@ -127,6 +132,10 @@ SIDE_ROLE = ("\n\n## 侧边对话\n"
              "- 主对话在干活时，不做影响整个目录的事：提交、推送、切分支、rebase、stash、重启服务或 ccim。确实需要，先问用户。\n"
              "- 你改了哪些文件、跑了哪些命令，平台会在主对话下一轮开头告诉它。\n"
              "- 想请别的 Agent 来看看或帮忙，用户在这里的输入框打 @ 选它就行。\n"
+             "- 用户让你把话转给这个 Agent 的另一个对话，用 send_to_chat，和主对话里一样。\n"
+             "- 侧边对话的工具比主对话少：没有 ask_agent、start_work、notify_user，也不能在别的电脑上执行命令。"
+             "你是带着主对话的记录分出来的，记录里有主对话当时的工具清单，之后系统提示其中一些不可用是正常的，不是工具丢了。"
+             "要做这些事，告诉用户回主对话里做，不要找别的路子绕。\n"
              "- 回答简短。")
 FORK_COPY = ("user", "answer", "file", "chatlog", "note", "mention")   # 分叉时复制到新对话的记录
 # 分叉出来的对话（#507）：第一次发消息时带一次，免得把原对话没做完的事当成自己的、动了整个目录打断那边
@@ -136,7 +145,8 @@ FORK_NOTE = ("（平台自动附上的：你是从「{title}」分出来的对�
 SIDE_AT_ROLE = ("\n\n## 在侧边对话里被 @\n"
                 "用户在某个对话旁边开了侧边对话，在侧边对话里 @ 了你。消息前面括号里是平台附上的主对话和侧边对话的内容，"
                 "主对话里的人看不到你在这里说的话。\n"
-                "- 你能读能改、能跑命令。主对话正在改的文件不要动；主对话在干活时不做提交、推送、切分支、重启这类影响整个目录的事，确实需要先问用户。\n")
+                "- 你能读能改、能跑命令。主对话正在改的文件不要动；主对话在干活时不做提交、推送、切分支、重启这类影响整个目录的事，确实需要先问用户。\n"
+                "- 用户让你把话转给你自己的另一个对话，用 send_to_chat（只能转给你自己的对话）。\n")
 SIDE_AT_WORK = ("- 活比较大（改一批代码、提 PR、跑长任务），或者用户让你另开对话去做：先在回答里用一句话说要新开对话去做，"
                 "再调用 start_work 新开一个你自己的对话去做。text 要写清楚来龙去脉、要做什么、做完怎么算好，新对话看不到这里。"
                 "调用后这一轮简短收尾；侧边栏里有卡片显示进度，那边做完后结果会作为一条新消息交给你，由你在这里向用户汇报。\n"
@@ -3629,6 +3639,12 @@ def _handler(pf):
                 return acct, True
             return acct, False
 
+        def _from_agent(self):
+            """这个连接是不是 Agent 运行的命令连过来的（#714）。一个连接上的请求都来自同一个进程，只查一次。"""
+            if not hasattr(self, "_agent"):
+                self._agent = origin.agent_request(self.client_address, self.server.server_address[1])
+            return self._agent
+
         def _guard(self):
             if not self._host_ok() or self.headers.get("X-CCIM") != "1":
                 self._send(403, {"error": "forbidden"})
@@ -3825,6 +3841,9 @@ def _handler(pf):
 
         def _post(self):
             u = urlparse(self.path)
+            if u.path.startswith(USER_ONLY) and u.path not in AGENT_OK and self._from_agent():
+                self.close_connection = True      # 没读请求体，这个连接不再用
+                return self._send(403, {"error": "这个操作只能由用户在网页上做。"})
             if self._remote():
                 return
             # 别的电脑转来的：/api/ws/reveal、/api/doc/reveal、/api/doc/open 只给这台电脑的主人（#322），访客不行

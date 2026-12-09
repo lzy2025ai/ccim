@@ -54,10 +54,11 @@ class ParseTests(unittest.TestCase):
     def test_due_staggers(self):
         now = 10_000
         w = [("a", {"until": now - 300, "at": 5}), ("b", {"until": now - 300, "at": 3})]
-        self.assertEqual(limits.due(w, 0, now), "b")                     # 先停下的先放
-        self.assertIsNone(limits.due(w, now - 10, now))                  # 刚放过一个：隔一会儿
-        self.assertIsNone(limits.due(w + [("c", {"until": now + 600, "at": 9})], 0, now))   # 又撞上限的：大家一起等
-        self.assertIsNone(limits.due([("a", {"until": now - 10, "at": 1})], 0, now))       # 刚到点：再等一会儿
+        self.assertEqual(limits.due(w, 0, now), ["b"])                   # 刷新后先放最早停下的一个试试
+        self.assertEqual(limits.due(w, now - 10, now), [])               # 刚放过：看看它会不会又撞上限
+        self.assertEqual(limits.due(w, now - limits.PROBE - 1, now), ["b", "a"])   # 没撞上：剩下的一起放
+        self.assertEqual(limits.due(w + [("c", {"until": now + 600, "at": 9})], now - 100, now), [])   # 又撞上限的：大家一起等
+        self.assertEqual(limits.due([("a", {"until": now - 10, "at": 1})], 0, now), [])       # 刚到点：再等一会儿
 
 
 class FakeChannel:
@@ -154,13 +155,13 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
     async def test_wakes_one_at_a_time(self):
         at = self.pf.wake_limited(0)
         self.assertTrue(at)
-        self.assertEqual(self.sub[0][0], "w-b")              # 先停下的先唤醒；在干活的不管
+        self.assertEqual(self.sub[0][0], "w-b")              # 先放最早停下的一个；在干活的不管
         self.assertIn("额度用完被打断", self.sub[0][1])
         self.assertNotIn("limit", self.meta["w-b"])
         self.assertNotIn("limit", self.meta["w-old"])        # 等太久的算了
         self.assertIn("额度刷新了", [r.get("text") for r in self.logs.read("w-b")][-1])
-        self.assertIsNone(self.pf.wake_limited(at))         # 下一个要隔一会儿
-        self.pf.wake_limited(at - limits.STAGGER - 1)
+        self.assertIsNone(self.pf.wake_limited(at))         # 先放的那个没再撞上限，才放剩下的
+        self.pf.wake_limited(at - limits.PROBE - 1)
         self.assertEqual(self.sub[-1][0], "w-a")
 
 

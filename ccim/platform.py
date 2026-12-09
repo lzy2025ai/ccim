@@ -1195,7 +1195,7 @@ class Platform:
                 log.exception("唤醒额度用完的对话出错")
 
     def wake_limited(self, last=0, now=None):
-        """到点了就唤醒一个在等额度的对话，返回唤醒的时刻；没到点返回 None。"""
+        """到点了就唤醒在等额度的对话（先放一个试试，没问题再放剩下的，见 limits.due），返回唤醒的时刻；没唤醒返回 None。"""
         now = now or time.time()
         chats = self.chats()
         waiting, drop = [], []
@@ -1211,9 +1211,12 @@ class Platform:
             for cid in drop:
                 chats[cid].pop("limit", None)
             self.store.write(chats)
-        cid = limits.due(waiting, last, now)
-        if not cid:
-            return None
+        woke = False
+        for cid in limits.due(waiting, last, now):
+            woke = self._wake_one(cid) or woke
+        return now if woke else None
+
+    def _wake_one(self, cid):
         from .session import Task
         try:
             c = self._bridge(cid).chat(cid, "p2p")
@@ -1223,7 +1226,7 @@ class Platform:
         chats[cid].pop("limit", None)
         self.store.write(chats)
         if not c or c.busy:                   # 已经有人接着在做了
-            return None
+            return False
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
         c.submit(Task(limits.RESUME))
@@ -1232,7 +1235,7 @@ class Platform:
                 g = self.mentions.where[rid][0]
                 if g in chats:
                     self.channel._emit(g, self.channel.logs.append(g, {"type": "mention", "id": rid, "limit": None}))
-        return now
+        return True
 
     async def resume_cut(self, cid):
         """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。"""

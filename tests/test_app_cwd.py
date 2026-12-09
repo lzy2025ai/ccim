@@ -131,6 +131,23 @@ class AppCwdTests(unittest.TestCase):
         self.assertNotIn(blank, ids)
         self.assertEqual([r["id"] for r in self.pf.chat_page(app="ai-browser")["rows"]], [other])
 
+    def test_app_history_marks(self):
+        """应用的历史：置顶的在最前，已完成的排在最后，「不在这里显示」的不给（网页列表里还在）（#720）"""
+        app = {"id": "obsidian", "name": "Obsidian"}
+        a, b, c, d = (self.pf.new_chat(temp={"app": app}) for _ in range(4))
+        for x in (a, b, c, d):
+            self.pf.channel.logs.append(x, {"type": "user", "text": "你好"})
+        self.pf.mark_chat(c, {"pin": True})
+        self.pf.mark_chat(b, {"archived": True})
+        self.pf.mark_chat(d, {"app_hidden": True})
+        ids = [r["id"] for r in self.pf.chat_page(app="obsidian")["rows"]]
+        self.assertEqual(ids[0], c)
+        self.assertEqual(ids[-1], b)
+        self.assertNotIn(d, ids)
+        self.assertEqual(set(ids), {a, b, c})
+        self.pf.mark_chat(d, {"app_hidden": None})
+        self.assertIn(d, [r["id"] for r in self.pf.chat_page(app="obsidian")["rows"]])
+
 
 if __name__ == "__main__":
     unittest.main()

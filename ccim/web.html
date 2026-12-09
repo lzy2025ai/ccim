@@ -3546,7 +3546,7 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 :root.embed-app[data-style] .composer{margin:4px 0 10px;padding:0 10px}
 :root.embed-app[data-style] #box,:root.embed-app[data-style] #box:focus-within{background:var(--sunk);border:1px solid var(--line);border-radius:var(--u-r-box);box-shadow:none}
 :root.embed-app[data-style] #box:focus-within{border-color:color-mix(in srgb,var(--accent),var(--line) 30%)}
-:root.embed-app[data-style] #box textarea{font:var(--u-fs)/1.55 var(--u-font);color:var(--ink);padding:9px 12px 2px;min-height:40px}
+:root.embed-app[data-style] #box textarea{font:var(--u-fs)/1.55 var(--u-font);color:var(--ink);padding:10px 12px 4px;min-height:76px;max-height:240px}
 :root.embed-app[data-style] #box textarea::placeholder{color:var(--faint)}
 :root.embed-app[data-style] #box .bar{gap:1px;padding:3px 6px 6px;align-items:center}
 :root.embed-app[data-style] #box .bar .opts{gap:0;row-gap:2px}
@@ -3649,6 +3649,29 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 :root.embed-app[data-style] .app-setup .ag-new svg{border-color:var(--line-strong)}
 :root.embed-app[data-style] .app-guide h3{font:600 16px/1.4 var(--u-font)}
 :root.embed-app[data-style] .seal.picture{background:transparent}
+/* 历史列表：每行悬停出「⋯」，置顶的带图钉，已完成收在底部一组（#720） */
+.pop.hist-pop .hrow{position:relative;display:flex;align-items:center}
+.pop.hist-pop .hrow>button[data-c]{flex:1;min-width:0}
+.pop.hist-pop .hmore{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px!important;height:26px;min-height:0!important;padding:0!important;
+  display:grid!important;place-items:center;opacity:0;border-radius:6px;color:var(--muted);background:var(--hover)}
+.pop.hist-pop .hmore svg{width:14px;height:14px}
+.pop.hist-pop .hrow:hover .hmore,.pop.hist-pop .hmore.on,.pop.hist-pop .hmore:focus-visible{opacity:1}
+.pop.hist-pop .hrow:hover .when,.pop.hist-pop .hrow:has(.hmore.on) .when{visibility:hidden}
+.pop.hist-pop .pinmk{display:inline-grid;vertical-align:-1px;margin-right:4px;color:var(--muted)}
+.pop.hist-pop .pinmk svg{width:12px;height:12px}
+.pop.hist-pop .hdone{display:flex;align-items:center;gap:4px;width:100%;margin-top:4px;padding:6px 10px;font-size:12px;font-weight:500;color:var(--muted);border-top:1px solid var(--line);border-radius:0}
+.pop.hist-pop .hdone svg{width:12px;height:12px;transition:transform .15s}
+.pop.hist-pop .hdone[aria-expanded="true"] svg{transform:rotate(90deg)}
+.pop.hist-pop .hdone-list .tt{color:var(--muted)}
+.pop.hist-menu{position:fixed!important;z-index:40;min-width:150px;width:auto!important;max-width:220px;padding:4px!important;
+  left:var(--hx)!important;top:var(--hy)!important;right:auto!important;bottom:auto!important;border-radius:8px!important;max-height:none!important}
+:root.embed-app[data-style] .pop button:focus-visible{outline:0;background:var(--raise)}
+:root.embed-app[data-style] .pop button.danger{color:var(--bad,#D9675B)}
+:root.embed-app[data-style] .btn.danger{background:var(--bad,#D9675B);border-color:var(--bad,#D9675B);color:#fff}
+:root.embed-app[data-style] .btn.danger:hover{filter:brightness(1.06);background:var(--bad,#D9675B)}
+.pop.hist-menu button{font-size:13px;font-weight:400;padding:5px 10px;min-height:28px}
+.pop.hist-menu button.danger{color:var(--bad,#C0503C)}
+:root.embed-app[data-style] .pop.hist-pop .hrow>button[data-c]{padding-right:36px!important}
 /* 小头像（≤24px）里两个字放不下：只留第一个字 */
 :root.embed-app[data-style] :is(.chip.who,.from-row,.pop,.app-setup) .seal.vert:not(.picture)>span+span{display:none}
 :root.embed-app[data-style] :is(.chip.who,.from-row,.pop,.app-setup) .seal.vert:not(.picture){flex-direction:row;font-size:10px;line-height:1}
@@ -12469,7 +12492,7 @@ function quickAgent(opts){
   });
   const machines = S.machines.filter(m => m.online || m.id === machine);
   dialog(opts.title, `<div class="form">
-      ${multi() ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {
+      ${multi() && !opts.fixedMachine ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {
         if (v === machine) return;
         machine = v; model = "";
         if ((base === "codex" && !hasCodex()) || (base !== "codex" && !basesOf(machine).includes(base))) { base = "claude"; effort = ""; }
@@ -12479,7 +12502,7 @@ function quickAgent(opts){
       <label for="q-role">角色说明</label><textarea id="q-role" class="textarea" placeholder="它负责什么、有什么要求"></textarea>
       <label>底座</label><div id="q-base">${bases()}</div>
       <div id="q-picks" class="sub">${picks()}</div>
-      <label for="q-dir">工作目录</label><div class="row"><input id="q-dir" class="input" style="flex:1" placeholder="不填就用它自己的工作区"><button class="btn" id="q-pick">${ICON.folder}选择…</button></div>
+      <label for="q-dir">工作目录</label><div class="row"><input id="q-dir" class="input" style="flex:1" placeholder="${opts.dir ? "选一个文件夹" : "不填就用它自己的工作区"}" value="${esc(opts.dir ? tilde(opts.dir, machine) : "")}"><button class="btn" id="q-pick">${ICON.folder}选择…</button></div>
     </div>`,
     `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="q-ok">${esc(opts.ok || "新建并拉进来")}</button>`);
   $("#q-pick").onclick = () => chooseFolder(p => { $("#q-dir").value = tilde(p, machine); }, machine);
@@ -13930,7 +13953,7 @@ function appSetup(){                      // 选专用 Agent：搜索 + 列表�
 function appSetupNew(){
   closeDialog();
   const cf = appCfg();
-  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建",
+  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建", fixedMachine: true, dir: cf.dir || "",   // 建在应用所在的这台；工作目录默认是应用的目录（#720）
     fields: {app: {id: cf.app, name: cf.name || cf.app}},
     done: async id => { closeDialog(); await loadState(); await appBind(id); }});
 }
@@ -14027,22 +14050,68 @@ function appBarDraw(){
   bar.querySelector(".t").textContent = talked ? (c.title || "新对话") : "新对话";
   bar.querySelector(".new").disabled = !talked && !c.busy;
 }
-async function appHistory(e){
-  const btn = e.currentTarget;
-  if (btn.getAttribute("aria-expanded") === "true") return closePop();
+// 历史：这个应用开过的对话。置顶的在最上（带标记），已完成的收在底部一组；每行悬停出「⋯」（也能右键）：置顶、标为已完成、不在这里显示、删除（#720）
+const APP_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 16v5"/></svg>';
+async function appHistory(e, reopen){
+  const btn = e ? e.currentTarget : document.querySelector(".app-bar .hist");
+  if (!reopen && btn.getAttribute("aria-expanded") === "true") return closePop();
   let rows = [];
   try { rows = (await api0("/api/chats?app=" + encodeURIComponent(appCfg().app))).rows || []; } catch (err) { return toast(err.message); }
-  const cur = (detail || {}).id;
-  const pp = pop({currentTarget: btn, stopPropagation(){}}, rows.length ? rows.map(c => {
+  const cur = (detail || {}).id, live = rows.filter(c => !c.archived), done = rows.filter(c => c.archived);
+  const row = c => {
     const a = c.agent ? agentOf(c.agent) : null;
-    return `<button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button>`;
-  }).join("") : `<div class="none">还没有聊过</div>`, true);
+    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已置顶">${APP_PIN}</span>` : ""}${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
+  };
+  const html = !rows.length ? `<div class="none">还没有聊过</div>`
+    : live.map(row).join("") + (done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成 ${done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "");
+  const pp = pop({currentTarget: btn, stopPropagation(){}}, html, true);
   pp.classList.add("hist-pop");
   btn.setAttribute("aria-expanded", "true");
   const mo = new MutationObserver(() => { if (!pp.isConnected) { btn.setAttribute("aria-expanded", "false"); mo.disconnect(); } });
   mo.observe(document.body, {childList: true});
-  pp.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.c !== cur) appShow(b.dataset.c); });
+  const byId = Object.fromEntries(rows.map(c => [c.id, c]));
+  pp.querySelectorAll("[data-c]").forEach(b => {
+    b.onclick = () => { closePop(); if (b.dataset.c !== cur) appShow(b.dataset.c); };
+    b.oncontextmenu = ev => { ev.preventDefault(); appHistMenu(pp, byId[b.dataset.c], ev.clientX, ev.clientY); };
+  });
+  pp.querySelectorAll("[data-m]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const r = b.getBoundingClientRect(); appHistMenu(pp, byId[b.dataset.m], r.right, r.bottom + 4, b); });
+  const hd = pp.querySelector(".hdone");
+  if (hd) hd.onclick = () => { APP.histDone = !APP.histDone; hd.setAttribute("aria-expanded", APP.histDone); pp.querySelector(".hdone-list").hidden = !APP.histDone; };
   popKeys(pp);
+}
+function appHistMenu(pp, c, x, y, src){
+  if (!c) return;
+  pp.querySelectorAll(".hist-menu").forEach(m => m.remove());
+  pp.querySelectorAll(".hmore.on").forEach(b => b.classList.remove("on"));
+  if (src) src.classList.add("on");
+  const m = document.createElement("div"); m.className = "pop hist-menu"; m.setAttribute("role", "menu");
+  const it = (k, label, cls = "") => `<button data-k="${k}" class="${cls}" role="menuitem">${label}</button>`;
+  m.innerHTML = (c.archived ? "" : it("pin", c.pin != null ? "取消置顶" : "置顶"))
+    + it("done", c.archived ? "取消已完成" : "标为已完成") + it("hide", "不在这里显示") + `<hr>` + it("del", "删除", "danger");
+  pp.append(m);
+  m.style.setProperty("--hx", Math.max(6, Math.min(x - (src ? m.offsetWidth : 0), innerWidth - m.offsetWidth - 6)) + "px");
+  m.style.setProperty("--hy", Math.max(6, Math.min(y, innerHeight - m.offsetHeight - 6)) + "px");
+  const shut = () => { m.remove(); src && src.classList.remove("on"); };
+  m.addEventListener("click", ev => ev.stopPropagation());
+  pp.addEventListener("click", shut, {once: true});
+  m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.k; shut();
+    const mark = ch => api("/api/chat/mark", {id: c.id, changes: ch});
+    try {
+      if (k === "pin") await mark(c.pin != null ? {pin: null} : {pin: true, archived: null});
+      else if (k === "done") { await mark(c.archived ? {archived: null} : {archived: true, pin: null}); if (!c.archived) toast("已标为完成"); }
+      else if (k === "hide") { await mark({app_hidden: true}); toast("已从这里拿掉，网页里还能找到"); }
+      else if (k === "del") {
+        closePop();
+        if (!await confirmBox("删除这个对话？", "对话记录会删掉，工作目录里的文件不受影响。", "删除")) return;
+        await api("/api/chat/delete", {id: c.id}); toast("已删除"); forgetChat(c.id);
+        if ((detail || {}).id === c.id) return appNew();
+        return appHistory(null, true);
+      }
+    } catch (err) { return toast(err.message); }
+    if (k === "hide" && (detail || {}).id === c.id) return appNew();
+    appHistory(null, true);
+  });
 }
 function appWhen(ts){
   const d = ts ? new Date(typeof ts === "number" ? ts * 1000 : ts) : null; if (!d || isNaN(d)) return "";

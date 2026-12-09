@@ -87,7 +87,7 @@ def frame_headers(origins):
 
 UPLOAD_LIMIT = 100 * 1024 * 1024
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
-MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档）
+MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档）
 ICONS = ["star", "flag", "bolt", "bug", "heart", "bookmark"]
 COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
 # 页面专用的助手（#116）
@@ -2714,9 +2714,14 @@ class Platform:
         if app:
             aid = _app_of({"id": app, "name": app})
             aid = aid and aid["id"]
+            # 已完成的也给（应用的历史里收在底部一组），应用里点了「不显示」的不给（app_hidden，网页里照常在，#720）
             mine = [t for t in tops if aid and t[2] is not None and ((t[2].get("temp") or {}).get("app") or t[2].get("app") or {}).get("id") == aid
-                    and not t[2].get("mention_of") and not t[2].get("side_of") and not self._archived(t) and not self._blank_app(t)]
-            return {"rows": [self._row(t) for t in mine[:CHAT_PAGE]], "next": None}
+                    and not t[2].get("mention_of") and not t[2].get("side_of") and not t[2].get("app_hidden") and not self._blank_app(t)]
+            live = [t for t in mine if not self._archived(t)]
+            pins = sorted((t for t in live if t[2].get("pin") is not None), key=lambda t: t[2]["pin"])
+            rest = [t for t in live if t[2].get("pin") is None][:CHAT_PAGE]
+            done = [t for t in mine if self._archived(t)][:CHAT_PAGE]
+            return {"rows": [self._row(t) for t in pins + rest + done], "next": None}
         if groups:                            # 定时任务里选「发到群聊」
             return {"rows": [self._row(t) for t in tops if t[2] is not None and t[2].get("agent") and t[2].get("members")
                              and not self._archived(t)], "next": None}

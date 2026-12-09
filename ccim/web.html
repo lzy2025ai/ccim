@@ -395,6 +395,7 @@ a.sp-src:hover span.t{text-decoration:underline}
 .seal.off{background:transparent;color:var(--c);box-shadow:inset 0 0 0 1.5px var(--c)}
 .seal.picture{padding:0;box-shadow:none}
 .seal.picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.seal.picture>span{display:none}   /* 有图片头像就不画文字印章（图片有透明边时文字会从下面露出来）；图片加载失败会去掉 picture，文字再出来 */
 .seal .dot{position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;border-radius:50%;border:2px solid var(--paper);background:var(--faint)}
 .seal .dot.on{background:var(--ok)} .seal .dot.busy{background:var(--huang)}
 
@@ -3413,6 +3414,268 @@ html.embed.pk-dark .box .voice-seg button.on{background:var(--hover);color:var(-
 /* 焦点框只在键盘操作时出现（:focus-visible），深色下用强调色、细一点 */
 html.embed.pk-dark :is(button,a,[role="button"],[role="option"],[tabindex]):focus-visible{outline:1.5px solid var(--link);outline-offset:1px}
 html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visible{outline-offset:0;border-radius:7px}
+/* ---- 应用里嵌的对话页：一套紧凑骨架 + 三种风格（#720） ----
+   html[data-style]：native（跟着应用传来的主题颜色）/ ccim / minimal；深浅色看 pk-dark。
+   组件只认下面这组变量，风格之间只换变量和少量形状（气泡、卡片、输入框），不复制组件。
+   用 :root.embed-app[data-style] 开头，盖过上面嵌入页、深色那几层的同名规则 */
+:root.embed-app[data-style]{
+  --u-fs:13px; --u-sm:12px; --u-xs:11.5px;
+  --u-r:6px; --u-r-box:8px; --u-r-pop:8px; --u-r-av:50%;
+  --u-font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --u-mono:"SF Mono",Menlo,Consolas,monospace;
+}
+/* native：浅色默认值是 Obsidian 默认主题；应用把自己的主题变量交过来时（--h-*）以它为准 */
+:root.embed-app[data-style="native"]{
+  --pg:var(--h-bg,#ffffff); --sunk:var(--h-bg2,#f6f6f6);
+  --ink:var(--h-text,#222222); --muted:var(--h-muted,#6b6b6b); --faint:var(--h-faint,#ababab);
+  --line:var(--h-border,#e0e0e0); --accent:var(--h-accent,#705dcf); --on-accent:var(--h-on-accent,#ffffff);
+  --u-font:var(--h-font,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif); --u-mono:var(--h-mono,"SF Mono",Menlo,monospace);
+}
+:root.embed-app.pk-dark[data-style="native"]{
+  --pg:var(--h-bg,#1e1e1e); --sunk:var(--h-bg2,#262626);
+  --ink:var(--h-text,#dadada); --muted:var(--h-muted,#999999); --faint:var(--h-faint,#666666);
+  --line:var(--h-border,#363636); --accent:var(--h-accent,#7f6df2);
+}
+:root.embed-app[data-style="ccim"]{
+  --pg:#EFEDE8; --sunk:#FFFFFF; --card2:#F3F1EC; --ink:#1B1B1B; --muted:#7A756C; --faint:#A8A399; --line:#E6E2DA;
+  --accent:#FFD234; --on-accent:#1B1B1B; --dotc:#CDC8BE; --inv:#1B1B1B; --inv-t:#FFFFFF;
+  --u-r:9px; --u-r-box:18px; --u-r-pop:16px; --u-r-av:30%;
+  --popbg:var(--sunk);
+}
+:root.embed-app.pk-dark[data-style="ccim"]{
+  --pg:#1B1A18; --sunk:#252320; --card2:#302D29; --ink:#EFECE6; --muted:#9A958B; --faint:#6D685F; --line:#36332E;
+  --dotc:#2E2B27; --inv:#F3F0EA; --inv-t:#1B1B1B;
+}
+:root.embed-app[data-style="minimal"]{
+  --pg:#FCFCFD; --sunk:#F3F3F5; --ink:#18181B; --muted:#6B6B73; --faint:#A1A1A9; --line:#E8E8EC;
+  --accent:#2F6FE8; --on-accent:#FFFFFF; --u-r-box:0px;
+}
+:root.embed-app.pk-dark[data-style="minimal"]{
+  --pg:#1B1B1D; --sunk:#232326; --ink:#E8E8EA; --muted:#8E8E96; --faint:#5C5C64; --line:#2B2B2F; --accent:#4C8DFF;
+}
+/* 由上面几个推出来的层次（所有风格共用） */
+:root.embed-app[data-style]{
+  --paper:var(--pg); --panel:var(--pg);
+  --raise:color-mix(in srgb,var(--pg),var(--ink) 7%);
+  --hover:color-mix(in srgb,var(--pg),var(--ink) 12%);
+  --popbg-d:color-mix(in srgb,var(--pg),var(--ink) 3%);
+  --line-strong:color-mix(in srgb,var(--line),var(--ink) 14%);
+  --ink-2:color-mix(in srgb,var(--ink),var(--muted) 35%);
+  --link:var(--accent); --qing:var(--accent); --qing-soft:var(--raise); --on-ink:var(--pg);
+  --track:var(--raise);
+  --ck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  color:var(--ink); background:var(--pg); font-family:var(--u-font);
+}
+:root.embed-app[data-style][data-style="native"]{--link:color-mix(in srgb,var(--accent),var(--ink) 25%)}
+:root.embed-app[data-style][data-style="ccim"]{--link:#3F6FB0;--qing:var(--ink)}
+:root.embed-app.pk-dark[data-style][data-style="ccim"]{--link:#8FB5EA}
+:root.embed-app[data-style],:root.embed-app[data-style] body,:root.embed-app[data-style] .app .main{background:var(--pg);font-family:var(--u-font)}
+:root.embed-app[data-style][data-style="ccim"] body,:root.embed-app[data-style][data-style="ccim"] .app .main{
+  background-color:var(--pg);background-image:radial-gradient(var(--dotc) 1px,transparent 1.2px);background-size:16px 16px}
+:root.embed-app[data-style] ::selection{background:color-mix(in srgb,var(--accent),transparent 65%)}
+
+/* 顶栏 */
+:root.embed-app[data-style] .app-bar{height:36px;padding:0 6px 0 14px;background:var(--pg);border-bottom:1px solid var(--line)}
+:root.embed-app[data-style] .app,:root.embed-app[data-style] .app.list-off,:root.embed-app[data-style] .app.cards,:root.embed-app[data-style] .app.cards.list-off{padding-top:36px}
+:root.embed-app[data-style] .app-bar .t{font-size:var(--u-fs);font-weight:600;color:var(--ink)}
+:root.embed-app[data-style] .app-bar button{height:26px;padding:0 7px;border-radius:var(--u-r);font-size:var(--u-sm);color:var(--muted);gap:4px}
+:root.embed-app[data-style] .app-bar button svg{width:14px;height:14px}
+:root.embed-app[data-style] .app-bar button:hover,:root.embed-app[data-style] .app-bar button[aria-expanded="true"]{background:var(--raise);color:var(--ink)}
+:root.embed-app[data-style][data-style="ccim"] .app-bar{background:transparent;border-bottom:0}
+:root.embed-app[data-style][data-style="minimal"] .app-bar .t{font-weight:500;color:var(--muted);font-size:var(--u-sm)}
+
+/* 消息区 */
+:root.embed-app[data-style] .thread{font-size:var(--u-fs);padding:14px 0 4px}
+:root.embed-app[data-style] .msg{padding:0 14px;margin-bottom:12px}
+:root.embed-app[data-style] .msg.me .bubble{background:var(--raise);color:var(--ink);border-radius:var(--u-r-box);padding:7px 11px;font-size:var(--u-fs);line-height:1.55}
+:root.embed-app[data-style][data-style="ccim"] .msg.me .bubble{background:var(--inv);color:var(--inv-t);border-radius:16px 16px 5px 16px;padding:8px 13px;font-weight:500}
+:root.embed-app[data-style][data-style="ccim"] .msg.me .bubble a{color:inherit}
+:root.embed-app[data-style][data-style="minimal"] .msg.me{justify-content:flex-start}
+:root.embed-app[data-style][data-style="minimal"] .msg.me>div{align-items:flex-start;max-width:100%}
+:root.embed-app[data-style][data-style="minimal"] .msg.me .bubble{background:none;border-radius:0;border-left:2px solid var(--accent);padding:1px 0 1px 10px;color:var(--ink)}
+:root.embed-app[data-style] .msg.me .bubble .bq{border-left-color:var(--line-strong);color:var(--muted)}
+:root.embed-app[data-style] .from-row.self{margin-bottom:5px;gap:7px}
+:root.embed-app[data-style] .from-row b{font:600 var(--u-sm)/1.4 var(--u-font);color:var(--ink)}
+:root.embed-app[data-style] .from-row .seal.sm,:root.embed-app[data-style] .from-row .chaticon.sm{width:18px;height:18px;border-radius:var(--u-r-av)}
+:root.embed-app[data-style] .from-row .chaticon.sm{background:var(--raise);color:var(--muted)}
+:root.embed-app[data-style] .from-row .chaticon.sm svg{width:11px;height:11px}
+:root.embed-app[data-style] .answer{font-size:var(--u-fs);line-height:1.62;color:var(--ink)}
+:root.embed-app[data-style] .answer p{margin:0 0 8px}
+:root.embed-app[data-style] .answer code,:root.embed-app[data-style] code.fp{font:12px var(--u-mono);background:var(--sunk);border:0;border-radius:3px;padding:1px 4px;color:var(--ink)}
+:root.embed-app[data-style] .answer pre{font:12px/1.55 var(--u-mono);background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);border-radius:var(--u-r);padding:8px 10px}
+:root.embed-app[data-style] .answer pre code{background:none;padding:0}
+:root.embed-app[data-style] .code-copy{color:var(--muted);background:var(--raise);height:22px;font-size:11.5px;border-radius:5px}
+:root.embed-app[data-style] .code-copy:hover{background:var(--hover);color:var(--ink)}
+:root.embed-app[data-style] .answer table{font-size:12.5px;border-collapse:collapse}
+:root.embed-app[data-style] .answer th,:root.embed-app[data-style] .answer td{border:1px solid var(--line);padding:4px 8px}
+:root.embed-app[data-style] .answer th{background:var(--sunk);font-weight:600}
+:root.embed-app[data-style] .answer a{color:var(--link)}
+:root.embed-app[data-style] .answer blockquote{border-left-color:var(--line-strong);color:var(--ink-2)}
+:root.embed-app[data-style][data-style="ccim"] .answer pre{background:#141311;color:#D8D3C8;border:0;border-radius:12px}
+:root.embed-app[data-style][data-style="ccim"] .answer table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card2);border-radius:12px;overflow:hidden}
+:root.embed-app[data-style]:is([data-style="ccim"],[data-style="minimal"]) .answer table>tbody{display:table;width:100%}
+:root.embed-app[data-style][data-style="ccim"] .answer th,:root.embed-app[data-style][data-style="ccim"] .answer td{border:0;padding:6px 10px}
+:root.embed-app[data-style][data-style="ccim"] .answer th{background:none;color:var(--muted);font-size:11.5px}
+:root.embed-app[data-style][data-style="ccim"] .answer tr+tr td{border-top:1px solid var(--line)}
+:root.embed-app[data-style][data-style="ccim"] .answer code,:root.embed-app[data-style][data-style="ccim"] code.fp{background:var(--card2)}
+:root.embed-app[data-style][data-style="minimal"] .answer pre{border:0}
+:root.embed-app[data-style][data-style="minimal"] .answer th,:root.embed-app[data-style][data-style="minimal"] .answer td{border:0;border-bottom:1px solid var(--line);padding:5px 10px 5px 0}
+:root.embed-app[data-style][data-style="minimal"] .answer th{background:none;color:var(--faint);font-weight:500;font-size:11.5px}
+:root.embed-app[data-style][data-style="minimal"] .answer code,:root.embed-app[data-style][data-style="minimal"] code.fp{background:none;padding:0;border-bottom:1px solid var(--faint);border-radius:0}
+
+/* 步骤条：一行，不要框 */
+:root.embed-app[data-style] .steps{border:0;background:none;margin:0 0 6px;font-size:var(--u-sm)}
+:root.embed-app[data-style] .steps>button{padding:2px 0;gap:6px;width:auto;font-size:var(--u-sm);color:var(--muted)}
+:root.embed-app[data-style] .steps>button:hover{color:var(--ink)}
+:root.embed-app[data-style] .steps:not(.bg)>button:not(:has(.spin))::before{width:14px;height:14px;background:var(--faint) var(--ck) center/9px no-repeat}
+:root.embed-app[data-style] .steps>button .chev{margin-left:2px;width:12px;height:12px}
+:root.embed-app[data-style] .steps ol{padding:2px 0 6px 20px;color:var(--muted);font-size:var(--u-sm)}
+:root.embed-app[data-style][data-style="ccim"] .steps>button{width:100%;background:var(--card2);border-radius:12px;padding:7px 10px;font-weight:600;color:var(--ink)}
+:root.embed-app[data-style][data-style="ccim"] .steps:not(.bg)>button:not(:has(.spin))::before{width:16px;height:16px;background-color:var(--ink);--ck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+:root.embed-app[data-style][data-style="ccim"] .steps>button .chev{margin-left:auto}
+:root.embed-app[data-style][data-style="minimal"] .steps:not(.bg)>button:not(:has(.spin))::before{background:none;color:var(--accent);content:"✓";font-size:12px;line-height:14px;text-align:center}
+
+/* 回答下面的按钮：小字、浅色 */
+:root.embed-app[data-style] .msg-acts{margin-top:2px;gap:0}
+:root.embed-app[data-style] .msg-acts button:has(svg){height:22px;padding:0 5px;font-size:var(--u-xs);gap:3px;color:var(--faint);border-radius:5px}
+:root.embed-app[data-style] .msg-acts button svg{width:12px;height:12px}
+:root.embed-app[data-style] .msg-acts button:hover{background:var(--raise);color:var(--ink)}
+:root.embed-app[data-style] .msg-time{height:22px;font-size:11px;color:var(--faint);padding:0 5px}
+:root.embed-app[data-style][data-style="minimal"] .msg-acts button svg{display:none}
+
+/* 输入框 */
+:root.embed-app[data-style] .composer{margin:4px 0 10px;padding:0 10px}
+:root.embed-app[data-style] #box,:root.embed-app[data-style] #box:focus-within{background:var(--sunk);border:1px solid var(--line);border-radius:var(--u-r-box);box-shadow:none}
+:root.embed-app[data-style] #box:focus-within{border-color:color-mix(in srgb,var(--accent),var(--line) 30%)}
+:root.embed-app[data-style] #box textarea{font:var(--u-fs)/1.55 var(--u-font);color:var(--ink);padding:10px 12px 4px;min-height:76px;max-height:240px}
+:root.embed-app[data-style] #box textarea::placeholder{color:var(--faint)}
+:root.embed-app[data-style] #box .bar{gap:1px;padding:3px 6px 6px;align-items:center}
+:root.embed-app[data-style] #box .bar .opts{gap:0;row-gap:2px}
+:root.embed-app[data-style] #box .ctx-ring{width:22px;height:22px}
+:root.embed-app[data-style] #box .bar .chip,:root.embed-app[data-style] .mfx .chip{height:24px;padding:0 5px;border-radius:var(--u-r);background:none;color:var(--muted);font-size:var(--u-sm);font-weight:400;gap:3px;filter:none}
+:root.embed-app[data-style] #box .bar .chip:hover,:root.embed-app[data-style] #box .bar .chip[aria-expanded="true"]{background:var(--raise);color:var(--ink)}
+:root.embed-app[data-style] #box .bar .chip svg{width:10px;height:10px;opacity:.7}
+:root.embed-app[data-style] #box .bar .chip .dflt{display:none}
+:root.embed-app[data-style] #box .bar .chip.who .seal{width:15px;height:15px;border-radius:var(--u-r-av)}
+:root.embed-app[data-style] #box .bar .chip.who{color:var(--ink-2)}
+:root.embed-app[data-style] #box .bar .mfx,:root.embed-app[data-style] #box .bar .mfx:has(.chip:hover){background:none;border-radius:var(--u-r)}
+:root.embed-app[data-style] #box .bar .mfx .chip+.chip{padding-left:5px}
+:root.embed-app[data-style] #box .bar .mfx .chip+.chip::before{content:"";position:static;display:inline-block;width:1px;height:10px;background:var(--line-strong);margin:0 5px 0 0;top:auto;bottom:auto}
+:root.embed-app[data-style] #box .bar .mfx:has(.chip:hover) .chip:hover{background:var(--raise)}
+:root.embed-app[data-style] #box .bar .chip.perm-ask{background:none;color:var(--warn,#B8902A)}
+:root.embed-app[data-style] #box .bar .chip.perm-free{background:none;color:var(--bad,#C0503C)}
+:root.embed-app[data-style] #box .bar .opts>.icon-btn,:root.embed-app[data-style] #box .voice .icon-btn,:root.embed-app[data-style] .bar .at-btn,:root.embed-app[data-style] #box .ctx-ring{width:24px;height:24px;border-radius:var(--u-r);color:var(--muted);font-size:13px}
+:root.embed-app[data-style] #box .bar .opts>.icon-btn,:root.embed-app[data-style] #box .voice .icon-btn{min-width:0;padding:0}
+:root.embed-app[data-style] .bar .at-btn{display:none}
+:root.embed-app[data-style] #box .bar .chip{gap:2px}
+:root.embed-app[data-style] #box .bar .chip svg{width:8px;height:8px}
+:root.embed-app[data-style] #box .bar .opts>.icon-btn svg,:root.embed-app[data-style] #box .voice .icon-btn svg{width:15px;height:15px}
+:root.embed-app[data-style] #box .bar .opts>.icon-btn:hover,:root.embed-app[data-style] #box .voice .icon-btn:hover,:root.embed-app[data-style] .bar .at-btn:hover{background:var(--raise);color:var(--ink)}
+:root.embed-app[data-style] .send,:root.embed-app[data-style] .send.stop{width:26px;height:26px;border-radius:var(--u-r);background:var(--accent);color:var(--on-accent);margin-left:4px}
+:root.embed-app[data-style] .send svg{width:14px;height:14px}
+:root.embed-app[data-style] .send:disabled{background:var(--raise);color:var(--faint)}
+:root.embed-app[data-style][data-style="ccim"] .send,:root.embed-app[data-style][data-style="ccim"] .send.stop{width:30px;height:30px;border-radius:50%}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .chip,:root.embed-app[data-style][data-style="ccim"] .mfx{font-weight:600}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .chip{background:var(--card2);border-radius:999px;color:var(--ink);padding:0 8px}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .chip>svg{display:none}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .opts{gap:3px}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .mfx .chip{padding:0 7px}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .mfx{background:var(--card2);border-radius:999px}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .mfx .chip{background:none}
+:root.embed-app[data-style][data-style="ccim"] #box .bar .chip:hover,:root.embed-app[data-style][data-style="ccim"] #box .bar .mfx:has(.chip:hover){background:var(--raise)}
+:root.embed-app[data-style][data-style="ccim"] #box{border:0;box-shadow:0 1px 0 color-mix(in srgb,var(--line),transparent 0%)}
+:root.embed-app[data-style][data-style="minimal"] .composer{margin:0;padding:0}
+:root.embed-app[data-style][data-style="minimal"] #box,:root.embed-app[data-style][data-style="minimal"] #box:focus-within{background:var(--pg);border:0;border-top:1px solid var(--line);border-radius:0}
+:root.embed-app[data-style][data-style="minimal"] #box .bar{padding:2px 10px 8px}
+:root.embed-app[data-style][data-style="minimal"] #box textarea{padding:10px 14px 2px}
+:root.embed-app[data-style][data-style="minimal"] .send,:root.embed-app[data-style][data-style="minimal"] .send.stop{background:none;color:var(--accent)}
+:root.embed-app[data-style][data-style="minimal"] .send:disabled{background:none;color:var(--faint)}
+:root.embed-app[data-style] #box .quote.in-box,:root.embed-app[data-style] #box .rcpt .at{background:var(--raise);color:var(--ink);box-shadow:none}
+:root.embed-app[data-style] #box .voice-seg{background:var(--raise)}
+:root.embed-app[data-style] #box .voice-seg button.on{background:var(--hover);color:var(--ink);box-shadow:none}
+
+/* 菜单、弹框、提示 */
+:root.embed-app[data-style] .pop,:root.embed-app[data-style] .pop.in-box,:root.embed-app[data-style] .pop.float{background:var(--popbg,var(--popbg-d));border:1px solid var(--line-strong);border-radius:var(--u-r-pop)!important;padding:4px!important;
+  box-shadow:0 8px 28px -6px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.08)!important;font-size:var(--u-fs);color:var(--ink)}
+:root.embed-app.pk-dark[data-style] .pop,:root.embed-app.pk-dark[data-style] .pop.in-box,:root.embed-app.pk-dark[data-style] .pop.float{box-shadow:0 10px 32px -6px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.3)!important}
+:root.embed-app[data-style] .pop button,:root.embed-app[data-style] .pop a,:root.embed-app[data-style] .pop.in-box button,:root.embed-app[data-style] .pop.float button{padding:5px 8px!important;border-radius:calc(var(--u-r-pop) - 3px);min-height:28px;gap:8px}
+:root.embed-app[data-style] .pop button:hover,:root.embed-app[data-style] .pop a:hover,:root.embed-app[data-style] .pop.slash button.on,:root.embed-app[data-style] .pop button[aria-selected="true"]{background:var(--raise)}
+:root.embed-app[data-style] .pop button,:root.embed-app[data-style] .pop a{font-size:var(--u-fs);font-weight:400;color:var(--ink)}
+:root.embed-app[data-style] .pop button>span>div:first-child,:root.embed-app[data-style] .pop a>span>div:first-child{font-weight:500;line-height:1.4}
+:root.embed-app[data-style] .pop .sec{font-weight:500;font-size:var(--u-xs);color:var(--faint);padding:6px 8px 2px!important}
+:root.embed-app[data-style] .pop .desc{font-size:var(--u-xs);color:var(--muted)}
+:root.embed-app[data-style] .pop .sep,:root.embed-app[data-style] .pop hr{background:var(--line);border-color:var(--line);margin:4px 2px}
+:root.embed-app[data-style] .pop button .ck{background:none;color:var(--ink);width:auto;height:auto;font-size:12px}
+:root.embed-app[data-style] .pop .seal,:root.embed-app[data-style] .pop.who-pop .seal{width:18px;height:18px;border-radius:var(--u-r-av)}
+:root.embed-app[data-style] .pop.who-pop button{padding:4px 8px!important}
+:root.embed-app[data-style] .pop.who-pop{width:min(270px,calc(100vw - 20px))!important;right:auto!important}
+:root.embed-app[data-style] #box .bar .chip.who .seal:not(.picture){font-size:8px;padding:0;line-height:15px}
+:root.embed-app[data-style][data-style="ccim"] .pop button[aria-selected="true"]{background:var(--accent);color:var(--on-accent)}
+:root.embed-app[data-style][data-style="ccim"] .pop button[aria-selected="true"] .desc,:root.embed-app[data-style][data-style="ccim"] .pop button[aria-selected="true"] .ck{color:var(--on-accent)}
+:root.embed-app[data-style][data-style="minimal"] .pop button[aria-selected="true"] .ck{color:var(--accent)}
+:root.embed-app[data-style] .dialog{background:var(--popbg,var(--popbg-d));border-radius:calc(var(--u-r-pop) + 4px);color:var(--ink)}
+:root.embed-app[data-style] .dialog h2,:root.embed-app[data-style] .dialog h3{font-family:var(--u-font)}
+:root.embed-app[data-style] .scrim{background:rgba(0,0,0,.4)}
+:root.embed-app.pk-dark[data-style] .scrim{background:rgba(0,0,0,.55)}
+:root.embed-app[data-style] .btn{background:var(--raise);border:1px solid var(--line-strong);box-shadow:none;color:var(--ink);border-radius:var(--u-r);font-size:var(--u-fs);height:30px}
+:root.embed-app[data-style] .btn:hover{background:var(--hover)}
+:root.embed-app[data-style] .btn.primary,:root.embed-app[data-style] .dialog footer .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+:root.embed-app[data-style] .btn.primary:hover{filter:brightness(1.06);background:var(--accent)}
+:root.embed-app[data-style] .input,:root.embed-app[data-style] .textarea,:root.embed-app[data-style] .select{background:var(--pg);border:1px solid var(--line-strong);color:var(--ink);border-radius:var(--u-r);font-size:var(--u-fs)}
+:root.embed-app[data-style] .input:focus,:root.embed-app[data-style] .textarea:focus{border-color:var(--accent);box-shadow:none;outline:0}
+:root.embed-app[data-style] .sw{background:var(--hover)} :root.embed-app[data-style] .sw.on{background:var(--accent)} :root.embed-app[data-style] .sw.on::after{background:var(--on-accent)}
+:root.embed-app[data-style] .toast{background:var(--popbg,var(--popbg-d));color:var(--ink);border:1px solid var(--line-strong);box-shadow:0 10px 28px -8px rgba(0,0,0,.4);font-size:var(--u-fs);border-radius:var(--u-r-pop)}
+:root.embed-app[data-style] .etip{background:var(--popbg,var(--popbg-d));color:var(--ink);border:1px solid var(--line-strong);font-size:var(--u-xs);border-radius:5px}
+:root.embed-app[data-style] .seltool{background:var(--popbg,var(--popbg-d));color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--u-r-pop)}
+:root.embed-app[data-style] .seltool button{color:var(--ink);font-size:var(--u-sm)}
+:root.embed-app[data-style] .seltool button:hover{background:var(--raise)}
+:root.embed-app[data-style] .approve{background:color-mix(in srgb,var(--sunk),#D8A93A 10%);border-color:color-mix(in srgb,var(--line),#D8A93A 35%);border-radius:var(--u-r-box)}
+:root.embed-app[data-style] .kbd{background:var(--raise);border-color:var(--line-strong);color:var(--ink-2)}
+:root.embed-app[data-style] *{scrollbar-color:var(--hover) transparent}
+:root.embed-app[data-style] :is(button,a,[role="button"],[role="option"],[tabindex]):focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
+
+/* 空对话、专用 Agent 入口、选 Agent 框 */
+:root.embed-app[data-style] .app-welcome>.seal,:root.embed-app[data-style] .app-welcome>.chaticon{width:44px;height:44px;border-radius:var(--u-r-av);margin-bottom:10px}
+:root.embed-app[data-style] .app-welcome h3{font:600 15px/1.4 var(--u-font);margin:0 0 3px;color:var(--ink)}
+:root.embed-app[data-style] .app-welcome p{font-size:var(--u-fs);color:var(--muted)}
+:root.embed-app[data-style] .app-welcome .app-hint{margin-top:14px}
+:root.embed-app[data-style] .app-hint>button.go{background:none;border:1px dashed var(--line-strong);color:var(--muted);font-size:var(--u-sm);height:26px;padding:0 10px;border-radius:var(--u-r)}
+:root.embed-app[data-style] .app-hint>button.go:hover{background:var(--raise);color:var(--ink)}
+:root.embed-app[data-style] .app-setup .ag-list button{padding:6px 8px;border-radius:var(--u-r);gap:9px}
+:root.embed-app[data-style] .app-setup .ag-list .seal{width:24px;height:24px;border-radius:var(--u-r-av)}
+:root.embed-app[data-style] .app-setup .ag-list button:hover{background:var(--raise)}
+:root.embed-app[data-style] .app-setup .ag-list .ag[aria-selected="true"]{background:var(--raise)}
+:root.embed-app[data-style] .app-setup .ag-list .ag .ck{background:var(--accent);color:var(--on-accent)}
+:root.embed-app[data-style] .app-setup .ag-q,:root.embed-app[data-style] .app-setup .ag-q:focus{background:var(--pg);border:1px solid var(--line-strong)}
+:root.embed-app[data-style] .app-setup .ag-new svg{border-color:var(--line-strong)}
+:root.embed-app[data-style] .app-guide h3{font:600 16px/1.4 var(--u-font)}
+:root.embed-app[data-style] .seal.picture{background:transparent}
+/* 历史列表：每行悬停出「⋯」，置顶的带图钉，已完成收在底部一组（#720） */
+.pop.hist-pop .hrow{position:relative;display:flex;align-items:center}
+.pop.hist-pop .hrow>button[data-c]{flex:1;min-width:0}
+.pop.hist-pop .hmore{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px!important;height:26px;min-height:0!important;padding:0!important;
+  display:grid!important;place-items:center;opacity:0;border-radius:6px;color:var(--muted);background:var(--hover)}
+.pop.hist-pop .hmore svg{width:14px;height:14px}
+.pop.hist-pop .hrow:hover .hmore,.pop.hist-pop .hmore.on,.pop.hist-pop .hmore:focus-visible{opacity:1}
+.pop.hist-pop .hrow:hover .when,.pop.hist-pop .hrow:has(.hmore.on) .when{visibility:hidden}
+.pop.hist-pop .pinmk{display:inline-grid;vertical-align:-1px;margin-right:4px;color:var(--muted)}
+.pop.hist-pop .pinmk svg{width:12px;height:12px}
+.pop.hist-pop .hdone{display:flex;align-items:center;gap:4px;width:100%;margin-top:4px;padding:6px 10px;font-size:12px;font-weight:500;color:var(--muted);border-top:1px solid var(--line);border-radius:0}
+.pop.hist-pop .hdone svg{width:12px;height:12px;transition:transform .15s}
+.pop.hist-pop .hdone[aria-expanded="true"] svg{transform:rotate(90deg)}
+.pop.hist-pop .hdone-list .tt{color:var(--muted)}
+.pop.hist-menu{position:fixed!important;z-index:40;min-width:150px;width:auto!important;max-width:220px;padding:4px!important;
+  left:var(--hx)!important;top:var(--hy)!important;right:auto!important;bottom:auto!important;border-radius:8px!important;max-height:none!important}
+:root.embed-app[data-style] .pop button:focus-visible{outline:0;background:var(--raise)}
+:root.embed-app[data-style] .pop button.danger{color:var(--bad,#D9675B)}
+:root.embed-app[data-style] .btn.danger{background:var(--bad,#D9675B);border-color:var(--bad,#D9675B);color:#fff}
+:root.embed-app[data-style] .btn.danger:hover{filter:brightness(1.06);background:var(--bad,#D9675B)}
+.pop.hist-menu button{font-size:13px;font-weight:400;padding:5px 10px;min-height:28px}
+.pop.hist-menu button.danger{color:var(--bad,#C0503C)}
+:root.embed-app[data-style] .pop.hist-pop .hrow>button[data-c]{padding-right:36px!important}
+/* 小头像（≤24px）里两个字放不下：只留第一个字 */
+:root.embed-app[data-style] :is(.chip.who,.from-row,.pop,.app-setup) .seal.vert:not(.picture)>span+span{display:none}
+:root.embed-app[data-style] :is(.chip.who,.from-row,.pop,.app-setup) .seal.vert:not(.picture){flex-direction:row;font-size:10px;line-height:1}
 @media (max-width:760px){
   .td-wrap{padding:0 12px 12px;gap:10px}
   .main:has(>.tdb),.main:has(>.desk){background:transparent}
@@ -12230,7 +12493,7 @@ function quickAgent(opts){
   });
   const machines = S.machines.filter(m => m.online || m.id === machine);
   dialog(opts.title, `<div class="form">
-      ${multi() ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {
+      ${multi() && !opts.fixedMachine ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {
         if (v === machine) return;
         machine = v; model = "";
         if ((base === "codex" && !hasCodex()) || (base !== "codex" && !basesOf(machine).includes(base))) { base = "claude"; effort = ""; }
@@ -13309,7 +13572,7 @@ let EMBED_HASH = EMBED ? location.hash : null;
 if (EMBED) document.documentElement.classList.add("embed");
 if (EMBED_DESK) document.documentElement.classList.add("embed-desk");
 if (EMBED_TODO) document.documentElement.classList.add("embed-todo");
-if (EMBED_APP) document.documentElement.classList.add("embed-app");
+if (EMBED_APP) { document.documentElement.classList.add("embed-app"); document.documentElement.dataset.style = ["ccim", "minimal"].includes(new URLSearchParams(location.search).get("style")) ? new URLSearchParams(location.search).get("style") : "native"; }
 const POCKET = {open: false, id: null, src: null, busy: false, unread: false, subs: new Set(), synced: false, idle: false};
 function pocketCfg(){ return {on: true, base: "claude", model: null, effort: null, ...((S.global || {}).pocket || {})}; }
 function pocketShown(){ return !EMBED && !narrow() && !!S.me && pocketCfg().on && current.view !== "skills" && !(current.view === "board" && current.id === "desk"); }   // 总台本身就是助手（#543）
@@ -13502,7 +13765,21 @@ function appTheme(t, bg){
   if (t === "dark" || t === "light") h.classList.toggle("pk-dark", t === "dark");
   if (bg !== undefined) {                 // 应用的底色（深色时整页跟它一样，各层在它上面逐层提亮）
     const ok = typeof bg === "string" && /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\))$/.test(bg.trim());
-    if (ok) h.style.setProperty("--pg", bg.trim()); else h.style.removeProperty("--pg");
+    if (ok) h.style.setProperty("--h-bg", bg.trim()); else h.style.removeProperty("--h-bg");   // 原生风格的页面底色（#720）
+  }
+}
+// 风格（#720）：native 跟着应用的主题颜色（vars 里交过来），ccim、minimal 用自己的配色；只换变量，不重载
+const APP_VARS = {bg: "--h-bg", bg2: "--h-bg2", text: "--h-text", muted: "--h-muted", faint: "--h-faint", border: "--h-border",
+                  accent: "--h-accent", on_accent: "--h-on-accent", font: "--h-font", mono: "--h-mono"};
+function appStyle(style, vars){
+  const h = document.documentElement;
+  if (["native", "ccim", "minimal"].includes(style)) h.dataset.style = style;
+  if (!vars || typeof vars !== "object") return;
+  const color = /^(#[0-9a-fA-F]{3,8}|(rgba?|hsla?)\([\d\s.,%/]+\))$/, font = /^[\w\s\-,"'.]{1,300}$/u;
+  for (const [k, css] of Object.entries(APP_VARS)) {
+    if (!(k in vars)) continue;
+    const v = typeof vars[k] === "string" ? vars[k].trim() : "";
+    if (v && ((k === "font" || k === "mono") ? font.test(v) : color.test(v))) h.style.setProperty(css, v); else h.style.removeProperty(css);
   }
 }
 function appCfg(){
@@ -13612,7 +13889,7 @@ const appHintKey = () => "ccim.appHint." + appCfg().app;
 function appHint(){                       // 没有专用 Agent 时：空对话里一行入口，可以关
   if (appBound() || !APP.info) return "";
   try { if (localStorage.getItem(appHintKey())) return ""; } catch {}
-  return `<div class="app-hint"><button class="go" onclick="appSetup()">${ICON.plus}为「${esc(appName())}」建一个专用 Agent</button>
+  return `<div class="app-hint"><button class="go" onclick="appPickAgent()">${ICON.plus}为「${esc(appName())}」建一个专用 Agent</button>
     <button class="x" title="不用了" aria-label="不用了" onclick="appHintOff()">${ICON.x}</button></div>`;
 }
 function appHintOff(){ try { localStorage.setItem(appHintKey(), "1"); } catch {} document.querySelector(".app-hint")?.remove(); }
@@ -13633,6 +13910,21 @@ async function appBind(id){               // 设成这个应用的专用 Agent�
   await appInfo();
   APP.pick = id || ""; APP.base = "";
   await appNew();
+}
+// 选专用 Agent 交给应用用自己的原生选择框（#720）：应用在 init 里带 picks_agent: true 的，发 pick_agent，应用回 picked {id} 或 {new: true}
+function appPickAgent(){
+  if (!(APP.init && APP.init.picks_agent)) return appSetup();
+  const bound = appBound();
+  const agents = appAgents().map(a => ({id: a.id, name: a.name || "", desc: appAgentDesc(a), role: String(a.role || "").split(/[。\n]/)[0].slice(0, 60),
+    avatar: AVATARS.some(([x]) => x === a.avatar) ? `${location.origin}/avatars/${a.avatar}.webp` : "", seal: [...(a.seal || a.name || "")].slice(0, 2).join(""),
+    color: COLORS[a.color] || COLORS.qing}));
+  appSay("pick_agent", {agents, current: bound || ""});
+}
+function appPicked(m){
+  if (!booted) return;
+  if (m.new) return appSetupNew();
+  const id = String(m.id || "");
+  if (id && id !== appBound() && appAgents().some(a => a.id === id)) appBind(id);
 }
 function appSetup(){                      // 选专用 Agent：搜索 + 列表（第一行新建），点一行是选中，「用这个」才生效
   const list = appAgents(), bound = appBound();
@@ -13662,7 +13954,7 @@ function appSetup(){                      // 选专用 Agent：搜索 + 列表�
 function appSetupNew(){
   closeDialog();
   const cf = appCfg();
-  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建",
+  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建", fixedMachine: true,   // 建在应用所在的这台（#720）；工作目录和网页一样可以不填
     fields: {app: {id: cf.app, name: cf.name || cf.app}},
     done: async id => { closeDialog(); await loadState(); await appBind(id); }});
 }
@@ -13697,7 +13989,7 @@ function appWhoMenu(e){
   fade(); pp.addEventListener("scroll", fade);
   pp.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.b === curB) return; APP.pick = ""; APP.base = b.dataset.b; appNew(); });
   pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.a !== curA) { APP.pick = b.dataset.a; APP.base = ""; appNew(); } });   // 专用 Agent 那一项：换回和它聊
-  pp.querySelector("[data-pick]").onclick = () => { closePop(); appSetup(); };
+  pp.querySelector("[data-pick]").onclick = () => { closePop(); appPickAgent(); };
   const off = pp.querySelector("[data-off]");
   if (off) off.onclick = () => { closePop(); appBind(""); };
   popKeys(pp);
@@ -13714,11 +14006,13 @@ if (EMBED_APP) {
   { const u = new URLSearchParams(location.search); appTheme(u.get("theme"), u.get("bg") || undefined); }
 }
 function appMsg(m, from){
-    if (m.type === "init") { if (!APP.init) { APP.init = m; APP.initFrom = from; } appTheme(m.theme, m.bg); APP.waiters.splice(0).forEach(f => f()); }
+    if (m.type === "init") { if (!APP.init) { APP.init = m; APP.initFrom = from; } appTheme(m.theme, m.bg); appStyle(m.style, m.vars); APP.waiters.splice(0).forEach(f => f()); }
+    else if (m.type === "style") { if (m.theme) appTheme(m.theme, m.bg); appStyle(m.style, m.vars); }
+    else if (m.type === "picked") appPicked(m);
     else if (m.type === "tools") { APP.tools = Array.isArray(m.tools) ? m.tools : []; appRegister(); }
     else if (m.type === "result") appResult(m);
     else if (m.type === "insert") appInsert(m);
-    else if (m.type === "theme") appTheme(m.theme, m.bg);
+    else if (m.type === "theme") { appTheme(m.theme, m.bg); if (m.style || m.vars) appStyle(m.style, m.vars); }
     else if (m.type === "new") { if (booted) appNew(); }
     else if (m.type === "open" && m.chat) { if (booted) appShow(String(m.chat)); }
     else if (m.type === "mic_ok" || m.type === "mic_error") appMicReply(m);
@@ -13757,22 +14051,68 @@ function appBarDraw(){
   bar.querySelector(".t").textContent = talked ? (c.title || "新对话") : "新对话";
   bar.querySelector(".new").disabled = !talked && !c.busy;
 }
-async function appHistory(e){
-  const btn = e.currentTarget;
-  if (btn.getAttribute("aria-expanded") === "true") return closePop();
+// 历史：这个应用开过的对话。置顶的在最上（带标记），已完成的收在底部一组；每行悬停出「⋯」（也能右键）：置顶、标为已完成、不在这里显示、删除（#720）
+const APP_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 16v5"/></svg>';
+async function appHistory(e, reopen){
+  const btn = e ? e.currentTarget : document.querySelector(".app-bar .hist");
+  if (!reopen && btn.getAttribute("aria-expanded") === "true") return closePop();
   let rows = [];
   try { rows = (await api0("/api/chats?app=" + encodeURIComponent(appCfg().app))).rows || []; } catch (err) { return toast(err.message); }
-  const cur = (detail || {}).id;
-  const pp = pop({currentTarget: btn, stopPropagation(){}}, rows.length ? rows.map(c => {
+  const cur = (detail || {}).id, live = rows.filter(c => !c.archived), done = rows.filter(c => c.archived);
+  const row = c => {
     const a = c.agent ? agentOf(c.agent) : null;
-    return `<button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button>`;
-  }).join("") : `<div class="none">还没有聊过</div>`, true);
+    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已置顶">${APP_PIN}</span>` : ""}${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
+  };
+  const html = !rows.length ? `<div class="none">还没有聊过</div>`
+    : live.map(row).join("") + (done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成 ${done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "");
+  const pp = pop({currentTarget: btn, stopPropagation(){}}, html, true);
   pp.classList.add("hist-pop");
   btn.setAttribute("aria-expanded", "true");
   const mo = new MutationObserver(() => { if (!pp.isConnected) { btn.setAttribute("aria-expanded", "false"); mo.disconnect(); } });
   mo.observe(document.body, {childList: true});
-  pp.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { closePop(); if (b.dataset.c !== cur) appShow(b.dataset.c); });
+  const byId = Object.fromEntries(rows.map(c => [c.id, c]));
+  pp.querySelectorAll("[data-c]").forEach(b => {
+    b.onclick = () => { closePop(); if (b.dataset.c !== cur) appShow(b.dataset.c); };
+    b.oncontextmenu = ev => { ev.preventDefault(); appHistMenu(pp, byId[b.dataset.c], ev.clientX, ev.clientY); };
+  });
+  pp.querySelectorAll("[data-m]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const r = b.getBoundingClientRect(); appHistMenu(pp, byId[b.dataset.m], r.right, r.bottom + 4, b); });
+  const hd = pp.querySelector(".hdone");
+  if (hd) hd.onclick = () => { APP.histDone = !APP.histDone; hd.setAttribute("aria-expanded", APP.histDone); pp.querySelector(".hdone-list").hidden = !APP.histDone; };
   popKeys(pp);
+}
+function appHistMenu(pp, c, x, y, src){
+  if (!c) return;
+  pp.querySelectorAll(".hist-menu").forEach(m => m.remove());
+  pp.querySelectorAll(".hmore.on").forEach(b => b.classList.remove("on"));
+  if (src) src.classList.add("on");
+  const m = document.createElement("div"); m.className = "pop hist-menu"; m.setAttribute("role", "menu");
+  const it = (k, label, cls = "") => `<button data-k="${k}" class="${cls}" role="menuitem">${label}</button>`;
+  m.innerHTML = (c.archived ? "" : it("pin", c.pin != null ? "取消置顶" : "置顶"))
+    + it("done", c.archived ? "取消已完成" : "标为已完成") + it("hide", "不在这里显示") + `<hr>` + it("del", "删除", "danger");
+  pp.append(m);
+  m.style.setProperty("--hx", Math.max(6, Math.min(x - (src ? m.offsetWidth : 0), innerWidth - m.offsetWidth - 6)) + "px");
+  m.style.setProperty("--hy", Math.max(6, Math.min(y, innerHeight - m.offsetHeight - 6)) + "px");
+  const shut = () => { m.remove(); src && src.classList.remove("on"); };
+  m.addEventListener("click", ev => ev.stopPropagation());
+  pp.addEventListener("click", shut, {once: true});
+  m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.k; shut();
+    const mark = ch => api("/api/chat/mark", {id: c.id, changes: ch});
+    try {
+      if (k === "pin") await mark(c.pin != null ? {pin: null} : {pin: true, archived: null});
+      else if (k === "done") { await mark(c.archived ? {archived: null} : {archived: true, pin: null}); if (!c.archived) toast("已标为完成"); }
+      else if (k === "hide") { await mark({app_hidden: true}); toast("已从这里拿掉，网页里还能找到"); }
+      else if (k === "del") {
+        closePop();
+        if (!await confirmBox("删除这个对话？", "对话记录会删掉，工作目录里的文件不受影响。", "删除")) return;
+        await api("/api/chat/delete", {id: c.id}); toast("已删除"); forgetChat(c.id);
+        if ((detail || {}).id === c.id) return appNew();
+        return appHistory(null, true);
+      }
+    } catch (err) { return toast(err.message); }
+    if (k === "hide" && (detail || {}).id === c.id) return appNew();
+    appHistory(null, true);
+  });
 }
 function appWhen(ts){
   const d = ts ? new Date(typeof ts === "number" ? ts * 1000 : ts) : null; if (!d || isNaN(d)) return "";

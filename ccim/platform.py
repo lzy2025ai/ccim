@@ -626,15 +626,19 @@ def app_bound(app_id):
     return a if a and not a.get("account") else None
 
 
-def app_info(app_id, acct=None):
-    """给本机应用（#574）：底座能不能用、本机有哪些 Agent、绑定的是哪个，一次查齐。"""
+def app_info(app_id, acct=None, pf=None):
+    """给本机应用（#574）：底座能不能用、本机有哪些 Agent、绑定的是哪个，一次查齐。
+    自己画界面的应用靠它就够，不用再取整体状态（#717：底座的默认模型、思考深度，Agent 在不在干活）。"""
     if acct:
         raise Problem("只有这台电脑的主人能用。")
+    web_busy = {c.get("agent") for c in pf.chats().values() if c.get("busy")} if pf else set()
     rows = []
     for aid in agents.all_agents():
         a = agents.get(aid)
         if a and not a.get("account"):       # 共享电脑上访客的 Agent 不列
-            rows.append({k: a.get(k) for k in ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")})
+            row = {k: a.get(k) for k in ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")}
+            row["busy"] = aid in web_busy or bool(_busy_of(a))   # 和 Agent 页同一个判断（agent_view）
+            rows.append(row)
     a = app_bound(_app_id(app_id))
     av = sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(__file__), "static", "avatars")) if f.endswith(".webp"))
     st, mods = bases.status(), models_now()
@@ -654,14 +658,27 @@ def base_list(st=None, mods=None):
     st = st if st is not None else bases.status()
     mods = mods if mods is not None else models_now()
     eff = {"claude": list(console.EFFORTS), "codex": list(console.CODEX_EFFORTS)}
+    g = registry.global_config()
     out = []
     for b in registry.BASES:
         s = st.get(b)
         if not s or not s.get("installed"):
             continue
         out.append({"id": b, "name": registry.base_name(b), "desc": BASE_DESC.get(b, ""), "ready": bool(s.get("ready")),
-                    "need": s.get("need"), "models": [list(m[:3]) for m in (mods.get(b) or [])], "efforts": eff.get(b, [])})
+                    "need": s.get("need"), "models": [list(m[:3]) for m in (mods.get(b) or [])], "efforts": eff.get(b, []),
+                    **dict(zip(("default_model", "default_effort"), base_default(b, g)))})
     return out
+
+
+def base_default(b, g=None):
+    """新开临时对话不选模型、思考深度时用的（#717）：ccim config --global 设的优先，没设就是底座自己的默认，都没有为 None。
+    和网页选择框显示的「默认」一样（state 的 global + defaults）。"""
+    g = registry.global_config() if g is None else g
+    pre = {"claude": "", "codex": "codex_"}.get(b)
+    if pre is None:                           # DeepSeek Harness、ACP 底座没有模型和思考深度可选
+        return None, None
+    m, e = _defaults(b, os.path.expanduser("~"))
+    return g.get(pre + "model") or m or None, g.get(pre + "effort") or e or None
 
 
 def _app_id(v):
@@ -3817,7 +3834,7 @@ def _handler(pf):
                 "/api/chat/sig": lambda: pf.chat_sig(q.get("id", "")),
                 "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v")),
                 "/api/apps": lambda: {"apps": apps_mod.listing()},
-                "/api/appagent": lambda: app_info(q.get("app", ""), acct),
+                "/api/appagent": lambda: app_info(q.get("app", ""), acct, pf),
                 "/api/appconn": lambda: appconn_list(pf, acct),
                 "/api/appconn/info": lambda: appconn_info(q.get("app", ""), acct),
                 "/api/app": lambda: apps_mod.page(q.get("id", "")),

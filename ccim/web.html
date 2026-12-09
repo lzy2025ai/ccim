@@ -395,6 +395,7 @@ a.sp-src:hover span.t{text-decoration:underline}
 .seal.off{background:transparent;color:var(--c);box-shadow:inset 0 0 0 1.5px var(--c)}
 .seal.picture{padding:0;box-shadow:none}
 .seal.picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.seal.picture>span{display:none}   /* 有图片头像就不画文字印章（图片有透明边时文字会从下面露出来）；图片加载失败会去掉 picture，文字再出来 */
 .seal .dot{position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;border-radius:50%;border:2px solid var(--paper);background:var(--faint)}
 .seal .dot.on{background:var(--ok)} .seal .dot.busy{background:var(--huang)}
 

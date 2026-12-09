@@ -9699,6 +9699,8 @@ function showAgentOn(){   // 换了打开的对话：列表滚到它（推送重
   if (!el && !showArchived && agentSide.chats.some(c => c.id === agentSide.on && c.archived)) { showArchived = true; return renderList(); }   // 在收起的「已完成」里
   if (!el || !box) return;
   agentSide.shown = key;
+  // 刚整个重画，滚动区域还在顶上（记着的位置要等 MutationObserver 才放回）：先放回再量，不然点一个看得见的对话也会被滚到中间（#723）
+  if (listScroll.key === listKey()) box.scrollTop = listScroll.top;
   const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
   if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
   listScroll = {key: listKey(), top: box.scrollTop};

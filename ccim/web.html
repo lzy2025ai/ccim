@@ -12502,7 +12502,7 @@ function quickAgent(opts){
       <label for="q-role">角色说明</label><textarea id="q-role" class="textarea" placeholder="它负责什么、有什么要求"></textarea>
       <label>底座</label><div id="q-base">${bases()}</div>
       <div id="q-picks" class="sub">${picks()}</div>
-      <label for="q-dir">工作目录</label><div class="row"><input id="q-dir" class="input" style="flex:1" placeholder="${opts.dir ? "选一个文件夹" : "不填就用它自己的工作区"}" value="${esc(opts.dir ? tilde(opts.dir, machine) : "")}"><button class="btn" id="q-pick">${ICON.folder}选择…</button></div>
+      <label for="q-dir">工作目录</label><div class="row"><input id="q-dir" class="input" style="flex:1" placeholder="不填就用它自己的工作区"><button class="btn" id="q-pick">${ICON.folder}选择…</button></div>
     </div>`,
     `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="q-ok">${esc(opts.ok || "新建并拉进来")}</button>`);
   $("#q-pick").onclick = () => chooseFolder(p => { $("#q-dir").value = tilde(p, machine); }, machine);
@@ -13953,7 +13953,7 @@ function appSetup(){                      // 选专用 Agent：搜索 + 列表�
 function appSetupNew(){
   closeDialog();
   const cf = appCfg();
-  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建", fixedMachine: true, dir: cf.dir || "",   // 建在应用所在的这台；工作目录默认是应用的目录（#720）
+  quickAgent({title: `新建「${appName()}」的专用 Agent`, machine: S.me, ok: "新建", fixedMachine: true,   // 建在应用所在的这台（#720）；工作目录和网页一样可以不填
     fields: {app: {id: cf.app, name: cf.name || cf.app}},
     done: async id => { closeDialog(); await loadState(); await appBind(id); }});
 }

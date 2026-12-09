@@ -47,6 +47,23 @@ class ConnectTests(TmpHome):
         self.assertIsNone(appconn.get("obsidian"))
         self.assertEqual(appconn.origins(), [])
 
+    def test_app_key(self):
+        """登记时发凭据（#724）：重新登记不变，列表和 info 里不给，断开后作废。"""
+        a, key = appconn.connect("obsidian", "Obsidian", "app://obsidian.md")
+        self.assertTrue(key and "key" not in a)
+        self.assertEqual(appconn.connect("obsidian", "Obsidian", "app://obsidian.md")[1], key)
+        self.assertEqual(appconn.by_key(key), "obsidian")
+        self.assertIsNone(appconn.by_key("wrong"))
+        self.assertIsNone(appconn.by_key(""))
+        self.assertNotIn("key", appconn.get("obsidian"))
+        self.assertNotIn("key", appconn.listing()[0])
+        from ccim import platform
+        self.assertNotIn("key", platform.appconn_info("obsidian"))
+        self.assertEqual(platform.appconn_connect({"id": "obsidian", "origin": "app://obsidian.md"})["key"], key)
+        appconn.disconnect("obsidian")
+        self.assertIsNone(appconn.by_key(key))
+        self.assertNotEqual(appconn.connect("obsidian", "Obsidian", "app://obsidian.md")[1], key)
+
     def test_frame_headers(self):
         from ccim.platform import frame_headers
         h = frame_headers(["app://obsidian.md"])

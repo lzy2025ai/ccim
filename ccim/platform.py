@@ -1227,6 +1227,11 @@ class Platform:
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
         c.submit(Task(limits.RESUME))
+        for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
+            if sub == cid and rid in self.mentions.where:
+                g = self.mentions.where[rid][0]
+                if g in chats:
+                    self.channel._emit(g, self.channel.logs.append(g, {"type": "mention", "id": rid, "limit": None}))
         return now
 
     async def resume_cut(self, cid):

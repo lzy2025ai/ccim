@@ -1015,6 +1015,11 @@ class Chat:
                 if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
                     prompt.carried = True     # 派来的活不先报出错，等接着做完再交结果
                     self.parked.append(prompt)
+                if isinstance(prompt, Task) and getattr(prompt, "on_limit", None):
+                    try:                      # 群里 @ 它的那一轮：群里那条也写上几点继续，不然只看得到「准备中」
+                        prompt.on_limit(until)
+                    except Exception:
+                        log.exception("[%s] 额度用完的提示没交到群里", self.chat_id[-6:])
             log.info("[%s] 额度用完，%s", self.chat_id[-6:], error)
         if self.stopping:
             title, color = "已停止", "grey"

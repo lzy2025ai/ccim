@@ -55,7 +55,7 @@ class ParseTests(unittest.TestCase):
         now = 10_000
         w = [("a", {"until": now - 300, "at": 5}), ("b", {"until": now - 300, "at": 3})]
         self.assertEqual(limits.due(w, 0, now), "b")                     # 先停下的先放
-        self.assertIsNone(limits.due(w, now - 30, now))                  # 刚放过一个：隔一会儿
+        self.assertIsNone(limits.due(w, now - 10, now))                  # 刚放过一个：隔一会儿
         self.assertIsNone(limits.due(w + [("c", {"until": now + 600, "at": 9})], 0, now))   # 又撞上限的：大家一起等
         self.assertIsNone(limits.due([("a", {"until": now - 10, "at": 1})], 0, now))       # 刚到点：再等一会儿
 
@@ -89,6 +89,8 @@ class ChatParkTests(unittest.IsolatedAsyncioTestCase):
     async def test_limit_parks_task_and_says_chinese(self):
         c, saved = self.chat(FakeChannel())
         task = Task("去做")
+        got = []
+        task.on_limit = got.append            # 群里 @ 它的那一轮：群里那条也要知道几点继续
         c.current = (task, None)
         t = SimpleNamespace(steps=[], card_id=None, start=time.monotonic(), said=[], live="", text="", retry=None,
                             writing={}, changed=[], created=[], uuid=None, prompt=None, stalled=lambda: None)
@@ -100,6 +102,7 @@ class ChatParkTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("hit your", c.b.channel.sent[-1])
         self.assertIn("until", saved["limit"])
         self.assertEqual(c.parked, [task])
+        self.assertEqual(len(got), 1)
         self.assertTrue(task.carried)
         self.assertFalse(task.future.done())
         c.unpark("ok", "做完了")                 # 接着做完的那一轮把结果交过去
@@ -140,6 +143,7 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         pf.chats = lambda: self.meta
         pf.meta = lambda cid: self.meta[cid]
         pf.store = SimpleNamespace(write=lambda chats: None)
+        pf.mentions = SimpleNamespace(tasks={}, where={})
         self.sub = []
         pf._bridge = lambda cid: SimpleNamespace(chat=lambda c, t: SimpleNamespace(
             busy=False, submit=lambda task: self.sub.append((c, task))))
@@ -158,6 +162,15 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.pf.wake_limited(at))         # 下一个要隔一会儿
         self.pf.wake_limited(at - limits.STAGGER - 1)
         self.assertEqual(self.sub[-1][0], "w-a")
+
+
+    async def test_wake_clears_group_line(self):
+        self.meta["g"] = {}
+        self.logs.append("g", {"type": "mention", "id": "m1:dev", "state": "queued", "limit": {"until": 1, "text": "x"}})
+        self.pf.mentions.tasks["m1:dev"] = ("w-b", None)
+        self.pf.mentions.where["m1:dev"] = ("g", "dev", "w-b")
+        self.pf.wake_limited(0)
+        self.assertIsNone(self.logs.read("g")[-1]["limit"])
 
 
 class DeskPanelTests(unittest.TestCase):

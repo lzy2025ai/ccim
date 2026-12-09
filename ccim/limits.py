@@ -15,7 +15,7 @@ WHEN = re.compile(r"(?:resets|try again)\s+(?:at\s+)?(?:(?P<mon>[A-Z][a-z]{2})[a
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 FALLBACK = 1800                               # 认不出刷新时间：半小时后试一次，又撞上就再等
 MARGIN = 60                                   # 刷新时间过了再等一会儿
-STAGGER = 120                                 # 好几个对话在等：一个一个放，间隔这么久
+STAGGER = 30                                  # 好几个对话在等：一个一个放，间隔这么久（第一个又撞上限会把刷新时间推后，后面的接着等）
 KEEP = 8 * 86400                              # 等了这么久还没唤醒（比如这台电脑一直关着）就算了
 RESUME = ("[刚才这一轮因为 Claude 额度用完被打断了，现在额度已经刷新，接着做原来的事。"
           "先看一眼刚才做到哪了（文件、命令的结果），不要从头重来；做完照常把结果写清楚]")

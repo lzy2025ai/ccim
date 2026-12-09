@@ -4746,6 +4746,32 @@ async function fpReveal(chat, mid, p){
 }
 new MutationObserver(() => { if (document.querySelector(".fp:not([data-ck])")) fpScan(); }).observe(document.body, {childList: true, subtree: true});
 
+// 回复里带关键词的 PR #12、issue #12、Closes #12（#727）：按对话工作目录的 GitHub 仓库变成链接；单独的 #12 不认
+const GREF = /(?<![\w/])(PR|pr|PRs|[Ii]ssues?|(?:[Cc]lose|[Ff]ixe|[Rr]esolve)[sd]?|[Ff]ix(?:ed)?|[Rr]esolved?)\s*(?:是|为|：|:)?\s*#(\d{1,6})(?![\w#])/g;
+const REPO = new Map();   // "电脑|对话" → 仓库网址；null：不是 GitHub 仓库；"wait"：正在查
+let grefTimer = 0;
+function grefScan(){
+  clearTimeout(grefTimer);
+  grefTimer = setTimeout(() => {
+    document.querySelectorAll(".gref:not([data-ck])").forEach(el => {
+      const c = fpCtx(el); if (!c) return;
+      const k = `${c.mid || ""}|${c.chat}`, v = REPO.get(k);
+      if (v === "wait") return;
+      if (v === undefined) {
+        REPO.set(k, "wait");
+        api("/api/ws/paths", {chat: c.chat, paths: []}, c.mid).then(d => REPO.set(k, d.repo || null))
+          .catch(() => REPO.set(k, null)).finally(grefScan);
+        return;
+      }
+      el.dataset.ck = "1";
+      if (!v) return;
+      const a = document.createElement("a");   // GitHub 上 /issues/编号 是 PR 时会自己转到 PR
+      a.href = `${v}/issues/${el.dataset.n}`; a.target = "_blank"; a.rel = "noopener"; a.innerHTML = el.innerHTML;
+      el.replaceWith(a);
+    });
+  }, 120);
+}
+new MutationObserver(() => { if (document.querySelector(".gref:not([data-ck])")) grefScan(); }).observe(document.body, {childList: true, subtree: true});
 function mdPath(t){   // [文字](路径) 里的本机路径：相对路径、绝对路径、file://（#400）；网址、站内链接不算
   t = t.trim();
   if (/^file:\/\//i.test(t)) { try { t = decodeURIComponent(t.replace(/^file:\/\/(localhost)?/i, "")); } catch { return ""; } }
@@ -4762,7 +4788,8 @@ function md(src){
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\[([^\]]+)\]\((#\/[\w\-.~%\/]+(?:\?[\w\-.~%=&]+)?)\)/g, '<a href="$2">$1</a>')   // 站内链接（复盘里提到的对话，#284；日记回到那条，?m=记录，#363）：当前页打开
     .replace(/\[([^\]]+)\]\((?:&lt;(.+?)&gt;|([^)\s]+))\)/g, (all, t, a, b) => { const f = mdPath(unesc(a || b)); return f ? `<span class="fp" data-fp="${esc(f)}">${t}</span>` : all; })   // 本机文件（#400）：和反引号路径一样认
-    .replace(/(^|[\s（(])(https?:\/\/[^\s<）)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    .replace(/(^|[\s（(])(https?:\/\/[^\s<）)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
+    .split(/(<code[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)/).map((x, k) => k % 2 ? x : x.replace(GREF, (m, w, n) => `<span class="gref" data-n="${n}">${m}</span>`)).join("");
   let i = 0;
   while (i < lines.length){
     let l = lines[i];

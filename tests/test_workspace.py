@@ -75,6 +75,17 @@ class WorkspaceTest(unittest.TestCase):
         mine = w.changed_since(self.root, t0, [edited, made], lambda p, m: p == os.path.realpath(made), [made])
         self.assertEqual([os.path.basename(r["path"]) for r in mine], ["edited.md"])
 
+class RepoUrlTest(unittest.TestCase):
+    """回复里的 PR #12 按工作目录的 GitHub 仓库变链接（#727）：认得各种 origin 写法，不是 GitHub 的给 None。"""
+    def test_forms(self):
+        import subprocess
+        cases = {"git@github.com:a/b.git": "https://github.com/a/b", "https://x:tok@github.com/a/b.git/": "https://github.com/a/b",
+                 "ssh://git@github.com/a/b.c": "https://github.com/a/b.c", "https://gitlab.com/a/b": None, "": None}
+        for url, want in cases.items():
+            with mock.patch.object(w.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, url + "\n", "")):
+                w._REPO.clear()
+                self.assertEqual(w.repo_url("/x"), want, url)
+        w._REPO.clear()
 
 if __name__ == "__main__":
     unittest.main()

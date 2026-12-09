@@ -298,7 +298,8 @@ class WebChannel(Channel):
     cards = False
     live = True
     resumes = True                            # 额度用完停下的对话，刷新后平台来唤醒（#563，Platform._limit_loop）
-    style = "可以用 Markdown（标题、加粗、列表、表格、代码块、链接）。写到本机的文件、文件夹时，路径用反引号包起来，不要写成 file:// 链接。"
+    style = ("可以用 Markdown（标题、加粗、列表、表格、代码块、链接）。写到本机的文件、文件夹时，路径用反引号包起来，不要写成 file:// 链接。"
+             "提到 issue、PR、提交时写成能点开的完整链接（如 [PR #12](https://github.com/用户/仓库/pull/12)），不要只写编号。")
 
     def __init__(self, project_path, entry, secret, handlers):
         super().__init__(project_path, entry, secret, handlers)

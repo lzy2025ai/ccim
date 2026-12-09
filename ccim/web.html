@@ -2394,6 +2394,41 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .ws-changes .chg .p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ws-changes .chg .p i{font-style:normal;color:var(--faint);font-size:12px}
 .ws-changes .more{padding:6px 12px;font-size:12px;color:var(--faint);border-top:1px solid #EFF0EC}
+.ws-changes .chg.off{cursor:default}
+.ws-changes .chg.off:hover{background:none}
+.ws-flag.del{background:#F6E1DD;color:#A2402F}
+html.ws-dark .ws-flag.del{background:#3D221D;color:#F0A493}
+.ws-changes .f{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12px;border-top:1px solid #EFF0EC}
+.ws-changes .f .grow{flex:1}
+.ws-changes .f .undo{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:12.5px;padding:2px 6px;border-radius:6px}
+.ws-changes .f .undo:hover{color:var(--bad,#B4432F);background:var(--hover,#F2F1EC)}
+.ws-changes .f .undo svg{width:13px;height:13px}
+.dialog.turn-diff{width:min(860px,94vw);max-width:none}
+.dialog.turn-diff .body{max-height:72vh;overflow:auto}
+.td-file{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;overflow:hidden}
+.td-file summary{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;font-size:13px;background:var(--sunk,#FAFAF8);list-style:none}
+.td-file summary::-webkit-details-marker{display:none}
+.td-file summary .p{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:12.5px}
+.td-lines{font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:12.5px;line-height:1.6;overflow-x:auto}
+.td-lines .dl{display:flex;white-space:pre}
+.td-lines .dl .s{flex:none;width:22px;text-align:center;color:var(--faint);user-select:none}
+.td-lines .dl .t{flex:1;padding-right:12px}
+.td-lines .dl.add{background:#E6F4EA;color:#1F5E36}
+.td-lines .dl.del{background:#FBE9E6;color:#8E2F22}
+.td-lines .dl.del .t{text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor,transparent 55%)}
+.td-lines .dl.gap{color:var(--faint);padding:2px 12px;background:var(--sunk,#FAFAF8);font-family:inherit}
+.td-note{padding:12px;color:var(--muted);font-size:13px}
+.td-mixed{margin:0 0 10px}
+.td-list{margin:8px 0 0;padding-left:18px;font-size:13px;max-height:40vh;overflow:auto}
+.td-list li{margin:3px 0;word-break:break-all}
+.td-conf{margin-left:8px;font-size:11.5px;color:var(--bad,#B4432F)}
+html.embed.pk-dark .ws-changes .h{background:var(--sunk)}
+html.embed.pk-dark .ws-changes .chg,html.embed.pk-dark .ws-changes .more,html.embed.pk-dark .ws-changes .f{border-top-color:var(--line)}
+html.embed.pk-dark .ws-flag.new{background:#1F3A2A;color:#8FD3A8}
+html.embed.pk-dark .ws-flag.mod{background:#3D2E1D;color:#E8B98C}
+html.embed.pk-dark .ws-flag.del{background:#3D221D;color:#F0A493}
+html.embed.pk-dark .td-lines .dl.add{background:#1E3527;color:#9AD9B1}
+html.embed.pk-dark .td-lines .dl.del{background:#3A2220;color:#F0A493}
 #ws-ctx:empty{display:none}
 #ws-ctx{padding:8px 10px 0}
 .ws-ctxchip{display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:12px;padding:2px 4px 2px 8px;border-radius:6px;background:var(--qing-soft);color:var(--qing)}
@@ -13892,9 +13927,11 @@ function appTurnDone(){                   // 一轮做完：告诉应用这一�
   setTimeout(() => {
     if (!detail || detail.id !== id) return;
     const log = detail.log || [], u = log.map(r => r.type).lastIndexOf("user"), seen = new Set();
-    const changed = log.slice(u + 1).filter(r => r.type === "answer").flatMap(r => r.changed || [])
-      .filter(f => f.path && !seen.has(f.path) && seen.add(f.path)).map(f => ({path: f.path, new: !!f.new}));
-    appSay("turn_done", {chat: id, changed});
+    const ans = log.slice(u + 1).filter(r => r.type === "answer");
+    const changed = ans.flatMap(r => r.changed || [])
+      .filter(f => f.path && !seen.has(f.path) && seen.add(f.path)).map(f => ({path: f.path, new: !!f.new, deleted: !!f.deleted}));
+    const turns = ans.map(r => r.turn).filter(Boolean);    // 能取对比、撤销的轮次（#617）：/api/chat/turn_diff、turn_revert
+    appSay("turn_done", {chat: id, changed, turns});
   }, 400);
 }
 function appEmpty(){                      // 空对话：消息区正中一块，大头像、名字、一句说明（Agent 角色说明的第一句；临时对话是底座说明）
@@ -15408,13 +15445,91 @@ function wsRefreshDoc(p){
   if (DOC === d && wsEdShown()) { DOC = null; delete WS.docs[p]; openDoc(p, null, WS.chat, true); }
   else delete WS.docs[p];
 }
-// 回答下面：这一轮改了哪些文件，点一下在工作区打开
+// 回答下面：这一轮改了哪些文件，点一下打开；有快照的（#617）还能看改动、撤销这一轮的改动
 function changesHtml(r){
-  if (!WS || !(r.changed || []).length) return "";
-  const fs = r.changed.filter(f => wsInside(f.path)); if (!fs.length) return "";
-  return `<div class="ws-changes"><div class="h">${ICON.edit}<span class="grow">改了 ${fs.length} 个文件</span><button onclick='wsOpenAll(${esc(JSON.stringify(fs.map(f => f.path)))})'>${narrow() ? "查看" : "在工作区查看"}</button></div>
-    ${fs.slice(0, 8).map(f => `<button class="chg" onclick="wsOpen(${q(f.path)})">${ICON.file}<span class="p">${esc(wsName(f.path))} <i>${esc(wsDir(wsRel(f.path)))}</i></span><span class="ws-flag ${f.new ? "new" : "mod"}">${f.new ? "新建" : "改了"}</span>${ICON.chev}</button>`).join("")}
-    ${fs.length > 8 ? `<div class="more">还有 ${fs.length - 8} 个</div>` : ""}</div>`;
+  const all = r.changed || []; if (!all.length) return "";
+  const fs = WS ? all.filter(f => wsInside(f.path)) : all; if (!fs.length) return "";
+  const nm = f => WS ? wsName(f.path) : f.path.split("/").pop();
+  const dir = f => WS ? wsDir(wsRel(f.path)) : "";
+  const open = f => f.deleted ? "" : WS ? `wsOpen(${q(f.path)})` : `fpOpen({path: ${q(f.path)}}, {chat: detail && detail.id})`;
+  const flag = f => f.deleted ? ["del", "删了"] : f.new ? ["new", "新建"] : ["mod", "改了"];
+  const tid = r.turn && detail ? r.turn : "";
+  const head = tid ? `<button onclick="turnDiff(${q(tid)})">看改动</button>`
+    : WS ? `<button onclick='wsOpenAll(${esc(JSON.stringify(fs.map(f => f.path)))})'>${narrow() ? "查看" : "在工作区查看"}</button>` : "";
+  const foot = !tid ? "" : r.turn_reverted ? `<div class="f"><span class="muted grow">这一轮的改动已撤销</span></div>`
+    : `<div class="f">${r.turn_mixed ? `<span class="muted grow">可能混有其他对话的改动</span>` : `<span class="grow"></span>`}<button class="undo" onclick="turnRevert(${q(tid)})">${ICON.undo || ""}撤销这一轮的改动</button></div>`;
+  return `<div class="ws-changes"><div class="h">${ICON.edit}<span class="grow">改了 ${fs.length} 个文件</span>${head}</div>
+    ${fs.slice(0, 8).map(f => { const [k, t] = flag(f), o = open(f);
+      return `<button class="chg${o ? "" : " off"}" ${o ? `onclick="${o}"` : "disabled"}>${ICON.file}<span class="p">${esc(nm(f))} <i>${esc(dir(f))}</i></span><span class="ws-flag ${k}">${t}</span>${o ? ICON.chev : ""}</button>`; }).join("")}
+    ${fs.length > 8 ? `<div class="more">还有 ${fs.length - 8} 个</div>` : ""}${foot}</div>`;
+}
+// 逐行对比：最长公共子序列，太长的不算
+function lineDiff(a, b){
+  const lines = t => { t = String(t || "").replace(/\n$/, ""); return t ? t.split("\n") : []; };   // 最后的换行不算一行
+  const A = lines(a), B = lines(b);
+  if (A.length * B.length > 4e6) return null;
+  const n = A.length, m = B.length, L = Array.from({length: n + 1}, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push([" ", A[i]]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) out.push(["-", A[i++]]);
+    else out.push(["+", B[j++]]);
+  }
+  while (i < n) out.push(["-", A[i++]]);
+  while (j < m) out.push(["+", B[j++]]);
+  return out;
+}
+function diffRows(f){
+  if (f.binary) return `<div class="td-note">二进制文件，没法逐行对比</div>`;
+  if (f.big) return `<div class="td-note">文件太大，没法逐行对比</div>`;
+  const d = lineDiff(f.status === "A" ? "" : f.before, f.status === "D" ? "" : f.after);
+  if (!d) return `<div class="td-note">改动太多，没法逐行对比</div>`;
+  const keep = d.map((x, i) => x[0] !== " " || d.slice(Math.max(0, i - 3), i + 4).some(y => y[0] !== " "));
+  let html = "", gap = 0;
+  d.forEach((x, i) => {
+    if (!keep[i]) { gap++; return; }
+    if (gap) { html += `<div class="dl gap">⋯ ${gap} 行没改</div>`; gap = 0; }
+    html += `<div class="dl ${x[0] === "+" ? "add" : x[0] === "-" ? "del" : ""}"><span class="s">${x[0] === " " ? "" : x[0]}</span><span class="t">${esc(x[1]) || " "}</span></div>`;
+  });
+  if (gap) html += `<div class="dl gap">⋯ ${gap} 行没改</div>`;
+  return `<div class="td-lines">${html}</div>`;
+}
+async function turnDiff(turn){
+  const id = detail && detail.id; if (!id) return;
+  const d = await act(() => api(`/api/chat/turn_diff?id=${encodeURIComponent(id)}&turn=${encodeURIComponent(turn)}`));
+  const rel = p => d.root && p.startsWith(d.root + "/") ? p.slice(d.root.length + 1) : p;
+  const st = {A: ["new", "新建"], M: ["mod", "改了"], D: ["del", "删了"]};
+  const body = (d.mixed ? `<p class="muted td-mixed">这一轮同一个目录里还有别的对话在干活，下面的改动可能混着它们的。</p>` : "") +
+    d.files.map(f => `<details class="td-file" open><summary><span class="p">${esc(rel(f.path))}</span><span class="ws-flag ${st[f.status][0]}">${st[f.status][1]}</span></summary>${diffRows(f)}</details>`).join("");
+  dialog("这一轮的改动", body, `<button class="btn" onclick="closeDialog()">关闭</button>`);
+  document.querySelector(".scrim .dialog")?.classList.add("turn-diff");
+}
+async function turnRevert(turn, force){
+  const id = detail && detail.id; if (!id) return;
+  const plan = await act(() => api("/api/chat/turn_revert", {id, turn, dry_run: true}));
+  const root = detail.dir || "", rel = p => root && p.startsWith(root + "/") ? p.slice(root.length + 1) : p.split("/").pop();
+  const conf = new Set(plan.conflicts || []);
+  const list = plan.restore.map(p => `<li>${esc(rel(p))}${conf.has(p) ? `<span class="td-conf">之后又改过</span>` : ""}</li>`).join("");
+  const text = conf.size ? `有 ${conf.size} 个文件在这一轮之后又被改过，撤销会把这些后来的改动也一起丢掉。` : "这些文件会恢复成这一轮开始前的样子。";
+  await new Promise(res => {
+    dialog("撤销这一轮的改动", `<p>${esc(text)}</p><ul class="td-list">${list}</ul>`,
+      `<button class="btn" id="tr-no">取消</button><button class="btn danger" id="tr-ok">${conf.size ? "仍然撤销" : "撤销"}</button>`);
+    $("#tr-no").onclick = () => { closeDialog(); res(); };
+    $("#tr-ok").onclick = async () => {
+      closeDialog();
+      try {
+        const r = await act(() => api("/api/chat/turn_revert", {id, turn, force: conf.size > 0}), "已撤销这一轮的改动");
+        if (r && r.done) {
+          for (const x of detail.log || []) if (x.turn === turn) x.turn_reverted = true;
+          if (WS) wsReload([...new Set(r.restore.map(p => wsDir(p)))]);
+          { const t = $("#thread"), top = t ? t.scrollTop : null; drawThread(); if (top != null && $("#thread")) $("#thread").scrollTop = top; }
+          if (EMBED_APP) appSay("turn_reverted", {chat: id, turn, files: r.restore});
+        }
+      } catch {}
+      res();
+    };
+  });
 }
 // 编辑区里选中一段：让 AI 改 / 问一下（带上是哪个文件的哪段）
 // 选中文档里的一段：工作区的编辑区，和对话右侧打开的文档（#511，引用进的是这个文档所在的对话）

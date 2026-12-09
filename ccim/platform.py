@@ -28,6 +28,7 @@ from . import board as board_mod
 from . import opc
 from . import space as space_mod
 from . import vault
+from . import turnsnap
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
@@ -309,6 +310,8 @@ class WebChannel(Channel):
         self.secrets = {}                     # 等用户输密码的卡片 id → (对话, future)
         self.turn_t0 = {}                     # 对话 → 这一轮开始的时刻（找 AI 这一轮改了哪些文件，#206）
         self.user_saved = {}                  # (对话, 文件) → 用户在网页里保存后的修改时间，不算 AI 改的
+        self.snaps = {}                       # 对话 → 这一轮开始前的快照（#617，对比、撤销这一轮的改动）
+        self.snap_clean = 0                   # 上次清理过期快照的时刻
         self.server = None
 
     async def start(self):
@@ -358,6 +361,50 @@ class WebChannel(Channel):
             self.done_steps[chat_id] = dict(snap, done_at=time.monotonic())
         self._emit(self.shown_in(chat_id), {"type": "progress", **snap})
 
+    async def turn_begin(self, chat_id):
+        """一轮开始前给工作目录拍一次快照（#617）。拍不了（主目录、太大、出错）就不记，这一轮照常。"""
+        self.snaps.pop(chat_id, None)
+        try:
+            root = self.platform.chat_dir(chat_id)
+        except Exception:
+            return
+        try:
+            pending = await asyncio.wait_for(asyncio.to_thread(turnsnap.begin, root), turnsnap.GIT_TIMEOUT + 5)
+        except Exception:
+            log.warning("这一轮开始前拍快照没成", exc_info=True)
+            pending = None
+        if pending:
+            pending["others"] = self._same_dir_busy(chat_id, pending["w"]["root"])
+            self.snaps[chat_id] = pending
+        if time.time() - self.snap_clean > 6 * 3600:
+            self.snap_clean = time.time()
+            threading.Thread(target=turnsnap.cleanup, daemon=True).start()
+
+    def _same_dir_busy(self, chat_id, root):
+        """同一个目录里还有别的对话在干活：这一轮的改动可能混着它们的。"""
+        out = set()
+        for c in list(self.progress_of):
+            if c == chat_id:
+                continue
+            try:
+                if os.path.realpath(self.platform.chat_dir(c)) == root:
+                    out.add(c)
+            except Exception:
+                pass
+        return out
+
+    async def _turn_snap(self, chat_id, shown):
+        """一轮结束：再拍一次，有改动就记下来，回答记录带上轮次（#617）。"""
+        pending = self.snaps.pop(chat_id, None)
+        if not pending:
+            return None
+        mixed = bool(pending.get("others") or self._same_dir_busy(chat_id, pending["w"]["root"]))
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(turnsnap.finish, shown, pending, mixed), turnsnap.GIT_TIMEOUT + 5)
+        except Exception:
+            log.warning("这一轮结束后拍快照没成", exc_info=True)
+            return None
+
     async def send_text(self, chat_id, markdown, reply_to=None, uid=None):
         done = self.done_steps.pop(chat_id, None)
         if done and schedules_quiet(markdown):     # 定时任务这次没什么要说的（#122）：不记、不提醒
@@ -374,6 +421,19 @@ class WebChannel(Channel):
             if done.get("prompt"):
                 rec["prompt"] = done["prompt"]
             changed = await self._changed(chat_id, done)
+            snapped = await self._turn_snap(chat_id, self.shown_in(chat_id))
+            if snapped:                       # 快照比出来的更全：命令行改的、删掉的也算（#617）
+                rec["turn"] = snapped["turn"]
+                if snapped["mixed"]:
+                    rec["turn_mixed"] = True
+                have = {r["path"] for r in changed}
+                for f in snapped["files"]:
+                    if f["path"] not in have:
+                        changed.append({"path": f["path"], "new": f["status"] == "A", **({"deleted": True} if f["status"] == "D" else {})})
+                    elif f["status"] == "A":
+                        for r in changed:
+                            if r["path"] == f["path"]:
+                                r["new"] = True
             if changed:
                 rec["changed"] = changed
         else:
@@ -1348,6 +1408,22 @@ class Platform:
             raise Problem("这个对话的工作目录不能在这里打开。")     # 访客的对话：工作目录是整个主目录时不给看
         os.makedirs(root, exist_ok=True)
         return root
+
+    def turn_call(self, fn, cid, turn, *args):
+        """这一轮改动的对比、撤销（#617）：对话要是这台电脑上、看得到的。"""
+        self.meta(cid)
+        if not turn:
+            raise Problem("缺少是哪一轮。")
+        if fn is turnsnap.revert and not (args[2] if len(args) > 2 else False) and self.meta(cid).get("busy"):
+            raise Problem("它还在干活，先停下再撤销。")
+        try:
+            return fn(cid, str(turn), *args)
+        except turnsnap.Problem as e:
+            raise Problem(str(e))
+        except PermissionError:
+            raise Problem("没有权限。")
+        except OSError as e:
+            raise Problem(f"没做成：{e.strerror or e}")
 
     def ws_call(self, cid, fn, *args):
         try:
@@ -2532,6 +2608,10 @@ class Platform:
         v = self.chat_view(cid)
         v["log"] = feed_hidden(self.mentions.lost(self.channel.logs.read(cid)), self.meta(cid).get("feed_shown"))
         v["rewind"] = self.rewindable(cid, v["log"])
+        if any(r.get("turn") for r in v["log"]):        # 撤销过的轮次（#617）：回答下面不再给撤销
+            gone = turnsnap.reverted(cid)
+            if gone:
+                v["log"] = [dict(r, turn_reverted=True) if r.get("turn") in gone else r for r in v["log"]]
         v["chapters"] = self.meta(cid).get("chapters") or {}
         v["forks"] = self._forks_of(cid)
         for r in v["log"]:                    # 平台重启过：没处理的密码卡片作废
@@ -3835,6 +3915,7 @@ def _handler(pf):
                 "/api/desk": lambda: _snapshot(lambda: desk_mod.panel(pf, acct)),   # 总台右边一栏（#543）：访客不给
                 "/api/dev": lambda: pf._dev().overview(fresh=bool(q.get("fresh"))),
                 "/api/chat": lambda: chat_detail(pf, q.get("id", ""), acct),
+                "/api/chat/turn_diff": lambda: pf.turn_call(turnsnap.diff, q.get("id", ""), q.get("turn", "")),
                 "/api/chat/people": lambda: pf.call(people.view, pf, q.get("id", ""), people.me(acct)),
                 "/api/chat/sig": lambda: pf.chat_sig(q.get("id", "")),
                 "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v")),
@@ -4007,6 +4088,8 @@ def _handler(pf):
                                                   b("key"), b("path") or "", b("name")),
                 "/api/chat/chapter": lambda: pf.call(pf.set_chapter, b("id"), b("key"), b("name")),
                 "/api/chat/fork": lambda: pf.call(pf.fork_chat, b("id"), b("index"), b("src") or "log", b("at"), b("title"), bool(b("todo"))),
+                "/api/chat/turn_revert": lambda: pf.turn_call(turnsnap.revert, b("id"), b("turn"), b("files") or None,
+                                                              bool(b("force")), bool(b("dry_run"))),
                 "/api/chat/rewind_preview": lambda: pf.run(pf.rewind_preview(b("id"), b("index"), b("at")), timeout=90),
                 "/api/chat/rewind": lambda: pf.run(pf.rewind_chat(b("id"), b("index"), bool(b("files")), b("at")), timeout=120),
                 "/api/peer/task": lambda: pf.run(pf.peer_task(b("chat"), b("agent"), b("prompt") or "", b("title") or "项目",

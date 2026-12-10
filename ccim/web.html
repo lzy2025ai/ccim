@@ -5327,6 +5327,7 @@ function onEvent(ev){
       } else if (ev.type === "ctx"){
         detail.ctx = ev.ctx; drawCtxRing(detail); redrawGroup();
       } else if (!STATUS_EVENTS.has(ev.type)) {   // 状态推送混进记录会让之后的下标和后台对不上，分叉就找不到那条（#288）
+        detail.last_active = stamp(Date.now() / 1000);   // 打开后收发的消息也算聊过，不然「N 小时没聊了」一直按打开时的算（#732）
         if (ev.type === "mention" && rec.ctx && rec.agent) { detail.member_ctx = {...detail.member_ctx, [rec.agent]: rec.ctx}; redrawGroup(); }
         const i = ["card", "mention", "secret", "edit", "work"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;
         const own = ev.type === "user" ? detail.log.findIndex(r => r.sending && r.text === (ev.text || "")) : -1;

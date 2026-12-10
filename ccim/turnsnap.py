@@ -18,7 +18,7 @@ KEEP_DAYS = 10                            # 快照记录留几天（外置 git-d
 KEEP_TURNS = 60                           # 每个对话最多留几轮
 MAX_DIFF = 400 << 10                      # 一个文件的对比超过这么大就不给内容
 # 易变、没意义的文件：不拍
-EXCLUDE = ["node_modules/", ".DS_Store", ".obsidian/workspace*.json", ".obsidian/cache", ".trash/", "__pycache__/",
+EXCLUDE = ["node_modules/", ".DS_Store", ".obsidian/workspace*.json", ".obsidian/cache", ".obsidian/plugins/*/data.json", ".trash/", "__pycache__/",
            ".venv/", "venv/", ".next/", ".cache/", ".pytest_cache/", ".idea/"]
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".next", ".cache", ".pytest_cache", ".trash"}
 

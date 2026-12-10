@@ -81,6 +81,22 @@ class TurnChangesTests(unittest.TestCase):
         log = self.pf.chat_detail(cid)["log"]
         self.assertTrue(next(r for r in log if r.get("turn") == rec["turn"]).get("turn_reverted"))
 
+    def test_replaced_existing_file_is_modified_not_new(self):
+        """编辑工具保存时先写临时文件再换过去（创建时间变成刚才），原来就有的文件仍算「改了」；插件自己的设置文件不算。"""
+        self.write(".obsidian/plugins/x/data.json", "{}")
+        cid = self.pf.new_chat(temp={"dir": self.vault})
+
+        def edit():
+            tmp = os.path.join(self.vault, ".a.md.tmp")
+            with open(tmp, "w") as f:
+                f.write("一\n改了二\n")
+            os.replace(tmp, os.path.join(self.vault, "a.md"))
+            self.write(".obsidian/plugins/x/data.json", '{"a": 1}')
+        rec = self.turn(cid, edit)
+        got = {os.path.relpath(f["path"], self.vault): f for f in rec["changed"]}
+        self.assertEqual(set(got), {"a.md"})
+        self.assertFalse(got["a.md"]["new"])
+
     def test_no_change_no_turn(self):
         cid = self.pf.new_chat(temp={"dir": self.vault})
         rec = self.turn(cid, lambda: None)

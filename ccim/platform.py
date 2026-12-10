@@ -426,14 +426,14 @@ class WebChannel(Channel):
                 rec["turn"] = snapped["turn"]
                 if snapped["mixed"]:
                     rec["turn_mixed"] = True
-                have = {r["path"] for r in changed}
+                # 新建还是改了以快照为准：编辑工具保存时会整个换掉文件，按创建时间猜会把改了的算成新建
+                have = {r["path"]: r for r in changed}
                 for f in snapped["files"]:
-                    if f["path"] not in have:
+                    r = have.get(f["path"])
+                    if r is None:
                         changed.append({"path": f["path"], "new": f["status"] == "A", **({"deleted": True} if f["status"] == "D" else {})})
-                    elif f["status"] == "A":
-                        for r in changed:
-                            if r["path"] == f["path"]:
-                                r["new"] = True
+                    else:
+                        r["new"] = f["status"] == "A"
             if changed:
                 rec["changed"] = changed
         else:

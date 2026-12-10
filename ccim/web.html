@@ -2387,6 +2387,12 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .ws-changes .h svg{width:14px;height:14px}
 .ws-changes .h .grow{flex:1}
 .ws-changes .h button{color:var(--qing);font-size:12.5px}
+.ws-changes .h{cursor:pointer;user-select:none}
+.ws-changes .h .tg{display:inline-flex;color:var(--faint);margin-left:2px}
+.ws-changes .h .tg svg{width:13px;height:13px;transform:rotate(90deg);transition:transform .15s}
+.ws-changes.shut .h{border-bottom:0}
+.ws-changes.shut .h .tg svg{transform:none}
+.ws-changes.shut .bd{display:none}
 .ws-changes .chg{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;font-size:13px;text-align:left;border-top:1px solid #EFF0EC}
 .ws-changes .chg:first-of-type{border-top:0}
 .ws-changes .chg:hover{background:var(--qing-soft)}
@@ -15458,10 +15464,18 @@ function changesHtml(r){
     : WS ? `<button onclick='wsOpenAll(${esc(JSON.stringify(fs.map(f => f.path)))})'>${narrow() ? "查看" : "在工作区查看"}</button>` : "";
   const foot = !tid ? "" : r.turn_reverted ? `<div class="f"><span class="muted grow">这一轮的改动已撤销</span></div>`
     : `<div class="f">${r.turn_mixed ? `<span class="muted grow">可能混有其他对话的改动</span>` : `<span class="grow"></span>`}<button class="undo" onclick="turnRevert(${q(tid)})">${ICON.undo || ""}撤销这一轮的改动</button></div>`;
-  return `<div class="ws-changes"><div class="h">${ICON.edit}<span class="grow">改了 ${fs.length} 个文件</span>${head}</div>
-    ${fs.slice(0, 8).map(f => { const [k, t] = flag(f), o = open(f);
+  const key = r.turn || r.id || fs.map(f => f.path).join("|"), unfold = CHG_OPEN.has(key);   // 默认收起：大多数时候不用撤销
+  return `<div class="ws-changes${unfold ? "" : " shut"}" data-k="${esc(key)}"><div class="h" onclick="chgToggle(this, event)">${ICON.edit}<span class="grow">改了 ${fs.length} 个文件</span>${head}<span class="tg">${ICON.chev}</span></div>
+    <div class="bd">${fs.slice(0, 8).map(f => { const [k, t] = flag(f), o = open(f);
       return `<button class="chg${o ? "" : " off"}" ${o ? `onclick="${o}"` : "disabled"}>${ICON.file}<span class="p">${esc(nm(f))} <i>${esc(dir(f))}</i></span><span class="ws-flag ${k}">${t}</span>${o ? ICON.chev : ""}</button>`; }).join("")}
-    ${fs.length > 8 ? `<div class="more">还有 ${fs.length - 8} 个</div>` : ""}${foot}</div>`;
+    ${fs.length > 8 ? `<div class="more">还有 ${fs.length - 8} 个</div>` : ""}${foot}</div></div>`;
+}
+const CHG_OPEN = new Set();                // 展开过的改动卡片，重画后保持
+function chgToggle(h, e){
+  if (e && e.target.closest("button")) return;        // 点的是「看改动」
+  const box = h.closest(".ws-changes"), k = box.dataset.k;
+  box.classList.toggle("shut");
+  if (box.classList.contains("shut")) CHG_OPEN.delete(k); else CHG_OPEN.add(k);
 }
 // 逐行对比：最长公共子序列，太长的不算
 function lineDiff(a, b){

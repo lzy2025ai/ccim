@@ -5127,6 +5127,11 @@ function onEvent(ev){
     }
     if (detail && ev.chat === detail.id){
       if (ev.type === "progress"){
+        // 做完了：后台还要找这一轮改了哪些文件，回答要晚一点才到。进度先留着，等回答来了一起换，消息区不会先缩一下再弹回来
+        if (ev.state === "done" && detail.progress) {
+          detail.ending = detail.progress; clearTimeout(detail.endT);
+          const d = detail; d.endT = setTimeout(() => { if (d.ending) { d.ending = null; if (detail === d) drawThread(); } }, 10000);
+        } else detail.ending = null;
         detail.progress = ev.state === "working" ? ev : null;
         const ended = detail.busy && ev.state !== "working";
         const was = detail.busy;
@@ -5143,6 +5148,7 @@ function onEvent(ev){
         const own = ev.type === "user" ? detail.log.findIndex(r => r.sending && r.text === (ev.text || "")) : -1;
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
+        if (ev.type === "answer" || ev.type === "user") detail.ending = null;
         if (own >= 0) detail.log[own] = rec;
         else if (i >= 0) detail.log[i] = ev.type === "card" ? rec : {...detail.log[i], ...rec, at: detail.log[i].at}; else detail.log.push(rec);
         const wk = EMBED_DESK && ev.type === "work" && i >= 0 && $("#thread")?.querySelector(`.msg[data-wk="${CSS.escape(ev.id)}"]`);
@@ -5686,8 +5692,8 @@ function msgActs(src, i, r){
   if (r.type === "answer" && r.text && kbEnabled()) btns.push(`<button onclick="saveToKb(${ref})" title="以后可以在知识库里找到，也能挂到对话里用">${ICON.save}存到知识库</button>`);
   const more = r.type === "answer" && r.text && detail && detail.id ? msgMoreBtn(src, i) : "";   // 「⋯」：转成待办（#542）
   if (notCreator()) return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;   // 被拉进群的人（#419）：分叉、退回这些只有建群的人能做
-  if (canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
-  if (src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
+  if (!EMBED_APP && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
+  if (!EMBED_APP && src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (src === "log" && r.type === "user" && !detail.busy && (detail.rewind || {})[i]) btns.push(`<button onclick="rewindAt(${i})" title="撤掉这条和之后的内容，原文放回输入框">${ICON.undo}退回到这里</button>`);
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;
 }
@@ -5869,7 +5875,7 @@ function openChatlog(i){
 // 别的电脑上被 @ 的成员发的（#357）：文件在那台电脑上，按它的子对话去取
 const sentUrl = (r, path) => r.mid ? fileUrl(r.sub, path) + (isRemote(r.mid) ? `&machine=${encodeURIComponent(r.mid)}` : "") : fileUrl(detail.id, path);
 function liveHtml(){
-  const p = detail.progress; if (!p) return "";
+  const p = detail.progress || detail.ending; if (!p) return "";
   const last = p.steps[p.steps.length - 1];
   const head = `<span class="spin"></span>${p.retry ? `网络不稳，正在重试（第 ${p.retry} 次）` : last ? "正在" + esc(last.replace(/^(运行|读|改|搜索|查找|写)[：:]?\s*/, (m, v) => v + "：")) : "思考中"}`;
   return `<div class="msg" id="live">${fromRow()}${flowHtml(p.steps, p.said, {head, open: true})}

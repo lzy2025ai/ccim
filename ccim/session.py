@@ -600,7 +600,11 @@ class Chat:
                     log.exception("[%s] 这一轮出错", self.chat_id[-6:])
                     self.outcome = ("error", str(e) or type(e).__name__)
                     await self._disconnect()
-                    await self._safe_text(f"出错了：{short(str(e) or type(e).__name__, 300)}", reply_to)
+                    from . import acp
+                    if acp.auth_failed(self.agent, str(e)):    # 登录失效（#734）
+                        await self._safe_text(acp.relogin_text(self.agent, bool(getattr(self.b.channel, "live", False))), reply_to)
+                    else:
+                        await self._safe_text(f"出错了：{short(str(e) or type(e).__name__, 300)}", reply_to)
                 finally:
                     if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
                         prompt.finish(*(self.outcome or ("stopped", "")))
@@ -1003,7 +1007,17 @@ class Chat:
 
     async def _finish(self, t, result, error, reply_to):
         """这一轮结束：先发回答，再收尾工作中卡片。Claude Code 和 Codex 共用。"""
-        quota = bool(error) and not self.stopping and limits.hit(error)
+        relogin = False
+        if not self.stopping:                 # 登录失效（#734）：换成一句中文、带重新登录；/compact 这类命令的报错是当回答发回来的
+            from . import acp
+            said = (result or t.text or "").strip()
+            raw = error or (said if not t.steps and len(said) < 400 and "\n" not in said else "")
+            if acp.auth_failed(self.agent, raw):
+                log.info("[%s] %s 登录失效：%s", self.chat_id[-6:], self.agent, short(raw, 300))
+                error, relogin = acp.relogin_text(self.agent, bool(getattr(self.b.channel, "live", False))), True
+            elif not error and self.agent in ("claude", "codex") and acp._auth().get(self.agent) is False:
+                acp.mark_auth(self.agent, True)   # 在终端里登录好了：设置页不再显示要登录
+        quota = bool(error) and not self.stopping and not relogin and limits.hit(error)
         if quota:                             # 额度用完（#563）：中文说清楚几点继续；网页对话记下来，刷新后平台来唤醒
             auto = bool(getattr(self.b.channel, "resumes", False))
             until = limits.until(error)
@@ -1035,7 +1049,7 @@ class Chat:
         answer = None if error or self.stopping else result or t.text
         self.outcome = ("stopped", "") if self.stopping else ("error", error) if error else ("ok", answer or "")
         if error:
-            await self._safe_text(error if quota or self.plain_error else f"出错了：{short(error, 500)}", reply_to)
+            await self._safe_text(error if quota or relogin or self.plain_error else f"出错了：{short(error, 500)}", reply_to)
         elif self.skipping:
             if not t.card_id:
                 await self._safe_text("结束了卡住的一步，接着做。", reply_to)

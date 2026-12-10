@@ -65,13 +65,14 @@ def status():
     from .codex import find_codex
     from . import dsh
     out = {}
+    from . import acp
+    bad = acp._auth()                         # 上次用时报了登录失效（#734），重新登录好之前算没登录
     cl = bool(_claude_cli())
-    out["claude"] = _row(cl, cl and _claude_login(), "login")
+    out["claude"] = _row(cl, cl and _claude_login() and bad.get("claude") is not False, "login")
     cx = bool(find_codex())
-    out["codex"] = _row(cx, cx and _codex_login(), "login")
+    out["codex"] = _row(cx, cx and _codex_login() and bad.get("codex") is not False, "login")
     d = dsh.status()
     out["dsh"] = _row(d["ready"], d["ready"] and d["key"], "key")
-    from . import acp
     for b in acp.AGENTS:                      # 只列装了的（#703）；登没登录只有用过才知道：没用过的按已登录算
         s = acp.status(b)
         if s["installed"]:

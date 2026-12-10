@@ -462,20 +462,53 @@ class AcpChat(CodexChat):
 
 # ----- 在网页上登录（#703）：替用户在后台跑登录命令，把登录链接、确认码交给网页，授权码从网页贴回来 -----
 # paste：登录页给的是授权码，要贴回给命令；否则是设备码，在登录页确认后命令自己结束。没写在这里的只能去终端登录。
+# Claude Code、Codex 也走这一套（#734）。Codex 的设备码登录一启动就清掉原来的登录，所以只在登录已经失效时给入口。
 LOGIN = {"agy": {"args": ["acp", "--login"], "paste": True},
-         "kimi": {"args": ["login"], "paste": False}}
+         "kimi": {"args": ["login"], "paste": False},
+         "claude": {"args": ["auth", "login"], "paste": True},
+         "codex": {"args": ["login", "--device-auth"], "paste": False}}
 LOGIN_WAIT = 30 * 60
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
 _URL = re.compile(r"https://[^\s\"'<>]+")
-_CODE = re.compile(r"(?:enter code|user code|code)[:：]\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+)", re.I)
+_CODE = re.compile(r"(?:enter code|user code|code)[^\n]{0,40}?[:：\n]\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+)", re.I)   # Codex 把码另起一行
 _OK = re.compile(r"logged in|login successful|successfully|authenticated|signed in", re.I)
 _logins = {}
+
+
+def login_exe(base):
+    """跑登录命令用的程序：ACP 底座按 AGENTS 找；Claude Code、Codex 用 ccim 平时启动它们的那个。"""
+    if base == "claude":
+        from .bases import _claude_cli
+        return _claude_cli()
+    if base == "codex":
+        from .codex import find_codex
+        return find_codex()
+    return find(base)
+
+
+def _status_login(base, exe):
+    """Claude Code、Codex 自己说登录了没有（claude auth status / codex login status）。"""
+    import subprocess
+    args = ["auth", "status"] if base == "claude" else ["login", "status"]
+    try:
+        r = subprocess.run([exe] + args, capture_output=True, text=True, timeout=20, cwd=os.path.expanduser("~"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = (r.stdout or "") + (r.stderr or "")
+    if base == "claude":
+        try:
+            return bool(json.loads(r.stdout).get("loggedIn"))
+        except (ValueError, AttributeError):
+            return None
+    return r.returncode == 0 and "not logged in" not in out.lower()
 
 
 def verify(base, wait=40):
     """真的登录了没有：起一次 ACP，建个会话看报不报要登录。True / False，判断不了是 None。"""
     import subprocess
-    exe = find(base)
+    exe = login_exe(base)
+    if base in ("claude", "codex"):
+        return _status_login(base, exe) if exe else None
     if not exe:
         return None
     env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(exe)] + _dirs())}
@@ -548,6 +581,30 @@ def can_login(base):
     return base in LOGIN
 
 
+# Claude Code、Codex 登录失效时报的几种原话（#734）
+AUTH_FAIL = {
+    "claude": re.compile(r"OAuth (?:session|token)[^\n]{0,40}(?:expired|revoked)|Failed to authenticate|Please run /login"
+                         r"|Invalid API key|authentication_error|Not logged in", re.I),
+    "codex": re.compile(r"401 Unauthorized|Not logged in|sign in again|log ?in again|refresh token (?:was|has been) already used"
+                        r"|token_expired|invalid_grant", re.I),
+}
+
+
+def auth_failed(base, raw):
+    pat = AUTH_FAIL.get(base)
+    return bool(pat and raw and pat.search(raw))
+
+
+def relogin_text(base, web):
+    """登录失效时对话里的那句话：网页上带「重新登录」，登录好了在登录框里点「重试」接着做。"""
+    mark_auth(base, False)
+    n = name_of(base)
+    if web:
+        return f"{n} 的登录过期了，[重新登录](#/login/{base})后再试一次。"
+    cmd = {"claude": "claude auth login", "codex": "codex login"}.get(base) or (AGENTS.get(base) or {}).get("login", "")
+    return f"{n} 的登录过期了：在网页上打开这个对话点「重新登录」，或在这台电脑的终端里运行 `{cmd}`，登录好了再发一次。"
+
+
 def login_hint(base, web):
     """没登录时对话里的那句话：网页上能直接登录的给个链接，点了弹登录框（web.html 认 #/login/底座）。"""
     a, n = AGENTS.get(base) or {}, name_of(base)
@@ -568,7 +625,7 @@ class LoginJob:
 
     def start(self):
         import pty, subprocess, threading
-        exe = find(self.base)
+        exe = login_exe(self.base)
         if not exe:
             raise RuntimeError(f"这台电脑上还没装 {name_of(self.base)}")
         env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(exe)] + _dirs()),

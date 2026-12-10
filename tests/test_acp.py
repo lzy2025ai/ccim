@@ -222,5 +222,47 @@ class StepTest(unittest.TestCase):
         self.assertEqual(acp.request_of("hermes", {"rawInput": {"command": "ls"}, "title": "t"})[0], "Bash")
 
 
+class ReloginTest(unittest.TestCase):
+    """Claude Code、Codex 登录失效（#734）"""
+
+    def test_auth_failed(self):
+        for t in ("Error during compaction: Failed to authenticate: OAuth session expired and could not be refreshed",
+                  "Failed to authenticate. API Error: 401", "Invalid API key · Please run /login"):
+            self.assertTrue(acp.auth_failed("claude", t), t)
+        self.assertTrue(acp.auth_failed("codex", "unexpected status 401 Unauthorized: Missing bearer"))
+        self.assertTrue(acp.auth_failed("codex", "refresh token was already used. Please log out and sign in again."))
+        self.assertFalse(acp.auth_failed("claude", "改好了，测试都过了"))
+        self.assertFalse(acp.auth_failed("kimi", "Failed to authenticate"))
+
+    def test_codex_device_code(self):
+        out = "1. Open this link\n   https://auth.openai.com/codex/device\n\n2. Enter this one-time code (expires in 15 minutes)\n   AB12-CD34E\n"
+        self.assertEqual(acp._CODE.search(out).group(1), "AB12-CD34E")
+        self.assertEqual(acp._URL.search(out).group(0), "https://auth.openai.com/codex/device")
+
+    def test_relogin_text_marks_logged_out(self):
+        tmp = tempfile.mkdtemp(prefix="ccim-relogin-")
+        try:
+            with mock.patch.object(acp, "ROOT", tmp):
+                t = acp.relogin_text("claude", True)
+                self.assertIn("(#/login/claude)", t)
+                self.assertIs(acp._auth().get("claude"), False)
+                self.assertIn("claude auth login", acp.relogin_text("claude", False))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_claude_login_runs_its_cli(self):
+        tmp = tempfile.mkdtemp(prefix="ccim-relogin-")
+        try:
+            with mock.patch.object(acp, "ROOT", tmp), \
+                    mock.patch("ccim.bases._claude_cli", return_value=sys.executable), \
+                    mock.patch.dict(acp.LOGIN, {"claude": {"args": ["-I", LOGIN_FAKE, "paste"], "paste": True}}):
+                v = acp.login_start("claude")
+                self.assertEqual(v["state"], "waiting")
+                self.assertTrue(v["paste"] and v["url"])
+                acp.login_cancel(v["id"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

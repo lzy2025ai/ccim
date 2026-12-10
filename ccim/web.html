@@ -4275,6 +4275,7 @@ function targetOf(path, body, machine){
 // 在服务器上 S.me 只是第一台在线的电脑，也要标明（#144）
 const remoteHeader = m => m && (S.hub || S.me && m !== S.me) ? {"X-Machine": m} : {};
 // 有请求在路上：顶部细进度条（超过 150 毫秒才出现，快的看不到）；点下去的按钮进入处理中，防止连点（#32）
+// 只管用户自己点的、发的；推送、定时检查触发的后台刷新直接用 api0，不然别的对话做完一轮进度条也会走（#735）
 let inflight = 0, barTimer = null;
 function busyBar(d){
   inflight = Math.max(0, inflight + d);
@@ -4746,18 +4747,18 @@ let refreshTimer = null;
 // 整体状态同一时间只取一份（#256）：有一份在路上时再要，等它回来后只补取一次，这期间要的都等这一次；
 // 在路上的那份可能是改动之前发出的，所以不能直接拿它的结果
 let stateReq = null, stateAgain = null;
-function loadState(){
-  if (!stateReq) return (stateReq = fetchState().finally(() => { stateReq = null; }));
-  if (!stateAgain) stateAgain = stateReq.catch(() => {}).then(() => { stateAgain = null; return loadState(); });
+function loadState(quiet){              // quiet：后台刷新，不显示顶部进度条（#735）
+  if (!stateReq) return (stateReq = fetchState(quiet).finally(() => { stateReq = null; }));
+  if (!stateAgain) stateAgain = stateReq.catch(() => {}).then(() => { stateAgain = null; return loadState(quiet); });
   return stateAgain;
 }
-async function fetchState(){
+async function fetchState(quiet){
   const t0 = performance.now();
   if (EMBED_IN && parent.pkS) {   // 右下角助理、侧边对话里：用外面页面的（#294）；刚启动时外面已经取好了就直接用（#484）
-    if (booted || !parent.pkS()._split) await parent.loadState();
+    if (booted || !parent.pkS()._split) await parent.loadState(quiet);
     S = parent.pkS(); return afterState();
   }
-  S = await api("/api/state");
+  S = await (quiet ? api0 : api)("/api/state");
   perfMark("state", S.hub ? "取整体状态（经总控）" : "取整体状态", performance.now() - t0);
   STALE = null;                          // 新的到了：先放开，afterState 里画出来的就是新的
   afterState(); snapSoon();
@@ -4780,7 +4781,7 @@ function afterState(){
     // 它的对话列表（含终端里的）单独拉。只在它的对话有变化、或上次拉过一分钟以上时拉（#584）：
     // 以前每次整体状态回来都拉，几个 Agent 在干活时推送不断，开着的页面一多后台就算不过来
     if (agentSig(aid) !== agentSide.sig || Date.now() - (agentSide.at || 0) > 60000) {
-      clearTimeout(window._asT); window._asT = setTimeout(() => fetchAgentSide(aid), 300);
+      clearTimeout(window._asT); window._asT = setTimeout(() => fetchAgentSide(aid, true), 300);
     }
   }
   drawKbNav();
@@ -4797,7 +4798,7 @@ function afterState(){
   const c = detail && chatById(detail.id);
   if (c && c.title !== detail.title) { detail.title = c.title; const n = document.querySelector(".chat-head .name"); if (n) n.textContent = c.title; }
 }
-function refreshSoon(){ if (EMBED_IN) return; clearTimeout(refreshTimer); refreshTimer = setTimeout(loadState, 400); }   // 右下角助理里：外面的页面刷新后会交过来
+function refreshSoon(){ if (EMBED_IN) return; clearTimeout(refreshTimer); refreshTimer = setTimeout(() => loadState(true), 400); }   // 右下角助理里：外面的页面刷新后会交过来
 
 // ================= 打开时先用上次的（#560） =================
 // 整体状态要经总控绕到家里那台取回来，网络慢时左边、中间一直是空的。每次取到就在这台浏览器存一份（上次开着的对话也存），
@@ -5027,7 +5028,7 @@ function connectEvents(again){
     if (!lost) return;
     lost = false;
     refreshSoon();
-    if (detail && !starting && !(detail.log || []).some(r => r.sending)) reloadChat().catch(() => {});
+    if (detail && !starting && !(detail.log || []).some(r => r.sending)) reloadChat(true).catch(() => {});
     pocketForward({type: "resync"});    // 右下角助理、侧边栏里嵌着的对话页也重新取一次（#294）
     sideForward({type: "resync"});
   };
@@ -5042,7 +5043,7 @@ function onEvent(ev){
       if (detail && detail.id === ev.chat) { clearTimeout(window._grt); window._grt = setTimeout(async () => {
         if (!detail || detail.id !== ev.chat) return;
         const top = $("#thread") ? $("#thread").scrollTop : null;   // 正在往上翻的话留在原处
-        await reloadChat(); if (top != null && $("#thread")) $("#thread").scrollTop = top;
+        await reloadChat(true); if (top != null && $("#thread")) $("#thread").scrollTop = top;
       }, 300); }
       else refreshSoon();
       return;
@@ -5060,7 +5061,7 @@ function onEvent(ev){
     feedEvent(ev);
     if (ev.type === "schedule") refreshSoon();   // 跑完了：侧栏「定时」的红点、列表跟着变（#447）
     if (sched && ev.type === "schedule" && ev.schedule === sched.id){
-      clearTimeout(window._st); window._st = setTimeout(() => { if (sched) refreshSched(); }, 300);
+      clearTimeout(window._st); window._st = setTimeout(() => { if (sched) refreshSched(true); }, 300);
     }
     if (proj && ev.type === "project" && ev.project === proj.id){
       clearTimeout(window._pt); window._pt = setTimeout(() => { if (proj) openProject(proj.id, true); }, 300);
@@ -5121,7 +5122,7 @@ function onEvent(ev){
       if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; renderList(); if (current.view === "board") renderBoard(true); }
     }
     if (ev.type === "ctx") { const c = chatById(ev.chat); if (c) c.ctx = ev.ctx; }
-    if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState().then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
+    if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }
     if (ev.type === "kb" && current.view === "kb") { clearTimeout(window._kt); window._kt = setTimeout(() => { kbCache = null; route(); }, 400); }
     if (ev.type === "progress" && ev.state === "working") { const c = S.chats.find(x => x.id === ev.chat); if (c ? !c.busy : unlisted(ev.chat)) refreshSoon(); }
@@ -5664,7 +5665,7 @@ function rewindSoon(){
     const d = detail;
     if (!d || !d.id || d.id.startsWith("x:")) return;
     let nd;
-    try { nd = await api(`/api/chat?id=${encodeURIComponent(d.id)}`); } catch { return; }
+    try { nd = await api0(`/api/chat?id=${encodeURIComponent(d.id)}`); } catch { return; }
     if (detail !== d || !nd || (nd.log || []).length !== d.log.length) return;   // 期间又来了新记录：下标对不上，等下一轮
     d.rewind = nd.rewind || {};
     drawThread();
@@ -6006,9 +6007,9 @@ async function checkExt(){
   if (!d || extSigBusy || starting || d.busy || document.visibilityState !== "visible" || !(d.linked || d.away || (d.readonly && d.linkable))) return;
   extSigBusy = true;
   try {
-    const r = await api(`/api/chat/sig?id=${encodeURIComponent(d.id)}`);
+    const r = await api0(`/api/chat/sig?id=${encodeURIComponent(d.id)}`);
     if (detail !== d || (r.sig === d.sig && (r.open_elsewhere || null) === (d.open_elsewhere || null))) return;
-    const nd = await api(`/api/chat?id=${encodeURIComponent(d.id)}`);
+    const nd = await api0(`/api/chat?id=${encodeURIComponent(d.id)}`);
     if (detail !== d || detail.busy || starting) return;
     detail = Object.assign(nd, {showAll: d.showAll});
     const n = $("#ext-notice");
@@ -6157,11 +6158,11 @@ async function saveNote(){
   await act(() => api("/api/chat/note", {id: detail.id, text: $("#g-note").value}), "已保存，下次回答时照着做");
   closeDialog(); await reloadChat();
 }
-async function reloadChat(){
+async function reloadChat(quiet){        // quiet：推送、重连触发的，不显示顶部进度条（#735）
   const keep = $("#input") ? $("#input").value : "";
-  detail = await api(`/api/chat?id=${encodeURIComponent(detail.id)}`);
+  detail = await (quiet ? api0 : api)(`/api/chat?id=${encodeURIComponent(detail.id)}`);
   drawChat(); if (keep) $("#input").value = keep;
-  loadState();                           // Agent 的对话列表由 loadState 在后台刷新，不清空
+  loadState(true);                         // Agent 的对话列表由 loadState 在后台刷新，不清空
 }
 function chanTags(c, a){   // 这个 Agent 接了微信、飞书（#463）：网页私聊的头部标出来，点了去 Agent 设置
   if (!a || (c.members || []).length || (c.source && c.source !== "网页")) return "";
@@ -6560,7 +6561,7 @@ function permSoon(){
   clearTimeout(permTimer);
   const id = detail.id;
   permTimer = setTimeout(async () => {
-    try { const v = await api(`/api/chat?id=${encodeURIComponent(id)}`);
+    try { const v = await api0(`/api/chat?id=${encodeURIComponent(id)}`);
       if (detail && detail.id === id) { for (const k of ["perm", "perm_once", "turn_free"]) detail[k] = v[k]; drawPerm(detail); } } catch {}
   }, 400);
 }
@@ -9912,9 +9913,9 @@ function agentSig(id){
   return JSON.stringify([a.busy, a.last_active, a.name, (S.chats || []).filter(c => c.agent === id)
     .map(c => [c.id, c.title, c.busy, c.last_active, c.attention, c.unread, c.archived, c.pin, c.brief])]);
 }
-async function fetchAgentSide(id){
+async function fetchAgentSide(id, quiet){
   const sig = agentSig(id), at = Date.now();
-  try { const a = await api(`/api/agent?id=${encodeURIComponent(id)}`); agentSide = {id, a, chats: a.chats || [], sig, at}; }
+  try { const a = await (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`); agentSide = {id, a, chats: a.chats || [], sig, at}; }
   catch (e) { agentSide = {id, error: e.message, chats: []}; }
   if (current.view === "agents" && current.id === id) renderAgentSide();
 }
@@ -12957,9 +12958,9 @@ function schedBar(c){
     <button class="btn" onclick="schedRun()" ${s.running ? "disabled" : ""}>立即跑一次</button><button class="btn" onclick="schedToggle()">${s.on ? "暂停" : "恢复"}</button>
     <button class="icon-btn" aria-label="定时任务的更多操作" title="更多" onclick="schedMenu(event)">${ICON.more}</button></div>`;
 }
-async function refreshSched(){        // 跑了、暂停了：对话模式下只重画顶上那条，不重开对话
+async function refreshSched(quiet){   // 跑了、暂停了：对话模式下只重画顶上那条，不重开对话
   const id = sched && sched.id; if (!id) return;
-  let s; try { s = await api(`/api/schedule?id=${encodeURIComponent(id)}`); } catch { return; }
+  let s; try { s = await (quiet ? api0 : api)(`/api/schedule?id=${encodeURIComponent(id)}`); } catch { return; }
   if (!sched || sched.id !== id) return;
   const was = schedMode() && detail && schedChatId(sched) === detail.id;
   sched = s;
@@ -13683,7 +13684,7 @@ function pocketEvent(ev){
 window.pkS = () => S;                      // let 声明的不在 window 上：嵌着的页面靠它拿外面的整体状态
 let pkDraftSend = false, pkSendOnOpen = null;   // 侧边对话还在建时点了发送：建好就发（#490）
 if (EMBED_IN) {                             // 外层调这几个
-  window.pkEvent = ev => ev.type === "resync" ? (refreshSoon(), detail && reloadChat().catch(() => {})) : onEvent(ev);
+  window.pkEvent = ev => ev.type === "resync" ? (refreshSoon(), detail && reloadChat(true).catch(() => {})) : onEvent(ev);
   window.pkState = () => { S = parent.pkS(); afterState(); };
   window.pkGo = (id, mid, jump) => {      // jump：打开后滚到那一条（待办的原话，#606）
     if (detail && detail.draft) {         // 还在建的侧边对话建好了（#490）：输入框里的字、引用带过去，点过发送的接着发

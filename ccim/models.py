@@ -4,7 +4,7 @@ Claude Code：连一次会话拿 initialize 里的 models（不发消息，不�
 要用和对话同一个 claude（session.CLI）：不同版本的 claude 里 sonnet、haiku 指向的型号不一样。
 「更多模型」（旧版本）：Claude Code 按账号缓存的模型目录 ~/.claude/cache/model-catalog/*-cc.json 里 section=overflow 的，
 和桌面端模型菜单里的「更多模型」一致。
-Codex：读它自己缓存的 ~/.codex/models_cache.json（只要 visibility=list 的）。
+Codex：读它自己缓存的 ~/.codex/models_cache.json（只要 visibility=list 的），再补上正在用、清单里没有的（#729）。
 """
 import asyncio, glob, json, logging, os, re, time
 
@@ -86,6 +86,11 @@ _CODEX = [None, []]                           # 清单文件的修改时间、�
 
 
 def codex():
+    """Codex 能选的模型：它自己缓存的清单，再补上正在用、清单里却没有的（#729）。"""
+    return _in_use(_codex_cache())
+
+
+def _codex_cache():
     path = os.path.expanduser("~/.codex/models_cache.json")
     try:
         mt = os.path.getmtime(path)
@@ -99,6 +104,31 @@ def codex():
            if m.get("slug") and m.get("visibility", "list") == "list"]
     _CODEX[:] = [mt, out]
     return out
+
+
+def _codex_slug_name(slug):
+    """清单里没有的模型按编号起名：gpt-6.2-sol → GPT-6.2-Sol，和清单里的写法一致。"""
+    return "-".join(p.upper() if i == 0 and p.isalpha() and len(p) <= 3 else p[:1].upper() + p[1:]
+                    for i, p in enumerate(slug.split("-")))
+
+
+def _in_use(listed):
+    """清单比 Codex 新出的模型旧时（只有 Codex 跑起来才更新），正在用的模型列表里找不到：
+    Codex 配置的默认模型、ccim 全局设置的 codex_model、各 Codex Agent 设的模型，没在清单里的排到最前。"""
+    from . import agents, codex as cx
+    used = [cx.defaults(os.path.expanduser("~"))[0], registry.global_config().get("codex_model")]
+    for aid in agents.all_agents():
+        a = agents.get(aid) or {}
+        if a.get("base") == "codex":
+            used.append(a.get("model"))
+    have = {m[0] for m in listed}
+    extra, seen = [], set()
+    for m in used:
+        m = str(m or "").strip()
+        if m and m not in have and m not in seen:
+            seen.add(m)
+            extra.append([m, _codex_slug_name(m), "", m])
+    return extra + listed if extra else listed
 
 
 def stale():

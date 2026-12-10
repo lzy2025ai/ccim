@@ -9626,7 +9626,7 @@ function agentCard(a){
     : a.busy ? `<span class="ast busy"><i></i>在干活</span>`
     : `<span class="ast idle"><i></i>空闲</span>`;
   const ch = (a.channels || []).map(c => `<span class="tag ${c.kind === "weixin" ? "weixin" : "feishu"}">${c.kind === "weixin" ? "微信" : "飞书"}</span>`).join("");
-  return `<a class="ccard acard ${off ? "off" : ""}" href="#/agents/${encodeURIComponent(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">
+  return `<a class="ccard acard ${off ? "off" : ""}" data-aid="${esc(a.id)}" href="#/agents/${encodeURIComponent(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">
     ${a.shared ? "" : `<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();agentMenu(event,${q(a.id)})">${ICON.more}</button>
     <button class="pin ${a.pinned ? "on" : ""}" aria-label="${a.pinned ? "取消置顶" : "置顶"}" title="${a.pinned ? "取消置顶" : "置顶"}" onclick="event.preventDefault();event.stopPropagation();pinAgent(${q(a.id)},${!a.pinned})">${ICON.star}</button>`}
     <div class="top">${seal(a, "", false)}<div class="t"><div class="nm">${esc(a.name)}</div><div class="meta"><span class="tag">${BASE[a.base || "claude"]}</span>${a.app ? `<span class="tag">${esc(a.app.name)}</span>` : ""}${a.shared ? `<span class="tag">共享</span>` : ""}${ch}</div></div></div>
@@ -9868,7 +9868,31 @@ function newOn(view, mid){
   if (view === "agents") { agentDraftFrom = {machine: m}; location.hash = "#/agents/new"; }
   else newProject(m);
 }
-async function pinAgent(id, on){ await act(() => api("/api/agent/pin", {id, on})); await loadState(); if (!current.id) renderAgentCards(); }
+// 置顶 / 取消置顶（#738）：先在本地换好位置再请求，卡片从老位置滑到新位置（FLIP），失败了退回去
+function cardFlip(lift){
+  const rects = new Map();
+  document.querySelectorAll("#main .acard[data-aid]").forEach(el => rects.set(el.dataset.aid, el.getBoundingClientRect()));
+  return () => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    document.querySelectorAll("#main .acard[data-aid]").forEach(el => {
+      const o = rects.get(el.dataset.aid);
+      if (!o) return;
+      const n = el.getBoundingClientRect(), dx = o.left - n.left, dy = o.top - n.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.style.zIndex = el.dataset.aid === lift ? 2 : 1;   // 被点的那张压在上面滑
+      el.animate([{transform: `translate(${dx}px,${dy}px)`}, {transform: "none"}], {duration: 380, easing: "cubic-bezier(.2,.8,.2,1)"})
+        .finished.then(() => { el.style.zIndex = ""; }, () => {});
+    });
+  };
+}
+function rerenderAgentCards(lift){ if (current.id) return; const f = cardFlip(lift); renderAgentCards(); f(); }
+async function pinAgent(id, on){
+  const a = agentOf(id), was = a ? a.pinned : undefined;
+  if (a) { a.pinned = on; rerenderAgentCards(id); }
+  try { await act(() => api("/api/agent/pin", {id, on})); }
+  catch { if (a) { a.pinned = was; rerenderAgentCards(id); } return; }
+  await loadState(); rerenderAgentCards(id);
+}
 function agentMenu(e, id){
   e.preventDefault(); e.stopPropagation();
   const a = agentOf(id) || (agentSide && agentSide.id === id ? agentSide.a : null);

@@ -823,6 +823,12 @@ class Chat:
         if not own and not self.b.saved(self.chat_id).get("title"):
             self.b.save(self.chat_id, title=short(str(prompt), 30))   # 第一句话当标题，ccim web 里区分各个话题
         pub = asyncio.create_task(self._publish())
+        begin = getattr(self.b.channel, "turn_begin", None)
+        if begin:                             # 网页：开始前给工作目录拍快照，答完能对比、撤销这一轮的改动（#617）
+            try:
+                await begin(self.chat_id)
+            except Exception:
+                log.warning("这一轮开始前拍快照出错", exc_info=True)
         try:
             await self._turn_inner(prompt, reply_to)
         finally:

@@ -1380,7 +1380,7 @@ class Chat:
         tools = [send_file, send_chatlog]
         pf = getattr(chat.b.channel, "platform", None)
         if _is_desk(chat):                    # 总台（#543）：只管看全局、找对话、派活
-            return [send_file] + _desk_tools(chat, pf)
+            return [send_file] + _desk_tools(chat, pf) + ([] if chat._guest() else [_todo_tool(chat, pf)])
         side = chat.b.entry.get("side")      # 侧边对话（#196）：@ 人走输入框，不给 ask_agent；转交可以（#714）
         fenced = chat.fenced()               # 被拉进群的访客叫的这一轮（#419）：只留发文件，别的都是主人的
         if pf and chat.chat_id in pf.chats() and not chat.b.entry.get("helper") and not fenced:
@@ -1402,6 +1402,7 @@ class Chat:
             tools += ([] if lent or _searchable(chat) else _look_around(chat)) + ([] if chat._guest() else [run_as_admin])   # 共享电脑上的访客不给
             if not lent and not chat._guest():
                 tools += _diary_tools()       # 查用户的日记（#363）
+                tools.append(_todo_tool(chat, pf))   # 加到任务面板的待办（#746，/todo）
             # Codex 不给：转交的目标是 Claude Code 的会话
             if _can_relay(chat, pf):
                 tools.append(_send_to_chat(chat, pf))   # 平台上的对话（私聊、群聊里被 @ 的、定时任务、侧边对话 #714）：可以转交给同一个 Agent 的其他对话（#121）
@@ -1519,7 +1520,7 @@ def _remote_tools(chat, pf):
     return [run_on_machine, machine_job]
 
 
-DIARY_TOOLS = ["mcp__ccim__diary_read", "mcp__ccim__diary_search"]   # 只读
+DIARY_TOOLS = ["mcp__ccim__diary_read", "mcp__ccim__diary_search", "mcp__ccim__add_todo"]   # 只读；待办随时能勾掉、删掉
 APP_TOOLS = [f"mcp__ccim__app_{n}" for n in ("list", "query", "save", "delete", "open")]   # 应用的数据有 git 记录，能退回
 SKILL_TOOLS = [f"mcp__ccim__skill_{n}" for n in ("list", "files", "read", "write", "install", "enable")] + ["mcp__ccim__share_skill_to_platform"]
 
@@ -1882,6 +1883,45 @@ def _diary_tools():
         return await run(lambda: diary.query("search", query=args.get("query") or ""))
 
     return [diary_read, diary_search]
+
+
+def _todo_src(chat, pf):
+    """加待办时记的来源（#746）：平台上的对话记这个对话（侧边对话、群成员的子对话记外层那个），和对话列表「加到待办」一样不带哪条消息；
+    飞书、微信里的网页打不开，不记。"""
+    if not pf:
+        return None
+    cid = chat.chat_id
+    chats = pf.chats()
+    m = chats.get(cid)
+    if not m:
+        return None
+    root = m.get("side_of") or m.get("mention_of")
+    if root and root in chats:
+        cid, m = root, chats[root]
+    me = (getattr(getattr(pf, "peers", None), "me", None) or {}).get("id")
+    return {"chat": cid, "title": m.get("title") or "", "agent": m.get("agent") or "", "via": "tool", **({"machine": me} if me else {})}
+
+
+def _todo_tool(chat, pf):
+    """用户的待办（#746）：任务面板「待办」那份（space.py，主人的），/todo 和用户说「记个待办」时用。"""
+    from . import space
+
+    @tool("add_todo", "把一件事加到用户的待办（任务面板里的「待办」，用户自己要做的事）。用户发 /todo、或者让你「记个待办 / 加到待办」时用。"
+          "text 写成简洁的一句话，不带「放最前面」这类位置说明。position：用户说了放最前、排第一、置顶就写 first，"
+          "没说就是 last（追加到最后），不要为这个问用户。",
+          {"type": "object", "properties": {"text": {"type": "string", "description": "待办内容，一句话"},
+                                             "position": {"type": "string", "enum": ["last", "first"],
+                                                          "description": "first 放在所有没做完的待办前面；默认 last 追加到最后"}},
+           "required": ["text"]})
+    async def add_todo(args):
+        first = str(args.get("position") or "").strip().lower() == "first"
+        try:
+            r = await asyncio.to_thread(space.todo_add, None, args.get("text"), _todo_src(chat, pf), None, first)
+        except space.Problem as e:
+            return _err(str(e))
+        return {"content": [{"type": "text", "text": f"已加到待办{'最前面' if first else '最后'}：{r['item']['text']}"}]}
+
+    return add_todo
 
 
 def _searchable(chat):

@@ -53,7 +53,7 @@ def _src(src):
     """来源：哪个对话（的哪条回答），或动态里哪个任务的哪次运行。只留认识的字段。"""
     if not isinstance(src, dict):
         return None
-    out = {k: str(src[k])[:200] for k in ("chat", "title", "agent", "machine", "feed", "run", "name", "branch") if isinstance(src.get(k), str) and src[k]}
+    out = {k: str(src[k])[:200] for k in ("chat", "title", "agent", "machine", "feed", "run", "name", "branch", "via") if isinstance(src.get(k), str) and src[k]}
     m = src.get("msg")
     if out.get("chat") and isinstance(m, (int, float, str)) and m != "":
         out["msg"] = m if not isinstance(m, str) else m[:80]
@@ -70,6 +70,25 @@ def _text(t, n):
 
 # ---------- 读 ----------
 
+TODO_CMD = re.compile(r"/todo(?=\s|$)\s*")
+
+
+def todo_note():
+    """/todo 内容（#746）：接在用户这句话后面交给 Agent、不进记录的说明。"""
+    return ("（这是 /todo 命令：用户要把上面这件事加到任务面板的待办里。用 add_todo 加一条：标题写成简洁的一句话，"
+            "去掉「放最前面」「排第一」「置顶」这类位置说明；用户说了放最前就 position=first，没说就追加到最后，不要问用户。"
+            "加完用一句话告诉用户加了什么、放在哪。没有 add_todo 这个工具就直接告诉用户这里不能加待办。）")
+
+
+def todo_prompt(text):
+    """飞书、微信里的 /todo 内容：改写成交给 Agent 的话；不是 /todo 返回 None，只有 /todo 没写内容返回空串。"""
+    m = TODO_CMD.match(text or "")
+    if not m:
+        return None
+    body = text[m.end():].strip()
+    return f"{body}\n\n{todo_note()}" if body else ""
+
+
 def view(acct, notes=True):
     """整个个人空间。"""
     d = _read(acct)
@@ -80,10 +99,13 @@ def view(acct, notes=True):
 
 # ---------- 待办 ----------
 
-def _add(d, text, src, quote=None):
-    if len([t for t in d["todos"] if not t.get("done")]) >= MAX_TODO:
+def _add(d, text, src, quote=None, first=False):
+    open_ = [t for t in d["todos"] if not t.get("done")]
+    if len(open_) >= MAX_TODO:
         raise Problem("待办太多了，先勾掉一些。")
     item = {"id": _id(), "text": text, "done": False, "at": time.time()}
+    if first and open_:                   # 放最前（#746）：队列按 q（没有就用 at）从早到晚排，比所有没做完的都早一点
+        item["q"] = min(t.get("q") or t.get("at") or 0 for t in open_) - 1
     s = _src(src)
     if s:
         item["src"] = s
@@ -97,13 +119,14 @@ def _add(d, text, src, quote=None):
 QUOTE_MAX = 400
 
 
-def todo_add(acct, text, src=None, quote=None):
+def todo_add(acct, text, src=None, quote=None, first=False):
+    """first：放在所有没做完的前面（/todo 里说了「放最前面」，#746）；默认追加到最后。"""
     text = _text(text, 500)
     if not text:
         raise Problem("先写点什么。")
     with _lock:
         d = _read(acct)
-        item = _add(d, text, src, quote)
+        item = _add(d, text, src, quote, first)
         _write(acct, d)
     return {"item": item}
 
@@ -116,7 +139,9 @@ def todo_chat(acct, chat, on, src=None, text=None):
         raise Problem("找不到这个对话。")
     with _lock:
         d = _read(acct)
-        mine = [t for t in d["todos"] if not t.get("done") and (t.get("src") or {}).get("chat") == chat]
+        # Agent 用 add_todo 记的（via=tool）只是顺手在这个对话里记下的另一件事，不算「这个对话本身的待办」，对话完成时不跟着勾掉
+        mine = [t for t in d["todos"] if not t.get("done") and (t.get("src") or {}).get("chat") == chat
+                and (t.get("src") or {}).get("via") != "tool"]
         if on:
             if mine:
                 return {"item": mine[0]}

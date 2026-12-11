@@ -339,6 +339,13 @@ class Mentions:
         elif f:
             self.waiters.pop(upd["id"], None)
 
+    def _limited(self, cid, rid, until):
+        """成员额度用完、在等刷新（#563）：群里那条写上几点继续。接着做完时 _settle 清掉。"""
+        from . import limits
+        if cid in self.pf.chats():
+            self.pf.channel._emit(cid, self.pf.channel.logs.append(
+                cid, {"type": "mention", "id": rid, "limit": {"until": until, "text": limits.text(until)}}))
+
     async def _run(self, cid, rid, sub, prompt, upto, text, depth=0, extra=None, task=None, by=None):
         """task：已经交给它的（补充进去后被单独排成一轮的，#304），只等结果。"""
         from .session import Task
@@ -361,6 +368,7 @@ class Mentions:
                 task.depth = depth
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 chat.submit(task)
+            task.on_limit = lambda until: self._limited(cid, rid, until)
             self.tasks[rid] = (sub, task)
             state, answer = await task.future
             state = {"ok": "done"}.get(state, state)
@@ -373,6 +381,7 @@ class Mentions:
             upd.update(state="error", text=str(e))
         finally:
             upd["done_at"] = time.time()
+            upd["limit"] = None
             self.running.discard(rid)
             self.tasks.pop(rid, None)
         self._settle(cid, upd)
@@ -434,6 +443,7 @@ class Mentions:
             upd.update(state="error", text=str(e))
         finally:
             upd["done_at"] = time.time()
+            upd["limit"] = None
             self.running.discard(rid)
             self.tasks.pop(rid, None)
         self._settle(cid, upd)

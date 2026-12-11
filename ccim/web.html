@@ -3224,7 +3224,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .tq-done{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:9px 16px;font-weight:700}
 .tq-done .kbd{background:#333;border-color:#555;color:#ddd;margin-left:2px;font-size:11px}
 .tq-ttl{display:flex;align-items:center;gap:11px;margin:16px 0 14px}
-.tq-ttl .td-title{font:800 24px/1.3 var(--sans);letter-spacing:-.02em;position:relative;cursor:text;min-width:0;flex:0 1 auto}
+.tq-ttl .td-title{white-space:pre-wrap;font:800 24px/1.3 var(--sans);letter-spacing:-.02em;position:relative;cursor:text;min-width:0;flex:0 1 auto}
 .tq-ttl .td-title:has(textarea){flex:1}
 .tq-ttl .td-title::after{content:"";position:absolute;left:0;top:54%;height:2.5px;border-radius:3px;background:var(--ink);width:100%;transform:scaleX(0);transform-origin:left;transition:transform .34s cubic-bezier(.22,.8,.24,1) .06s}
 .tq-ttl .td-title textarea{width:100%;font:inherit;border:0;outline:0;resize:none;background:#F6F4F0;border-radius:10px;padding:2px 8px;margin:-2px -8px;color:var(--ink)}
@@ -3245,7 +3245,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .tq-none .num{font-size:88px;line-height:1}.tq-none p{font-size:15px;font-weight:700;color:var(--muted);margin-top:12px}
 .tq-dlist{margin:0 14px 14px 22px;background:#fff;border-radius:22px;padding:6px 10px;overflow:auto;flex:1;min-height:0}
 .tq-dn{display:flex;flex-direction:column;height:100%;min-height:0}
-.tda-in{width:100%;font-size:16px;font-weight:700;padding:11px 14px;border-radius:14px}
+.tda-in{width:100%;font-size:16px;font-weight:700;line-height:1.55;padding:11px 14px;border-radius:14px;resize:none;min-height:calc(3 * 1.55em + 24px);max-height:min(45vh,calc(10 * 1.55em + 24px));overflow-y:auto;display:block;font-family:inherit}
 .tda-src{margin-top:12px;padding:11px 14px;background:#F6F4F0;border-radius:14px;font-size:13px;color:var(--muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
 .dialog .btn .kbd{background:#333;border-color:#555;color:#ddd;margin-left:6px;font-size:11px}
 @media (prefers-reduced-motion:reduce){.tq *,.tq-c{transition-duration:.01ms!important}}
@@ -8917,17 +8917,24 @@ function tdFirst(text){
 }
 function tdAsk(def, quote, title){
   return new Promise(res => {
-    dialog(title || "加到待办", `<input id="tda-in" class="input tda-in" maxlength="500" placeholder="要做什么" aria-label="待办">${quote ? `<div class="tda-src">${esc(quote)}</div>` : ""}`,
+    dialog(title || "加到待办", `<textarea id="tda-in" class="input tda-in" maxlength="500" rows="3" placeholder="要做什么" aria-label="待办"></textarea>${quote ? `<div class="tda-src">${esc(quote)}</div>` : ""}`,
       `<button class="btn" id="tda-no">取消</button><button class="btn primary" id="tda-ok">加到待办<span class="kbd">↵</span></button>`);
     const s = document.querySelector(".scrim:not(.dirpick)"), inp = $("#tda-in");
-    inp.value = def || ""; inp.focus(); inp.select();
+    const fit = () => { inp.style.height = "auto"; inp.style.height = inp.scrollHeight + 2 + "px"; };   // 跟着内容长高，到上限再滚
+    inp.value = def || ""; inp.oninput = fit; fit(); inp.focus(); inp.select();
     let fin = false;
     const end = v => { if (fin) return; fin = true; ob.disconnect(); closeDialog(); res(v); };
     const ob = new MutationObserver(() => { if (!s.isConnected) end(null); });
     ob.observe(document.body, {childList: true});
     $("#tda-no").onclick = () => end(null);
     $("#tda-ok").onclick = () => { const v = inp.value.trim(); if (!v) return inp.focus(); end(v); };
-    inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#tda-ok").click(); } else if (e.key === "Escape") end(null); };
+    inp.onkeydown = e => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { inp.setRangeText("\n", inp.selectionStart, inp.selectionEnd, "end"); fit(); }   // ⌘/Shift + Enter 换行
+        else $("#tda-ok").click();
+      } else if (e.key === "Escape") end(null);
+    };
   });
 }
 async function tdNew(){

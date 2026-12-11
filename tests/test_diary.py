@@ -15,9 +15,48 @@ class DiaryFileTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        p = patch.dict(os.environ, {"HOME": self.tmp.name})
-        p.start()
-        self.addCleanup(p.stop)
+        for p in (patch.dict(os.environ, {"HOME": self.tmp.name}), patch.object(registry, "HOME", os.path.join(self.tmp.name, ".ccim"))):
+            p.start()
+            self.addCleanup(p.stop)
+        os.makedirs(registry.HOME)
+
+    def test_custom_dir(self):
+        """换日记文件夹（#745）：按设置取；文件夹不在了回到默认；恢复默认；旧的日记不搬。"""
+        default = os.path.join(self.tmp.name, "Documents", "ccim-日记")
+        self.assertEqual(diary.root(), default)
+        diary.add("记在默认", "", datetime.datetime(2026, 12, 1, 9, 0))
+        vault = os.path.join(self.tmp.name, "vault", "日记")
+        os.makedirs(vault)
+        # Obsidian 按模板建好的当天日记：接在后面
+        with open(os.path.join(vault, "2026-12-02.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 2026-12-02\n\n模板内容\n")
+        r = diary.set_dir(vault)
+        self.assertEqual(r["path"], os.path.realpath(vault))
+        self.assertTrue(r["custom"])
+        self.assertEqual(diary.root(), os.path.realpath(vault))
+        diary.add("记在新文件夹", "", datetime.datetime(2026, 12, 2, 10, 0))
+        with open(os.path.join(vault, "2026-12-02.md"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "# 2026-12-02\n\n模板内容\n\n**10:00**\n\n记在新文件夹\n")
+        self.assertIn("记在新文件夹", diary.search("新文件夹"))
+        self.assertIn("没找到", diary.search("记在默认"))                     # 旧文件夹的不搬过来
+        self.assertTrue(os.path.exists(os.path.join(default, "2026-12-01.md")))   # 也不删
+        # 文件夹不在了：回到默认，设置留着，接上后又用它
+        os.rename(vault, vault + "-x")
+        self.assertEqual(diary.root(), default)
+        r = diary.info()
+        self.assertEqual((r["path"], r["custom"], r["missing"]), (default, False, os.path.realpath(vault)))
+        os.rename(vault + "-x", vault)
+        self.assertEqual(diary.root(), os.path.realpath(vault))
+        # 恢复默认；选的就是默认文件夹也算恢复默认
+        r = diary.set_dir("")
+        self.assertEqual((r["path"], r["custom"]), (default, False))
+        self.assertNotIn("diary_dir", registry.global_config())
+        diary.set_dir(vault)
+        diary.set_dir(default)
+        self.assertNotIn("diary_dir", registry.global_config())
+        with self.assertRaises(ValueError):
+            diary.set_dir(os.path.join(self.tmp.name, "没有这个"))
+        self.assertEqual(diary.root(), default)
 
     def test_parse(self):
         self.assertEqual(diary.parse("/diary 今天不错"), "今天不错")
@@ -251,6 +290,20 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(registry.global_config().get("diary_cards"), "off")
         st, r = self.req("POST", "/api/diary_cards", {"on": True})
         self.assertNotIn("diary_cards", registry.global_config())
+
+    def test_dir_api(self):
+        """设置页换日记文件夹（#745）。"""
+        d = os.path.join(os.environ["HOME"], "库", "日记")
+        os.makedirs(d)
+        st, r = self.req("POST", "/api/diary/dir", {"path": d})
+        self.assertEqual(st, 200, r)
+        self.assertEqual((r["path"], r["custom"]), (os.path.realpath(d), True))
+        st, r = self.req("GET", "/api/diary/info")
+        self.assertEqual(r["path"], os.path.realpath(d))
+        st, r = self.req("POST", "/api/diary/dir", {"path": d + "-没有"})
+        self.assertEqual(st, 400, r)
+        st, r = self.req("POST", "/api/diary/dir", {"path": ""})
+        self.assertEqual((st, r["custom"]), (200, False))
 
 
 if __name__ == "__main__":

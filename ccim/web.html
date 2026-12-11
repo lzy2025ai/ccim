@@ -2966,6 +2966,10 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .set-page .sect .row .chip svg{width:12px;height:12px}
 .set-page .sect .row .select{border-radius:999px;font-weight:700}
 .set-page .dy-dir>div{flex:1}
+.set-page .dy-path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}
+.set-page .dy-path .kbd{word-break:break-all;margin-right:4px}
+.set-page .dy-path .btn{font-size:12.5px;font-weight:700;padding:4px 12px}
+.set-page .dy-path .btn svg{width:13px;height:13px}
 .set-page .dy-open{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .set-page .dy-open .btn{font-size:12.5px;font-weight:700;padding:4px 12px}
 .set-page .form{padding:18px 0;grid-template-columns:110px 1fr;align-items:center}
@@ -12193,7 +12197,9 @@ function diaryWhere(){
   if (ms.length > 1)
     h += row("存在哪台电脑", "", `<div style="width:220px">${dd("diaryhome", ms.map(x => [x.id, x.name + (x.online === false ? "（离线）" : "")]), home.machine, v => setDiaryHome(v))}</div>`);
   if (info)
-    h += `<div class="row dy-dir"><div>日记文件夹<div class="muted"><span class="kbd">${esc(tilde(info.path, home.machine))}</span></div>
+    h += `<div class="row dy-dir"><div>日记文件夹<div class="dy-path"><span class="kbd muted">${esc(tilde(info.path, home.machine))}</span>
+        <button class="btn sm" onclick="pickDiaryDir()">${ICON.folder}换文件夹</button>${info.custom || info.missing ? `<button class="btn sm" onclick="setDiaryDir('')">恢复默认</button>` : ""}</div>
+      ${info.missing ? `<div class="muted" style="font-size:12.5px;word-break:break-all">找不到文件夹「${esc(tilde(info.missing, home.machine))}」，日记先记在上面这个文件夹</div>` : ""}
       <div class="dy-open">${(info.apps || []).map(a => `<button class="btn sm" onclick="openDiary('${a.id}')">用${/^[A-Za-z]/.test(a.name) ? ` ${esc(a.name)} ` : esc(a.name)}打开</button>`).join("")}</div></div></div>`;
   else if (DYW.off) h += row("日记文件夹", `「${esc(m.name || "存日记的电脑")}」现在离线`, "");
   return h;
@@ -12210,6 +12216,17 @@ async function setDiaryHome(mid){
   if (DYW && mid === DYW.home.machine) return;
   try { await act(() => api("/api/diary/home", {machine: mid}, null), "已保存，之后的日记记到这台电脑"); }
   finally { loadDiaryWhere(); }
+}
+// 换日记文件夹（#745）：在存日记的那台电脑上选，设置也存在那台
+function pickDiaryDir(){
+  if (DYW) chooseFolder(p => setDiaryDir(p), DYW.home.machine);
+}
+async function setDiaryDir(path){
+  if (!DYW) return;
+  const r = await act(() => api("/api/diary/dir", {path}, DYW.home.machine), path ? "已保存，之后的日记记到这个文件夹" : "已恢复默认文件夹");
+  DYW.info = r;
+  const box = $("#diary-where");
+  if (box) box.innerHTML = diaryWhere();
 }
 async function openDiary(app){
   if (!DYW) return;

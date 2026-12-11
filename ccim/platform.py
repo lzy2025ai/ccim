@@ -706,7 +706,7 @@ def app_info(app_id, acct=None, pf=None):
             "models": mods}
 
 
-BASE_DESC = {"claude": "Anthropic 的编程 Agent", "codex": "OpenAI 的编程 Agent，用你的 ChatGPT 额度", "dsh": "用 DeepSeek 模型",
+BASE_DESC = {"claude": "Anthropic 的编程 Agent", "codex": "OpenAI 的编程 Agent", "dsh": "DeepSeek 的编程 Agent",
              "kimi": "月之暗面的编程 Agent", "agy": "Google 的编程 Agent", "hermes": "Nous Research 的开源 Agent",
              "pi": "开源的极简编程 Agent", "openclaw": "开源的个人 AI 助手"}
 
@@ -3963,6 +3963,8 @@ def _handler(pf):
                 "/api/fs/ls": lambda: devices.ls(q.get("path") or "~", q.get("hidden") == "1"),
                 "/api/fs/scan": lambda: pf.cleaner.view(),
                 "/api/fs/perms": lambda: {"perms": devices.perms(fresh=True)},
+                "/api/fs/res": lambda: devices.resources(),
+                "/api/bases/jobs": lambda: bases.jobs(),
                 "/api/acp/login": lambda: _acp_login("login_view", q.get("id")),       # 网页上登录 ACP 底座（#703）
                 "/api/remote": lambda: remote_mod.info(),
                 "/api/slash": lambda: {"skills": slash_skills(q, acct), "builtin": slash_builtin(q)},          # 输入 / 时列出的 Skill（#381）
@@ -4185,6 +4187,8 @@ def _handler(pf):
                 "/api/fs/scan": lambda: pf.cleaner.start(),
                 "/api/fs/clean": lambda: pf.cleaner.clean(b("paths") or []),
                 "/api/fs/perm": lambda: devices.open_perm(b("key"), bool(b("reveal"))),
+                "/api/bases/install": lambda: _bases_call(bases.install, b("base")),
+                "/api/bases/login": lambda: _bases_call(bases.open_login, b("base")),
                 "/api/acp/login": lambda: _acp_login("login_start", b("base")),
                 "/api/acp/login/code": lambda: _acp_login("login_code", b("id"), b("code")),
                 "/api/acp/login/cancel": lambda: _acp_login("login_cancel", b("id")),
@@ -4884,6 +4888,13 @@ def set_archive_days(v):
         raise Problem("没有这个选项。")
     registry.set_global(archive_days=v)
     return {"archive_days": v}
+
+
+def _bases_call(fn, base):
+    try:
+        return fn(str(base or ""))
+    except ValueError as e:
+        raise Problem(str(e))
 
 
 def _acp_login(fn, *args):

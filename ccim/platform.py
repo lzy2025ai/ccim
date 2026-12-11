@@ -121,8 +121,10 @@ HELPERS = {"skills": {"title": "Skill 助手", "role": (
            desk_mod.KIND: {"title": desk_mod.TITLE, "role": desk_mod.ROLE}}   # 总台（#543，实验）
 # 以用户的身份操作对话、派活、在别的电脑上执行的接口（#714）：Agent 运行的命令发来的一律拒绝，
 # Agent 要做这些走它自己的工具（send_to_chat、ask_agent、run_on_machine 等），那里有范围限制、用户看得到
+# 接入的应用带着登记时拿到的凭据（X-CCIM-App）来的按应用处理，不查（#724）；登记、断开应用也在这里，Agent 不能自己登记一个应用来拿凭据
 USER_ONLY = ("/api/chat/", "/api/agent/", "/api/remote/", "/api/peer/", "/api/project/", "/api/desk/",
-             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket", "/api/diary/dir")
+             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket", "/api/diary/dir",
+             "/api/appconn/connect", "/api/appconn/disconnect")
 AGENT_OK = {"/api/chat/seen", "/api/chat/rewind_preview"}   # 网页上很频繁、又不改对话内容的：不查（查一次要零点几秒）
 # 侧边对话（#196）：主对话干活时，在侧栏里另开一个对话问问题，不打断它
 SIDE_ROLE = ("\n\n## 侧边对话\n"
@@ -774,8 +776,8 @@ def appconn_info(app_id, acct=None):
 
 def appconn_connect(b, acct=None):
     _owner_only(acct)
-    a = appconn.connect(b.get("id"), b.get("name"), b.get("origin"))
-    return {"app": a, "back": appconn.clean_back(b.get("back")) or None}
+    a, key = appconn.connect(b.get("id"), b.get("name"), b.get("origin"))
+    return {"app": a, "key": key, "back": appconn.clean_back(b.get("back")) or None}
 
 
 def appconn_disconnect(pf, app_id, acct=None):
@@ -3998,7 +4000,8 @@ def _handler(pf):
 
         def _post(self):
             u = urlparse(self.path)
-            if u.path.startswith(USER_ONLY) and u.path not in AGENT_OK and self._from_agent():
+            if u.path.startswith(USER_ONLY) and u.path not in AGENT_OK and not appconn.by_key(self.headers.get("X-CCIM-App")) \
+                    and self._from_agent():
                 self.close_connection = True      # 没读请求体，这个连接不再用
                 return self._send(403, {"error": "这个操作只能由用户在网页上做。"})
             if self._remote():

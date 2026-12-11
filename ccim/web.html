@@ -4533,10 +4533,12 @@ function useView(){                       // 当前页面算哪个功能；同�
 }
 setInterval(perfFlush, 30000);
 const serverMs = r => { const m = /dur=([\d.]+)/.exec(r.headers.get("Server-Timing") || ""); return m ? +m[1] : undefined; };
+// 应用里嵌的：init 给了本机登记时拿到的应用凭据（key）就带上，请求按这个应用处理（#724）
+function appKeyHeader(){ const k = EMBED_APP && typeof APP !== "undefined" && APP.init && APP.init.key; return k ? {"X-CCIM-App": String(k)} : {}; }
 async function api0(path, body, machine, again){
   const to = targetOf(path, body, machine), t0 = performance.now();
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
-                               headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to)},
+                               headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to), ...appKeyHeader()},
                                body: body === undefined ? undefined : JSON.stringify(body)});
   const took = performance.now() - t0;
   if (took >= PERF_SLOW && path !== "/api/perf")

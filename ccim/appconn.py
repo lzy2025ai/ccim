@@ -1,7 +1,9 @@
 """接入 ccim 的外部应用（#616）：连接登记、应用开着时给 Agent 提供的工具、工具调用的往返。
 
-登记存在 ~/.ccim/connected_apps.json（旧的「应用」用的是 ~/.ccim/apps/，两回事）：{应用编号: {id, name, origin, at, seen}}。
+登记存在 ~/.ccim/connected_apps.json（旧的「应用」用的是 ~/.ccim/apps/，两回事）：{应用编号: {id, name, origin, at, seen, key}}。
 origin 是应用里嵌对话页的那一层页面的来源（如 app://obsidian.md）：本机网页只许它嵌，应用桥也只认它发来的消息。
+key 是登记时发给应用的凭据（#724）：应用调本机接口时放在 X-CCIM-App 头里，平台按这个应用处理，不再查请求是哪个进程发的。
+只在登记时交给应用，列表、info 里都不给；断开时作废。
 
 工具只在内存里：应用开着的嵌入页登记（tools），每 30 秒报一次在线（ping），90 秒没报就当下线。
 Agent 调用时平台发推送 app_call 给那个嵌入页，嵌入页交给应用、拿到结果再交回来（result）。
@@ -82,12 +84,27 @@ def clean_back(v):
 
 # ---------- 登记（本机） ----------
 
+def _public(a):
+    return {k: v for k, v in a.items() if k != "key"} if a else a
+
+
 def listing():
-    return sorted(_read().values(), key=lambda a: a.get("at") or 0)
+    return sorted((_public(a) for a in _read().values()), key=lambda a: a.get("at") or 0)
 
 
 def get(app_id):
-    return _read().get(clean_id(app_id))
+    return _public(_read().get(clean_id(app_id)))
+
+
+def by_key(key):
+    """带这个凭据的是哪个应用（编号），对不上返回 None。"""
+    key = str(key or "")
+    if not key:
+        return None
+    for a in _read().values():
+        if a.get("key") and secrets.compare_digest(str(a["key"]), key):
+            return a["id"]
+    return None
 
 
 def origins():
@@ -95,6 +112,7 @@ def origins():
 
 
 def connect(app_id, name, origin):
+    """登记应用，返回 (登记信息, 凭据)。重新登记时凭据不变，免得同一个应用开着的别的窗口失效。"""
     aid, nm, org = clean_id(app_id), clean_name(name), clean_origin(origin)
     if not aid:
         raise Problem("缺少应用编号。")
@@ -104,9 +122,9 @@ def connect(app_id, name, origin):
         d = _read()
         old = d.get(aid) or {}
         d[aid] = {"id": aid, "name": nm or old.get("name") or aid, "origin": org, "at": old.get("at") or time.time(),
-                  "seen": old.get("seen")}
+                  "seen": old.get("seen"), "key": old.get("key") or secrets.token_urlsafe(24)}
         _write(d)
-    return d[aid]
+    return _public(d[aid]), d[aid]["key"]
 
 
 def disconnect(app_id):

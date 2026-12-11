@@ -87,16 +87,16 @@ class RelaySideTests(unittest.TestCase):
 class AgentOriginTests(unittest.TestCase):
     setUp = test_share.ShareTests.setUp
 
-    def post(self, path, body, agent):
+    def post(self, path, body, agent, key=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("CCIM_")}
         if agent:
             env.update(CCIM_TOKEN="t", CCIM_CHAT="w-1")
         code = ("import json,sys,urllib.request,urllib.error\n"
                 "r=urllib.request.Request(sys.argv[1],data=sys.argv[2].encode(),method='POST',"
-                "headers={'X-CCIM':'1','Content-Type':'application/json'})\n"
+                "headers=dict({'X-CCIM':'1','Content-Type':'application/json'},**({'X-CCIM-App':sys.argv[3]} if len(sys.argv)>3 else {})))\n"
                 "try:\n print(urllib.request.urlopen(r,timeout=20).status)\n"
                 "except urllib.error.HTTPError as e:\n print(e.code)\n")
-        r = subprocess.run([sys.executable, "-I", "-c", code, f"http://127.0.0.1:{self.port}{path}", json.dumps(body)],
+        r = subprocess.run([sys.executable, "-I", "-c", code, f"http://127.0.0.1:{self.port}{path}", json.dumps(body)] + ([key] if key else []),
                            env=env, capture_output=True, text=True, timeout=60)
         return int(r.stdout.strip() or 0)
 
@@ -107,6 +107,20 @@ class AgentOriginTests(unittest.TestCase):
         self.assertEqual([r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user"], [])
         self.assertNotEqual(self.post("/api/chat/delete", {"id": "w-none"}, agent=False), 403)   # 用户自己的进程照常
         self.assertNotEqual(self.post("/api/schedule/list", {}, agent=True), 403)               # ccim schedule 照常能用
+
+    def test_connected_app_with_key(self):
+        """被 Agent 启动过的应用带着登记时的凭据来，照常能发（#724）；Agent 自己不能登记应用。"""
+        from ccim import appconn
+        cid = self.pf.call(self.pf.new_chat, agent=self.owner_agent)
+        app = {"id": "aib", "name": "AIB", "origin": "app://aib"}
+        self.assertEqual(self.post("/api/appconn/connect", app, agent=True), 403)
+        self.assertEqual(self.post("/api/appconn/connect", app, agent=False), 200)
+        key = appconn.connect("aib", "AIB", "app://aib")[1]
+        self.assertEqual(self.post("/api/chat/send", {"id": cid, "text": "x"}, agent=True, key="wrong"), 403)
+        self.assertNotEqual(self.post("/api/chat/delete", {"id": "w-none"}, agent=True, key=key), 403)
+        self.assertEqual(self.post("/api/appconn/disconnect", {"id": "aib"}, agent=True), 403)
+        appconn.disconnect("aib")
+        self.assertEqual(self.post("/api/chat/delete", {"id": "w-none"}, agent=True, key=key), 403)   # 断开后凭据作废
 
 
 if __name__ == "__main__":

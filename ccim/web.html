@@ -7764,24 +7764,23 @@ function draftPick(e, k){
   const opts = k === "model" ? modelOpts(draft.base, "跟随默认", draft.model) : effortOpts(draft.base, "跟随默认");
   pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draft.${k}=${q(v)};closePop();renderNewChat()`));
 }
-const BASE_HINT = {install: "这台电脑上还没装，到「设置 → 电脑」里安装", login: "还没登录，到「设置 → 电脑」里登录", key: "还没填 Key，到「设置 → 默认模型和思考深度」里填"};
 const BASE_DESC = {claude: "Anthropic 的编程 Agent", codex: "OpenAI 的编程 Agent，用你的 ChatGPT 额度", dsh: "用 DeepSeek 模型的编程 Agent",
   kimi: "月之暗面的编程 Agent", agy: "Google 的编程 Agent", hermes: "Nous Research 的开源 Agent", pi: "开源的极简编程 Agent", openclaw: "开源的个人 AI 助手"};
 function pickBase(e){
   const m = draft.machine || S.me, hasCodex = ((S.machine_info || {})[m] || {}).codex ?? S.codex;
   const p = pop(e, `<div class="sec">用哪个 Agent</div>` + basesOf(m).map(b => {
-    const need = b === "codex" && !hasCodex ? "install" : baseNeedOf(b, m), off = need === "install";
-    return `<button role="option" class="bopt" aria-selected="${draft.base === b}" ${off ? "disabled" : ""} onclick="draft.base='${b}';draft.model=draft.effort='';closePop();renderNewChat()">${baseLogo(b, "lg")}<span><div>${BASE[b]}</div><div class="desc${need ? " bad" : ""}">${need ? BASE_HINT[need] : BASE_DESC[b]}</div></span>${draft.base === b ? `<span class="ck">✓</span>` : ""}</button>`;
+    const off = b === "codex" && !hasCodex;
+    return `<button role="option" class="bopt" aria-selected="${draft.base === b}" ${off ? "disabled" : ""} onclick="draft.base='${b}';draft.model=draft.effort='';closePop();renderNewChat()">${baseLogo(b, "lg")}<span><div>${BASE[b]}</div><div class="desc">${off ? "这台电脑上还没装" : BASE_DESC[b]}</div></span>${draft.base === b ? `<span class="ck">✓</span>` : ""}</button>`;
   }).join(""), true);
   popKeys(p);
 }
 // 底座选择：三个以内用分段按钮，多了用下拉（装了 ACP 底座的电脑上会有好几个，#703）
-function baseChoice(id, list, value, hasCodex, onpick, mid){
+function baseChoice(id, list, value, hasCodex, onpick){
   if (list.length <= 3) {
     BASE_PICK[id] = onpick;
     return `<div class="seg" id="${id}">${list.map(b => `<button class="${value === b ? "on" : ""}" ${b === "codex" && !hasCodex ? "disabled title='这台电脑上还没装 Codex'" : ""} onclick="BASE_PICK['${id}']('${b}')">${baseLogo(b)}${BASE[b]}</button>`).join("")}</div>`;
   }
-  return `<div id="${id}">${dd(id + "-dd", list.filter(b => b !== "codex" || hasCodex).map(b => { const n = mid ? baseNeedOf(b, mid) : null; return [b, BASE[b], n ? BASE_HINT[n] : BASE_DESC[b] || "", , , baseLogo(b, "lg"), !!n]; }), value, onpick)}</div>`;
+  return `<div id="${id}">${dd(id + "-dd", list.filter(b => b !== "codex" || hasCodex).map(b => [b, BASE[b], BASE_DESC[b] || "", , , baseLogo(b, "lg")]), value, onpick)}</div>`;
 }
 const BASE_PICK = {};
 function popKeys(p){   // 弹出列表能用键盘选：上下移动、回车选中（Esc 由全局关）
@@ -10428,7 +10427,7 @@ function formHtml(a){
     <label for="f-name">名字</label><input id="f-name" class="input" value="${esc(fd.name)}" placeholder="${fd._drafting ? "正在按对话起草…" : "比如：前端开发、周报助手"}" oninput="fd.name=this.value;if(!fd._sealSet){fd.seal=autoSeal(this.value);$('#f-seal').value=fd.seal};if(fd._autoDir){fd.dir=autoDir();$('#f-dir').value=tilde(fd.dir)};drawSeal()">
     <label for="f-role">角色说明</label><div><textarea id="f-role" class="textarea" placeholder="${fd._drafting ? "正在按对话起草…" : "它是谁、负责什么、有什么习惯和要求。比如：负责官网前端，用 Vue 3，改完必须跑 lint。"}" oninput="fd.role=this.value">${esc(fd.role || "")}</textarea>
       <div class="help">每次和它对话都会带上这段话，飞书、微信里也一样。</div></div>
-    <label>底座</label>${baseChoice("f-base", fd.from_chat ? [fd.base || "claude"] : basesOf(fd.machine), fd.base || "claude", hasCodex, b => { fd.base = b; fd.model = ""; fd.effort = ""; redrawForm(); }, fd.machine)}
+    <label>底座</label>${baseChoice("f-base", fd.from_chat ? [fd.base || "claude"] : basesOf(fd.machine), fd.base || "claude", hasCodex, b => { fd.base = b; fd.model = ""; fd.effort = ""; redrawForm(); })}
     ${noModel(fd.base) ? "" : `<label>默认模型</label><div id="f-model-box">${dd("f-model", modelOpts(fd.base || "claude", "跟随全局设置", fd.model), fd.model || "", v => fd.model = v)}</div>
     <label>默认思考深度</label><div>${dd("f-effort", effortOpts(fd.base || "claude", "跟随全局设置"), fd.effort || "", v => fd.effort = v)}</div>`}
     ${(fd.base || "claude") === "claude" ? `${sharedM(fd.machine) ? "" : `<label>Chrome 浏览器</label><div><div class="seg">${[[false, "不用"], [true, "可以用"]].map(([v, n]) => `<button class="${!!fd.chrome === v ? "on" : ""}" aria-pressed="${!!fd.chrome === v}" onclick="fd.chrome=${v};redrawForm()">${n}</button>`).join("")}</div>
@@ -12954,7 +12953,7 @@ function quickAgent(opts){
     base = b; model = effort = "";
     $("#q-base").innerHTML = bases();
     $("#q-picks").innerHTML = picks();
-  }, machine);
+  });
   const machines = S.machines.filter(m => m.online || m.id === machine);
   dialog(opts.title, `<div class="form">
       ${multi() && !opts.fixedMachine ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {

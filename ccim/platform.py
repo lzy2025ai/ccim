@@ -4229,6 +4229,7 @@ def _handler(pf):
                 "/api/fs/perm": lambda: devices.open_perm(b("key"), bool(b("reveal"))),
                 "/api/bases/install": lambda: _bases_call(bases.install, b("base")),
                 "/api/bases/login": lambda: _bases_call(bases.open_login, b("base")),
+                "/api/bases/start": lambda: _bases_call(bases.start_gateway, b("base")),
                 "/api/acp/login": lambda: _acp_login("login_start", b("base")),
                 "/api/acp/login/code": lambda: _acp_login("login_code", b("id"), b("code")),
                 "/api/acp/login/cancel": lambda: _acp_login("login_cancel", b("id")),

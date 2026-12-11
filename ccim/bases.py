@@ -76,8 +76,62 @@ def status():
     for b in acp.AGENTS:                      # 只列装了的（#703）；登没登录只有用过才知道：没用过的按已登录算
         s = acp.status(b)
         if s["installed"]:
-            out[b] = _row(True, s["login"], "login")
+            gw = b != "openclaw" or openclaw_gateway()
+            out[b] = _row(True, s["login"] and gw, "login" if not s["login"] else "gateway")
     return out
+
+
+# ---------- OpenClaw 网关（#764） ----------
+# openclaw acp 要先连本机的 OpenClaw 网关，网关没运行时进程一启动就退出。底座状态里查一下，没运行时标「没启动」，能一键启动。
+
+def _openclaw_cfg():
+    path = os.environ.get("OPENCLAW_CONFIG_PATH") or os.path.expanduser("~/.openclaw/openclaw.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            g = json.load(f).get("gateway")
+        return g if isinstance(g, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def openclaw_gateway():
+    """本机网关在不在：连一下它的端口。连的是别的电脑上的网关（remote 模式）时不查，按在算。"""
+    import socket
+    g = _openclaw_cfg()
+    if g.get("mode") == "remote":
+        return True
+    try:
+        port = int(os.environ.get("OPENCLAW_GATEWAY_PORT") or g.get("port") or 18789)
+    except (TypeError, ValueError):
+        port = 18789
+    try:
+        socket.create_connection(("127.0.0.1", port), 0.3).close()
+        return True
+    except OSError:
+        return False
+
+
+def start_gateway(base):
+    """启动 OpenClaw 网关：先按已装的服务启动，没装服务的装上（装的时候会顺带启动、设成开机自启），再等它起来。"""
+    import subprocess, time
+    from . import acp
+    if base != "openclaw":
+        raise ValueError("这个底座不用启动")
+    exe = acp.find(base)
+    if not exe:
+        raise ValueError("这台电脑上还没装 OpenClaw")
+    if not openclaw_gateway():
+        cmd = f"'{exe}' gateway start || '{exe}' gateway install"
+        try:
+            subprocess.run(["bash", "-lc", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, env=_env(), timeout=90)
+        except subprocess.TimeoutExpired:
+            pass
+        end = time.time() + 20
+        while not openclaw_gateway() and time.time() < end:
+            time.sleep(1)
+    ok = openclaw_gateway()
+    return {"ok": ok, "error": "" if ok else "网关没起来，在终端里运行 openclaw gateway status 看看原因"}
 
 
 def _row(installed, ready, missing):

@@ -4347,6 +4347,12 @@ document.addEventListener("click", e => {
   e.preventDefault(); e.stopPropagation();
   acpLogin(a.getAttribute("href").slice(8), detail ? machineOfChat(detail) : null);
 }, true);
+document.addEventListener("click", e => {   // 报错里的「启动网关」（#764）
+  const a = e.target.closest?.('a[href^="#/start/"]');
+  if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  baseStart(a.getAttribute("href").slice(8), detail ? machineOfChat(detail) : null);
+}, true);
 let LOGIN = null;
 async function acpLogin(base, machine){
   if (LOGIN) api("/api/acp/login/cancel", {id: LOGIN.id}, LOGIN.machine).catch(() => {});
@@ -11915,7 +11921,7 @@ function permChip(m){
   return miss.length ? `<a class="upg new" href="${devHref(m.id)}">缺${miss.map(i => esc(i.name)).join("、")}权限</a>` : "";
 }
 // 底座（#522）：装没装、配好没有。没装底座的电脑也能接入，在这里标出来
-const BASE_NEED = {install: "没装", login: "没登录", key: "没填 Key"};
+const BASE_NEED = {install: "没装", login: "没登录", key: "没填 Key", gateway: "没启动"};
 function basesInfo(mid){ return ((S.machine_info || {})[mid] || {}).bases || (!isRemote(mid) ? S.bases : null); }
 function baseChip(m){
   const b = m.online && !m.hub ? basesInfo(m.id) : null;
@@ -11940,6 +11946,7 @@ function baseSect(b, mid){
     } else {
       line = `<span class="status"><i></i>${BASE_NEED[x.need] || "不能用"}</span>`;
       act = x.need === "login" ? `<button class="mo-act" onclick="baseLogin(${q(k)})">登录</button>`
+        : x.need === "gateway" ? `<button class="mo-act" onclick="baseStart(${q(k)},${q(mid)})">启动</button>`
         : x.need === "key" ? `<button class="mo-act" onclick="gsMachine=${q(mid)};location.hash='#/settings/models'">填 Key</button>`
         : x.need === "install" && BASE_INSTALL.includes(k) ? `<button class="mo-act" onclick="baseInstall(${q(k)})">安装</button>`
         : `<button class="mo-act" onclick="baseAgent(${q(k)})">交给 Agent</button>`;
@@ -11988,10 +11995,19 @@ async function baseLoginOn(k, mid){
     if (devOn(mid)) drawBases();
   }, 5000);
 }
-// 底座选择菜单里没登录的那项：右边一个「登录」（#751）。选项本身是按钮，里面不能再套按钮，用 span
+// 底座选择菜单里没登录的那项：右边一个「登录」（#751），网关没启动的一个「启动」（#764）。选项本身是按钮，里面不能再套按钮，用 span
 function baseLoginBtn(b, mid){
-  return baseNeedOf(b, mid) === "login"
-    ? `<span class="mo-act bl-in" role="button" tabindex="0" onclick="event.stopPropagation();closePop();baseLoginOn('${b}',${q(mid)})" onkeydown="if(event.key==='Enter'){event.stopPropagation();this.click()}">登录</span>` : "";
+  const n = baseNeedOf(b, mid), go = n === "login" ? `baseLoginOn('${b}',${q(mid)})` : n === "gateway" ? `baseStart('${b}',${q(mid)})` : "";
+  return go
+    ? `<span class="mo-act bl-in" role="button" tabindex="0" onclick="event.stopPropagation();closePop();${go}" onkeydown="if(event.key==='Enter'){event.stopPropagation();this.click()}">${n === "login" ? "登录" : "启动"}</span>` : "";
+}
+// 启动底座的后台服务（目前是 OpenClaw 网关，#764）：起来后刷新状态，底座变成可以用
+async function baseStart(k, mid){
+  toast(`正在启动 ${BASE[k]}…`);
+  let r; try { r = await act(() => api("/api/bases/start", {base: k}, mid)); } catch { return; }
+  await loadState().catch(() => {});
+  toast(r.ok ? `${BASE[k]} 启动好了` : r.error);
+  if (devOn(mid)) drawBases();
 }
 function baseAgent(k){
   const mid = DEV.mid, j = (DEV.jobs || {})[k], name = BASE[k];
@@ -14497,7 +14513,7 @@ function appDirPick(){ chooseFolder(p => { if (!p || p === APP.dir) return; APP.
 function appWhoMenu(e){
   const c = detail || {}, curA = c.agent || "", curB = curA ? "" : (c.base || "claude"), bound = appBound();
   const ck = on => on ? `<span class="ck">✓</span>` : "";
-  const need = b => b.need === "install" ? "这台电脑上还没装" : b.need === "key" ? "还没填 Key" : "还没登录";
+  const need = b => b.need === "install" ? "这台电脑上还没装" : b.need === "key" ? "还没填 Key" : b.need === "gateway" ? "还没启动" : "还没登录";
   const bases = appBases().map(b => `<button role="option" class="bopt" aria-selected="${curB === b.id}" data-b="${esc(b.id)}" ${b.ready ? "" : "disabled"}>${baseLogo(b.id, "lg")}<span><div>${esc(b.name)}</div><div class="desc">${esc(b.ready ? b.desc : need(b))}</div></span>${ck(curB === b.id)}</button>`).join("");
   const item = a => `<button role="option" aria-selected="${curA === a.id}" data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${esc(appAgentDesc(a))}</div></span>${ck(curA === a.id)}</button>`;
   const ba = bound ? agentOf(bound) : null;

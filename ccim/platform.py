@@ -122,7 +122,7 @@ HELPERS = {"skills": {"title": "Skill 助手", "role": (
 # 以用户的身份操作对话、派活、在别的电脑上执行的接口（#714）：Agent 运行的命令发来的一律拒绝，
 # Agent 要做这些走它自己的工具（send_to_chat、ask_agent、run_on_machine 等），那里有范围限制、用户看得到
 USER_ONLY = ("/api/chat/", "/api/agent/", "/api/remote/", "/api/peer/", "/api/project/", "/api/desk/",
-             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket")
+             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket", "/api/diary/dir")
 AGENT_OK = {"/api/chat/seen", "/api/chat/rewind_preview"}   # 网页上很频繁、又不改对话内容的：不查（查一次要零点几秒）
 # 侧边对话（#196）：主对话干活时，在侧栏里另开一个对话问问题，不打断它
 SIDE_ROLE = ("\n\n## 侧边对话\n"
@@ -3957,7 +3957,7 @@ def _handler(pf):
                 "/api/perf": lambda: perf.summary(q.get("hours") or 24),
                 "/api/feature_usage": lambda: uselog.summary(),
                 "/api/diary/home": lambda: pf.diary_home_view(),         # 日记存在哪台电脑（#376）
-                "/api/diary/info": lambda: {"path": diary_mod.root(), "apps": diary_mod.apps()},   # 这台上的日记文件夹、能用什么打开
+                "/api/diary/info": lambda: diary_mod.info(),            # 这台上的日记文件夹、能用什么打开
             }
             if u.path in ("/api/state", "/api/agent", "/api/agent/recent", "/api/chats"):     # 只读、又要把各个文件查很多遍的：一次请求里只读一遍
                 fn = routes[u.path]
@@ -4067,6 +4067,7 @@ def _handler(pf):
                 "/api/diary/query": lambda: pf.diary_query(b("op"), body, bool(b("here"))),
                 "/api/diary/home": lambda: {"machine": pf.peers.set_diary_home(str(b("machine") or ""))},
                 "/api/diary/open": lambda: diary_mod.open_in(b("app")),
+                "/api/diary/dir": lambda: diary_mod.set_dir(str(b("path") or "")),   # 换日记文件夹（#745），网页发到存日记的那台
                 "/api/board/review_views": lambda: (registry.set_global(review_views=board_mod.clean_views(b("views")), review_prompt=None),
                                                     {"views": board_mod.views(registry.global_config())})[1],
                 "/api/doc/reveal": lambda: pf.call(pf.doc_reveal, b("chat"), b("path")),

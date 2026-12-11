@@ -266,6 +266,16 @@ class ObsidianTests(Base):
         # 已经是库了：直接用，不再改
         self.assertEqual(diary.obsidian_vault(self.folder, self.cfg, running=True), vid)
 
+    def test_inside_vault(self):
+        """日记文件夹换到某个库里面（#745）：用那个库，不另建。"""
+        vault = os.path.join(self.tmp.name, "库")
+        sub = os.path.join(vault, "日记")
+        os.makedirs(sub)
+        with open(self.cfg, "w") as fh:
+            json.dump({"vaults": {"bbbb": {"path": vault, "ts": 1}, "cccc": {"path": vault + "2", "ts": 1}}}, fh)
+        self.assertEqual(diary.obsidian_vault(sub, self.cfg, running=False), "bbbb")
+        self.assertEqual(set(self.load()["vaults"]), {"bbbb", "cccc"})
+
     def test_bad_config_untouched(self):
         with open(self.cfg, "w") as fh:
             fh.write("{坏的")

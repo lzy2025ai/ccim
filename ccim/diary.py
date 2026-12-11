@@ -1,7 +1,7 @@
 """日记（#363）：在任何对话里发 /diary 内容，记到本机的 Markdown 日记里，不交给助手。
 
-按天一个文件（YYYY-MM-DD.md，和 Obsidian 日记插件默认的文件名一样），放在「文稿 / 文档」下的 ccim-日记，
-整个文件夹可以直接当 Obsidian 库打开。每条是「## 时间 · 记在哪」加正文，用户在 Obsidian 里改了也照样能读、能搜。
+按天一个文件（YYYY-MM-DD.md，和 Obsidian 日记插件默认的文件名一样），默认放在「文稿 / 文档」下的 ccim-日记，
+整个文件夹可以直接当 Obsidian 库打开；设置里能换成别的文件夹（#745，比如 Obsidian 库里的日记文件夹，当天的文件已经有了就接在后面）。每条是「## 时间 · 记在哪」加正文，用户在 Obsidian 里改了也照样能读、能搜。
 网页里记的，「记在哪」写成 Markdown 链接，指向记它的那个对话里的那张日记卡片（完整网址，Obsidian 里点了用浏览器打开）；
 以前没带链接的照常读。
 助手用 diary_read / diary_search 两个工具查（session.py 的 _diary_tools）。
@@ -32,9 +32,41 @@ FILES_MAX = 50 * 1024 * 1024   # 一条日记的附件最多这么大（转给�
 IMG = re.compile(r"\.(png|jpe?g|gif|webp|bmp|svg|heic)$", re.I)
 
 
-def root():
+def default_root():
     # Windows 的「文档」也在用户目录下的 Documents
     return os.path.join(os.path.expanduser("~"), "Documents", "ccim-日记")
+
+
+def root():
+    """日记文件夹：设置里换过（#745，存在这台电脑的全局设置 diary_dir）就用它；没设、或那个文件夹不在了
+    （比如移动硬盘没接上）回到默认文件夹，免得记到一半出错。飞书、微信的进程也按这个取，每次现读。"""
+    d = registry.global_config().get("diary_dir")
+    return d if isinstance(d, str) and d and os.path.isdir(d) else default_root()
+
+
+def info():
+    """设置页显示的：日记文件夹、是不是换过、换过的找不到了（missing 是设的那个）、能用什么打开。"""
+    d = registry.global_config().get("diary_dir")
+    d = d if isinstance(d, str) and d else ""
+    out = {"path": root(), "custom": bool(d) and os.path.isdir(d), "apps": apps()}
+    if d and not os.path.isdir(d):
+        out["missing"] = d
+    return out
+
+
+def set_dir(path):
+    """换日记文件夹（#745）；空的、或就是默认文件夹 = 恢复默认。旧文件夹里的日记不搬、不删。"""
+    path = (path or "").strip()
+    p = os.path.realpath(os.path.expanduser(path)) if path else ""
+    if p and p == os.path.realpath(default_root()):
+        p = ""
+    if p:
+        if not os.path.isdir(p):
+            raise ValueError("找不到这个文件夹。")
+        if not os.access(p, os.W_OK):
+            raise ValueError("这个文件夹不能写入，换一个。")
+    registry.set_global(diary_dir=p or None)
+    return info()
 
 
 def parse(text):
@@ -333,7 +365,7 @@ def obsidian_running():
 
 
 def obsidian_vault(folder, cfg=None, running=None):
-    """日记文件夹在 Obsidian 里的库编号：已经是库就用它；不是的，Obsidian 没开着时加进库列表（先备份原文件）。
+    """日记文件夹在 Obsidian 里的库编号：已经是库、或在某个库里面就用它；不是的，Obsidian 没开着时加进库列表（先备份原文件）。
     加不了返回 None。"""
     cfg = cfg or obsidian_config()
     real = os.path.realpath(folder)
@@ -349,9 +381,14 @@ def obsidian_vault(folder, cfg=None, running=None):
     vaults = (data or {}).get("vaults")
     if vaults is not None and not isinstance(vaults, dict):
         return None
+    best = None                                  # 日记文件夹换到了某个库里面（#745）：用包含它的那个库，不另建库
     for vid, v in (vaults or {}).items():
-        if isinstance(v, dict) and isinstance(v.get("path"), str) and os.path.realpath(v["path"]) == real:
-            return vid
+        if isinstance(v, dict) and isinstance(v.get("path"), str):
+            vp = os.path.realpath(v["path"])
+            if (real == vp or real.startswith(vp.rstrip(os.sep) + os.sep)) and (not best or len(vp) > len(best[1])):
+                best = (vid, vp)
+    if best:
+        return best[0]
     if not os.path.isdir(os.path.dirname(cfg)):   # 没打开过 Obsidian：不替它建配置
         return None
     if running if running is not None else obsidian_running():

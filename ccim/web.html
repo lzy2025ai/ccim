@@ -11569,7 +11569,7 @@ function accMachineHtml(m){
         ${(sh.agents || []).length ? `<div class="help">对方能和这些 Agent 对话，也能让它们修改各自工作目录里的文件；改不了它们的设置。</div>` : ""}</div>
       <label>自己建 Agent</label><div class="seg">${[[true, "能"], [false, "不能"]].map(([v, l]) => `<button class="${sh.own === v ? "on" : ""}" aria-pressed="${sh.own === v}" onclick="accOpt(${mid},'own',${v})">${l}</button>`).join("")}</div>
       <label>能用的助手</label><div><div class="seg">${[[false, "只有 Claude Code"], [true, "也能用 Codex"]].map(([v, l]) => `<button class="${!!sh.codex === v ? "on" : ""}" aria-pressed="${!!sh.codex === v}" onclick="accOpt(${mid},'codex',${v})">${l}</button>`).join("")}</div>
-        ${sh.codex ? `<div class="help state-err">用 Codex 时，对方的 Agent 能读这台电脑上的所有文件，包括你的 ChatGPT 登录信息，并且用的是你的 ChatGPT 额度。</div>` : ""}</div>
+        ${sh.codex ? `<div class="help state-err">用 Codex 时，对方的 Agent 能读这台电脑上的所有文件，包括你的 ChatGPT 登录信息。</div>` : ""}</div>
       <label for="ae-dir-${esc(m.id)}">共享文件夹</label><div><div class="row" style="gap:8px">
         <input id="ae-dir-${esc(m.id)}" class="input" style="flex:1" value="${esc(sh.dir || "")}" placeholder="~/.ccim/shared/${esc(AE.name.trim() || "账号名")}" oninput="AE.shares[${mid}].dir=this.value.trim()||null">
         <button class="btn" ${m.online ? "" : "disabled"} onclick="browseDirs(${mid}, '', p => {AE.shares[${mid}].dir = p; renderAccountEdit(AE.id);})">${ICON.folder}选择…</button></div>
@@ -11579,7 +11579,7 @@ function accMachineHtml(m){
 function accShare(mid, on){ AE.shares[mid] = on ? (AE.shares[mid] || {agents: [], own: true, codex: false, dir: null}) : null; if (!on) delete AE.shares[mid]; renderAccountEdit(AE.id); }
 function accAgent(mid, aid){ const s = AE.shares[mid]; s.agents = (s.agents || []).includes(aid) ? s.agents.filter(x => x !== aid) : [...(s.agents || []), aid]; renderAccountEdit(AE.id); }
 async function accOpt(mid, k, v){
-  if (k === "codex" && v && !await confirmBox("让对方也能用 Codex？", "用 Codex 时，对方的 Agent 能读这台电脑上的所有文件，包括你的 ChatGPT 登录信息，并且用的是你的 ChatGPT 额度。只给你信任的人打开。", "仍然打开")) return;
+  if (k === "codex" && v && !await confirmBox("让对方也能用 Codex？", "用 Codex 时，对方的 Agent 能读这台电脑上的所有文件，包括你的 ChatGPT 登录信息。只给你信任的人打开。", "仍然打开")) return;
   AE.shares[mid][k] = v; renderAccountEdit(AE.id);
 }
 function genPassword(){

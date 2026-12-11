@@ -312,6 +312,7 @@ class WebChannel(Channel):
         self.card_group = {}                  # 卡片 id → 也放了一份的群聊（#601）
         self.secrets = {}                     # 等用户输密码的卡片 id → (对话, future)
         self.turn_t0 = {}                     # 对话 → 这一轮开始的时刻（找 AI 这一轮改了哪些文件，#206）
+        self.turn_spans = {}                  # 对话 → 最近结束的几轮 [(开始, 结束)]，看同一目录里别的对话是不是同时在干活（#710）
         self.user_saved = {}                  # (对话, 文件) → 用户在网页里保存后的修改时间，不算 AI 改的
         self.snaps = {}                       # 对话 → 这一轮开始前的快照（#617，对比、撤销这一轮的改动）
         self.snap_clean = 0                   # 上次清理过期快照的时刻
@@ -360,7 +361,10 @@ class WebChannel(Channel):
                 self.turn_t0[chat_id] = time.time() - (snap.get("elapsed") or 0)
             self.progress_of[chat_id] = snap
         else:
-            self.progress_of.pop(chat_id, None)
+            if self.progress_of.pop(chat_id, None) is not None and chat_id in self.turn_t0:
+                now = time.time()
+                spans = [s for s in self.turn_spans.get(chat_id, []) if s[1] > now - 86400][-20:]
+                self.turn_spans[chat_id] = spans + [(self.turn_t0[chat_id], now)]
             self.done_steps[chat_id] = dict(snap, done_at=time.monotonic())
         self._emit(self.shown_in(chat_id), {"type": "progress", **snap})
 
@@ -434,6 +438,8 @@ class WebChannel(Channel):
                 for f in snapped["files"]:
                     r = have.get(f["path"])
                     if r is None:
+                        if snapped["mixed"]:      # 同一目录别的对话也在干活（#710）：快照里多出来的分不清是谁改的，不记到这一轮名下
+                            continue
                         changed.append({"path": f["path"], "new": f["status"] == "A", **({"deleted": True} if f["status"] == "D" else {})})
                     else:
                         r["new"] = f["status"] == "A"
@@ -460,9 +466,13 @@ class WebChannel(Channel):
         if not os.path.isdir(root):
             return []
         mine = {p: m for (c, p), m in self.user_saved.items() if c == chat_id}
+        t1 = time.time()
+        # 同一目录里别的对话这段时间也在干活（#710）：扫目录找到的分不清是谁改的，只算编辑工具写的
+        shared = self._busy_alongside(chat_id, root, t0, t1)
+        tool = {os.path.realpath(p) for p in (done.get("changed") or [])}
 
         def skip(p, mtime):
-            return p in mine and abs(mine[p] - mtime) < 0.001
+            return (p in mine and abs(mine[p] - mtime) < 0.001) or (shared and p not in tool)
 
         try:
             rows = await asyncio.to_thread(workspace.changed_since, root, t0, done.get("changed") or [], skip, done.get("created") or [])
@@ -473,6 +483,24 @@ class WebChannel(Channel):
             self.user_saved.pop(k, None)
         rroot = os.path.realpath(root)
         return [r for r in rows if r["path"] == rroot or r["path"].startswith(rroot + os.sep)]
+
+    def _busy_alongside(self, chat_id, root, t0, t1):
+        """[t0, t1] 里同一工作目录有没有别的对话也在跑（正在跑的，或最近结束的那几轮和它重叠）。"""
+        rroot = os.path.realpath(root)
+        for c in set(self.turn_t0) | set(self.turn_spans):
+            if c == chat_id:
+                continue
+            spans = list(self.turn_spans.get(c, []))
+            if c in self.turn_t0:
+                spans.append((self.turn_t0[c], t1))
+            if not any(a <= t1 and b >= t0 for a, b in spans):
+                continue
+            try:
+                if os.path.realpath(self.platform.chat_dir(c)) == rroot:
+                    return True
+            except Exception:
+                continue
+        return False
 
     async def send_card(self, chat_id, card, reply_to=None):
         mid = "card-" + uuid.uuid4().hex[:10]

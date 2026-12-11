@@ -5758,6 +5758,9 @@ async function doRewind(i){
   drawChat();
   const input = $("#input");
   if (input) { input.value = r.text; input.focus(); input.dispatchEvent(new Event("input")); }
+  // 那条消息带的图片、文件也放回输入框（#753）：记录里的 path 就是当初上传的文件，直接当附件再发
+  const back = (r.files || []).filter(f => f.path).map(f => ({name: f.name, key: f.path, size: f.size, ...(isImg(f.name) ? {thumb: fileUrl(detail.id, f.path)} : {})}));
+  if (back.length) { pendingFiles = [...back, ...pendingFiles]; saveFiles(); drawPending(); drawComposerState(); }
 }
 function canFork(i, r, src = "log"){
   if (src === "elsewhere" || r.type !== "answer") return false;

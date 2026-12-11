@@ -4338,7 +4338,7 @@ function baseTag(b, mid, live = true){   // live：标出现在用不了（历�
 }
 const ACP_BASES = ["kimi", "agy", "hermes", "pi", "openclaw"];   // 走 ACP 的底座（#703）：模型、思考深度用它自己的设置
 const noModel = b => b === "dsh" || ACP_BASES.includes(b);
-const ACP_LOGIN = ["agy", "kimi"];     // 能在网页上登录的（#703）
+const ACP_LOGIN = ["agy", "kimi", "claude", "codex"];     // 能在网页上登录的（#703、#734）
 
 // 网页上登录 ACP 底座（#703）：打开登录页 →（Antigravity）贴回授权码 → 自动确认登录好了
 document.addEventListener("click", e => {
@@ -4350,7 +4350,7 @@ document.addEventListener("click", e => {
 let LOGIN = null;
 async function acpLogin(base, machine){
   if (LOGIN) api("/api/acp/login/cancel", {id: LOGIN.id}, LOGIN.machine).catch(() => {});
-  const me = LOGIN = {base, machine: machine || undefined, id: null};
+  const me = LOGIN = {base, machine: machine || undefined, id: null, chat: detail ? detail.id : null};
   dialog(`登录 ${BASE[base] || base}`, `<div id="lg-body"><p class="muted">正在打开登录…</p></div>`);
   const s = document.querySelector(".scrim:not(.dirpick)");
   const done = () => { if (LOGIN === me) { if (me.id && me.state !== "done") api("/api/acp/login/cancel", {id: me.id}, me.machine).catch(() => {}); LOGIN = null; } };
@@ -4368,13 +4368,32 @@ async function acpLogin(base, machine){
     try { r = await api0("/api/acp/login?id=" + encodeURIComponent(me.id), undefined, me.machine); } catch (err) { r = {...r, state: "failed", error: err.message}; }
   }
 }
+// 登录好了接着做（#734）：把这个对话里我最后发的那句原样再发一次
+function loginRetryText(chatId){
+  if (!chatId || !detail || detail.id !== chatId || detail.busy) return "";
+  const r = [...(detail.log || [])].reverse().find(x => x.type === "user" && !x.by && !x.sched && !x.from_chat);
+  return r && r.text ? r.text : "";
+}
+function loginRetry(chatId){
+  const text = loginRetryText(chatId);
+  closeDialog();
+  const box = $("#input");
+  if (!text || !box) return;
+  if (box.value.trim()) return toast("输入框里还有没发的内容，先处理一下再重试");
+  box.value = text;
+  sendChat();
+}
 function acpLoginDraw(r){
   const box = $("#lg-body"); if (!box) return;
   const open = r.url ? `<a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">打开登录页</a>` : "";
   if (r.state === "done") {
     const info = basesInfo(LOGIN && LOGIN.machine || S.me); if (info && info[r.base]) Object.assign(info[r.base], {ready: true, need: null});
-    box.innerHTML = `<p><span class="status on"><i></i>已登录</span></p><p class="muted">回到对话再发一次就行。</p>
-      <div class="row" style="justify-content:flex-end"><button class="btn primary" onclick="closeDialog()">好</button></div>`;
+    const last = loginRetryText(LOGIN && LOGIN.chat);
+    box.innerHTML = last
+      ? `<p><span class="status on"><i></i>已登录</span></p>
+        <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" onclick="closeDialog()">关闭</button><button class="btn primary" onclick="loginRetry(${q(LOGIN.chat)})">重试刚才那条</button></div>`
+      : `<p><span class="status on"><i></i>已登录</span></p><p class="muted">回到对话再发一次就行。</p>
+        <div class="row" style="justify-content:flex-end"><button class="btn primary" onclick="closeDialog()">好</button></div>`;
     return;
   }
   if (r.state === "failed") {

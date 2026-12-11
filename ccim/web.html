@@ -774,7 +774,7 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .show-more{display:block;margin:0 auto 18px;padding:5px 14px;border-radius:8px;border:1px solid var(--line);color:var(--muted);font-size:13px}
 .show-more:hover{color:var(--ink);border-color:var(--line-strong)}
 .msg.flash{animation:flash 1.6s ease}
-.msg.flash .diary-card{animation:flash 1.6s ease}
+.msg.flash .diary-card,.msg.flash .todo-card{animation:flash 1.6s ease}
 @keyframes flash{0%,40%{background:var(--qing-soft)}100%{background:transparent}}
 .chat-head .icon-btn.on{background:var(--qing-soft);color:var(--qing)}
 .msg{max-width:760px;margin:0 auto 22px;padding:0 22px}
@@ -2182,6 +2182,15 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .diary-card .dh svg{width:14px;height:14px}
 .diary-card .files{justify-content:flex-start;margin-top:8px}
 .diary-card .dt{white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:14.5px}
+/* /todo 留在对话里的待办卡片（#746） */
+.todo-card{max-width:min(520px,100%);margin-left:auto;display:flex;align-items:flex-start;gap:10px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--zhu);border-radius:10px;padding:10px 12px 10px 14px;text-align:left}
+.todo-card .ti{flex:none;width:16px;height:16px;margin-top:3px;color:var(--zhu)} .todo-card .ti svg{width:16px;height:16px}
+.todo-card .tb{flex:1;min-width:0}
+.todo-card .dh{font-size:12px;color:var(--muted);margin-bottom:2px}
+.todo-card .dt{white-space:pre-wrap;word-break:break-word;line-height:1.6;font-size:14.5px}
+.todo-card.done .ti{color:var(--qing)} .todo-card.done{border-left-color:var(--qing)} .todo-card.done .dt{color:var(--faint);text-decoration:line-through}
+.todo-card .go{flex:none;align-self:center;border:0;background:none;color:var(--qing);font:inherit;font-size:13px;padding:4px 2px;cursor:pointer;white-space:nowrap}
+.todo-card .go:hover{text-decoration:underline}
 /* 日记样式（#378）：便签、横线纸 */
 .diary-card.ds-note{position:relative;background:#FFF1A6;border:0;border-radius:2px 2px 14px 2px;padding:16px 16px 12px;transform:rotate(-.4deg);box-shadow:0 1px 1px rgba(90,70,0,.08),0 8px 16px -8px rgba(90,70,0,.4)}
 .diary-card.ds-note::before{content:"";position:absolute;top:-9px;left:50%;width:70px;height:20px;margin-left:-35px;background:rgba(255,255,255,.55);border:1px solid rgba(0,0,0,.05);box-shadow:0 1px 2px rgba(0,0,0,.06);transform:rotate(2.5deg)}
@@ -3215,7 +3224,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .tq-done{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:9px 16px;font-weight:700}
 .tq-done .kbd{background:#333;border-color:#555;color:#ddd;margin-left:2px;font-size:11px}
 .tq-ttl{display:flex;align-items:center;gap:11px;margin:16px 0 14px}
-.tq-ttl .td-title{font:800 24px/1.3 var(--sans);letter-spacing:-.02em;position:relative;cursor:text;min-width:0;flex:0 1 auto}
+.tq-ttl .td-title{white-space:pre-wrap;font:800 24px/1.3 var(--sans);letter-spacing:-.02em;position:relative;cursor:text;min-width:0;flex:0 1 auto}
 .tq-ttl .td-title:has(textarea){flex:1}
 .tq-ttl .td-title::after{content:"";position:absolute;left:0;top:54%;height:2.5px;border-radius:3px;background:var(--ink);width:100%;transform:scaleX(0);transform-origin:left;transition:transform .34s cubic-bezier(.22,.8,.24,1) .06s}
 .tq-ttl .td-title textarea{width:100%;font:inherit;border:0;outline:0;resize:none;background:#F6F4F0;border-radius:10px;padding:2px 8px;margin:-2px -8px;color:var(--ink)}
@@ -3236,7 +3245,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .tq-none .num{font-size:88px;line-height:1}.tq-none p{font-size:15px;font-weight:700;color:var(--muted);margin-top:12px}
 .tq-dlist{margin:0 14px 14px 22px;background:#fff;border-radius:22px;padding:6px 10px;overflow:auto;flex:1;min-height:0}
 .tq-dn{display:flex;flex-direction:column;height:100%;min-height:0}
-.tda-in{width:100%;font-size:16px;font-weight:700;padding:11px 14px;border-radius:14px}
+.tda-in{width:100%;font-size:16px;font-weight:700;line-height:1.55;padding:11px 14px;border-radius:14px;resize:none;min-height:calc(3 * 1.55em + 24px);max-height:min(45vh,calc(10 * 1.55em + 24px));overflow-y:auto;display:block;font-family:inherit}
 .tda-src{margin-top:12px;padding:11px 14px;background:#F6F4F0;border-radius:14px;font-size:13px;color:var(--muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
 .dialog .btn .kbd{background:#333;border-color:#555;color:#ddd;margin-left:6px;font-size:11px}
 @media (prefers-reduced-motion:reduce){.tq *,.tq-c{transition-duration:.01ms!important}}
@@ -5832,6 +5841,7 @@ function recHtml(r, i, src = "log"){
       ${items.length ? `<div class="box">${items.slice(0, 4).map(x => `<div class="ln"><b>${esc(x.sender)}</b>：${esc(clLine(x))}</div>`).join("")}</div>` : ""}</button>${timeActs(r)}</div>`;
   }
   if (r.type === "diary") return diaryShown() ? `<div class="msg me"><div><div class="diary-card${diaryCls()}"><div class="dh">${ICON.kb}日记</div>${r.text ? `<div class="dt">${esc(r.text)}</div>` : ""}${diaryFiles(r.files)}</div>${timeActs(r)}</div></div>` : "";
+  if (r.type === "todo") return todoCard(r);
   if (r.type === "ver") return "";         // 助手直接改了文档，只是留一版（#511），回答下面已经列了改过的文件
   if (r.type === "edit") return `<div class="doc-edit">${r.via === "word" ? "在 Word 里改了" : "改了"} <button onclick="openDoc(${q(r.path)})">${esc(r.name)}</button>${diffText(r.diff) ? `<div class="doc-diff-note">${esc(diffText(r.diff))}</div>` : ""}</div>`;
   if (r.divider) return `<div class="note" style="text-align:center;margin:6px auto 22px">${esc(r.text)}</div>`;
@@ -5909,7 +5919,7 @@ function threadOrder(log, from){
     // 助手自己在这一轮里 @ 的人（ask_agent）和它们的回答：排在这一轮的回答前面
     if (r.by && (r.type === "user" || r.type === "mention")) { order.push(i); at = order.length; }
     else if (r.type === "user" && r.to && r.to.length || r.type === "mention" || r.type === "work") order.push(i);   // 成员新开对话去做的卡片（#359）跟着它的回答排
-    else if (r.sub || r.type === "diary") order.push(i);   // 被 @ 的 Agent 发的文件、用户记的日记：按时间放在原位（#380）
+    else if (r.sub || r.type === "diary" || r.type === "todo") order.push(i);   // 被 @ 的 Agent 发的文件、用户记的日记和待办：按时间放在原位（#380）
     else if (r.type === "user" || r.type === "report") { order.push(i); at = order.length; }   // 交回的结果（#586）后面跟着处理它的回答
     else order.splice(at++, 0, i);
   }
@@ -6588,10 +6598,21 @@ async function sendTodo(text, c){   // /todo 内容（#746）：直接加到待�
   let d;
   try { d = await act(() => api("/api/space/todo/cmd", {text, ...(c ? {src: {chat: c.id, title: c.title || "", agent: c.agent || "", machine: ownerOf(c.id) || S.me}} : {})}, spM())); }
   catch { return false; }
-  spToast(d.first ? "已加到待办，排在第一个" : "已加到待办，排在最后", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad(true))], ["去看看", () => { location.hash = "#/board/todo"; }]]);
-  spaceLoad(true);
+  if (c && !c.readonly) api("/api/chat/todo_card", {id: c.id, text: d.item.text, tid: d.item.id}).catch(() => {});   // 对话里留一张卡片，不交给 Agent
+  spToast(d.first ? "已加到待办，排在第一个" : "已加到待办，排在最后", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad(true)).then(todoCardsRedraw)], ["去看看", () => { location.hash = "#/board/todo"; }]]);
+  spaceLoad(true).then(todoCardsRedraw);
   return true;
 }
+// /todo 留在对话里的卡片（#746）：做完了打勾划掉，撤销、删掉了就不显示
+function todoCard(r){
+  const t = SP.d ? SP.d.todos.find(x => x.id === r.tid) : null;
+  if (SP.d && !t && (SP.at || 0) > (r.at || 0) * 1000) return "";   // 待办是卡片记下之后读的、里面没有：撤销或删掉了
+  const done = !!(t && t.done);
+  return `<div class="msg me"><div><div class="todo-card${done ? " done" : ""}"><span class="ti">${done ? ICON.check : SP_IC.todo}</span>
+    <div class="tb"><div class="dh">${done ? "待办 · 已完成" : "待办"}</div><div class="dt">${esc(t ? t.text : r.text)}</div></div>
+    <button class="go" onclick="location.hash='#/board/todo'">去待办</button></div>${timeActs(r)}</div></div>`;
+}
+function todoCardsRedraw(){ if (detail && detail.log && detail.log.some(r => r.type === "todo") && $("#thread")) drawThread(); }
 async function sendDiary(id, typed, qs, mid, quiet, files){
   const body = typed.replace(DIARY, "").trim();
   if (!body && !qs.length && !(files || []).length) { toast("在 /diary 后面写上要记的内容"); return false; }
@@ -8713,7 +8734,7 @@ function tqEmpty(){
 function tdBody(t){
   const plain = $("#tq-plain"), box = $("#td-chat"); if (!plain || !box) return;
   const s = t.src || {};
-  if (!(s.chat || s.feed)) {
+  if (!(s.chat || s.feed) || s.via) {     // 自己记的、/todo 和 Agent 记的（#746）：只显示这件事，对话从「打开对话」进
     box.hidden = true; plain.hidden = false; TD.want = null;
     plain.innerHTML = t.quote ? `<div class="td-quote">${esc(t.quote)}</div>` : "";
     return;
@@ -8896,17 +8917,24 @@ function tdFirst(text){
 }
 function tdAsk(def, quote, title){
   return new Promise(res => {
-    dialog(title || "加到待办", `<input id="tda-in" class="input tda-in" maxlength="500" placeholder="要做什么" aria-label="待办">${quote ? `<div class="tda-src">${esc(quote)}</div>` : ""}`,
+    dialog(title || "加到待办", `<textarea id="tda-in" class="input tda-in" maxlength="500" rows="3" placeholder="要做什么" aria-label="待办"></textarea>${quote ? `<div class="tda-src">${esc(quote)}</div>` : ""}`,
       `<button class="btn" id="tda-no">取消</button><button class="btn primary" id="tda-ok">加到待办<span class="kbd">↵</span></button>`);
     const s = document.querySelector(".scrim:not(.dirpick)"), inp = $("#tda-in");
-    inp.value = def || ""; inp.focus(); inp.select();
+    const fit = () => { inp.style.height = "auto"; inp.style.height = inp.scrollHeight + 2 + "px"; };   // 跟着内容长高，到上限再滚
+    inp.value = def || ""; inp.oninput = fit; fit(); inp.focus(); inp.select();
     let fin = false;
     const end = v => { if (fin) return; fin = true; ob.disconnect(); closeDialog(); res(v); };
     const ob = new MutationObserver(() => { if (!s.isConnected) end(null); });
     ob.observe(document.body, {childList: true});
     $("#tda-no").onclick = () => end(null);
     $("#tda-ok").onclick = () => { const v = inp.value.trim(); if (!v) return inp.focus(); end(v); };
-    inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#tda-ok").click(); } else if (e.key === "Escape") end(null); };
+    inp.onkeydown = e => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { inp.setRangeText("\n", inp.selectionStart, inp.selectionEnd, "end"); fit(); }   // ⌘/Shift + Enter 换行
+        else $("#tda-ok").click();
+      } else if (e.key === "Escape") end(null);
+    };
   });
 }
 async function tdNew(){

@@ -105,7 +105,7 @@ def todo_cmd(acct, text, src=None):
     s = dict(src) if isinstance(src, dict) else None
     if s:
         s["via"] = "cmd"
-    return {**todo_add(acct, body, s, None, first), "first": first}
+    return {**todo_add(acct, body, s, None, first, card=bool(s)), "first": first}
 
 
 def view(acct, notes=True):
@@ -118,11 +118,13 @@ def view(acct, notes=True):
 
 # ---------- 待办 ----------
 
-def _add(d, text, src, quote=None, first=False):
+def _add(d, text, src, quote=None, first=True, card=False):
     open_ = [t for t in d["todos"] if not t.get("done")]
     if len(open_) >= MAX_TODO:
         raise Problem("待办太多了，先勾掉一些。")
     item = {"id": _id(), "text": text, "done": False, "at": time.time()}
+    if card and isinstance(src, dict) and src.get("chat"):
+        src = dict(src, msg=card_id(item["id"]))     # /todo 在对话里留的那张卡片：「打开对话」滚到它
     if first and open_:                   # 放最前（#746）：队列按 q（没有就用 at）从早到晚排，比所有没做完的都早一点
         item["q"] = min(t.get("q") or t.get("at") or 0 for t in open_) - 1
     s = _src(src)
@@ -138,14 +140,19 @@ def _add(d, text, src, quote=None, first=False):
 QUOTE_MAX = 400
 
 
-def todo_add(acct, text, src=None, quote=None, first=False):
-    """first：放在所有没做完的前面（/todo 里说了「放最前面」，#746）；默认追加到最后。"""
+def card_id(tid):
+    """/todo 在对话里留的待办卡片的记录编号（#746）。"""
+    return "t-" + tid
+
+
+def todo_add(acct, text, src=None, quote=None, first=True, card=False):
+    """first：放在所有没做完的前面，新加的默认都这样（#746）；/todo 里说了「放最后」才传 False 追加到最后。"""
     text = _text(text, 500)
     if not text:
         raise Problem("先写点什么。")
     with _lock:
         d = _read(acct)
-        item = _add(d, text, src, quote, first)
+        item = _add(d, text, src, quote, first, card)
         _write(acct, d)
     return {"item": item}
 

@@ -4,7 +4,7 @@
 AI 这一轮改了哪些文件：编辑工具写的（会话里记下的）加上目录里修改时间晚于这一轮开始的（命令行、Codex 改的也算），
 扫描有数量和时间上限，主目录这种太大的目录不扫。
 """
-import os, shutil, subprocess, time
+import os, re, shutil, subprocess, time
 
 from . import docs
 
@@ -197,7 +197,25 @@ def paths(root, items):
         if p != root and os.path.exists(p):
             d = os.path.isdir(p)
             out[rel] = {"path": p, "dir": d, "view": not d and bool(docs.kind(p))}
-    return {"paths": out}
+    return {"paths": out, "repo": repo_url(root)}
+
+
+_REPO = {}
+
+
+def repo_url(root):
+    """工作目录所在 git 仓库在 GitHub 上的网址（https://github.com/用户/仓库），不是 GitHub 仓库的给 None。
+    回复里的 PR #12、issue #12 按它变成链接（#727）。按目录记住，同一个目录不重复跑 git。"""
+    if root not in _REPO:
+        url = ""
+        try:
+            url = subprocess.run(["git", "-C", root, "remote", "get-url", "origin"], capture_output=True,
+                                 text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        m = re.match(r"^(?:(?:https?|ssh|git)://(?:[^@/]+@)?|[^@/]+@)github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/*$", url, re.I)
+        _REPO[root] = f"https://github.com/{m.group(1)}/{m.group(2)}" if m else None
+    return _REPO[root]
 
 
 def reveal(root, rel):

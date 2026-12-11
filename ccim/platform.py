@@ -706,7 +706,7 @@ def app_info(app_id, acct=None, pf=None):
             "models": mods}
 
 
-BASE_DESC = {"claude": "Anthropic 的编程 Agent", "codex": "OpenAI 的编程 Agent", "dsh": "用 DeepSeek 模型的编程 Agent",
+BASE_DESC = {"claude": "Anthropic 的编程 Agent", "codex": "OpenAI 的编程 Agent", "dsh": "DeepSeek 的编程 Agent",
              "kimi": "月之暗面的编程 Agent", "agy": "Google 的编程 Agent", "hermes": "Nous Research 的开源 Agent",
              "pi": "开源的极简编程 Agent", "openclaw": "开源的个人 AI 助手"}
 

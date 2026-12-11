@@ -6301,6 +6301,7 @@ function drawComposerState(){
   const c = detail; if (!c || !$("#send")) return;
   $("#input").placeholder = c.readonly ? "在这里接着聊" : EMBED ? (c.busy ? "补充说明" : EMBED_SIDE || EMBED_APP ? "想问什么、要做什么" : EMBED_DESK ? "有事直接说，我来安排" : EMBED_TODO ? "接着聊这件事" : "交代件事")
     : listTo() && chatRcpt.includes(listTo()) ? `给 ${agentOf(listTo()).name} 发消息`
+    : chatRcpt.some(agentOf) ? `给 ${chatRcpt.map(agentOf).filter(Boolean).map(a => a.name).join("、")} 发消息`
     : c.busy ? "补充说明，它做完当前这一步就会看到；/queue 排到后面"
     : (PV() || {}).quiet || c.company ? "发到群里，@ 谁就交给谁回答"
     : (c.members || []).length ? `给 ${c.agent_name} 发消息，@ 叫群里其他 Agent` : `给 ${c.agent_name || BASE[c.base]} 发消息`;
@@ -6499,10 +6500,11 @@ async function sendChat(){
     return;
   }
   quotes.list = []; drawQuotes();
+  if (!detail.readonly) atInline(typed).forEach(a => { if (!chatRcpt.includes(a) && a !== detail.agent) chatRcpt.push(a); });
   if (chatRcpt.length && chatRefs.length) { back(); return toast("引用的对话只能交给它自己，@ 别人时先去掉引用"); }
   if (chatRcpt.length && !detail.readonly){       // @ 了其他 Agent：交给它们答
     const to = chatCall && detail.agent ? [detail.agent, ...chatRcpt] : chatRcpt, src = detail, at = chatPeople;
-    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = defaultRcpt(); chatPeople = []; chatCall = false; drawPending(); drawChatRcpt(); drawComposerState();
+    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = to.filter(a => a !== src.agent); chatPeople = []; chatCall = false; drawPending(); drawChatRcpt(); drawComposerState();   // 这次 @ 的下次接着带
     try {
       const r = await act(() => api("/api/chat/mention", {id: src.id, text: v, files, to, ...(at.length ? {at} : {})}));
       if (r.queued) toast(`「${r.machine}」现在离线，上线后自动发出`);
@@ -6799,13 +6801,18 @@ function loadDraft(key, id = "input"){   // 换到 key 这个输入框；输入�
 }
 document.addEventListener("input", e => { if (e.target && e.target.id in draftKeys) saveDraft(e.target.id); });
 let chatRcpt = [], chatRefs = [], draftText = "", prefill = "";   // prefill：打开对话时先写进输入框的（设备管理里「让 Agent 处理」）
-// 第一句就 @ 了 Agent 的对话（#327）：之后输入框一直带着这些 @；点掉其中一个就不再带（记在这个浏览器里）
-const AT_OFF = "ccim.atOff";
-function atOff(){ try { return JSON.parse(localStorage.getItem(AT_OFF) || "[]"); } catch { return []; } }
+// 输入框默认带上的 @（#327、#743）：自己最近一条消息 @ 了哪些 Agent；那条没 @ 就不带。点掉只管这一条
 function stickyAt(){
-  if (!detail || detail.agent || detail.readonly || atOff().includes(detail.id)) return [];
-  const first = (detail.log || []).find(r => r.type === "user");
-  return ((first && first.to) || []).filter(agentOf);
+  if (!detail || detail.readonly) return [];
+  const pv = PV(), log = detail.log || [];
+  for (let i = log.length - 1; i >= 0; i--){
+    const r = log[i];
+    if (r.type !== "user" || r.by || r.from_chat || r.sched || r.dispatch) continue;   // 只看自己在输入框发的
+    const w = pv && (r.person || pv.creator);
+    if (w && w.id !== pv.me) continue;                                              // 多人群聊里别人说的不算
+    return (r.to || []).filter(a => a !== detail.agent && agentOf(a));
+  }
+  return [];
 }
 let toOff = null, rcptKey = null;
 function listTo(){ return null; }           // #409：成员的列表里是它的子对话，不再从列表进群聊、默认发给它
@@ -6816,7 +6823,6 @@ function defaultRcpt(){
 function atDrop(r){
   chatRcpt = chatRcpt.filter(x => x !== r);
   if (r === listTo()) { toOff = detail.id; drawComposerState(); }
-  if (detail && stickyAt().includes(r)) { try { localStorage.setItem(AT_OFF, JSON.stringify([...atOff(), detail.id].slice(-500))); } catch {} }
   drawChatRcpt();
 }
 function drawChatRcpt(){
@@ -6829,6 +6835,7 @@ function drawChatRcpt(){
         return `<span class="at av">${a ? seal(a, "sm", false) : ""}${esc(a ? a.name : BASE[(detail || {}).base || "claude"])}<button aria-label="去掉" onclick="chatCall=false;drawChatRcpt()">${ICON.x}</button></span>`; })() : "")
     + chatPeople.map(h => `<span class="at av">${personAv(personName(h))}${esc(personName(h))}<button aria-label="去掉" onclick="chatPeople=chatPeople.filter(x=>x!==${q(h)});drawChatRcpt()">${ICON.x}</button></span>`).join("")
     + chatRefs.map(r => `<span class="at">#${esc(r.title)}<button aria-label="去掉" onclick="chatRefs=chatRefs.filter(x=>x.id!==${q(r.id)});drawChatRcpt()">${ICON.x}</button></span>`).join("");
+  if (detail && current.id !== "new") drawComposerState();   // 输入框里的提示跟着默认发给谁变
 }
 // 引用这个 Agent 以前的对话（#199）：输入框打 #，或者列表三点菜单里「引用」
 function refCands(qs){
@@ -6861,14 +6868,27 @@ function addRef(id){
   if (!c || chatRefs.some(r => r.id === id)) return;
   chatRefs.push({id, title: c.title || "对话"}); drawChatRcpt(); $("#input")?.focus();
 }
+function atList(){   // 这个输入框能 @ 的 Agent
+  const own = detail && detail.agent, here = (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
+  const ms = (detail && detail.members) || [];
+  return ms.length > 0 || humansIn(PV()).length > 1 ? ms.map(agentOf).filter(Boolean)    // 群聊：只能 @ 群里的人；要加人用「拉人」
+    : S.agents.filter(a => a.id !== own && (own || (a.machine || S.me) === here));   // 临时对话只能 @ 同一台电脑上的
+}
+function atInline(s){   // 第二个起的 @ 写在文字里（#743）：文字里出现了「@名字」的 Agent，长的名字先认
+  const out = []; let t = s || "";
+  for (const a of atList().slice().sort((x, y) => y.name.length - x.name.length)){
+    const ks = ["@" + a.name, "＠" + a.name];
+    if (ks.some(k => t.includes(k))) { out.push(a.id); ks.forEach(k => { t = t.split(k).join(" "); }); }
+  }
+  return out;
+}
 function chatAt(e){
   const own = detail && detail.agent, here = (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
   const ms = (detail && detail.members) || [], pv = PV();
   const crowded = humansIn(pv).length > 1;   // 多人群聊（#419）：主 Agent 也要 @ 才回答，群里的人也能 @
-  const group = ms.length > 0 || crowded;    // 群聊：只能 @ 群里的人；要加人用「拉人」
+  const group = ms.length > 0 || crowded;
   const folks = crowded ? humansIn(pv).filter(h => h.id !== pv.me) : [];
-  const list = group ? ms.map(agentOf).filter(Boolean)
-    : S.agents.filter(a => a.id !== own && (own || (a.machine || S.me) === here));   // 临时对话只能 @ 同一台电脑上的
+  const list = atList(), inl = atInline($("#input")?.value);
   if (!list.length && !crowded) return toast("还没有建好的 Agent，先去 Agent 页建一个");
   const mainA = own ? agentOf(own) : null, mainName = mainA ? mainA.name : BASE[(detail && detail.base) || "claude"];   // 新对话页还没有 detail
   const callMain = crowded ? `<button data-main="1">${mainA ? seal(mainA, "sm", false) : iconOf(detail, null, "sm")}<span><div>${esc(mainName)}</div></span>${chatCall ? `<span class="ck">✓</span>` : ""}</button>` : "";
@@ -6877,7 +6897,7 @@ function chatAt(e){
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
   const pp = pop(e, humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
-    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : BASE[a.base || "claude"] + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${chatRcpt.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
+    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : BASE[a.base || "claude"] + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${chatRcpt.includes(a.id) || inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
   const dropAt = () => { const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; } };
   pp.querySelectorAll("[data-main]").forEach(b => b.onclick = () => { chatCall = !chatCall; dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
   pp.querySelectorAll("[data-h]").forEach(b => b.onclick = () => {
@@ -6887,10 +6907,18 @@ function chatAt(e){
   });
   pp.querySelectorAll("[data-all]").forEach(b => b.onclick = () => { chatRcpt = list.map(a => a.id); dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
   pp.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
-    const m = b.dataset.m;
+    const m = b.dataset.m, i = $("#input");
+    if (i && chatRcpt.length && !chatRcpt.includes(m)){   // 已经 @ 了一个：第二个起直接写在打 @ 的位置（#743）
+      const at = i.selectionStart ?? i.value.length, typed = /[@＠]$/.test(i.value.slice(0, at)) ? 1 : 0;
+      const ins = "@" + agentOf(m).name + " ";
+      i.value = i.value.slice(0, at - typed) + ins + i.value.slice(at);
+      i.setSelectionRange(at - typed + ins.length, at - typed + ins.length);
+      draftText = i.value; saveDraft(); closePop(); i.focus();
+      return;
+    }
     chatRcpt = chatRcpt.includes(m) ? chatRcpt.filter(x => x !== m) : [...chatRcpt, m];
     const ck = b.querySelector(".ck"); if (ck) ck.remove(); else b.insertAdjacentHTML("beforeend", `<span class="ck">✓</span>`);
-    const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; }   // 打的 @ 换成上面的标签
+    if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; }   // 打的 @ 换成上面的标签
     drawChatRcpt();
     closePop(); i?.focus();   // 选一个就关，要多个再打 @（#323）
   });
@@ -7668,7 +7696,7 @@ async function startTemp0(v, files){
   const m = draft.machine || S.me;
   const {id} = await act(() => api("/api/chat/new", {temp: {base: draft.base, model: draft.model, effort: draft.effort, dir: draft.dir}}, m));
   if (draft.base === "claude" && kbEnabled() && (draft.kbs || []).length) { await act(() => api("/api/chat/kbs", {id, kbs: draft.kbs}, m)); draft.kbs = []; }
-  const to = chatRcpt; closePop();
+  const to = [...chatRcpt, ...atInline(v).filter(a => !chatRcpt.includes(a))]; closePop();
   await act(() => to.length ? api("/api/chat/mention", {id, text: v, files, to}, m) : api("/api/chat/send", {id, text: v, files}, m));
   pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
   await loadState(); location.hash = `#/chats/${encodeURIComponent(id)}`;

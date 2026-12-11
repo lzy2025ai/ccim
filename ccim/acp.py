@@ -20,6 +20,7 @@ log = logging.getLogger("ccim.acp")
 
 LINE_LIMIT = 64 * 1024 * 1024
 ROOT = os.path.join(registry.HOME, "acp")
+ERR_LINES = 5                                 # 进程提前退出时报错里附上它最后几行错误输出
 START_WAIT = 90                               # 握手、建会话最多等这么久（有的 Agent 第一次启动要初始化）
 STOP_WAIT = 15                                # 发了取消后等它收尾
 
@@ -364,6 +365,14 @@ class AcpChat(CodexChat):
                 return await self._permission(base, params)
             raise RuntimeError("not supported")
         web = getattr(self.b.channel, "live", False)
+        errs, errtask = [], None              # Agent 进程的错误输出，留最后几行：进程提前退出时拿来说明原因（#764）
+
+        async def read_errs(stream):
+            async for line in stream:
+                s = _ANSI.sub("", line.decode("utf-8", "replace")).strip()
+                if s:
+                    errs.append(short(s, 300))
+                    del errs[:-ERR_LINES]
 
         try:
             exe = find(base)
@@ -377,7 +386,8 @@ class AcpChat(CodexChat):
                    + os.pathsep.join(_dirs())}
             self.proc = await asyncio.create_subprocess_exec(
                 exe, *a["cmd"][1:], stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL, cwd=self.b.path, limit=LINE_LIMIT, start_new_session=True, env=run)
+                stderr=asyncio.subprocess.PIPE, cwd=self.b.path, limit=LINE_LIMIT, start_new_session=True, env=run)
+            errtask = asyncio.create_task(read_errs(self.proc.stderr))
             self.rpc = rpc = Rpc(self.proc, on_update, on_request)
             init = await rpc.call("initialize", {
                 "protocolVersion": 1, "clientInfo": {"name": "ccim", "version": "1"},
@@ -429,7 +439,12 @@ class AcpChat(CodexChat):
                 mark_auth(base, False)
                 error = login_hint(base, web)
             elif not self.stopping:
-                error = format_agent_error(base, str(e), web)
+                raw = str(e)
+                if e.code == -1 and raw == "closed":   # 进程自己退出了：说明用它最后的错误输出
+                    if errtask:
+                        await asyncio.wait({errtask}, timeout=2)
+                    raw = "\n".join(errs) or "进程意外退出了"
+                error = format_agent_error(base, raw, web)
         except asyncio.TimeoutError:
             error = f"出错了：{name_of(base)} 没有响应，可能是还没登录。" + (
                 f"[登录 {name_of(base)}](#/login/{base})" if can_login(base) and web else f"在终端里运行 `{a.get('login')}` 看看。")
@@ -437,6 +452,8 @@ class AcpChat(CodexChat):
             error = f"出错了：{e}"
         finally:
             ticker.cancel()
+            if errtask:
+                errtask.cancel()
             p, self.proc, self.rpc = self.proc, None, None
             if p and p.returncode is None:
                 try:
@@ -548,6 +565,8 @@ def verify(base, wait=40):
 
 _WARN = re.compile(r"^\s*\u26a0\ufe0f?\s*")
 # Agent 报错里常见的几种，配一句中文说明；relogin：换个账号登录可能就好
+# 连不上本机的后台服务：OpenClaw 是它的网关，网页上能直接启动（#764）
+DOWN = re.compile(r"ECONNREFUSED (?:127\.0\.0\.1|localhost|::1)", re.I)
 KNOWN = [(re.compile(r"valid license|#3501", re.I), "这个账号没有 {n} 的使用资格，换个有资格的账号登录试试。", True),
          (re.compile(r"API key not valid|API_KEY_[A-Z_]+|invalid api key", re.I), "{n} 用的 API Key 无效。", True),
          (re.compile(r"UNAUTHENTICATED|unauthorized|\b401\b", re.I), "{n} 的登录失效了，重新登录一次。", True),
@@ -568,6 +587,10 @@ def format_agent_error(base, raw, web):
     """Agent 报的错：标明是谁报的，认得的配一句中文，原文照附。"""
     n = name_of(base)
     raw = short(raw.strip(), 600)
+    if DOWN.search(raw):
+        line = f"**{n} 报错**：" + (f"{n} 的网关没在运行，" + ("[启动网关](#/start/openclaw)，" if web else "在终端里运行 `openclaw gateway start`，")
+                                     if base == "openclaw" else f"{n} 连不上它在这台电脑上的后台服务，先把它启动起来，") + "然后再发一次。"
+        return f"{line}\n\n原文：{raw}"
     for pat, hint, relogin in KNOWN:
         if pat.search(raw):
             line = f"**{n} 报错**：" + hint.format(n=n)

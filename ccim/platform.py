@@ -888,7 +888,7 @@ class Platform:
 
     def _dev(self):
         if not self.dev:
-            raise Problem("这台电脑上没有开发版。")
+            raise Problem("这台电脑上没有 ccim 的代码目录，开发页和上线要在开发用的电脑上用。")
         return self.dev
 
     def attach(self, channel):

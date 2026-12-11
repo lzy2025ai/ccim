@@ -9699,9 +9699,8 @@ function setMachineTab(t){ machineTab = t; try { localStorage.setItem("ccim.mach
 function machineTabs(items){
   if (!multi()) return "";
   if (machineTab !== "all" && !machineOf(machineTab)) machineTab = "all";
-  const n = id => items.filter(x => id === "all" || (x.machine || S.me) === id).length;
-  return `<div class="mtabs" role="tablist"><button class="mtab ${machineTab === "all" ? "on" : ""}" onclick="setMachineTab('all')">所有电脑 <span class="n">${n("all")}</span></button>
-    ${S.machines.map(m => `<button class="mtab ${machineTab === m.id ? "on" : ""}" onclick="setMachineTab(${q(m.id)})"><i class="mdot ${m.online ? "" : "off"}"></i>${esc(m.name)}${m.me ? `<span class="me">这台</span>` : ""} <span class="n">${n(m.id)}</span></button>`).join("")}</div>`;
+  return `<div class="mtabs" role="tablist"><button class="mtab ${machineTab === "all" ? "on" : ""}" onclick="setMachineTab('all')">所有电脑</button>
+    ${S.machines.map(m => `<button class="mtab ${machineTab === m.id ? "on" : ""}" onclick="setMachineTab(${q(m.id)})"><i class="mdot ${m.online ? "" : "off"}"></i>${esc(m.name)}${m.me ? `<span class="me">这台</span>` : ""}</button>`).join("")}</div>`;
 }
 function machineSections(items, card, addLabel, addHref){
   const ms = multi() ? (machineTab === "all" ? S.machines : S.machines.filter(m => m.id === machineTab))

@@ -53,7 +53,7 @@ def _src(src):
     """来源：哪个对话（的哪条回答），或动态里哪个任务的哪次运行。只留认识的字段。"""
     if not isinstance(src, dict):
         return None
-    out = {k: str(src[k])[:200] for k in ("chat", "title", "agent", "machine", "feed", "run", "name", "branch") if isinstance(src.get(k), str) and src[k]}
+    out = {k: str(src[k])[:200] for k in ("chat", "title", "agent", "machine", "feed", "run", "name", "branch", "via") if isinstance(src.get(k), str) and src[k]}
     m = src.get("msg")
     if out.get("chat") and isinstance(m, (int, float, str)) and m != "":
         out["msg"] = m if not isinstance(m, str) else m[:80]
@@ -139,7 +139,9 @@ def todo_chat(acct, chat, on, src=None, text=None):
         raise Problem("找不到这个对话。")
     with _lock:
         d = _read(acct)
-        mine = [t for t in d["todos"] if not t.get("done") and (t.get("src") or {}).get("chat") == chat]
+        # Agent 用 add_todo 记的（via=tool）只是顺手在这个对话里记下的另一件事，不算「这个对话本身的待办」，对话完成时不跟着勾掉
+        mine = [t for t in d["todos"] if not t.get("done") and (t.get("src") or {}).get("chat") == chat
+                and (t.get("src") or {}).get("via") != "tool"]
         if on:
             if mine:
                 return {"item": mine[0]}

@@ -1899,7 +1899,7 @@ def _todo_src(chat, pf):
     if root and root in chats:
         cid, m = root, chats[root]
     me = (getattr(getattr(pf, "peers", None), "me", None) or {}).get("id")
-    return {"chat": cid, "title": m.get("title") or "", "agent": m.get("agent") or "", **({"machine": me} if me else {})}
+    return {"chat": cid, "title": m.get("title") or "", "agent": m.get("agent") or "", "via": "tool", **({"machine": me} if me else {})}
 
 
 def _todo_tool(chat, pf):

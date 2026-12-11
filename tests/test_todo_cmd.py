@@ -134,3 +134,18 @@ class TodoToolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TodoViaToolTests(unittest.TestCase):
+    def test_chat_done_keeps_tool_todos(self):
+        import tempfile
+        from unittest import mock
+        from ccim import space
+        with tempfile.TemporaryDirectory() as h, mock.patch.object(space.registry, "HOME", h):
+            space.todo_add(None, "买牛奶", {"chat": "c1", "title": "t", "via": "tool"})
+            r = space.todo_chat(None, "c1", True, {"title": "t"})
+            self.assertEqual(r["item"]["text"], "t")          # 对话自己的待办照常能加
+            r = space.todo_chat(None, "c1", False)
+            self.assertEqual(len(r["ids"]), 1)                  # 只勾掉对话自己的那条
+            left = [t for t in space._read(None)["todos"] if not t.get("done")]
+            self.assertEqual([t["text"] for t in left], ["买牛奶"])

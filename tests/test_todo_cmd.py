@@ -68,6 +68,7 @@ class SpaceFirstTests(unittest.TestCase):
         r = space.todo_cmd(None, "/todo 放到最后 交房租", {"chat": "c1", "title": "t"})
         self.assertFalse(r["first"])
         self.assertEqual(r["item"]["src"]["via"], "cmd")
+        self.assertEqual(r["item"]["src"]["msg"], space.card_id(r["item"]["id"]))   # 「打开对话」滚到留在对话里的卡片
         r = space.todo_cmd(None, "> 引用的话\n\n/todo", None)        # 只引用了别的消息：加的就是引用的那件
         self.assertEqual(r["item"]["text"], "引用的话")
         self.assertEqual(queue(), ["引用的话", "买牛奶", "交房租"])
@@ -117,7 +118,7 @@ class TodoToolTests(unittest.TestCase):
         self.assertNotIn("add_todo", self.tool(pf.call(pf.new_chat, agent=self.helper, title="x"), {"lent": True}))
 
     def test_send_adds_directly(self):
-        """网页、接口里发 /todo：直接加到待办，不交给 Agent，也不进对话记录。"""
+        """网页、接口里发 /todo：直接加到待办，不交给 Agent，对话里只留一张待办卡片。"""
         from ccim import platform
         pf = self.pf
         cid = pf.call(pf.new_chat, agent=self.main_agent, title="随手")
@@ -126,6 +127,8 @@ class TodoToolTests(unittest.TestCase):
         self.assertEqual(r["item"]["src"]["chat"], cid)
         self.assertEqual(queue()[0], "周五前给客户发报价")
         self.assertFalse(any(x.get("type") == "user" for x in pf.channel.logs.read(cid)))
+        card = [x for x in pf.channel.logs.read(cid) if x.get("type") == "todo"]   # 对话里留一张待办卡片，滚得到
+        self.assertEqual([(x["id"], x["text"]) for x in card], [(r["item"]["src"]["msg"], "周五前给客户发报价")])
 
 
 class TodoViaToolTests(unittest.TestCase):

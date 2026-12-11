@@ -1773,6 +1773,20 @@ class Platform:
             out.update(pending=True, machine=r.get("machine"))
         return out
 
+    def todo_card(self, cid, text, tid):
+        """/todo 在对话里留的待办卡片（#746）：只给人看，和日记卡片一样不交给助手、不进它的上下文。
+        待办存在主人自己的电脑上，对话可能在别的电脑上，所以卡片单独记到对话所在的这台。"""
+        text, tid = str(text or "").strip()[:500], str(tid or "")[:40]
+        if not text or not tid:
+            raise Problem("待办内容不完整。")
+        rec = {"type": "todo", "id": space_mod.card_id(tid), "tid": tid, "text": text}
+
+        def put():
+            if cid in self.chats():
+                self.channel._emit(cid, self.channel.logs.append(cid, rec))
+        self.call(put)
+        return {"ok": True}
+
     def _machine_name(self, mid):
         return next((m["name"] for m in self.peers.machines() if m["id"] == mid), "存日记的电脑")
 
@@ -4129,6 +4143,7 @@ def _handler(pf):
                 "/api/schedule/reply": lambda: pf.call(pf.schedules.reply, b("id"), b("run"), b("text"), people.me(acct), b("quote"), b("to")),
                 "/api/schedule/hide": lambda: pf.call(pf.schedules.hide, b("id"), b("run"), b("on") is not False),
                 "/api/schedule/star": lambda: pf.call(pf.schedules.star, b("id"), b("run"), bool(b("on"))),
+                "/api/chat/todo_card": lambda: (_owner_only(acct), pf.todo_card(b("id"), b("text"), b("tid")))[1],   # /todo 留在对话里的卡片（#746）
                 "/api/space/todo/cmd": lambda: space_mod.todo_cmd(acct, b("text"), b("src")),   # /todo 内容（#746）
                 "/api/space/todo/add": lambda: space_mod.todo_add(acct, b("text"), b("src"), b("quote")),   # 个人空间（#542）
                 "/api/space/todo/set": lambda: space_mod.todo_set(acct, b("id"), b("done"), b("text"), b("defer"), b("branch")),
@@ -4331,6 +4346,7 @@ def todo_of(pf, cid, text, acct):
         c = pf.chats().get(cid) or {}
         return {"chat": cid, "title": c.get("title") or "", "agent": c.get("agent") or ""}
     r = space_mod.todo_cmd(acct, text, None if acct else pf.call(src))
+    pf.todo_card(cid, r["item"]["text"], r["item"]["id"])
     return {"ok": True, "chat": cid, **r}
 
 

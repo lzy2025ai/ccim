@@ -438,6 +438,8 @@ class WebChannel(Channel):
                 for f in snapped["files"]:
                     r = have.get(f["path"])
                     if r is None:
+                        if snapped["mixed"]:      # 同一目录别的对话也在干活（#710）：快照里多出来的分不清是谁改的，不记到这一轮名下
+                            continue
                         changed.append({"path": f["path"], "new": f["status"] == "A", **({"deleted": True} if f["status"] == "D" else {})})
                     else:
                         r["new"] = f["status"] == "A"

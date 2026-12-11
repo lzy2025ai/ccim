@@ -202,6 +202,17 @@ class Bridge:
         if text and not paths and self.approvals.has_pending(addr):
             if await self.approvals.answer_by_text(addr, text):
                 return
+        if text.startswith("/") and not queued:
+            from . import space
+            todo = space.todo_prompt(text)
+            if todo is not None:                # /todo 内容（#746）：飞书、微信里改写成交给 Agent 的话，由它用 add_todo 加
+                if inc.chat_type != "p2p" or inc.sender_id != self.owner():
+                    await self.channel.send_text(addr, "只有主人在私聊里能加待办。", reply_to)
+                    return
+                if not todo:
+                    await self.channel.send_text(addr, "在 /todo 后面写上要加的事，比如：/todo 周五前给客户发报价", reply_to)
+                    return
+                text = todo
         if text.startswith("/") and not paths and not queued:
             if await commands.handle(self, chat, text, reply_to, inc.sender_id):
                 return

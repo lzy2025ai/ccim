@@ -5164,6 +5164,7 @@ function onEvent(ev){
       }
     }
     if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) markSeen(ev.chat, true);
+    if (ev.type === "answer" && (ev.steps || []).some(x => String(x).startsWith("加到待办"))) spaceLoad(tdOn());   // Agent 加了待办（#746）：列表上的标识、待办页跟着变
     if (ev.type === "bg") {               // 后台任务开始、结束、走到下一步（#271）
       const c = chatById(ev.chat);
       if (c) { const n = (c.bg || []).length; c.bg = ev.tasks; if (n !== ev.tasks.length) { renderList(); drawAttention(); if (current.view === "board") renderBoard(true); } }
@@ -6936,6 +6937,7 @@ function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 
 const SLASH = [
   ["/queue", "排在后面，手头这件做完再处理", "内容"],
   ["/diary", "记一笔日记，不打断手头的事", "内容", "", true],
+  ["/todo", "加一条待办，说「放最前面」就排第一", "内容"],
   ["/stop", "停下正在做的事"],
   ["/skip", "某一步卡住了：结束这一步，接着做"],
   ["/status", "当前状态"],
@@ -6974,7 +6976,8 @@ function slashTyped(again){
   const own = new Set(cmds.map(x => x[0]));
   const cc = m && detail ? slashSkills("builtin").filter(x => x.name.includes(w) && !own.has("/" + x.name))
     .sort((x, y) => rank(x.name) - rank(y.name)) : [];   // 新对话页不列：还没有会话可压缩、清空
-  const sks = m ? slashSkills().filter(x => x.name.toLowerCase().includes(w)).sort((x, y) => rank(x.name.toLowerCase()) - rank(y.name.toLowerCase())) : [];
+  const sks = m ? slashSkills().filter(x => x.name.toLowerCase().includes(w) && !SLASH.some(c => c[0] === "/" + x.name))   // 和 ccim 的命令同名的 Skill 发出去也是 ccim 的命令
+    .sort((x, y) => rank(x.name.toLowerCase()) - rank(y.name.toLowerCase())) : [];
   const all = cmds.length + cc.length + sks.length;
   if (!all || all === 1 && (cmds[0] ? cmds[0][0] : "/" + (cc[0] || sks[0]).name) === v) { if (old) old.remove(); return; }
   if (old && old.dataset.v === v && again !== true) return;

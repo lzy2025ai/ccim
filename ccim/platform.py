@@ -1697,6 +1697,10 @@ class Platform:
         if rv:                                # Claude Code 自己也有 /review（审代码），不能原样交过去
             text = text[:head] + (ask or "复盘今天的工作。")
             hidden = board_mod.note() + (f"\n\n{hidden}" if hidden else "")
+        td = None if rv else space_mod.TODO_CMD.match((text or "")[head:])
+        if td:                                # /todo 内容（#746）：交给 Agent 用 add_todo 加到待办
+            text = text[:head] + text[head + td.end():]
+            hidden = space_mod.todo_note() + (f"\n\n{hidden}" if hidden else "")
         from .bridge import QUEUE
         q = QUEUE.match((text or "")[head:])   # 前面还要拼别的内容，所以 /queue 在这里认出来
         if q:
@@ -4322,6 +4326,18 @@ def diary_of(pf, cid, text, files, acct):
     return pf.diary(cid, text, files)
 
 
+def todo_check(text, files, acct):
+    """/todo 内容（#746）：交给 Agent 前先挡掉加不了的。"""
+    head = re.match(r"(?:>[^\n]*\n)*\s*", text or "").end()   # 网页的引用拼在最前面，跳过它再认
+    td = space_mod.TODO_CMD.match((text or "")[head:])
+    if not td:
+        return
+    if acct:                                  # 待办是主人的
+        raise Problem("这里不能加待办。")
+    if not text[head + td.end():].strip() and not text.lstrip().startswith(">") and not files:   # 引用了别的消息时，引用的就是要加的事
+        raise Problem("在 /todo 后面写上要加的事。")
+
+
 def diary_files(fs):
     """别的电脑转来的日记附件（#394）：[{name, b64}] → [{name, data}]。"""
     try:
@@ -4404,6 +4420,7 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     d = diary_of(pf, cid, text, files, acct)
     if d:
         return d
+    todo_check(text, files, acct)
     at = [a for a in at if isinstance(a, str)][:20]
     pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at))
     return {"ok": True, "chat": cid}

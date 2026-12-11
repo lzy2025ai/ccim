@@ -118,7 +118,7 @@ def view(acct, notes=True):
 
 # ---------- 待办 ----------
 
-def _add(d, text, src, quote=None, first=False, card=False):
+def _add(d, text, src, quote=None, first=True, card=False):
     open_ = [t for t in d["todos"] if not t.get("done")]
     if len(open_) >= MAX_TODO:
         raise Problem("待办太多了，先勾掉一些。")
@@ -145,8 +145,8 @@ def card_id(tid):
     return "t-" + tid
 
 
-def todo_add(acct, text, src=None, quote=None, first=False, card=False):
-    """first：放在所有没做完的前面（/todo 里说了「放最前面」，#746）；默认追加到最后。"""
+def todo_add(acct, text, src=None, quote=None, first=True, card=False):
+    """first：放在所有没做完的前面，新加的默认都这样（#746）；/todo 里说了「放最后」才传 False 追加到最后。"""
     text = _text(text, 500)
     if not text:
         raise Problem("先写点什么。")

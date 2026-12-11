@@ -29,20 +29,18 @@ class SpaceFirstTests(unittest.TestCase):
     def test_first_and_last(self):
         a = space.todo_add(None, "一")["item"]
         time.sleep(0.01)
-        space.todo_add(None, "二")
+        space.todo_add(None, "二")                      # 新加的默认排在最前面
         time.sleep(0.01)
-        space.todo_add(None, "三")                      # 默认追加到最后
-        self.assertEqual(queue(), ["一", "二", "三"])
-        space.todo_add(None, "急事", first=True)
-        self.assertEqual(queue(), ["急事", "一", "二", "三"])
-        space.todo_add(None, "更急", first=True)
-        self.assertEqual(queue(), ["更急", "急事", "一", "二", "三"])
-        space.todo_set(None, a["id"], defer=True)        # 延后的排到后面，再加最前的照样在所有没做完的前面
+        space.todo_add(None, "三")
+        self.assertEqual(queue(), ["三", "二", "一"])
+        space.todo_add(None, "末尾", first=False)       # /todo 说了「放最后」
+        self.assertEqual(queue(), ["三", "二", "一", "末尾"])
+        space.todo_set(None, a["id"], defer=True)        # 延后的排到后面，再加的照样在所有没做完的前面
         time.sleep(0.01)
-        space.todo_add(None, "最后")
-        self.assertEqual(queue(), ["更急", "急事", "二", "三", "一", "最后"])
-        space.todo_add(None, "顶", first=True)
-        self.assertEqual(queue()[0], "顶")
+        space.todo_add(None, "顶")
+        self.assertEqual(queue(), ["顶", "三", "二", "末尾", "一"])
+        r = space.todo_chat(None, "c9", True, {"title": "对话"})   # 对话列表「加到待办」也排最前
+        self.assertEqual(queue()[0], "对话")
 
     def test_first_when_empty(self):
         done = space.todo_add(None, "做完的")["item"]

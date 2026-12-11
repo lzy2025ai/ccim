@@ -50,15 +50,27 @@ class SpaceFirstTests(unittest.TestCase):
         item = space.todo_add(None, "第一件", first=True)["item"]
         self.assertNotIn("q", item)                      # 没有别的没做完的：不用特意排
 
-    def test_prompt(self):
-        self.assertIsNone(space.todo_prompt("/today 不是"))
-        self.assertIsNone(space.todo_prompt("帮我记个待办"))
-        self.assertEqual(space.todo_prompt("/todo"), "")
-        self.assertEqual(space.todo_prompt("/todo   "), "")
-        p = space.todo_prompt("/todo 放最前面 给客户回电话")
-        self.assertTrue(p.startswith("放最前面 给客户回电话\n\n"))
-        self.assertIn("add_todo", p)
-        self.assertIn("不要问用户", p)
+    def test_parse(self):
+        self.assertEqual(space.todo_parse("给客户回电话"), ("给客户回电话", True))          # 默认排第一
+        self.assertEqual(space.todo_parse("放最前面 给客户回电话"), ("给客户回电话", True))
+        self.assertEqual(space.todo_parse("周五前发报价，追加到最后"), ("周五前发报价", False))
+        self.assertEqual(space.todo_parse("放最后 整理发票"), ("整理发票", False))
+        self.assertEqual(space.todo_parse("第一季度报表"), ("第一季度报表", True))        # 内容里的「第一」不动
+
+    def test_cmd(self):
+        self.assertIsNone(space.todo_cmd(None, "/today 不是"))
+        self.assertIsNone(space.todo_cmd(None, "帮我记个待办"))
+        with self.assertRaises(space.Problem):
+            space.todo_cmd(None, "/todo")
+        with self.assertRaises(space.Problem):
+            space.todo_cmd("guest-1", "/todo 买牛奶")
+        space.todo_cmd(None, "/todo 买牛奶")
+        r = space.todo_cmd(None, "/todo 放到最后 交房租", {"chat": "c1", "title": "t"})
+        self.assertFalse(r["first"])
+        self.assertEqual(r["item"]["src"]["via"], "cmd")
+        r = space.todo_cmd(None, "> 引用的话\n\n/todo", None)        # 只引用了别的消息：加的就是引用的那件
+        self.assertEqual(r["item"]["text"], "引用的话")
+        self.assertEqual(queue(), ["引用的话", "买牛奶", "交房租"])
 
     def test_progress_line(self):
         self.assertEqual(progress.describe_tool("mcp__ccim__add_todo", {"text": "买牛奶"}), "加到待办：买牛奶")
@@ -86,9 +98,9 @@ class TodoToolTests(unittest.TestCase):
         main = self.group()
         tools = self.tool(main)
         self.assertIn("add_todo", tools)
-        r = self.call(tools["add_todo"], {"text": "改标题"})
+        r = self.call(tools["add_todo"], {"text": "改标题", "position": "last"})
         self.assertIn("最后", r["content"][0]["text"])
-        r = self.call(tools["add_todo"], {"text": "先发报价", "position": "first"})
+        r = self.call(tools["add_todo"], {"text": "先发报价"})                 # 默认排第一
         self.assertIn("最前面", r["content"][0]["text"])
         self.assertEqual(queue(), ["先发报价", "改标题"])
         item = space.view(None)["todos"][0]
@@ -104,43 +116,22 @@ class TodoToolTests(unittest.TestCase):
         # 借给访客的 Agent 不给
         self.assertNotIn("add_todo", self.tool(pf.call(pf.new_chat, agent=self.helper, title="x"), {"lent": True}))
 
-    def test_send_passes_note(self):
-        """网页里发 /todo：去掉命令、带上说明交给 Agent；记录里还是用户的原话。"""
+    def test_send_adds_directly(self):
+        """网页、接口里发 /todo：直接加到待办，不交给 Agent，也不进对话记录。"""
+        from ccim import platform
         pf = self.pf
         cid = pf.call(pf.new_chat, agent=self.main_agent, title="随手")
-        got = []
-
-        async def on_message(inc):
-            got.append(inc.text)
-        pf._bridge = lambda c: SimpleNamespace(entry={}, chats={}, on_message=on_message)
-        asyncio.run_coroutine_threadsafe(pf.send(cid, "/todo 放最前面 周五前给客户发报价"), pf.loop).result(20)
-        self.assertEqual(len(got), 1)
-        self.assertTrue(got[0].endswith(space.todo_note()))
-        self.assertIn("放最前面 周五前给客户发报价", got[0])
-        self.assertFalse(got[0].startswith("/"))                 # 不能还是 / 开头：Claude Code 会当成同名的 Skill、命令
-        log = pf.channel.logs.read(cid)
-        self.assertEqual(log[-1]["text"], "/todo 放最前面 周五前给客户发报价")
-
-    def test_check(self):
-        from ccim import platform
-        platform.todo_check("你好", [], None)
-        platform.todo_check("/todo 买牛奶", [], None)
-        platform.todo_check("> 引用的话\n\n/todo", [], None)          # 引用了别的消息：加的就是引用的那件
-        with self.assertRaises(platform.Problem):
-            platform.todo_check("/todo", [], None)
-        with self.assertRaises(platform.Problem):
-            platform.todo_check("/todo 买牛奶", [], "guest-1")        # 共享电脑上的访客
-
-
-if __name__ == "__main__":
-    unittest.main()
+        r = platform.send(pf, cid, "/todo 周五前给客户发报价", [])
+        self.assertTrue(r["first"])
+        self.assertEqual(r["item"]["src"]["chat"], cid)
+        self.assertEqual(queue()[0], "周五前给客户发报价")
+        self.assertFalse(any(x.get("type") == "user" for x in pf.channel.logs.read(cid)))
 
 
 class TodoViaToolTests(unittest.TestCase):
     def test_chat_done_keeps_tool_todos(self):
         import tempfile
         from unittest import mock
-        from ccim import space
         with tempfile.TemporaryDirectory() as h, mock.patch.object(space.registry, "HOME", h):
             space.todo_add(None, "买牛奶", {"chat": "c1", "title": "t", "via": "tool"})
             r = space.todo_chat(None, "c1", True, {"title": "t"})
@@ -149,3 +140,7 @@ class TodoViaToolTests(unittest.TestCase):
             self.assertEqual(len(r["ids"]), 1)                  # 只勾掉对话自己的那条
             left = [t for t in space._read(None)["todos"] if not t.get("done")]
             self.assertEqual([t["text"] for t in left], ["买牛奶"])
+
+
+if __name__ == "__main__":
+    unittest.main()

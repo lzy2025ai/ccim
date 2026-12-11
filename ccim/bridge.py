@@ -204,15 +204,17 @@ class Bridge:
                 return
         if text.startswith("/") and not queued:
             from . import space
-            todo = space.todo_prompt(text)
-            if todo is not None:                # /todo 内容（#746）：飞书、微信里改写成交给 Agent 的话，由它用 add_todo 加
+            if space.TODO_CMD.match(text):     # /todo 内容（#746）：直接加到这台电脑的待办，不交给 Agent
                 if inc.chat_type != "p2p" or inc.sender_id != self.owner():
                     await self.channel.send_text(addr, "只有主人在私聊里能加待办。", reply_to)
                     return
-                if not todo:
-                    await self.channel.send_text(addr, "在 /todo 后面写上要加的事，比如：/todo 周五前给客户发报价", reply_to)
+                try:
+                    r = space.todo_cmd(None, text)
+                except space.Problem as e:
+                    await self.channel.send_text(addr, f"{e}比如：/todo 周五前给客户发报价", reply_to)
                     return
-                text = todo
+                await self.channel.send_text(addr, f"已加到待办，{'排在第一个' if r['first'] else '排在最后'}：{r['item']['text']}", reply_to)
+                return
         if text.startswith("/") and not paths and not queued:
             if await commands.handle(self, chat, text, reply_to, inc.sender_id):
                 return

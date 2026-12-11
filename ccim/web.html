@@ -6498,6 +6498,11 @@ async function sendChat(){
   if (detail.draft) { pkDraftSend = true; drawComposerState(); parent.sideRetry?.(); return; }   // 侧边对话还在建：建好就发（#490）
   closePop();
   const back = () => { $("#input").value = typed; saveDraft(); if (detail) quotes = {id: detail.id, list: qs}; drawQuotes(); };
+  if (TODO.test(typed)) {
+    $("#input").value = ""; saveDraft(); quotes.list = []; drawQuotes(); drawComposerState();
+    if (!await sendTodo(withQuotes(qs, typed), detail)) back();
+    return;
+  }
   if (DIARY.test(typed)) {                // 记日记（#363）：不交给助手，也不算开始干活
     const src = detail, kept = pendingFiles;
     $("#input").value = ""; saveDraft(); quotes.list = []; drawQuotes(); pendingFiles = []; saveFiles(); drawPending(); drawComposerState();
@@ -6575,6 +6580,15 @@ function diaryFiles(fs){      // 日记带的图片、文件（#394）
 }
 const DIARY_STYLES = [["", "卡片"], ["note", "便签"], ["paper", "横线纸"]];
 const diaryCls = () => { const v = (S.global || {}).diary_style; return DIARY_STYLES.some(x => x[0] && x[0] === v) ? " ds-" + v : ""; };
+const TODO = /^\/todo(?=\s|$)/i;
+async function sendTodo(text, c){   // /todo 内容（#746）：直接加到待办，不交给 Agent；默认排第一，说了「放最后」才追加到最后
+  let d;
+  try { d = await act(() => api("/api/space/todo/cmd", {text, ...(c ? {src: {chat: c.id, title: c.title || "", agent: c.agent || "", machine: ownerOf(c.id) || S.me}} : {})}, spM())); }
+  catch { return false; }
+  spToast(d.first ? "已加到待办，排在第一个" : "已加到待办，排在最后", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad(true))], ["去看看", () => { location.hash = "#/board/todo"; }]]);
+  spaceLoad(true);
+  return true;
+}
 async function sendDiary(id, typed, qs, mid, quiet, files){
   const body = typed.replace(DIARY, "").trim();
   if (!body && !qs.length && !(files || []).length) { toast("在 /diary 后面写上要记的内容"); return false; }
@@ -6937,7 +6951,7 @@ function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 
 const SLASH = [
   ["/queue", "排在后面，手头这件做完再处理", "内容"],
   ["/diary", "记一笔日记，不打断手头的事", "内容", "", true],
-  ["/todo", "加一条待办，说「放最前面」就排第一", "内容"],
+  ["/todo", "加一条待办，排在第一个；说「放最后」就追加到最后", "内容"],
   ["/stop", "停下正在做的事"],
   ["/skip", "某一步卡住了：结束这一步，接着做"],
   ["/status", "当前状态"],
@@ -7689,6 +7703,10 @@ async function startTemp(){
 const isReview = v => /^\/review(\s|$)/.test(v);
 async function startTemp0(v, files){
   const m0 = draft.machine || S.me;
+  if (TODO.test(v)) {                    // 加待办（#746）：不用新建对话
+    if (await sendTodo(v, null)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); drawComposerState(); }
+    return;
+  }
   if (DIARY.test(v)) {                   // 记日记、看额度：不用新建对话（#381）
     if (await sendDiary("", v, [], m0, false, files)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); pendingFiles = []; saveFiles(); drawPending(); drawComposerState(); }
     return;
@@ -10350,7 +10368,7 @@ async function spaceLoad(draw){
 }
 function spChatsSync(){                  // 待办变了：重算哪些对话有待办，列表上的标识有变化就重画列表
   const was = [...SP.chats].sort().join("|");
-  SP.chats = new Set(spOpenTodos().map(t => (t.src || {}).chat).filter(Boolean));
+  SP.chats = new Set(spOpenTodos().filter(t => !(t.src || {}).via).map(t => t.src.chat).filter(Boolean));   // /todo、Agent 顺手记的（带 via）不算对话本身的待办（#746）
   if ([...SP.chats].sort().join("|") !== was && (current.view === "chats" || current.view === "agents")) renderList();
 }
 function spPlain(text, n, all){

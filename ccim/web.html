@@ -2026,8 +2026,8 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .live-ed .h2{font-size:1.45em;font-weight:700;line-height:1.4;margin:.3em 0 .1em}
 .live-ed .h3{font-size:1.22em;font-weight:650;line-height:1.5;margin:.2em 0 .1em}
 .live-ed .h4,.live-ed .h5,.live-ed .h6{font-size:1.05em;font-weight:650}
-.live-ed .quote{border-left:3px solid var(--line-strong);padding-left:14px;color:var(--ink-2)}
-.live-ed .quote.on{border-left-color:var(--qing)}
+.live-ed .bq{border-left:3px solid var(--line-strong);padding-left:14px;color:var(--ink-2)}   /* 不叫 .quote：那个类名是对话里引用条的样式（flex 卡片） */
+.live-ed .bq.on{border-left-color:var(--qing)}
 .live-ed .lm{color:var(--muted)}
 .live-ed .ln:not(.on) .bul{position:relative;color:transparent}
 .live-ed .ln:not(.on) .bul::before{content:"•";position:absolute;left:0;right:0;text-align:center;color:var(--muted)}
@@ -2055,8 +2055,8 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .wx-img{display:flex;justify-content:center;gap:6px;margin:6px 0 0}
 .wx-img button{font-size:12px;color:var(--muted);padding:2px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .wx-img button:hover{color:var(--ink);border-color:var(--line-strong)}
-.wx-page [data-href]{cursor:pointer}
-.wx-page [data-href]:hover{text-decoration:underline}
+.wx-page [data-href]{cursor:pointer;color:var(--qing);text-decoration:underline;text-decoration-color:rgba(43,76,111,.35);text-underline-offset:3px}   /* 只在预览里像链接，复制到公众号的是内联样式，不带这个 */
+.wx-page [data-href]:hover{text-decoration-color:currentColor}
 @media (max-width:760px){.wx-page{margin:0;padding:22px 16px 50px;box-shadow:none;border-radius:0}.wx-bar{padding:8px 12px}}
 @media (max-width:980px){.app{grid-template-columns:64px 250px 1fr}.rail a,.rail .unfold{width:52px}}
 /* 手机（#17）：底部标签栏；列表和内容一屏一个（.phone-main 时看内容，否则看列表），进去左上角有返回 */
@@ -14802,7 +14802,7 @@ function lvLines(L, on, options){   // 每行的 html；on = [第一行, 最后�
     else if ((m = l.match(/^\s{0,3}(```|~~~)/))) { fence = m[1]; cls = "code fence"; h = `<span class="fm">${esc(l)}</span>`; }
     else if ((m = l.match(/^(\s{0,3}(#{1,6})\s+)(.*)$/))) { cls = "h" + m[2].length; h = lvMk(m[1]) + lvInline(m[3], options); }
     else if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(l)) { cls = "hr"; h = lvMk(l); }
-    else if ((m = l.match(/^(\s{0,3}>\s?)(.*)$/))) { cls = "quote"; h = lvMk(m[1]) + lvInline(m[2], options); }
+    else if ((m = l.match(/^(\s{0,3}>\s?)(.*)$/))) { cls = "bq"; h = lvMk(m[1]) + lvInline(m[2], options); }
     else if ((m = l.match(/^(\s*)([-*+]|\d+[.)])(\s+)(\[[ xX]\]\s+)?(.*)$/))) {
       cls = "li";
       const task = options?.checks ? " lv-task" + (/\[[xX]\]/.test(m[4] || "") ? " done" : "") : "";

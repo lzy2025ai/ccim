@@ -134,7 +134,96 @@ def overview(pdir):
     du = shutil.disk_usage(HOME)
     return {"model": _linux_model() if LINUX else _model_name(), "os": _os_name(), "kind": os_kind(),
             "home": HOME, "disk": {"total": du.total, "free": du.free, "used": du.total - du.free},
-            "ops": recent_ops(pdir), "perms": perms(wait=True)}
+            "ops": recent_ops(pdir), "perms": perms(wait=True), "res": resources()}
+
+
+# ---------- 内存、CPU、电源（#751） ----------
+# 概况页开着时每 10 秒取一次；几个命令都很快，结果留 3 秒，几个网页同时开着也只查一次。
+_res = (0, None)
+
+
+def _run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return ""
+
+
+def _mac_res():
+    out = {}
+    total = int(_run(["sysctl", "-n", "hw.memsize"]).strip() or 0)
+    vm = _run(["vm_stat"])
+    page = int((re.search(r"page size of (\d+)", vm) or [0, 4096])[1])
+    pg = {k.strip(): int(v.strip().rstrip(".")) for k, v in re.findall(r"^([^:]+):\s+(\d+)\.?$", vm, re.M)}
+    if total and pg:   # 和「活动监视器」的「已使用内存」口径接近：App 内存 + 联动 + 被压缩
+        used = (pg.get("Anonymous pages", pg.get("Pages active", 0)) - pg.get("Pages purgeable", 0)
+                + pg.get("Pages wired down", 0) + pg.get("Pages occupied by compressor", 0)) * page
+        out["mem"] = {"total": total, "used": max(0, min(used, total))}
+    ncpu = os.cpu_count() or 1
+    try:
+        pct = sum(float(x) for x in _run(["ps", "-A", "-o", "%cpu="]).split())
+        out["cpu"] = {"pct": round(min(100.0, pct / ncpu)), "cores": ncpu}
+    except ValueError:
+        pass
+    batt = _run(["pmset", "-g", "batt"])
+    if batt:
+        ac = "AC Power" in batt
+        m = re.search(r"(\d+)%;\s*([^;]+);", batt)
+        out["power"] = {"ac": ac, "battery": int(m[1]) if m else None,
+                        "charging": bool(m) and m[2].strip() in ("charging", "charged", "finishing charge")}
+    boot = re.search(r"sec = (\d+)", _run(["sysctl", "-n", "kern.boottime"]))
+    if boot:
+        out["uptime"] = int(time.time()) - int(boot[1])
+    return out
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _cpu_times():
+    v = [int(x) for x in _read("/proc/stat").splitlines()[0].split()[1:]]
+    return sum(v), v[3] + (v[4] if len(v) > 4 else 0)
+
+
+def _linux_res():
+    out = {}
+    mi = {l.split(":")[0]: int(l.split()[1]) * 1024 for l in _read("/proc/meminfo").splitlines() if len(l.split()) >= 2}
+    if mi.get("MemTotal"):
+        out["mem"] = {"total": mi["MemTotal"], "used": mi["MemTotal"] - mi.get("MemAvailable", mi.get("MemFree", 0))}
+    try:
+        t1, i1 = _cpu_times(); time.sleep(0.25); t2, i2 = _cpu_times()
+        out["cpu"] = {"pct": round(100 * (1 - (i2 - i1) / max(1, t2 - t1))), "cores": os.cpu_count() or 1}
+    except (ValueError, IndexError):
+        pass
+    import glob
+    bats = sorted(glob.glob("/sys/class/power_supply/BAT*"))
+    acs = [p for p in glob.glob("/sys/class/power_supply/*") if _read(p + "/type") == "Mains"]
+    if bats:
+        st = _read(bats[0] + "/status")
+        out["power"] = {"battery": int(_read(bats[0] + "/capacity") or 0), "charging": st in ("Charging", "Full"),
+                        "ac": any(_read(p + "/online") == "1" for p in acs) or st in ("Charging", "Full")}
+    up = _read("/proc/uptime").split()
+    if up:
+        out["uptime"] = int(float(up[0]))
+    return out
+
+
+def resources():
+    global _res
+    if time.time() - _res[0] < 3 and _res[1] is not None:
+        return _res[1]
+    try:
+        r = _linux_res() if LINUX else _mac_res() if _platform.system() == "Darwin" else {}
+    except Exception:
+        log.exception("读资源占用失败")
+        r = {}
+    _res = (time.time(), r)
+    return r
 
 
 # ---------- 系统权限（#266） ----------

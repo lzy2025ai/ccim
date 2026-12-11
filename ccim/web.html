@@ -1407,28 +1407,65 @@ button.nm:hover span{text-decoration:underline;text-underline-offset:3px}
   .frow .sz,.fhead .sz{width:60px}
   .frow .nm{min-width:80px}
 }
-/* 电脑概况（#751）：卡片两列，窄了变一列 */
-.mo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+/* 电脑概况（#751）：六列网格，窄了变一列 */
+.dev-page .dev-body{max-width:1080px}
+.mo-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;align-items:stretch}
 .mo-card{background:var(--paper);border-radius:20px;padding:18px 20px;min-width:0;display:flex;flex-direction:column}
-.mo-card.mo-wide{grid-column:1/-1}
-.mo-card>h3{display:flex;align-items:center;gap:10px;margin:0 0 12px;font:800 13px/1.3 var(--sans);color:var(--muted);letter-spacing:0}
+.mo-s2{grid-column:span 2} .mo-s3{grid-column:span 3} .mo-s4{grid-column:span 4} .mo-s6{grid-column:1/-1}
+.mo-grid:not(:has(#dev-remote:not([hidden]))) #dev-perms,.mo-grid:not(:has(#dev-perms)) #dev-remote{grid-column:1/-1}
+.mo-card>h3{display:flex;align-items:center;gap:10px;margin:0 0 14px;font:800 13px/1.3 var(--sans);color:var(--muted);letter-spacing:0}
 .mo-card>h3 .link{margin-left:auto;font-weight:600}
 .mo-n{margin-left:auto;font-weight:600;color:var(--faint)}
-.mo-big{display:flex;align-items:baseline;gap:8px;margin:2px 0 14px}
-.mo-big b{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--ink)}
-.mo-big span{font-size:14px;font-weight:700;color:var(--muted)}
-.mo-disk .dbar{height:8px;background:var(--panel)}
-.mo-disk .dbar i{background:var(--ink)}
-.mo-disk .dbar.full i{background:var(--bad)}
-.mo-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:14px;font-size:13px;color:var(--muted)}
-.mo-dot{margin:0 6px;color:var(--faint)}
-.mo-kv{display:grid;grid-template-columns:auto 1fr;gap:12px 20px;margin:4px 0 0;font-size:14px}
+.mo-me{display:inline-block;vertical-align:middle;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--sunk);font:700 12px/1.4 var(--sans);color:var(--muted);white-space:nowrap;letter-spacing:0}
+/* 电脑 */
+.mo-hero{flex-direction:row;align-items:center;gap:26px;padding:22px 26px}
+.mo-art{width:230px;flex:none}
+.mo-art svg{display:block;width:100%;height:auto}
+.mo-id{flex:1;min-width:0}
+.mo-model{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.mo-spec{margin-top:6px;font-size:13.5px;color:var(--muted)}
+.mo-kv{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:18px 0 0;font-size:13.5px}
 .mo-kv dt{color:var(--muted)} .mo-kv dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
-.mo-bases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.mo-base{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--panel);min-width:0}
-.mo-base .nm{flex:1;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 圆环 */
+.mo-ring{--c:var(--ink);width:var(--d,72px);height:var(--d,72px);flex:none;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(var(--c) calc(var(--p) * 1%),var(--line-strong) 0)}
+.mo-ring.bad{--c:var(--bad)} .mo-ring.ok{--c:var(--ok)}
+.mo-ring>div{width:calc(100% - 16px);height:calc(100% - 16px);border-radius:50%;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ink)}
+.mo-ring b{font-size:18px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.mo-ring b small{font-size:.6em;margin-left:1px;font-weight:700}
+.mo-ring span{font-size:11.5px;color:var(--muted);margin-top:4px}
+.mo-disk .mo-ring{--d:104px}
+.mo-disk .mo-ring b{font-size:26px}
+.mo-dk{display:flex;align-items:center;gap:18px;flex:1}
+.mo-dkt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mo-dkt b{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.mo-dkt span{font-size:12.5px;color:var(--muted)}
+.mo-go{align-self:flex-start;margin-top:16px}
+.mo-rs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.mo-rc{display:flex;align-items:center;gap:14px;min-width:0}
+.mo-rc+.mo-rc{border-left:1px solid var(--line-strong);padding-left:16px}
+.mo-rt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mo-rt b{font-size:14.5px;font-weight:800}
+.mo-rt span{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-ring svg{color:var(--ok)}
+/* 底座 */
+.mo-bases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mo-base{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;background:var(--panel);min-width:0}
+.mo-base .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mo-base .nm{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mo-base .status{font-size:12px}
+.mo-bl{display:flex;align-items:center;gap:8px;min-width:0}
+.mo-bl .status,.mo-bl .mo-bst{flex:none;white-space:nowrap}
+.mo-act{margin-left:auto;flex:none;padding:3px 10px;border-radius:999px;background:var(--ink);color:#fff;font:700 12px/1.5 var(--sans);cursor:pointer;white-space:nowrap}
+.mo-act:hover{opacity:.85}
 .mo-base.off .nm{color:var(--muted)}
-.mo-base .status{flex:none}
+.mo-logo{width:26px;height:26px;flex:none;display:grid;place-items:center;color:var(--ink)}
+.mo-logo svg{width:24px;height:24px}
+.mo-base.off .mo-logo{filter:grayscale(1);opacity:.45}
+.mo-bst{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.mo-bst.err{color:var(--bad)}
+.mo-bst .spin{width:10px;height:10px}
+/* 列表行 */
 .mo-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;text-align:left;border-top:1px solid var(--line-strong);font:inherit;color:inherit;background:none}
 .mo-card>h3+.mo-row{border-top:0;padding-top:2px}
 .mo-row .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -1436,26 +1473,31 @@ button.nm:hover span{text-decoration:underline;text-underline-offset:3px}
 .mo-row .sub{font-size:12.5px;color:var(--muted)}
 .mo-row .status,.mo-row .btn{flex:none}
 .mo-sw{cursor:pointer}
+.mo-more{cursor:pointer} .mo-more>svg{width:16px;height:16px;flex:none;color:var(--faint)}
+.mo-more:hover .title{text-decoration:underline;text-underline-offset:3px}
 .mo-fix{margin-top:6px;padding:14px;border-radius:12px;background:var(--panel);font-size:13px}
 .mo-fix p{margin:0 0 8px;color:var(--muted)}
 .mo-fix code{display:block;word-break:break-all;margin-bottom:10px}
 .mo-card .ops .op{border-bottom-color:var(--line-strong);padding:9px 0}
 .mo-card .ops .op:last-child{border-bottom:0}
-.mo-me{display:inline-block;vertical-align:middle;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--sunk);font:700 12px/1.4 var(--sans);color:var(--muted);white-space:nowrap;letter-spacing:0}
-.mo-logo{width:20px;height:20px;flex:none;display:grid;place-items:center;color:var(--ink)}
-.mo-logo svg{width:20px;height:20px}
-.mo-base.off .mo-logo{filter:grayscale(1);opacity:.5}
-.mo-more{cursor:pointer} .mo-more>svg{width:16px;height:16px;flex:none;color:var(--faint)}
-.mo-more:hover .title{text-decoration:underline;text-underline-offset:3px}
+.mo-empty{margin:0;font-size:13px;color:var(--muted)}
 .mo-log{max-height:60vh;overflow:auto;margin:0 -4px;padding:0 4px}
 .mo-logi{padding:10px 0;border-bottom:1px solid var(--line)} .mo-logi:last-child{border-bottom:0}
 .mo-logh{display:flex;gap:10px;align-items:baseline;font-size:13px;font-weight:600;margin-bottom:6px}
 .mo-logh .when{margin-left:auto;color:var(--faint);font-weight:400;flex:none}
 .mo-logi code{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;white-space:pre-wrap;word-break:break-all;color:var(--ink-2)}
-.mo-empty{margin:0;font-size:13px;color:var(--muted)}
-@container (max-width:640px){
+@container (max-width:820px){
+  .mo-bases{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .mo-s2,.mo-s3,.mo-s4{grid-column:1/-1}
+}
+@container (max-width:620px){
   .mo-grid{grid-template-columns:minmax(0,1fr)}
   .mo-card{padding:16px}
+  .mo-hero{flex-direction:column;align-items:stretch;gap:14px}
+  .mo-art{width:200px;margin:0 auto}
+  .mo-bases{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mo-rs{grid-template-columns:minmax(0,1fr);gap:12px}
+  .mo-rc+.mo-rc{border-left:0;padding-left:0;border-top:1px solid var(--line-strong);padding-top:12px}
 }
 @container (max-width:380px){ .mo-bases{grid-template-columns:minmax(0,1fr)} }
 /* 平台 Skill（#101） */
@@ -11793,18 +11835,84 @@ function baseChip(m){
   if (!b || Object.values(b).some(x => x.ready)) return "";
   return `<a class="upg new" href="${devHref(m.id)}">${Object.values(b).some(x => x.installed) ? "底座没配好" : "没装底座"}</a>`;
 }
+const BASE_INSTALL = ["claude", "codex", "kimi", "agy", "hermes", "pi", "openclaw"];   // 能在网页上一键安装的（#751）
 function baseSect(b, mid){
   if (!b) return "";
-  const ks = Object.keys(BASE).filter(k => b[k] && (!ACP_BASES.includes(k) || b[k].installed));
-  return `<section class="mo-card"><h3>底座<span class="mo-n">${ks.filter(k => b[k].ready).length} / ${ks.length} 可以用</span></h3><div class="mo-bases">${ks.map(k => `<div class="mo-base ${b[k].ready ? "" : "off"}">
-      ${BASE_LOGO[k] ? `<span class="mo-logo">${BASE_LOGO[k]}</span>` : ""}<span class="nm">${BASE[k]}</span>
-      ${!b[k].ready && b[k].need === "login" && ACP_LOGIN.includes(k) ? `<button class="link" onclick="acpLogin('${k}', ${q(mid || "")})">登录</button>`
-        : b[k].ready ? `<span class="status on" title="可以用"><i></i></span>` : `<span class="status"><i></i>${BASE_NEED[b[k].need] || "不能用"}</span>`}</div>`).join("")}</div></section>`;
+  const full = !!(DEV.info && DEV.info.res);                 // 新版本的电脑：没装的也列出来，能装
+  const ks = Object.keys(BASE).filter(k => b[k] ? (!ACP_BASES.includes(k) || b[k].installed || full) : full);
+  const st = k => b[k] || {installed: false, ready: false, need: "install"};
+  const jobs = DEV.jobs || {};
+  const tile = k => {
+    const x = st(k), j = jobs[k], name = BASE[k];
+    let line, act = "";
+    if (j && j.state === "running") line = `<span class="mo-bst"><span class="spin"></span>正在安装</span>`;
+    else if (x.ready) line = `<span class="status on"><i></i>可以用</span>`;
+    else if (j && j.state === "failed" && x.need === "install") {
+      line = `<span class="mo-bst err" title="${esc(j.error || "")}">没装上</span>`;
+      act = `<button class="mo-act" onclick="baseAgent(${q(k)})">交给 Agent</button>`;
+    } else {
+      line = `<span class="status"><i></i>${BASE_NEED[x.need] || "不能用"}</span>`;
+      act = x.need === "login" ? `<button class="mo-act" onclick="baseLogin(${q(k)})">登录</button>`
+        : x.need === "key" ? `<button class="mo-act" onclick="gsMachine=${q(mid)};location.hash='#/settings/models'">填 Key</button>`
+        : x.need === "install" && BASE_INSTALL.includes(k) ? `<button class="mo-act" onclick="baseInstall(${q(k)})">安装</button>`
+        : `<button class="mo-act" onclick="baseAgent(${q(k)})">交给 Agent</button>`;
+    }
+    return `<div class="mo-base ${x.ready ? "" : "off"}">${BASE_LOGO[k] ? `<span class="mo-logo">${BASE_LOGO[k]}</span>` : ""}
+      <span class="t"><span class="nm">${name}</span><span class="mo-bl">${line}${act}</span></span></div>`;
+  };
+  return `<section class="mo-card mo-s6" id="dev-bases"><h3>底座<span class="mo-n">${ks.filter(k => st(k).ready).length} / ${ks.length} 可以用</span></h3>
+    <div class="mo-bases">${ks.map(tile).join("")}</div></section>`;
+}
+function drawBases(){ const el = $("#dev-bases"); if (el && DEV.mid) el.outerHTML = baseSect(basesInfo(DEV.mid), DEV.mid); }
+async function baseInstall(k){
+  const mid = DEV.mid;
+  const r = await act(() => devApi("/api/bases/install", {base: k}));
+  if (!r || !devOn(mid)) return;
+  DEV.jobs = r.jobs || {}; drawBases(); watchBaseJobs(mid);
+}
+function watchBaseJobs(mid){
+  clearTimeout(window._bjT);
+  if (!Object.values(DEV.jobs || {}).some(j => j.state === "running")) return;
+  window._bjT = setTimeout(async () => {
+    if (!devOn(mid)) return;
+    let r; try { r = await devApi("/api/bases/jobs"); } catch { return watchBaseJobs(mid); }
+    const was = DEV.jobs || {}; DEV.jobs = r.jobs || {};
+    const done = Object.keys(was).filter(k => was[k].state === "running" && (DEV.jobs[k] || {}).state === "done");
+    const bad = Object.keys(was).filter(k => was[k].state === "running" && (DEV.jobs[k] || {}).state === "failed");
+    if (done.length) { await loadState(); toast(`${done.map(k => BASE[k]).join("、")} 装好了`); }
+    if (bad.length) toast(`${bad.map(k => BASE[k]).join("、")} 没装上`);
+    if (devOn(mid)) { drawBases(); watchBaseJobs(mid); }
+  }, 2000);
+}
+async function baseLogin(k){
+  const mid = DEV.mid;
+  if (ACP_LOGIN.includes(k)) return acpLogin(k, mid);
+  const r = await act(() => devApi("/api/bases/login", {base: k}));
+  if (!r) return;
+  if (r.opened) toast(machineOf(mid).me ? "已打开终端，按提示登录" : "已在那台电脑上打开终端，按提示登录");
+  else dialog(`登录 ${BASE[k]}`, `<p style="margin:0 0 10px">在「${esc(machineOf(mid).name)}」的终端里运行：</p>
+      <div class="row" style="gap:8px"><code style="flex:1;min-width:0;word-break:break-all">${esc(r.cmd)}</code>
+      <button class="btn" onclick="navigator.clipboard.writeText(${q(r.cmd)});toast('已复制')">复制</button></div>`, "");
+  let n = 0; clearInterval(window._blT);                       // 登录完了这里自动变成「可以用」
+  window._blT = setInterval(async () => {
+    if (++n > 36 || !devOn(mid)) return clearInterval(window._blT);
+    await loadState().catch(() => {});
+    if ((basesInfo(mid) || {})[k]?.ready) { clearInterval(window._blT); toast(`${BASE[k]} 登录好了`); }
+    if (devOn(mid)) drawBases();
+  }, 5000);
+}
+function baseAgent(k){
+  const mid = DEV.mid, j = (DEV.jobs || {})[k], name = BASE[k];
+  const text = k === "dsh"
+    ? `帮我在这台电脑上装好 DeepSeek Harness（dsh），给 ccim 当底座用。ccim 只认 ~/.ccim/dsh/pkg 里用 npm 装的（命令在 node_modules/.bin/dsh），不认 PATH 里的同名命令。装好后确认它能运行。`
+    : `帮我在这台电脑上装好 ${name}，给 ccim 当底座用。\n` + (j ? `我在网页上点了安装，运行的是：\n${j.cmd}\n没装上：${j.error || "原因不明"}\n` + (j.log ? `安装输出的最后几行：\n\`\`\`\n${j.log}\n\`\`\`\n` : "") : "")
+      + `装好后确认命令能在终端里运行。`;
+  devTalk(mid, null, "", text);
 }
 function permSect(p, me){
   if (!p) return "";
   const miss = permMiss(p);
-  return `<section class="mo-card" id="dev-perms"><h3>系统权限${miss.length ? `<button class="link" onclick="devPermCheck(this)">重新检查</button>` : ""}</h3>
+  return `<section class="mo-card mo-s3" id="dev-perms"><h3>系统权限${miss.length ? `<button class="link" onclick="devPermCheck(this)">重新检查</button>` : ""}</h3>
     ${p.items.map(i => `<div class="mo-row"><span class="t"><span class="title">${esc(i.name)}</span>
         <span class="sub">${PERM_USE[i.key] || ""}</span></span>
       ${i.ok === false ? `<button class="btn" onclick="devPermOpen(${q(i.key)})">${me ? "打开设置" : "在那台电脑上打开设置"}</button>`
@@ -11997,27 +12105,108 @@ async function devOverview(){
   try { d = await devApi("/api/fs/info"); } catch (e) { if (devOn(mid)) devBody().innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
   if (!devOn(mid)) return;
   DEV.info = d;
+  if (d.res) { try { DEV.jobs = (await devApi("/api/bases/jobs")).jobs || {}; } catch { DEV.jobs = {}; } if (!devOn(mid)) return; }
   const m = machineOf(mid), v = verOf(m), disk = d.disk, pct = Math.round(disk.used / disk.total * 100);
   const OPS = {mkdir: "新建文件夹", rename: "改名", trash: "移到废纸篓", upload: "上传", clean: "清理"};
   const ver = v ? [v.kind === "dev" ? "开发版" : "", v.version, v.commit].filter(Boolean).join(" ") : "";
+  let [title, ...spec] = (d.model || "").split(" · ");
+  if (/Standard PC|QEMU|KVM|VMware|VirtualBox|HVM domU|Droplet|Google Compute|Amazon EC2|Alibaba Cloud|Tencent Cloud/i.test(title || "")) title = "云服务器";
   devBody().innerHTML = `<div class="mo-grid">
-    <section class="mo-card mo-disk"><h3>磁盘</h3>
-      <div class="mo-big"><b>${bytes(disk.free)}</b><span>可用</span></div>
-      <div class="dbar ${pct >= 90 ? "full" : ""}"><i style="width:${pct}%"></i></div>
-      <div class="mo-foot"><span>已用 ${pct}%<span class="mo-dot">·</span>共 ${bytes(disk.total)}</span>
-        <button class="btn" onclick="location.hash=${q(devHref(mid, "clean"))}">清理磁盘</button></div></section>
-    <section class="mo-card"><h3>这台电脑</h3><dl class="mo-kv">
-      ${d.model ? `<dt>型号</dt><dd>${esc(d.model)}</dd>` : ""}<dt>系统</dt><dd>${esc(d.os)}</dd>
-      ${ver ? `<dt>ccim</dt><dd>${esc(ver)}</dd>` : ""}</dl></section>
+    <section class="mo-card mo-hero mo-s4"><div class="mo-art">${machineArt(d)}</div>
+      <div class="mo-id"><div class="mo-model">${esc(title || d.os)}</div>${spec.length ? `<div class="mo-spec">${esc(spec.join(" · "))}</div>` : ""}
+        <dl class="mo-kv"><dt>系统</dt><dd>${esc(d.os)}</dd>${ver ? `<dt>ccim</dt><dd>${esc(ver)}</dd>` : ""}
+        ${d.res && d.res.uptime ? `<dt>已开机</dt><dd id="mo-up">${uptimeText(d.res.uptime)}</dd>` : ""}</dl></div></section>
+    <section class="mo-card mo-disk mo-s2"><h3>磁盘</h3>
+      <div class="mo-dk">${ringHtml(pct, pct >= 90 ? "bad" : "", `${pct}<small>%</small>`, "已用")}
+        <div class="mo-dkt"><b>${bytes(disk.free)}</b><span>可用，共 ${bytes(disk.total)}</span></div></div>
+      <button class="btn mo-go" onclick="location.hash=${q(devHref(mid, "clean"))}">清理磁盘</button></section>
+    ${d.res && (d.res.mem || d.res.cpu) ? `<section class="mo-card mo-s6" id="mo-res">${resHtml(d.res)}</section>` : ""}
     ${baseSect(basesInfo(mid), mid)}
     ${permSect(d.perms, m.me)}
     <div id="dev-remote" hidden></div>
-    <section class="mo-card mo-wide"><h3>最近的操作</h3>${d.ops.length ? `<div class="ops">${d.ops.map(o => `<div class="op"><span class="when">${day(o.at)}</span>
+    <section class="mo-card mo-s6"><h3>最近的操作</h3>${d.ops.length ? `<div class="ops">${d.ops.map(o => `<div class="op"><span class="when">${day(o.at)}</span>
         <span class="what">${OPS[o.op] || esc(o.op)}${o.op === "clean" && o.freed ? `，清出 ${bytes(o.freed)}` : ""}</span>
         <span class="paths">${o.op === "rename" ? `${esc(devTilde(o.paths[0]))} → ${esc(o.paths[1].split("/").pop())}`
           : esc(o.paths.slice(0, 3).map(devTilde).join("、")) + (o.paths.length > 3 ? ` 等 ${o.paths.length} 项` : "")}</span></div>`).join("")}</div>`
       : `<p class="mo-empty">在「文件」「磁盘清理」里做的新建、改名、删除、清理会记在这里。</p>`}</section></div>`;
   devRemote();
+  watchBaseJobs(mid);
+  watchRes(mid);
+}
+function uptimeText(s){
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60);
+  return d ? `${d} 天${h ? ` ${h} 小时` : ""}` : h ? `${h} 小时${mi ? ` ${mi} 分钟` : ""}` : `${Math.max(1, mi)} 分钟`;
+}
+function ringHtml(pct, cls, center, sub){
+  return `<div class="mo-ring ${cls || ""}" style="--p:${Math.max(0, Math.min(100, pct))}"><div><b>${center}</b>${sub ? `<span>${sub}</span>` : ""}</div></div>`;
+}
+function resHtml(r){
+  const cells = [];
+  if (r.mem) { const p = Math.round(r.mem.used / r.mem.total * 100);
+    cells.push(`<div class="mo-rc">${ringHtml(p, p >= 90 ? "bad" : "", `${p}<small>%</small>`)}<div class="mo-rt"><b>内存</b><span>${bytes(r.mem.used)} / ${bytes(r.mem.total)}</span></div></div>`); }
+  if (r.cpu) cells.push(`<div class="mo-rc">${ringHtml(r.cpu.pct, r.cpu.pct >= 90 ? "bad" : "", `${r.cpu.pct}<small>%</small>`)}<div class="mo-rt"><b>CPU</b><span>${r.cpu.cores} 核</span></div></div>`);
+  if (r.power) { const pw = r.power, bt = pw.battery;
+    cells.push(bt != null
+      ? `<div class="mo-rc">${ringHtml(bt, bt <= 20 && !pw.ac ? "bad" : "ok", `${bt}<small>%</small>`)}<div class="mo-rt"><b>电池</b><span>${pw.charging ? "正在充电" : pw.ac ? "接着电源" : "用电池"}</span></div></div>`
+      : `<div class="mo-rc"><div class="mo-ring ok" style="--p:100"><div>${PLUG}</div></div><div class="mo-rt"><b>电源</b><span>接着电源</span></div></div>`); }
+  return `<h3>资源<span class="mo-n">每 10 秒更新</span></h3><div class="mo-rs">${cells.join("")}</div>`;
+}
+const PLUG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>';
+function watchRes(mid){
+  clearTimeout(window._resT);
+  window._resT = setTimeout(async () => {
+    if (!devOn(mid) || current.tab && current.tab !== "overview" || !$("#mo-res")) return;
+    let r; try { r = await devApi("/api/fs/res"); } catch { return watchRes(mid); }
+    if (!devOn(mid) || !$("#mo-res")) return;
+    $("#mo-res").innerHTML = resHtml(r);
+    if (r.uptime && $("#mo-up")) $("#mo-up").textContent = uptimeText(r.uptime);
+    watchRes(mid);
+  }, 10000);
+}
+// 电脑的样子（#751）：按系统和是不是笔记本画
+function machineArt(d){
+  const model = d.model || "", kind = d.kind || "mac", batt = !!(d.res && d.res.power && d.res.power.battery != null);
+  const shadow = `<ellipse cx="120" cy="150" rx="96" ry="5" fill="#000" opacity=".07"/>`;
+  const laptop = (bezel, base, baseEdge, screen) => `
+    <rect x="38" y="12" width="164" height="112" rx="10" fill="${bezel}"/>
+    <rect x="45" y="19" width="150" height="98" rx="4" fill="url(#mo-w)"/>${screen}
+    <path d="M18 126h204a0 0 0 0 1 0 0v3a7 7 0 0 1-7 7H25a7 7 0 0 1-7-7v-3z" fill="${base}"/>
+    <rect x="18" y="124" width="204" height="4" rx="2" fill="${baseEdge}"/>
+    <rect x="102" y="124" width="36" height="3.5" rx="1.75" fill="#000" opacity=".12"/>`;
+  const monitor = (bezel, chin, stand, screen) => `
+    <rect x="34" y="6" width="172" height="110" rx="9" fill="${bezel}"/>
+    <rect x="40" y="12" width="160" height="${chin ? 86 : 98}" rx="3" fill="url(#mo-w)"/>${screen}
+    ${chin ? `<rect x="34" y="100" width="172" height="16" rx="0" fill="${chin}"/><rect x="34" y="104" width="172" height="12" rx="9" fill="${chin}"/>` : ""}
+    <path d="M106 116h28l6 24h-40z" fill="${stand}"/><rect x="88" y="138" width="64" height="5" rx="2.5" fill="${stand}"/>`;
+  const macScreen = (y0, h) => `<rect x="45" y="${y0}" width="150" height="5" fill="#fff" opacity=".35"/>
+    <rect x="86" y="${y0 + h - 12}" width="68" height="8" rx="3" fill="#fff" opacity=".55"/>
+    ${[0, 1, 2, 3, 4].map(i => `<rect x="${90 + i * 12.5}" y="${y0 + h - 10.5}" width="5" height="5" rx="1.4" fill="${["#FF6B5E", "#FFD234", "#3BC46B", "#3B8EF0", "#A066E8"][i]}" opacity=".9"/>`).join("")}`;
+  const winScreen = (y0, h) => `<rect x="${y0 === 19 ? 45 : 40}" y="${y0 + h - 9}" width="${y0 === 19 ? 150 : 160}" height="9" fill="#fff" opacity=".7"/>
+    <g transform="translate(100 ${y0 + h - 7})"><rect width="2.3" height="2.3" fill="#2F6FE4"/><rect x="2.8" width="2.3" height="2.3" fill="#2F6FE4"/><rect y="2.8" width="2.3" height="2.3" fill="#2F6FE4"/><rect x="2.8" y="2.8" width="2.3" height="2.3" fill="#2F6FE4"/></g>
+    ${[0, 1, 2, 3].map(i => `<rect x="${110 + i * 9}" y="${y0 + h - 7}" width="5" height="5" rx="1.2" fill="#5B6472" opacity=".55"/>`).join("")}`;
+  const term = (x, y) => `<rect x="${x}" y="${y}" width="60" height="4" rx="2" fill="#7FD49B"/><rect x="${x}" y="${y + 10}" width="92" height="4" rx="2" fill="#5F6B78"/>
+    <rect x="${x}" y="${y + 20}" width="74" height="4" rx="2" fill="#5F6B78"/><rect x="${x}" y="${y + 34}" width="8" height="4" rx="1" fill="#FFD234"/><rect x="${x + 11}" y="${y + 33}" width="6" height="6" fill="#E4E7EB"/>`;
+  let wall, body;
+  if (kind === "windows") {
+    wall = ["#DCEBFF", "#6FA3F5", "#2457C5"];
+    body = batt ? laptop("#202329", "#4A5059", "#5E656F", winScreen(19, 98)) : monitor("#1E2126", "", "#3F444C", winScreen(12, 98));
+  } else if (kind === "linux") {
+    wall = ["#2A2F36", "#1E2227", "#16191D"];
+    body = batt ? laptop("#2A2D33", "#555B63", "#6A7079", term(56, 34))
+      : `${[0, 1, 2].map(i => `<g transform="translate(36 ${18 + i * 40})"><rect width="168" height="34" rx="7" fill="#2B2E34"/>
+          ${[0, 1, 2, 3, 4, 5, 6, 7].map(j => `<rect x="${14 + j * 7}" y="9" width="3" height="16" rx="1.5" fill="#4A4F57"/>`).join("")}
+          <rect x="80" y="10" width="44" height="14" rx="3" fill="#3A3E45"/><rect x="130" y="10" width="24" height="14" rx="3" fill="#3A3E45"/>
+          <circle cx="160" cy="17" r="2.6" fill="${i === 0 ? "#3BC46B" : "#3BC46B"}" opacity="${i === 1 ? .55 : 1}"/></g>`).join("")}`;
+  } else {
+    wall = ["#FFE1A8", "#F29C74", "#7A63B8"];
+    const imac = /iMac/.test(model), lap = /MacBook/.test(model) || (!/Mac ?mini|Mac Studio|Mac Pro|iMac/.test(model) && batt);
+    body = lap ? laptop("#1F1F21", "#D4D0C8", "#C2BDB4", macScreen(19, 98) + `<rect x="111" y="19" width="18" height="5" rx="2.5" fill="#1F1F21"/>`)
+      : imac ? monitor("#F4F2EE", "#CFE3D7", "#D4D0C8", macScreen(12, 86))
+      : monitor("#1F1F21", "", "#D4D0C8", macScreen(12, 98)) + (/Mac ?mini/.test(model)
+        ? `<rect x="160" y="128" width="54" height="15" rx="4" fill="#DAD6CE"/><rect x="160" y="128" width="54" height="3" rx="1.5" fill="#E8E5DF"/><circle cx="168" cy="136.5" r="1.4" fill="#3BC46B"/>` : "");
+  }
+  return `<svg viewBox="0 0 240 158" role="img" aria-label="${esc(d.os || "")}"><defs><linearGradient id="mo-w" x1="0" y1="0" x2=".6" y2="1">
+    <stop offset="0" stop-color="${wall[0]}"/><stop offset=".55" stop-color="${wall[1]}"/><stop offset="1" stop-color="${wall[2]}"/></linearGradient></defs>${shadow}${body}</svg>`;
 }
 // 别的电脑上的 Agent 在这台执行命令（#546）：开关 + 最近执行的
 async function devRemote(){
@@ -12031,7 +12220,7 @@ function remoteRuns(d){ return (d.log || []).filter(r => ["exec", "job", "upload
 function remoteSect(d){
   DEV.remote = d;
   const runs = remoteRuns(d);
-  return `<section class="mo-card mo-wide" id="dev-remote"><h3>远程执行</h3>
+  return `<section class="mo-card mo-s3" id="dev-remote"><h3>远程执行</h3>
     <button class="mo-row mo-sw" role="switch" aria-checked="${d.allow}" onclick="devRemoteSet(${!d.allow})">
       <span class="t"><span class="title">允许其他电脑上的 Agent 在这台执行命令</span>
         <span class="sub">打开后，你其他电脑上的 Agent 能在这台电脑上执行命令、取回文件</span></span>

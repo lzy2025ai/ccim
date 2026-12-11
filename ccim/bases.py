@@ -82,3 +82,121 @@ def status():
 def _row(installed, ready, missing):
     return {"installed": bool(installed), "ready": bool(ready),
             "need": None if ready else ("install" if not installed else missing)}
+
+
+# ---------- 安装、登录（#751） ----------
+# 网页「设置 → 电脑」里点「安装」：在这台电脑后台跑官方的安装命令，日志留着，装不上时交给 Agent 接着处理。
+# 命令取各家官方说明里的装法；没有固定装法的（DeepSeek Harness）不在这里，网页直接给「让 Agent 处理」。
+INSTALL = {
+    "claude": ("curl", "curl -fsSL https://claude.ai/install.sh | bash"),
+    "codex": ("npm", "npm install -g @openai/codex"),
+    "kimi": ("npm", "npm install -g @moonshot-ai/kimi-code"),
+    "agy": ("brew", "brew install --cask antigravity-cli"),
+    "hermes": ("curl", "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"),
+    "pi": ("npm", "npm install -g @earendil-works/pi-coding-agent pi-acp"),
+    "openclaw": ("npm", "npm install -g openclaw"),
+}
+INSTALL_WAIT = 15 * 60
+_jobs = {}                                    # 底座 → {state: running / done / failed, at, cmd, error, log}
+_jobs_lock = __import__("threading").Lock()
+
+
+def _log_path(base):
+    from . import registry
+    d = os.path.join(registry.HOME, "bases")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f"install-{base}.log")
+
+
+def _tail(path, n=40):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return "".join(f.readlines()[-n:]).strip()
+    except OSError:
+        return ""
+
+
+def _env():
+    from . import acp
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join(acp._dirs())
+    env.update({"CI": "1", "NONINTERACTIVE": "1", "HOMEBREW_NO_AUTO_UPDATE": "1"})
+    return env
+
+
+def install(base):
+    import shutil, subprocess, threading, time
+    if base not in INSTALL:
+        raise ValueError("这个底座不能在这里安装")
+    need, cmd = INSTALL[base]
+    with _jobs_lock:
+        j = _jobs.get(base)
+        if j and j["state"] == "running":
+            return jobs()
+        env = _env()
+        job = {"state": "running", "at": time.time(), "cmd": cmd, "error": "", "log": ""}
+        _jobs[base] = job
+    if not shutil.which(need, path=env["PATH"]):
+        what = {"npm": "Node.js（npm）", "brew": "Homebrew", "curl": "curl"}[need]
+        job.update(state="failed", error=f"这台电脑上没有 {what}")
+        return jobs()
+
+    def run():
+        path = _log_path(base)
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"$ {cmd}\n")
+                f.flush()
+                p = subprocess.run(["bash", "-lc", cmd], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                   env=env, timeout=INSTALL_WAIT)
+            ok = p.returncode == 0 and bool(status().get(base, {}).get("installed") or _installed(base))
+            job.update(state="done" if ok else "failed",
+                       error="" if ok else (f"安装命令退出码 {p.returncode}" if p.returncode else "装完了但找不到命令"))
+        except subprocess.TimeoutExpired:
+            job.update(state="failed", error="装了 15 分钟还没装完，已停止")
+        except Exception as e:
+            job.update(state="failed", error=str(e))
+        job["log"] = _tail(path)
+        job["at"] = time.time()
+
+    threading.Thread(target=run, daemon=True, name=f"install-{base}").start()
+    return jobs()
+
+
+def _installed(base):
+    from . import acp
+    if acp.is_acp(base):
+        return bool(acp.find(base))
+    if base == "codex":
+        from .codex import find_codex
+        return bool(find_codex())
+    if base == "claude":
+        return bool(_claude_cli())
+    return False
+
+
+def jobs():
+    import time
+    now = time.time()
+    return {"jobs": {b: dict(j) for b, j in _jobs.items() if j["state"] == "running" or now - j["at"] < 3600}}
+
+
+LOGIN = {"claude": "claude", "codex": "codex login"}
+
+
+def login_cmd(base):
+    from . import acp
+    return LOGIN.get(base) or (acp.AGENTS.get(base) or {}).get("login")
+
+
+def open_login(base):
+    """在这台电脑上开一个终端窗口跑登录命令（macOS）；别的系统把命令交回去，网页上让用户自己运行。"""
+    import platform as _p, subprocess
+    cmd = login_cmd(base)
+    if not cmd:
+        raise ValueError("这个底座不用登录")
+    if _p.system() != "Darwin":
+        return {"cmd": cmd, "opened": False}
+    script = f'tell application "Terminal"\nactivate\ndo script "{cmd}"\nend tell'
+    subprocess.Popen(["osascript", "-e", script], env=_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return {"cmd": cmd, "opened": True}

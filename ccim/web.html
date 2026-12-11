@@ -2392,33 +2392,43 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .ws-other-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .ws-other-acts a.btn{color:inherit;text-decoration:none}
 
-.ws-changes{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:6px 0 4px;background:var(--panel);max-width:560px}
-.ws-changes .h{display:flex;align-items:center;gap:6px;padding:7px 12px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:#FAFAF8}
-.ws-changes .h svg{width:14px;height:14px}
-.ws-changes .h .grow{flex:1}
-.ws-changes .h button{color:var(--qing);font-size:12.5px}
-.ws-changes .h{cursor:pointer;user-select:none}
-.ws-changes .h .tg{display:inline-flex;color:var(--faint);margin-left:2px}
-.ws-changes .h .tg svg{width:13px;height:13px;transform:rotate(90deg);transition:transform .15s}
-.ws-changes.shut .h{border-bottom:0}
+/* 回答下面「改了 N 个文件」：和「做了 N 步」同一套（浅灰底、无边框、实心圆图标）；点开后文件列在一块白卡片上（#760） */
+.ws-changes{background:#F4F2EE;border-radius:14px;margin:4px 0 12px;min-width:0}
+.ws-changes .h{display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:13.5px;font-weight:600;color:var(--ink-2);cursor:pointer;user-select:none}
+.ws-changes .h .ic{flex:none;width:18px;height:18px;border-radius:50%;background:var(--ink);color:var(--panel);display:grid;place-items:center}
+.ws-changes .h .ic svg{width:11px;height:11px;stroke-width:2.6}
+.ws-changes .h .grow{flex:1;min-width:0}
+.ws-changes .h button{color:var(--muted);font-size:12.5px;font-weight:500;padding:0 4px;line-height:20px;border-radius:6px}
+.ws-changes .h button:hover{color:var(--ink)}
+.ws-changes .h .tg{display:inline-flex;color:var(--faint)}
+.ws-changes .h .tg svg{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}
 .ws-changes.shut .h .tg svg{transform:none}
 .ws-changes.shut .bd{display:none}
-.ws-changes .chg{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;font-size:13px;text-align:left;border-top:1px solid #EFF0EC}
-.ws-changes .chg:first-of-type{border-top:0}
+.ws-changes .lst{margin:0 8px;background:var(--panel);border-radius:10px;box-shadow:0 1px 0 #E3DFD7;overflow:hidden}
+.ws-changes .bd>.lst:last-child{margin-bottom:8px}
+.ws-changes .chg{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;font-size:13px;text-align:left;border-top:1px solid #F1EFEA}
+.ws-changes .chg:first-child{border-top:0}
 .ws-changes .chg:hover{background:var(--qing-soft)}
 .ws-changes .chg svg{width:14px;height:14px;color:var(--faint);flex:none}
 .ws-changes .chg .p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ws-changes .chg .p i{font-style:normal;color:var(--faint);font-size:12px}
-.ws-changes .more{padding:6px 12px;font-size:12px;color:var(--faint);border-top:1px solid #EFF0EC}
+.ws-changes .chg .ws-flag{font-size:11.5px;line-height:18px;padding:0 7px;border-radius:999px}
+.ws-changes .more{padding:7px 12px;font-size:12.5px;color:var(--faint);border-top:1px solid #F1EFEA}
 .ws-changes .chg.off{cursor:default}
 .ws-changes .chg.off:hover{background:none}
 .ws-flag.del{background:#F6E1DD;color:#A2402F}
 html.ws-dark .ws-flag.del{background:#3D221D;color:#F0A493}
-.ws-changes .f{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12px;border-top:1px solid #EFF0EC}
+.ws-changes .f{display:flex;align-items:center;gap:8px;padding:6px 12px 8px 16px;font-size:12.5px}
 .ws-changes .f .grow{flex:1}
-.ws-changes .f .undo{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:12.5px;padding:2px 6px;border-radius:6px}
-.ws-changes .f .undo:hover{color:var(--bad,#B4432F);background:var(--hover,#F2F1EC)}
+.ws-changes .f .undo{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12.5px;padding:3px 6px;border-radius:6px}
+.ws-changes .f .undo:hover{color:var(--bad,#B4432F);background:rgba(0,0,0,.04)}
 .ws-changes .f .undo svg{width:13px;height:13px}
+html.ws-dark .ws-changes,html.pk-dark .ws-changes{background:var(--sunk)}
+html.ws-dark .steps,html.pk-dark .steps{background:var(--sunk)}   /* 深色下「做了 N 步」也换深底，勾用深色，和改动卡片一致 */
+html.ws-dark .steps:not(.bg)>button:not(:has(.spin))::before,html.pk-dark .steps:not(.bg)>button:not(:has(.spin))::before{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231C2026' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}
+html.ws-dark .ws-changes .lst,html.pk-dark .ws-changes .lst{background:var(--panel);box-shadow:none}
+html.ws-dark .ws-changes .chg,html.ws-dark .ws-changes .more,html.pk-dark .ws-changes .chg,html.pk-dark .ws-changes .more{border-top-color:var(--line)}
+html.ws-dark .ws-changes .f .undo:hover,html.pk-dark .ws-changes .f .undo:hover{background:rgba(255,255,255,.06)}
 .dialog.turn-diff{width:min(860px,94vw);max-width:none}
 .dialog.turn-diff .body{max-height:72vh;overflow:auto}
 .td-file{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;overflow:hidden}
@@ -2438,8 +2448,6 @@ html.ws-dark .ws-flag.del{background:#3D221D;color:#F0A493}
 .td-list{margin:8px 0 0;padding-left:18px;font-size:13px;max-height:40vh;overflow:auto}
 .td-list li{margin:3px 0;word-break:break-all}
 .td-conf{margin-left:8px;font-size:11.5px;color:var(--bad,#B4432F)}
-html.embed.pk-dark .ws-changes .h{background:var(--sunk)}
-html.embed.pk-dark .ws-changes .chg,html.embed.pk-dark .ws-changes .more,html.embed.pk-dark .ws-changes .f{border-top-color:var(--line)}
 html.embed.pk-dark .ws-flag.new{background:#1F3A2A;color:#8FD3A8}
 html.embed.pk-dark .ws-flag.mod{background:#3D2E1D;color:#E8B98C}
 html.embed.pk-dark .ws-flag.del{background:#3D221D;color:#F0A493}
@@ -15568,10 +15576,10 @@ function changesHtml(r){
   const foot = !tid ? "" : r.turn_reverted ? `<div class="f"><span class="muted grow">这一轮的改动已撤销</span></div>`
     : `<div class="f">${r.turn_mixed ? `<span class="muted grow">可能混有其他对话的改动</span>` : `<span class="grow"></span>`}<button class="undo" onclick="turnRevert(${q(tid)})">${ICON.undo || ""}撤销这一轮的改动</button></div>`;
   const key = r.turn || r.id || fs.map(f => f.path).join("|"), unfold = CHG_OPEN.has(key);   // 默认收起：大多数时候不用撤销
-  return `<div class="ws-changes${unfold ? "" : " shut"}" data-k="${esc(key)}"><div class="h" onclick="chgToggle(this, event)">${ICON.edit}<span class="grow">改了 ${fs.length} 个文件</span>${head}<span class="tg">${ICON.chev}</span></div>
-    <div class="bd">${fs.slice(0, 8).map(f => { const [k, t] = flag(f), o = open(f);
+  return `<div class="ws-changes${unfold ? "" : " shut"}" data-k="${esc(key)}"><div class="h" onclick="chgToggle(this, event)"><span class="ic">${ICON.edit}</span><span class="grow">改了 ${fs.length} 个文件</span>${head}<span class="tg">${ICON.chev}</span></div>
+    <div class="bd"><div class="lst">${fs.slice(0, 8).map(f => { const [k, t] = flag(f), o = open(f);
       return `<button class="chg${o ? "" : " off"}" ${o ? `onclick="${o}"` : "disabled"}>${ICON.file}<span class="p">${esc(nm(f))} <i>${esc(dir(f))}</i></span><span class="ws-flag ${k}">${t}</span>${o ? ICON.chev : ""}</button>`; }).join("")}
-    ${fs.length > 8 ? `<div class="more">还有 ${fs.length - 8} 个</div>` : ""}${foot}</div></div>`;
+    ${fs.length > 8 ? `<div class="more">还有 ${fs.length - 8} 个</div>` : ""}</div>${foot}</div></div>`;
 }
 const CHG_OPEN = new Set();                // 展开过的改动卡片，重画后保持
 function chgToggle(h, e){

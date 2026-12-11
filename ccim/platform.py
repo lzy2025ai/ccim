@@ -1697,10 +1697,6 @@ class Platform:
         if rv:                                # Claude Code 自己也有 /review（审代码），不能原样交过去
             text = text[:head] + (ask or "复盘今天的工作。")
             hidden = board_mod.note() + (f"\n\n{hidden}" if hidden else "")
-        td = None if rv else space_mod.TODO_CMD.match((text or "")[head:])
-        if td:                                # /todo 内容（#746）：交给 Agent 用 add_todo 加到待办
-            text = text[:head] + text[head + td.end():]
-            hidden = space_mod.todo_note() + (f"\n\n{hidden}" if hidden else "")
         from .bridge import QUEUE
         q = QUEUE.match((text or "")[head:])   # 前面还要拼别的内容，所以 /queue 在这里认出来
         if q:
@@ -4133,6 +4129,7 @@ def _handler(pf):
                 "/api/schedule/reply": lambda: pf.call(pf.schedules.reply, b("id"), b("run"), b("text"), people.me(acct), b("quote"), b("to")),
                 "/api/schedule/hide": lambda: pf.call(pf.schedules.hide, b("id"), b("run"), b("on") is not False),
                 "/api/schedule/star": lambda: pf.call(pf.schedules.star, b("id"), b("run"), bool(b("on"))),
+                "/api/space/todo/cmd": lambda: space_mod.todo_cmd(acct, b("text"), b("src")),   # /todo 内容（#746）
                 "/api/space/todo/add": lambda: space_mod.todo_add(acct, b("text"), b("src"), b("quote")),   # 个人空间（#542）
                 "/api/space/todo/set": lambda: space_mod.todo_set(acct, b("id"), b("done"), b("text"), b("defer"), b("branch")),
                 "/api/space/todo/del": lambda: space_mod.todo_del(acct, b("id")),
@@ -4326,16 +4323,15 @@ def diary_of(pf, cid, text, files, acct):
     return pf.diary(cid, text, files)
 
 
-def todo_check(text, files, acct):
-    """/todo 内容（#746）：交给 Agent 前先挡掉加不了的。"""
-    head = re.match(r"(?:>[^\n]*\n)*\s*", text or "").end()   # 网页的引用拼在最前面，跳过它再认
-    td = space_mod.TODO_CMD.match((text or "")[head:])
-    if not td:
-        return
-    if acct:                                  # 待办是主人的
-        raise Problem("这里不能加待办。")
-    if not text[head + td.end():].strip() and not text.lstrip().startswith(">") and not files:   # 引用了别的消息时，引用的就是要加的事
-        raise Problem("在 /todo 后面写上要加的事。")
+def todo_of(pf, cid, text, acct):
+    """/todo 内容（#746）：直接加到这台电脑的待办，不交给助手。不是的返回 None。"""
+    if not space_mod.TODO_CMD.match(re.sub(r"^(?:>[^\n]*\n)*\s*", "", text or "")):
+        return None
+    def src():
+        c = pf.chats().get(cid) or {}
+        return {"chat": cid, "title": c.get("title") or "", "agent": c.get("agent") or ""}
+    r = space_mod.todo_cmd(acct, text, None if acct else pf.call(src))
+    return {"ok": True, "chat": cid, **r}
 
 
 def diary_files(fs):
@@ -4420,7 +4416,9 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     d = diary_of(pf, cid, text, files, acct)
     if d:
         return d
-    todo_check(text, files, acct)
+    t = todo_of(pf, cid, text, acct)
+    if t:
+        return t
     at = [a for a in at if isinstance(a, str)][:20]
     pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at))
     return {"ok": True, "chat": cid}
@@ -4499,6 +4497,9 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
     d = diary_of(pf, cid, text, files, acct)
     if d:
         return d
+    t = todo_of(pf, cid, text, acct)
+    if t:
+        return t
     if pf.meta(cid).get("mention_of"):
         cid = pf.call(pf.split_sub, cid)
     m = pf.meta(cid)

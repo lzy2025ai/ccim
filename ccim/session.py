@@ -1907,14 +1907,14 @@ def _todo_tool(chat, pf):
     from . import space
 
     @tool("add_todo", "把一件事加到用户的待办（任务面板里的「待办」，用户自己要做的事）。用户发 /todo、或者让你「记个待办 / 加到待办」时用。"
-          "text 写成简洁的一句话，不带「放最前面」这类位置说明。position：用户说了放最前、排第一、置顶就写 first，"
-          "没说就是 last（追加到最后），不要为这个问用户。",
+          "text 写成简洁的一句话，不带「放最后」这类位置说明。position：默认 first（排在第一个）；用户说了放最后、追加到最后才写 last，"
+          "不要为这个问用户。",
           {"type": "object", "properties": {"text": {"type": "string", "description": "待办内容，一句话"},
                                              "position": {"type": "string", "enum": ["last", "first"],
-                                                          "description": "first 放在所有没做完的待办前面；默认 last 追加到最后"}},
+                                                          "description": "默认 first 放在所有没做完的待办前面；last 追加到最后"}},
            "required": ["text"]})
     async def add_todo(args):
-        first = str(args.get("position") or "").strip().lower() == "first"
+        first = str(args.get("position") or "").strip().lower() != "last"
         try:
             r = await asyncio.to_thread(space.todo_add, None, args.get("text"), _todo_src(chat, pf), None, first)
         except space.Problem as e:

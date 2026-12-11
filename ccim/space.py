@@ -73,20 +73,39 @@ def _text(t, n):
 TODO_CMD = re.compile(r"/todo(?=\s|$)\s*")
 
 
-def todo_note():
-    """/todo 内容（#746）：接在用户这句话后面交给 Agent、不进记录的说明。"""
-    return ("（这是 /todo 命令：用户要把上面这件事加到任务面板的待办里。用 add_todo 加一条：标题写成简洁的一句话，"
-            "去掉「放最前面」「排第一」「置顶」这类位置说明；用户说了放最前就 position=first，没说就追加到最后，不要问用户。"
-            "加完用一句话告诉用户加了什么、放在哪。没有 add_todo 这个工具就直接告诉用户这里不能加待办。）")
+_POS = r"(?:放|排|挪|移|加|追加)(?:在|到)?"
+_SEP = r"[，,；;、。！!\s]*"
+TODO_FIRST = re.compile(_SEP + r"(?:" + _POS + r"(?:最前面|最前头|最前|前面|第一个|第一条|第一位|第一|最上面|最上|顶上)|置顶)" + _SEP)
+TODO_LAST = re.compile(_SEP + _POS + r"(?:最后面|最后一个|最后一条|最后|末尾)" + _SEP)
 
 
-def todo_prompt(text):
-    """飞书、微信里的 /todo 内容：改写成交给 Agent 的话；不是 /todo 返回 None，只有 /todo 没写内容返回空串。"""
-    m = TODO_CMD.match(text or "")
+def todo_parse(body):
+    """/todo 后面的文字（#746）：默认放最前；说了「放最后」「追加到最后」才排到最后。位置说法从标题里去掉。返回 (标题, 是否放最前)。"""
+    body = body or ""
+    first = not TODO_LAST.search(body)
+    body = TODO_LAST.sub(" ", TODO_FIRST.sub(" ", body))
+    return re.sub(r"\s+", " ", body).strip(" ，,；;、。"), first
+
+
+def todo_cmd(acct, text, src=None):
+    """/todo 内容：直接加到待办，不经过 Agent。不是 /todo 返回 None。
+    网页的引用拼在最前面（> 开头的行）：没写内容时用引用的那段当标题。"""
+    text = text or ""
+    head = re.match(r"(?:>[^\n]*\n)*\s*", text).end()
+    m = TODO_CMD.match(text[head:])
     if not m:
         return None
-    body = text[m.end():].strip()
-    return f"{body}\n\n{todo_note()}" if body else ""
+    if acct:                                  # 待办是主人的
+        raise Problem("这里不能加待办。")
+    body, first = todo_parse(text[head + m.end():])
+    if not body and head:
+        body = " ".join(ln.lstrip(">").strip() for ln in text[:head].splitlines()).strip()
+    if not body:
+        raise Problem("在 /todo 后面写上要加的事。")
+    s = dict(src) if isinstance(src, dict) else None
+    if s:
+        s["via"] = "cmd"
+    return {**todo_add(acct, body, s, None, first), "first": first}
 
 
 def view(acct, notes=True):
@@ -139,9 +158,9 @@ def todo_chat(acct, chat, on, src=None, text=None):
         raise Problem("找不到这个对话。")
     with _lock:
         d = _read(acct)
-        # Agent 用 add_todo 记的（via=tool）只是顺手在这个对话里记下的另一件事，不算「这个对话本身的待办」，对话完成时不跟着勾掉
+        # /todo、Agent 用 add_todo 记的（带 via）只是顺手在这个对话里记下的另一件事，不算「这个对话本身的待办」，对话完成时不跟着勾掉
         mine = [t for t in d["todos"] if not t.get("done") and (t.get("src") or {}).get("chat") == chat
-                and (t.get("src") or {}).get("via") != "tool"]
+                and not (t.get("src") or {}).get("via")]
         if on:
             if mine:
                 return {"item": mine[0]}

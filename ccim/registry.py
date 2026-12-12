@@ -226,9 +226,11 @@ def write_state(path, **changes):
     except (OSError, ValueError):
         s = {}
     s.update(changes)
+    # 在建临时文件之前一次编码，避免在主循环里为每个标点做一次 write。
+    data = json.dumps(s, ensure_ascii=False, separators=(",", ":"))
     fd, tmp = tempfile.mkstemp(dir=pdir(path), prefix=".state.", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(s, f, ensure_ascii=False, indent=1)
+        f.write(data)
     os.replace(tmp, state_path(path))
     return s
 

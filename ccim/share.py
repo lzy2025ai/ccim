@@ -98,8 +98,7 @@ def remember(pf, acct, name, opts):
     new = dict(g, name=name or g.get("name") or "", root=d, codex=bool(opts.get("codex")), own=bool(opts.get("own", True)),
                agents=[a for a in opts.get("agents") or [] if isinstance(a, str)])
     if new != guests.get(acct):
-        guests[acct] = new
-        registry.write_state(pf.home, guests=guests)
+        registry.write_state(pf.home, guests={**guests, acct: new})   # GET 时读到的 guests 可能在快照里共用
     os.makedirs(d, exist_ok=True)
     return new
 

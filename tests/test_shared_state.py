@@ -2,6 +2,7 @@
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ccim import peers
@@ -46,6 +47,35 @@ class SharedTests(unittest.TestCase):
         self.s.get("k", self.slow(0))
         self.s.changed()
         self.assertEqual(self.s.get("k", self.slow(0))["n"], 2)
+
+    def test_heartbeats_and_metrics_do_not_expire_views(self):
+        from ccim import hubserver, platform
+        pf = SimpleNamespace(shared=self.s)
+        for module in (platform, hubserver):
+            h = module._handler(pf)
+            req = h.__new__(h)
+            req._post = lambda: None
+            req._timed = lambda fn: fn()
+            for path in ("/api/appconn/ping", "/api/perf?x=1"):
+                req.path = path
+                old = self.s.get("k", object)
+                req.do_POST()
+                self.assertIs(self.s.get("k", object), old)
+            req.path = "/api/chat/seen"
+            req.do_POST()
+            self.assertIsNot(self.s.get("k", object), old)
+
+    def test_forward_dirties_only_for_state_changes(self):
+        p = peers.Peers.__new__(peers.Peers)
+        p.me, p.dirty = {"id": "local"}, set()
+        p.online = lambda mid: False
+        for path in ("/api/appconn/ping?a=1", "/api/perf", "/api/state"):
+            with self.assertRaises(peers.Offline):
+                p.forward("remote", "GET" if path == "/api/state" else "POST", path)
+            self.assertFalse(p.dirty)
+        with self.assertRaises(peers.Offline):
+            p.forward("remote", "POST", "/api/chat/send")
+        self.assertEqual(p.dirty, {"remote"})
 
     def test_started_before_change_not_reused(self):
         first = []

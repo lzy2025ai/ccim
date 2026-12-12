@@ -307,9 +307,10 @@ class Dev:
     # ----- 读 -----
 
     def overview(self, fresh=False):
+        seen_at = self.at
         ttl = 5 if (self.cache or {}).get("updating") else REFRESH   # 后台升级还没做完：做完马上重算（#156 第三轮）
-        if fresh or not self.cache or time.time() - self.at > ttl:
-            self.refresh()
+        if fresh or not self.cache or time.time() - seen_at > ttl:
+            self.refresh(if_unchanged=seen_at)
         return dict(self.cache or {}, job=self.job, queue=self._queue_view())   # 排队等重启的现算，不等缓存
 
     def badge(self):
@@ -317,8 +318,10 @@ class Dev:
         c = self.cache or {}
         return len(c.get("review") or []) + (1 if (c.get("merged") or c.get("stale")) and not c.get("updating") else 0)
 
-    def refresh(self):
+    def refresh(self, if_unchanged=None):
         with self.lock:
+            if if_unchanged is not None and self.at != if_unchanged:
+                return  # 排队时另一轮刷新已经完成，直接用它的结果
             try:
                 self.cache, self.at = self._build(), time.time()
             except Exception as e:

@@ -25,6 +25,7 @@ log = logging.getLogger("ccim.peers")
 PEER_PORT = 8978
 PROTOCOL = 1
 POLL_WAIT = 20                                # 长轮询最多挂这么久
+PUSH_WAIT = 0.15                              # 从本批第一条开始算，不能每来一条就重新等
 ONLINE_WINDOW = 45                            # 这么久没来轮询就算离线
 SKEW = 120                                    # 签名时间戳允许的误差
 CODE_TTL = 600
@@ -154,10 +155,15 @@ class Nonces:
             return True
 
 
+def post_changes_state(path):
+    """应用保活、性能上报不改列表。其余 POST（包括新增的接口）仍按有改动处理。"""
+    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf")
+
+
 class Shared:
     """同时到的同一个请求只算一次、大家共用结果；刚算好的 TTL 秒内来的也直接用（#258）。
     几个页面收到同一条推送会差不多同时来要整体状态，各算各的就互相排队。
-    有改动（POST 做完、推了会改列表的推送）就作废，之后来的重新算；改动之前开始算的那份也不给之后来的用。
+    有改动（影响列表的 POST、推送）就作废，之后来的重新算；改动之前开始算的那份也不给之后来的用。
     同一个键同一时间只算一份（#584）：在算的那份已经过期时，后到的排在它后面，等它算完由其中一个再算一份大家共用
     ——只要是在自己到达之后才开始算的，就是新的。几个 Agent 同时干活时推送不断，以前每个请求各自重算，互相抢着算到几十秒。"""
     TTL = 3
@@ -215,7 +221,8 @@ class Shared:
 
 def local_request(pf, method, path, body=b"", headers=None, timeout=CALL_TIMEOUT):
     """照原样请求本机平台的接口（和网页发的一样），返回 (状态码, 内容类型, 内容)。"""
-    port = registry.read_state(pf.home).get("port") or 8977
+    # 同一进程已知道 HTTP 实际绑定的端口，分块传输不用为每一段都解析整份平台状态。
+    port = getattr(pf, "web_port", None) or registry.read_state(pf.home).get("port") or 8977
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         h = {"X-CCIM": "1", "X-From-Peer": "1", "Host": f"127.0.0.1:{port}"}
@@ -462,7 +469,7 @@ class Peers:
 
     def forward(self, mid, method, path, body=b"", headers=None):
         """把一个接口请求交给另一台电脑执行，返回 (状态码, 内容类型, 内容)。连不上抛 Offline。"""
-        if method == "POST":
+        if method == "POST" and post_changes_state(path):
             self.dirty.add(mid)
         if mid == self.me["id"]:
             return local_request(self.pf, method, path, body, headers)
@@ -753,8 +760,12 @@ class Peers:
             batch = []
             try:
                 batch.append(q.get(timeout=5))
+                deadline = time.monotonic() + PUSH_WAIT
                 while len(batch) < 200:
-                    batch.append(q.get(timeout=0.15))
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        break
+                    batch.append(q.get(timeout=left))
             except queue.Empty:
                 pass
             if not self.pf.channel.events.alive(q):

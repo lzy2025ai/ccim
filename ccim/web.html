@@ -3975,6 +3975,13 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .gmem:hover .danger-link,.gmem .danger-link:focus-visible{opacity:1}
 .gmem .danger-link:hover{background:#FFE3DD}
 @media (hover:none){.gmem .danger-link{opacity:1}}
+/* 深色主题（#768）：面板跟着换深色底，字才看得清 */
+html.ws-dark .gpanel,html.pk-dark .gpanel{background:var(--paper)}
+html.ws-dark .gp-sec,html.pk-dark .gp-sec{background:var(--sunk);box-shadow:none}
+html.ws-dark .gpanel .gp-top .icon-btn,html.pk-dark .gpanel .gp-top .icon-btn,
+html.ws-dark .gpanel h3 .link,html.pk-dark .gpanel h3 .link{background:var(--raise,var(--panel));border-color:var(--line-strong);box-shadow:none}
+html.ws-dark .gdesc,html.pk-dark .gdesc{color:var(--ink)}
+html.ws-dark .gmem .danger-link:hover,html.pk-dark .gmem .danger-link:hover{background:var(--hover,var(--line))}
 
 /* ---- 对话页右边的「动态」（#665）：和右侧文件预览一样是浮在点阵底上的大圆角卡片；浅灰底上每条动态一张白卡 ---- */
 .afeed{background:#F6F4F0;border-left:0;box-shadow:-18px 0 50px -20px rgba(60,50,30,.35)}
@@ -5753,6 +5760,7 @@ function renderChatEmpty(){
 let quietOpen = null;
 async function openChat(id){
   const quiet = quietOpen === id, t0 = performance.now(); quietOpen = null;
+  if (narrowGroup() && detail && detail.id !== id) showGroup = false;   // 窄屏换对话：成员面板收起（#768）
   if (STALE) {                           // 刚打开、新的还没回来（#560）：上次存的就是它就先画出来，别的等新的回来再开
     const d = STALE.chat;
     if (d && d.id === id && current.view === "chats" && current.id === id) {
@@ -6343,8 +6351,10 @@ function inviteBar(c){
     <span class="grow"></span><button class="btn" onclick="answerInvite(false)">不加入</button><button class="btn primary" onclick="answerInvite(true)">加入</button></div>`;
 }
 // ---- 群聊（#15）：Agent 的对话里拉人进来 ----
-let showGroup = (() => { try { return localStorage.getItem("ccim.groupPanel") !== "0"; } catch { return true; } })();
-function toggleGroup(on){ showGroup = on; try { localStorage.setItem("ccim.groupPanel", on ? "1" : "0"); } catch {} drawChat(); }
+// 窄屏（手机、Obsidian 侧边栏）上成员面板是全屏的：默认收起，点「成员」才开，也不记住开着（#768）
+const narrowGroup = () => matchMedia("(max-width:760px)").matches;
+let showGroup = (() => { if (narrowGroup()) return false; try { return localStorage.getItem("ccim.groupPanel") !== "0"; } catch { return true; } })();
+function toggleGroup(on){ showGroup = on; if (!narrowGroup()) try { localStorage.setItem("ccim.groupPanel", on ? "1" : "0"); } catch {} drawChat(); }
 function groupHead(c){
   if (c.staff) return opcM(c.staff) ? `<button class="btn ${opcSideOn() ? "on" : ""}" onclick="toggleOpcSide(${!opcSideOn()})">档案</button>` : "";   // 员工的窗口（#470）
   if (c.company) {                       // 公司大群（#470）：成员跟着公司走，不在这里拉人

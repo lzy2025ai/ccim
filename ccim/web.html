@@ -188,6 +188,9 @@ a.sp-src:hover span.t{text-decoration:underline}
 .cm-h .cm-meta{color:var(--faint);font-weight:400}
 .cm-quote{border-left:3px solid var(--line-strong);padding-left:14px!important;color:var(--ink-2)}
 .cm-codeblock{font:13.5px/1.7 var(--mono);background:var(--sunk);padding:0 14px!important}
+.lg-code{display:flex;align-items:center;gap:10px;margin:12px 0 14px}
+.lg-code span{flex:1;font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:22px;font-weight:600;letter-spacing:.08em;padding:8px 12px;background:var(--sunk);border-radius:8px;text-align:center;user-select:all;-webkit-user-select:all;cursor:text}
+.lg-code .btn svg{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
 .cm-code{font-family:var(--mono);font-size:.88em;background:var(--sunk);border-radius:4px;padding:1px 4px;color:#B5303A}
 .cm-codeblock .cm-code{background:none;padding:0;color:inherit}
 .cm-meta,.cm-url{color:var(--faint)}
@@ -4421,8 +4424,14 @@ function acpLoginDraw(r){
     };
     return;
   }
-  box.innerHTML = `<p>打开登录页，确认页面上的确认码是 <b>${esc(r.code || "")}</b>，点确认授权。</p>
+  const code = r.code ? `<div class="lg-code"><span title="点一下全选">${esc(r.code)}</span>
+      <button class="btn" onclick="lgCopy(this, ${q(r.code)})">${ICON.copy}复制</button></div>` : "";
+  box.innerHTML = `<p style="margin:0">打开登录页，填入下面这串码，确认授权。</p>${code}
     <div class="row" style="gap:12px;align-items:center">${open}<span class="muted"><span class="spin"></span> 授权后这里会自动完成</span></div>`;
+}
+async function lgCopy(btn, text){   // 登录弹框里的设备码（#766）
+  try { await navigator.clipboard.writeText(text); btn.innerHTML = `${ICON.check}已复制`; setTimeout(() => { if (btn.isConnected) btn.innerHTML = `${ICON.copy}复制`; }, 1500); }
+  catch { toast("没能复制，点一下码再手动复制"); }
 }
 const CLAUDE_MODELS = [["opus","Opus","最强，复杂任务"],["sonnet","Sonnet","快，日常够用"],["haiku","Haiku","最快最省"],["fable","Fable",""]];
 const EFFORTS = {claude:["low","medium","high","xhigh","max"], codex:["minimal","low","medium","high","xhigh"]};

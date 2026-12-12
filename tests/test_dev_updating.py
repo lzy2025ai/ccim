@@ -66,6 +66,37 @@ class UpdatingTests(unittest.TestCase):
                 d.refresh()  # 任务完成后的主动刷新不能跳过
                 self.assertEqual(d.overview()["version"], 3)
 
+    def test_fresh_after_change_during_background_refresh(self):
+        d = devpanel.Dev.__new__(devpanel.Dev)
+        d.cache, d.at, d.job, d.lock = None, 0, None, threading.Lock()
+        d._queue_view = lambda: []
+        captured, release = threading.Event(), threading.Event()
+        version = 1
+
+        def build():
+            snapshot = version
+            captured.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return {"version": snapshot}
+
+        d._build = build
+        with ThreadPoolExecutor(1) as pool:
+            background = pool.submit(d.refresh)
+            self.assertTrue(captured.wait(5))
+            version = 2
+            # 强制刷新已到达，才让持锁的后台查询交回旧版本。
+            refresh = d.refresh
+
+            def finish_background(**kwargs):
+                release.set()
+                background.result(timeout=5)
+                return refresh(**kwargs)
+
+            with patch.object(d, "refresh", finish_background):
+                self.assertEqual(d.overview(fresh=True)["version"], 2)
+            self.assertEqual(d.overview()["version"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

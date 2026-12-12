@@ -756,6 +756,8 @@ class Peers:
     def _push_loop(self):
         """加入的电脑：本机产生的推送交给总控。"""
         q = self.pf.channel.events.subscribe()
+        attempted = unconfirmed = 0
+        next_report = 0
         while not self.stopping and self.hub:
             batch = []
             try:
@@ -773,10 +775,17 @@ class Peers:
             batch = [e for e in batch if e.get("_m") in (None, self.me["id"])]
             if not batch or not self.online(self.hub["hub_id"]):
                 continue
+            attempted += 1
             try:
-                self._hub_request("/peer/push", json.dumps(batch, ensure_ascii=False).encode(), {}, 10)
+                status, _, _ = self._hub_request("/peer/push", json.dumps(batch, ensure_ascii=False).encode(), {}, 10)
             except Exception:
-                pass
+                status = None
+            if status != 200:
+                unconfirmed += 1
+            if unconfirmed and time.monotonic() >= next_report:
+                log.warning("总控推送未确认 %d/%d 批", unconfirmed, attempted)
+                attempted = unconfirmed = 0
+                next_report = time.monotonic() + 60
 
     # ----- 加入的电脑：和总控说话 -----
 

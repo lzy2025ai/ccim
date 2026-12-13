@@ -1,0 +1,120 @@
+"""混合请求不重复计算，缓存不遮住后续的写入。"""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, Mock
+
+from ccim import board, peers, platform, registry, schedules
+
+
+class Views(unittest.TestCase):
+    def setUp(self):
+        self.pf = SimpleNamespace(shared=peers.Shared(), peers=Mock(), _merge_lock=threading.Lock())
+
+    def test_local_does_not_wait_for_merge(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def merge(view):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return dict(view, me="m")
+
+        self.pf.peers.merged_state.side_effect = merge
+        with patch.object(platform, "state", return_value={"chats": []}) as build, ThreadPoolExecutor(3) as pool:
+            first = pool.submit(platform.shared_state, self.pf, None, False)
+            try:
+                self.assertTrue(entered.wait(2))
+                second = pool.submit(platform.shared_state, self.pf, None, False)
+                local = pool.submit(platform.shared_state, self.pf, None, True)
+                self.assertEqual(local.result(timeout=2), {"chats": []})
+            finally:
+                release.set()
+            self.assertEqual(first.result(), {"chats": [], "me": "m"})
+            self.assertEqual(second.result(), first.result())
+            self.assertEqual(build.call_count, 1)
+            self.assertEqual(self.pf.peers.merged_state.call_count, 1)
+
+    def test_accounts_invalidation_and_ttl(self):
+        pf = self.pf
+        pf.peers.merged_state.side_effect = lambda v: dict(v, me="m")
+        with patch.object(platform, "state", side_effect=lambda pf, a: {"account": a}) as build:
+            local = platform.shared_state(pf, None, True)
+            self.assertEqual(platform.shared_state(pf, "guest", True), {"account": "guest"})
+            self.assertEqual(platform.shared_state(pf, None, False), {"me": "m", "account": None})
+            self.assertNotIn("me", local)
+            pf.shared.changed()
+            platform.shared_state(pf, None, False)
+            self.assertEqual(build.call_count, 3)
+            pf.shared.TTL = 0
+            platform.shared_state(pf, None, False)
+            self.assertEqual(build.call_count, 4)
+            self.assertEqual(pf.peers.merged_state.call_count, 3)
+
+    def test_failed_merge_can_retry_without_rebuilding_local(self):
+        self.pf.peers.merged_state.side_effect = [ValueError(), {"me": "m"}]
+        with patch.object(platform, "state", return_value={}) as build:
+            with self.assertRaises(ValueError):
+                platform.shared_state(self.pf, None, False)
+            self.assertEqual(platform.shared_state(self.pf, None, False), {"me": "m"})
+            self.assertEqual(build.call_count, 1)
+
+
+class Summaries(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.logs = platform.Logs(tmp.name)
+        self.home = tmp.name
+
+    def test_only_changed_log_is_read_even_after_atomic_replace(self):
+        logs = self.logs
+        for cid in ("w-a", "w-b"):
+            logs.append(cid, {"type": "user", "text": "one"})
+            self.addCleanup(board._SUM.pop, cid, None)
+            self.assertEqual(board.summary(logs, cid)["last_user"], "one")
+        path = Path(logs._f("w-a"))
+        other = path.with_suffix(".tmp")
+        other.write_bytes(path.read_bytes().replace(b"one", b"two"))
+        os.utime(other, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns))
+        os.replace(other, path)
+        with patch.object(logs, "read", wraps=logs.read) as read:
+            self.assertEqual(board.summary(logs, "w-a")["last_user"], "two")
+            self.assertEqual(board.summary(logs, "w-b")["last_user"], "one")
+            read.assert_called_once_with("w-a")
+
+    def test_schedule_seen_and_running_are_live(self):
+        chats = {"c": {"title": "A"}}
+        s = schedules.Schedules(SimpleNamespace(channel=SimpleNamespace(logs=self.logs), chats=lambda: chats))
+        s.all = lambda: {k: {"target": {"kind": "chat", "id": "c"}} for k in ("a", "b")}
+        for key in ("a", "b"):
+            self.logs.append(s._log(key), dict(type="run", id=key+":1", state="done", chat="c", at=5, answer="private"))
+        self.assertEqual([r["unseen"] for r in s.summary()], [1, 1])
+        self.assertNotIn("answer", s._summary_runs("a")[0])
+        with patch.object(self.logs, "read", wraps=self.logs.read) as read:
+            chats["c"].update(title="B", seen_at=6)
+            self.assertFalse(any(r["unseen"] for r in s.summary()))
+            read.assert_not_called()
+            self.logs.append(s._log("b"), dict(type="run", id="b:2", state="working"))
+            b = lambda: next(row for row in s.summary() if row["id"] == "b")
+            self.assertEqual(b()["last_state"], "lost")
+            s.running["b:2"] = True
+            self.assertEqual(b()["last_state"], "working")
+            self.assertEqual(b()["target_chat"]["title"], "B")
+            read.assert_called_once_with(s._log("b"))
+
+    def test_web_activity_preserves_first_busy_and_latest_time(self):
+        store = platform.Store(self.home)
+        with patch.object(registry, "state_path", return_value=os.path.join(self.home, "state.json")), \
+                patch.object(registry, "pdir", return_value=self.home):
+            store.write({"a": dict(agent="p", last_active="1", busy=True, steps=["x", "y"]),
+                         "b": dict(agent="p", last_active="2", busy=True, steps=["z"])})
+            with patch.object(store, "read", wraps=store.read) as read:
+                self.assertEqual(store.activity()["p"], ("2", True, "y"))
+                store.activity()
+                read.assert_called_once()
+                store.write({"c": dict(agent="q")})
+                self.assertEqual(store.activity(), {"q": ("", False, None)})

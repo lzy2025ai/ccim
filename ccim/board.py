@@ -12,7 +12,7 @@ from .schedules import listed
 from urllib.parse import quote
 
 log = logging.getLogger("ccim.board")
-_SUM = {}                                     # 对话 → (大小, 修改时间, 摘要)
+_SUM = {}                                     # 对话 → (文件版本, 摘要)
 BRIEF_MODEL = "haiku"
 _brief_lock = None
 
@@ -31,9 +31,11 @@ def summary(logs, cid):
     try:
         st = os.stat(path)
     except OSError:
+        _SUM.pop(cid, None)
         return {}
+    stamp = (path, st.st_ino, st.st_mtime_ns, st.st_size)
     hit = _SUM.get(cid)
-    if hit and hit[0] == (st.st_size, st.st_mtime):
+    if hit and hit[0] == stamp:
         return hit[1]
     s = {"answer_at": 0, "answer_state": None, "pending": False, "days": {}, "last_user": "", "rounds": 0,
          "spans": {}, "hours": {}, "sids": []}
@@ -70,7 +72,7 @@ def summary(logs, cid):
             s["pending"] = bool(r.get("buttons"))
         elif t == "secret":
             s["pending"] = r.get("state") == "pending"
-    _SUM[cid] = ((st.st_size, st.st_mtime), s)
+    _SUM[cid] = (stamp, s)
     return s
 
 

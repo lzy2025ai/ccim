@@ -3543,7 +3543,18 @@ html.embed.pk-dark *{scrollbar-color:var(--hover) transparent}
 html.embed-app .app,html.embed-app .app.list-off,html.embed-app .app.cards,html.embed-app .app.cards.list-off{padding-top:38px;box-sizing:border-box}
 .app-bar{position:fixed;top:0;left:0;right:0;z-index:15;height:38px;display:flex;align-items:center;gap:2px;padding:0 6px 0 16px;
   background:var(--panel);border-bottom:1px solid var(--line)}
-.app-bar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:var(--ink-2)}
+.app-bar .tabs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;margin:0 8px 0 -8px}
+.app-bar .tabs::-webkit-scrollbar{display:none}
+.app-bar .tabs.over-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 18px)}
+.app-bar .tabs.over-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
+.app-bar .tabs.over-l.over-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 18px),transparent)}
+.app-bar .tabs button{max-width:128px;min-width:0;padding:0 8px;font-weight:500}
+.app-bar .tabs button>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-bar .tabs button .minispin{width:10px;height:10px;border-width:2px;margin:0}
+.app-bar .tabs:not(.has-pins) button{max-width:none;background:none;cursor:default;font-size:13px;font-weight:600;color:var(--ink-2)}
+.app-bar .tabs.has-pins button[aria-selected="true"]{background:var(--sunk);color:var(--ink);font-weight:600}
+.app-bar .tabs:not(.has-pins) .minispin{display:none}
+.app-bar .tabs .sep{flex:none;width:1px;height:14px;background:var(--line-strong);margin:0 4px}
 .app-bar button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:7px;font-size:12.5px;color:var(--muted);flex:none}
 .app-bar button:hover,.app-bar button[aria-expanded="true"]{background:var(--sunk);color:var(--ink)}
 .app-bar button svg{width:15px;height:15px}
@@ -3656,12 +3667,14 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 /* 顶栏 */
 :root.embed-app[data-style] .app-bar{height:36px;padding:0 6px 0 14px;background:var(--pg);border-bottom:1px solid var(--line)}
 :root.embed-app[data-style] .app,:root.embed-app[data-style] .app.list-off,:root.embed-app[data-style] .app.cards,:root.embed-app[data-style] .app.cards.list-off{padding-top:36px}
-:root.embed-app[data-style] .app-bar .t{font-size:var(--u-fs);font-weight:600;color:var(--ink)}
+:root.embed-app[data-style] .app-bar .tabs:not(.has-pins) button,:root.embed-app[data-style] .app-bar .tabs:not(.has-pins) button:hover{background:none;font-size:var(--u-fs);font-weight:600;color:var(--ink)}
+:root.embed-app[data-style] .app-bar .tabs.has-pins button[aria-selected="true"]{background:var(--raise);color:var(--ink);font-weight:600}
 :root.embed-app[data-style] .app-bar button{height:26px;padding:0 7px;border-radius:var(--u-r);font-size:var(--u-sm);color:var(--muted);gap:4px}
 :root.embed-app[data-style] .app-bar button svg{width:14px;height:14px}
 :root.embed-app[data-style] .app-bar button:hover,:root.embed-app[data-style] .app-bar button[aria-expanded="true"]{background:var(--raise);color:var(--ink)}
 :root.embed-app[data-style][data-style="ccim"] .app-bar{background:transparent;border-bottom:0}
-:root.embed-app[data-style][data-style="minimal"] .app-bar .t{font-weight:500;color:var(--muted);font-size:var(--u-sm)}
+:root.embed-app[data-style][data-style="minimal"] .app-bar .tabs:not(.has-pins) button{font-weight:500;color:var(--muted);font-size:var(--u-sm)}
+:root.embed-app[data-style][data-style="minimal"] .app-bar .tabs.has-pins button[aria-selected="true"]{background:none;box-shadow:inset 0 -2px 0 var(--accent);border-radius:0}
 
 /* 消息区 */
 :root.embed-app[data-style] .thread{font-size:var(--u-fs);padding:14px 0 4px}
@@ -3726,7 +3739,7 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 :root.embed-app[data-style] .composer{margin:4px 0 10px;padding:0 10px}
 :root.embed-app[data-style] #box,:root.embed-app[data-style] #box:focus-within{background:var(--sunk);border:1px solid var(--line);border-radius:var(--u-r-box);box-shadow:none}
 :root.embed-app[data-style] #box:focus-within{border-color:color-mix(in srgb,var(--accent),var(--line) 30%)}
-:root.embed-app[data-style] #box textarea{font:var(--u-fs)/1.55 var(--u-font);color:var(--ink);padding:10px 12px 4px;min-height:76px;max-height:240px}
+:root.embed-app[data-style] #box #input{font:var(--u-fs)/1.55 var(--u-font);color:var(--ink);padding:10px 12px 4px;min-height:76px;max-height:240px}
 :root.embed-app[data-style] #box textarea::placeholder{color:var(--faint)}
 :root.embed-app[data-style] #box .bar{gap:1px;padding:3px 6px 6px;align-items:center}
 :root.embed-app[data-style] #box .bar .opts{gap:0;row-gap:2px}
@@ -3766,7 +3779,7 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 :root.embed-app[data-style][data-style="minimal"] .composer{margin:0;padding:0}
 :root.embed-app[data-style][data-style="minimal"] #box,:root.embed-app[data-style][data-style="minimal"] #box:focus-within{background:var(--pg);border:0;border-top:1px solid var(--line);border-radius:0}
 :root.embed-app[data-style][data-style="minimal"] #box .bar{padding:2px 10px 8px}
-:root.embed-app[data-style][data-style="minimal"] #box textarea{padding:10px 14px 2px}
+:root.embed-app[data-style][data-style="minimal"] #box #input{padding:10px 14px 2px}
 :root.embed-app[data-style][data-style="minimal"] .send,:root.embed-app[data-style][data-style="minimal"] .send.stop{background:none;color:var(--accent)}
 :root.embed-app[data-style][data-style="minimal"] .send:disabled{background:none;color:var(--faint)}
 :root.embed-app[data-style] #box .quote.in-box,:root.embed-app[data-style] #box .rcpt .at{background:var(--raise);color:var(--ink);box-shadow:none}
@@ -5145,6 +5158,7 @@ function afterState(){
   }
   drawKbNav();
   seeOpen(); renderList(); drawAttention();
+  if (EMBED_APP) appBarDraw();            // 置顶标签上的「在干活」跟着整体状态变（#778）
   if (svOn() && SV.vault) {
     const error = svUnavailable(SV.vault);
     if (SV.deviceError !== error) {
@@ -15108,19 +15122,78 @@ function appMicData(m){
   const d = m.data instanceof Float32Array ? m.data : m.data instanceof ArrayBuffer ? new Float32Array(m.data) : null;
   if (d && d.length) voiceFeed(v, d);
 }
-// 顶上的薄栏：现在这个对话的标题，「新对话」「历史」（这个应用开过的对话）
+// 顶上的薄栏：左边一排标签（置顶的对话一直在，当前对话没置顶的跟在后面），右边「历史」「新对话」（#778）
 function appBarDraw(){
   if (!EMBED_APP || !booted) return;
   if (APP.fade && detail && detail.id === APP.chat) { APP.fade = false; const t = $("#thread"); if (t) { t.classList.remove("app-fade"); void t.offsetWidth; t.classList.add("app-fade"); } }
   let bar = document.querySelector(".app-bar");
   if (!bar) {
     bar = document.createElement("div"); bar.className = "app-bar";
-    bar.innerHTML = `<span class="t"></span><button class="hist" aria-haspopup="menu" aria-expanded="false" onclick="appHistory(event)">${ICON.clock}历史</button><button class="new" onclick="appNew()">${ICON.compose}新对话</button>`;
+    bar.innerHTML = `<div class="tabs" role="tablist"></div><button class="hist" aria-haspopup="menu" aria-expanded="false" onclick="appHistory(event)">${ICON.clock}历史</button><button class="new" onclick="appNew()">${ICON.compose}新对话</button>`;
     document.body.prepend(bar);
+    appPinsLoad();
+    addEventListener("focus", () => appPinsLoad());   // 别处（网页、别的设备）改了置顶，回到这里时跟上
   }
   const c = detail || {}, talked = (c.log || []).some(r => r.type === "user");
-  bar.querySelector(".t").textContent = talked ? (c.title || "新对话") : "新对话";
   bar.querySelector(".new").disabled = !talked && !c.busy;
+  appTabsDraw(bar.querySelector(".tabs"), c, talked);
+}
+function appTabsDraw(box, c, talked){
+  const live = id => (id === c.id ? c : chatById(id)) || {};
+  const pins = (APP.pins || []).map(p => { const x = live(p.id); return {id: p.id, title: x.title || p.title, busy: x.id ? !!x.busy : !!p.busy}; });
+  const tab = (t, pinned) => `<button role="tab" data-t="${esc(t.id || "")}" aria-selected="${t.id === c.id}" class="${pinned ? "pinned" : ""}" title="${esc(t.title)}">${t.busy ? `<span class="minispin" aria-hidden="true"></span>` : ""}<span>${esc(t.title)}</span></button>`;
+  const here = c.id && !pins.some(p => p.id === c.id);
+  const cur = {id: c.id, title: talked ? (c.title || "新对话") : "新对话", busy: !!c.busy};
+  const html = pins.map(p => tab(p, true)).join("") + (here || !c.id ? (pins.length ? `<i class="sep"></i>` : "") + tab(cur, false) : "");
+  if (box._html === html) return;
+  box._html = html; box.innerHTML = html;
+  box.classList.toggle("has-pins", pins.length > 0);
+  box.querySelectorAll("[data-t]").forEach(b => {
+    b.onclick = () => { if (b.dataset.t && b.dataset.t !== (detail || {}).id) appShow(b.dataset.t); };
+    b.oncontextmenu = ev => { ev.preventDefault(); ev.stopPropagation(); if (b.dataset.t) appTabMenu(b.dataset.t, b.classList.contains("pinned"), ev.clientX, ev.clientY); };
+  });
+  const on = box.querySelector('[aria-selected="true"]');   // 当前标签露出来；不用 scrollIntoView，它会连外面应用的页面一起滚
+  if (!box._wired) {                       // 标签多了：竖着滚轮也能横着翻；两头还有没露出来的，边上淡出
+    box._wired = true;
+    box.addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && box.scrollWidth > box.clientWidth) { box.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive: false});
+    box.addEventListener("scroll", () => appTabsEdge(box), {passive: true});
+    addEventListener("resize", () => appTabsEdge(box));
+  }
+  if (on) {
+    const a = on.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (on === box.lastElementChild) box.scrollLeft = box.scrollWidth;
+    else if (a.left < b.left) box.scrollLeft += a.left - b.left;
+    else if (a.right > b.right) box.scrollLeft += a.right - b.right;
+  }
+  appTabsEdge(box);
+}
+function appTabsEdge(box){
+  box.classList.toggle("over-l", box.scrollLeft > 1);
+  box.classList.toggle("over-r", box.scrollLeft + box.clientWidth < box.scrollWidth - 1);
+}
+async function appPinsLoad(rows){
+  if (!rows) { try { rows = (await readChatRows(() => api0("/api/chats?app=" + encodeURIComponent(appCfg().app)))).rows || []; } catch { return; } }
+  APP.pins = rows.filter(c => c.pin != null && !c.archived).sort((a, b) => a.pin - b.pin).map(c => ({id: c.id, title: c.title || "新对话", busy: !!c.busy}));
+  appBarDraw();
+}
+function appTabMenu(id, pinned, x, y){
+  closePop();
+  const m = document.createElement("div"); m.className = "pop hist-menu"; m.setAttribute("role", "menu");
+  m.innerHTML = `<button role="menuitem">${pinned ? "取消 Pin" : "Pin"}</button>`;
+  document.body.append(m);
+  m.style.setProperty("--hx", Math.max(6, Math.min(x, innerWidth - m.offsetWidth - 6)) + "px");
+  m.style.setProperty("--hy", Math.max(6, Math.min(y, innerHeight - m.offsetHeight - 6)) + "px");
+  m.addEventListener("click", ev => ev.stopPropagation());
+  m.querySelector("button").onclick = async () => {
+    closePop();
+    const c = (APP.pins || []).find(p => p.id === id) || ((detail || {}).id === id ? detail : chatById(id)) || {id};
+    const was = APP.pins;   // 先在标签上改掉，保存完再按服务端的排序对齐
+    APP.pins = pinned ? (was || []).filter(p => p.id !== id) : [...(was || []), {id, title: c.title || "新对话", busy: !!c.busy}];
+    appBarDraw();
+    await saveChatMark({...c, pin: pinned ? 0 : null}, pinned ? {pin: null} : {pin: true, archived: null}, () => {});
+    appPinsLoad();
+  };
+  m.querySelector("button").focus();
 }
 // 历史：这个应用开过的对话。置顶的在最上（带标记），已完成的收在底部一组；每行悬停出「⋯」（也能右键）：置顶、标为已完成、不在这里显示、删除（#720）
 const APP_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 16v5"/></svg>';
@@ -15138,9 +15211,10 @@ function drawAppHistory(btn, rows, pp){
     : (a.last_active || "") < (b.last_active || "") ? 1 : -1;
   live.sort((a, b) => (a.pin ?? Infinity) - (b.pin ?? Infinity) || recent(a, b));
   done.sort(recent);
+  appPinsLoad(rows);
   const row = c => {
     const a = c.agent ? agentOf(c.agent) : null;
-    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已置顶">${APP_PIN}</span>` : ""}${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
+    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已 Pin">${APP_PIN}</span>` : ""}${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
   };
   const html = !rows.length ? `<div class="none">还没有聊过</div>`
     : live.map(row).join("") + (done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成 ${done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "");
@@ -15170,7 +15244,7 @@ function appHistMenu(pp, c, redraw, x, y, src){
   if (src) src.classList.add("on");
   const m = document.createElement("div"); m.className = "pop hist-menu"; m.setAttribute("role", "menu");
   const it = (k, label, cls = "") => `<button data-k="${k}" class="${cls}" role="menuitem">${label}</button>`;
-  m.innerHTML = (c.archived ? "" : it("pin", c.pin != null ? "取消置顶" : "置顶"))
+  m.innerHTML = (c.archived ? "" : it("pin", c.pin != null ? "取消 Pin" : "Pin"))
     + it("done", c.archived ? "取消已完成" : "标为已完成") + it("hide", "不在这里显示") + `<hr>` + it("del", "删除", "danger");
   pp.append(m);
   m.style.setProperty("--hx", Math.max(6, Math.min(x - (src ? m.offsetWidth : 0), innerWidth - m.offsetWidth - 6)) + "px");

@@ -7464,7 +7464,8 @@ function atList(){   // 这个输入框能 @ 的 Agent
   const own = detail && detail.agent, here = (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
   const ms = (detail && detail.members) || [];
   return ms.length > 0 || humansIn(PV()).length > 1 ? ms.map(agentOf).filter(Boolean)    // 群聊：只能 @ 群里的人；要加人用「拉人」
-    : S.agents.filter(a => a.id !== own && (own || (a.machine || S.me) === here));   // 临时对话只能 @ 同一台电脑上的
+    : S.agents.filter(a => a.id !== own)   // 别的电脑上的也能 @（#776），同一台电脑上的排前面
+      .sort((x, y) => ((x.machine || S.me) !== here) - ((y.machine || S.me) !== here));
 }
 function atInline(s){   // 第二个起的 @ 写在文字里（#743）：文字里出现了「@名字」的 Agent，长的名字先认
   const out = []; let t = s || "";

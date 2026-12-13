@@ -1348,15 +1348,15 @@ class Platform:
             mk = (registry.read_state(self.home).get("marks") or {}).get(cid) or {}
             return {"at": at, "title": mk.get("title") or row.get("title") or "别处的对话", "agent": row.get("agent"),
                     "source": row.get("source")}
-        v = self.chat_view(cid)
+        v = row if row is not None else self.chat_view(cid)
         return {"at": at, "title": v.get("title") or "新对话", "agent": v.get("agent"), "source": v.get("source"),
                 "account": share.chat_owner(self, cid)}
 
-    def _done_mark(self, cid, on, at=None):
+    def _done_mark(self, cid, on, at=None, row=None):
         recs = self._done_read()
         if on:
             try:
-                recs[cid] = self._done_entry(cid, at or time.time())
+                recs[cid] = self._done_entry(cid, at or time.time(), row)
             except Problem:
                 return
         elif recs.pop(cid, None) is None:
@@ -2922,9 +2922,12 @@ class Platform:
                         else:
                             m[k] = changes[k]
         self.store.write(chats)
-        if "archived" in changes and bool(changes["archived"]) != was:     # 标为已完成、取消已完成（#369）
-            self._done_mark(cid, bool(changes["archived"]), changes.get("archived_at"))
-        return self.chat_view(cid)
+        # 保存之后再取快照，完成记录和响应复用同一份最新的对话。
+        with registry.snapshot():
+            row = self.chat_view(cid)
+            if "archived" in changes and bool(changes["archived"]) != was:
+                self._done_mark(cid, bool(changes["archived"]), changes.get("archived_at"), row)
+            return row
 
     def set_chapter(self, cid, key, name):
         """章节（#25）：key 是消息的「类型:时间」，name 为空就取消。"""

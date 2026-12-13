@@ -77,6 +77,15 @@ class DoneTests(unittest.TestCase):
         st, r = self.req("POST", "/api/chat/mark", {"id": cid, "changes": changes})
         self.assertEqual(st, 200, r)
 
+    def test_archive_reuses_saved_view(self):
+        cid = self.seed("查看结果")
+        with patch.object(self.pf, "chat_view", wraps=self.pf.chat_view) as view:
+            status, row = self.req("POST", "/api/chat/mark", {"id": cid, "changes": {"archived": True, "pin": None}})
+            self.assertEqual(status, 200)
+            self.assertTrue(row["archived"])
+            view.assert_called_once_with(cid)
+        self.assertEqual(board.done_records(self.pf)[cid]["title"], row["title"])
+
     def test_mark_and_unmark(self):
         a = self.seed("修登录")
         b = self.seed("写周报", ask="写这周的周报")

@@ -160,6 +160,10 @@ class Mentions:
         if cid in chats:                      # 各人看到哪了
             chats[cid]["ctx_upto"] = dict(_upto(chats[cid]), **{aid: user["at"] for aid in to})
             self.pf.store.write(chats)
+        if not (by or side or q or files or head) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
+            rid = await self._command(cid, to[0], mid, text, view.get("dir"), title, person)
+            if rid:                           # 斜杠命令（#794）：按这个成员自己的对话执行，结果回到群里
+                return {"id": mid, "rids": [rid]}
         main = self._main_ctx(cid, m, to) if side else {}
         rids = []
         for aid in to:
@@ -203,6 +207,24 @@ class Mentions:
                 self.waiters[rid] = asyncio.get_running_loop().create_future()
                 self.asker[rid] = by
         return {"id": mid, "rids": rids}
+
+    async def _command(self, cid, aid, mid, text, cwd, title, person):
+        """@ 一个成员发的是它认识的斜杠命令：在它的对话上执行，回复记成这条 @ 的回答；不认识的返回 None，照常交给它。"""
+        from . import commands
+        sub = self._ensure(cid, aid, cwd, title)
+        b = self.pf._bridge(sub)
+        chat = b.chat(sub, "p2p")
+        out = []
+
+        async def say(s):
+            out.append(s)
+        sender = b.owner() if not person or person["id"] == OWNER else person["id"]
+        if not await commands.handle(b, chat, text.strip(), None, sender, say=say):
+            return None
+        rid = f"{mid}:{aid}"
+        self._settle(cid, {"type": "mention", "id": rid, "msg": mid, "agent": aid, "chat": sub, "state": "done",
+                           "text": "\n\n".join(out), "steps": [], "done_at": time.time()})
+        return rid
 
     def _chat(self, sub):
         for b in self.pf.bridges.values():

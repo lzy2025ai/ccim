@@ -5013,18 +5013,34 @@ let refreshTimer = null;
 // 整体状态同一时间只取一份（#256）：有一份在路上时再要，等它回来后只补取一次，这期间要的都等这一次；
 // 在路上的那份可能是改动之前发出的，所以不能直接拿它的结果
 let stateReq = null, stateAgain = null;
+let markVersion = 0, syncLists = false;
+const marking = new Map();           // 同一条防连点，不同对话可以同时改
+async function readChatRows(fetchRows){
+  // 分页、搜索和应用历史不随整体状态刷新，遇到改动时要重取，不能丢掉用户要的这一页。
+  for (;;) {
+    if (marking.size) await Promise.allSettled([...marking.values()]);
+    const version = markVersion;
+    const rows = await fetchRows();
+    if (version === markVersion && !marking.size) return rows;
+  }
+}
 function loadState(quiet){              // quiet：后台刷新，不显示顶部进度条（#735）
   if (!stateReq) return (stateReq = fetchState(quiet).finally(() => { stateReq = null; }));
   if (!stateAgain) stateAgain = stateReq.catch(() => {}).then(() => { stateAgain = null; return loadState(quiet); });
   return stateAgain;
 }
 async function fetchState(quiet){
-  const t0 = performance.now();
-  if (EMBED_IN && parent.pkS) {   // 右下角助理、侧边对话里：用外面页面的（#294）；刚启动时外面已经取好了就直接用（#484）
+  const t0 = performance.now(), version = markVersion;
+  const fromParent = EMBED_IN && parent.pkS;
+  let next;
+  if (fromParent) {   // 右下角助理、侧边对话里：用外面页面的（#294）；刚启动时外面已经取好了就直接用（#484）
     if (booted || !parent.pkS()._split) await parent.loadState(quiet);
-    S = parent.pkS(); return afterState();
-  }
-  S = await (quiet ? api0 : api)("/api/state");
+    next = parent.pkS();
+  } else next = await (quiet ? api0 : api)("/api/state");
+  if (marking.size) { syncLists = true; return; }
+  if (version !== markVersion) return;   // 操作结束会合并补取，不能把旧行画回来
+  S = next;
+  if (fromParent) return afterState();
   perfMark("state", S.hub ? "取整体状态（经总控）" : "取整体状态", performance.now() - t0);
   STALE = null;                          // 新的到了：先放开，afterState 里画出来的就是新的
   afterState(); snapSoon();
@@ -5064,7 +5080,17 @@ function afterState(){
   const c = detail && chatById(detail.id);
   if (c && c.title !== detail.title) { detail.title = c.title; const n = document.querySelector(".chat-head .name"); if (n) n.textContent = c.title; }
 }
-function refreshSoon(){ if (EMBED_IN) return; clearTimeout(refreshTimer); refreshTimer = setTimeout(() => loadState(true), 400); }   // 右下角助理里：外面的页面刷新后会交过来
+function refreshSoon(lists = false){
+  if (EMBED_IN && !lists) return;   // 右下角助理里：外面的页面刷新后会交过来
+  syncLists ||= lists;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    if (marking.size) { syncLists = true; return; }  // 最后一笔保存结束后再同步一次
+    const all = syncLists; syncLists = false;
+    if (all) refreshLists(true).catch(() => toast("列表暂未同步"));
+    else loadState(true);
+  }, 400);
+}
 
 // ================= 打开时先用上次的（#560） =================
 // 整体状态要经总控绕到家里那台取回来，网络慢时左边、中间一直是空的。每次取到就在这台浏览器存一份（上次开着的对话也存），
@@ -5142,12 +5168,16 @@ async function loadPage(kind){        // 每台还有的各取一页：older 更
       if (cur === null || (kind === "older" && !cur)) { next[m.id] = null; return; }
       if (kind === "arch" && !(m.id in next) && !(moreOf(m.id) || {}).archived) { next[m.id] = null; return; }
       try {
-        const r = await api(`/api/chats?${kind === "arch" ? "archived=1&" : ""}before=${encodeURIComponent(cur || "")}`, undefined, m.id);
+        const r = await readChatRows(() => api(`/api/chats?${kind === "arch" ? "archived=1&" : ""}before=${encodeURIComponent(cur || "")}`, undefined, m.id));
         for (const c of remember(r.rows, m.id)) MORE.rows[c.id] = c;
         next[m.id] = r.next || null;
       } catch { next[m.id] = null; }   // 那台没有这个接口（旧版本）或者连不上：当作没有更多
     }));
-    if (kind === "arch") MORE.archLoaded = true;
+    if (kind === "arch") {
+      MORE.archLoaded = true;
+      // 刚保存就展开时，服务端计数还没刷新。把这时仍在首页的已完成行留在分页里。
+      for (const c of S.chats) if (c.archived && !c.agent && !c.mention_of) MORE.rows[c.id] = c;
+    }
   } finally { MORE.loading = false; renderList(); }
 }
 function archCount(){
@@ -5164,7 +5194,7 @@ function searchChats(v){              // 先在已有的里找，停 250 毫秒�
   const q = v.trim();
   if (!q) return;
   searchT = setTimeout(async () => {
-    const parts = await Promise.all(chatMachines().map(m => api(`/api/chats?q=${encodeURIComponent(q)}`, undefined, m.id)
+    const parts = await Promise.all(chatMachines().map(m => readChatRows(() => api(`/api/chats?q=${encodeURIComponent(q)}`, undefined, m.id))
       .then(r => remember(r.rows, m.id)).catch(() => [])));
     if (chatFilter !== v.toLowerCase()) return;
     MORE.found = parts.flat(); renderChatList();
@@ -5743,7 +5773,7 @@ function renderChatList(){
     <div class="list-head"><h1>对话</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/chats/new" style="text-decoration:none">${ICON.plus}新对话</a></div>
     <a class="lstats" id="chat-stats" href="#/board">${chatStats()}</a>
     <label class="search">${ICON.search}<input placeholder="搜索对话" aria-label="搜索对话" value="${esc(chatFilter)}" oninput="searchChats(this.value);this.focus();this.setSelectionRange(this.value.length,this.value.length)"></label>
-    <div class="scroll">${rows.length ? chatFilter ? `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>` : chatSections(rows)
+    <div class="scroll">${rows.length || (!chatFilter && archCount()) ? chatFilter ? `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>` : chatSections(rows)
       : `<p class="muted" style="padding:10px">${chatFilter ? "没有找到。" : "还没有对话。"}</p>`}</div>`;
 }
 function srcTag(src){
@@ -6896,7 +6926,7 @@ function listRows(){
   return current.view === "agents" ? (agentSide && agentSide.chats || []) : allChats().filter(c => !c.agent);
 }
 function rowOf(id){
-  return listRows().find(c => c.id === id) || (detail && detail.id === id ? detail : null);
+  return listRows().find(c => c.id === id) || MORE.found?.find(c => c.id === id) || (detail && detail.id === id ? detail : null);
 }
 function machineOfChat(c){ return ownerOf(c.id) || (c.agent && ownerOf(c.agent)) || ctxMachine; }
 function itemMenu(e, id, below){
@@ -6938,16 +6968,78 @@ async function handoffChat(id, kind){
   };
   await go(false);
 }
+// 列表和应用历史共用。只改本次提交的字段，失败时保留期间收到的进度、未读等变化。
+async function saveChatMark(c, changes, redrawHistory){
+  const id = c.id;
+  if (marking.has(id)) return toast("正在保存，请稍后再试");
+  const machine = redrawHistory ? undefined : machineOfChat(c);
+  const edit = {...changes};
+  if (edit.pin === true) edit.pin = -Date.now() / 1000;
+  if ("title" in edit) edit.title = edit.title || "新对话";
+  const edits = [], fields = Object.entries(edit);
+  const rows = new Set([c, detail, MORE.known[id], ...S.chats, ...Object.values(MORE.rows),
+                        ...(MORE.found || []), ...(agentSide?.chats || []), ...(boardStats?.open || [])]);
+  for (const row of rows) {
+    if (!row || (row.id !== id && row.mention_of !== id)) continue;
+    for (const [key, value] of fields) {
+      if (row.id !== id && !(key === "archived" && row.mention_of === id)) continue;
+      edits.push({row, key, value, had: key in row, old: row[key]});
+      row[key] = value;
+    }
+  }
+  const draw = () => {
+    if ("title" in edit && detail?.id === id) {
+      const n = document.querySelector(".chat-head .name"); if (n) n.textContent = detail.title;
+    }
+    if (redrawHistory) redrawHistory();
+    else { renderList(); drawAttention(); }
+  };
+  markVersion++;
+  const request = api("/api/chat/mark", {id, changes}, machine);
+  marking.set(id, request);
+  let saved;
+  try {
+    draw();
+    saved = await request;
+  } catch (err) {
+    for (const {row, key, value, had, old} of edits) {
+      if (row[key] !== value) continue;
+      if (had) row[key] = old; else delete row[key];
+    }
+    draw(); toast(err.message);
+    return;
+  } finally {
+    marking.delete(id);
+    markVersion++;
+    // 改名有完整回包，应用历史也有自己的列表。分页边界变化、遇到旧查询或失败才补取。
+    if (!saved || stateReq || (!redrawHistory && ("pin" in edit || "archived" in edit || !saved.title))) syncLists = true;
+    if (!marking.size && syncLists) refreshSoon(true);
+  }
+  // 服务端会规范标题并给置顶排序号。外部对话仅返回 {}，留待下次同步。
+  let changed = false;
+  for (const {row, key, value} of edits) {
+    if (row.id === id && key in saved && row[key] === value && saved[key] !== value) {
+      row[key] = saved[key]; changed = true;
+    }
+  }
+  if (!redrawHistory && "archived" in edit && !c.agent && !c.mention_of) {
+    // 未翻开已完成页时，下一份状态会带上未加载的总数，同一行不能再留在旧分页里。
+    if (c.archived && !MORE.archLoaded) {
+      if (MORE.rows[id] && !S.chats.some(r => r.id === id)) S.chats.push(c);
+      delete MORE.rows[id];
+    } else if (MORE.archLoaded || MORE.rows[id]) MORE.rows[id] = c;
+  }
+  if (changed) draw();
+  if (changes.archived) {
+    toast("已标为完成");
+    if (!redrawHistory && SP.chats.has(id)) api("/api/space/todo/chat", {chat: id, on: false}, spM()).then(() => spaceLoad()).catch(() => {});   // 名下的待办一起勾掉（#554）
+  }
+}
 async function markChat(id, changes){
   const c = rowOf(id);
   if (!c) return;
-  await act(() => api("/api/chat/mark", {id, changes}, machineOfChat(c)));
   closePop();
-  if (changes.archived) {
-    toast("已标为完成");
-    if (SP.chats.has(id)) api("/api/space/todo/chat", {chat: id, on: false}, spM()).then(() => spaceLoad()).catch(() => {});   // 名下的待办一起勾掉（#554）
-  }
-  await refreshLists();
+  return saveChatMark(c, changes);
 }
 // 对话加到待办 / 完成待办（#554）：待办存在个人空间，列表上的标识跟着个人空间走
 async function chatTodo(id, on){
@@ -6961,9 +7053,9 @@ async function chatTodo(id, on){
   if (on) spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad())], ["去看看", () => { location.hash = "#/board/todo"; }]]);
   else spToast("待办已完成", [["撤销", () => Promise.all((d.ids || []).map(x => api("/api/space/todo/set", {id: x, done: false}, spM()))).then(() => spaceLoad())]]);
 }
-async function refreshLists(){
-  if (current.view === "agents" && agentSide) await fetchAgentSide(agentSide.id);
-  await loadState();
+async function refreshLists(quiet){
+  if (current.view === "agents" && agentSide) await fetchAgentSide(agentSide.id, quiet);
+  await loadState(quiet);
   if (detail && current.view !== "settings") { const r = rowOf(detail.id); if (r && r.title !== detail.title) { detail.title = r.title; const n = document.querySelector(".chat-head .name"); if (n) n.textContent = r.title; } }
 }
 async function moveChat(id, d){
@@ -6992,6 +7084,7 @@ async function saveRename(id){
 async function deleteChat(id){
   const c = rowOf(id);
   if (!c) return;
+  if (marking.has(id)) return toast("正在保存，请稍后再试");
   const ext = id.startsWith("x:"), term = ext && c.source === "终端" && (c.base || "claude") === "claude";
   let withTerm = true;
   if (term) {
@@ -7010,12 +7103,22 @@ async function deleteChat(id){
   await act(() => ext && !(term && withTerm) ? api("/api/chat/mark", {id, changes: {hidden: true}}, machineOfChat(c))
     : api("/api/chat/delete", {id}, machineOfChat(c)), "已删除");
   forgetChat(id);
+  // 删除仍要等用户确认和服务端成功。清掉分页里的副本，否则整体状态刷新后仍能看到旧行。
+  markVersion++;
+  const keep = r => r.id !== id && r.mention_of !== id && r.side_of !== id;
+  S.chats = S.chats.filter(keep);
+  for (const rows of [MORE.rows, MORE.known]) {
+    for (const r of Object.values(rows)) if (!keep(r)) delete rows[r.id];
+  }
+  if (MORE.found) MORE.found = MORE.found.filter(keep);
+  if (agentSide?.chats) agentSide.chats = agentSide.chats.filter(keep);
+  if (boardStats?.open) boardStats.open = boardStats.open.filter(keep);
   const open = detail && detail.id === id || current.sub === id;
   if (open) {
     const back = current.view === "agents" ? `#/agents/${encodeURIComponent(current.id)}` : "#/chats";
     detail = null; location.hash = back;
   }
-  await refreshLists();
+  renderList(); drawAttention(); refreshSoon(true);
 }
 // ---- 管理员权限：看命令、输密码 ----
 function secretHtml(r){
@@ -10285,8 +10388,10 @@ function agentSig(id){
 }
 async function fetchAgentSide(id, quiet){
   const sig = agentSig(id), at = Date.now();
-  try { const a = await (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`); agentSide = {id, a, chats: a.chats || [], sig, at}; }
-  catch (e) { agentSide = {id, error: e.message, chats: []}; }
+  try {
+    const a = await readChatRows(() => (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`));
+    agentSide = {id, a, chats: a.chats || [], sig, at};
+  } catch (e) { agentSide = {id, error: e.message, chats: []}; }
   if (current.view === "agents" && current.id === id) renderAgentSide();
 }
 // 从别的对话点过来的（头像卡片、回答里的链接）：左上角回到那个对话（#307）
@@ -14613,30 +14718,42 @@ async function appHistory(e, reopen){
   const btn = e ? e.currentTarget : document.querySelector(".app-bar .hist");
   if (!reopen && btn.getAttribute("aria-expanded") === "true") return closePop();
   let rows = [];
-  try { rows = (await api0("/api/chats?app=" + encodeURIComponent(appCfg().app))).rows || []; } catch (err) { return toast(err.message); }
+  try { rows = (await readChatRows(() => api0("/api/chats?app=" + encodeURIComponent(appCfg().app)))).rows || []; } catch (err) { return toast(err.message); }
+  drawAppHistory(btn, rows);
+}
+function drawAppHistory(btn, rows, pp){
+  if (pp && !pp.isConnected) return;
   const cur = (detail || {}).id, live = rows.filter(c => !c.archived), done = rows.filter(c => c.archived);
+  const recent = (a, b) => a.last_active === b.last_active ? b.id.localeCompare(a.id)
+    : (a.last_active || "") < (b.last_active || "") ? 1 : -1;
+  live.sort((a, b) => (a.pin ?? Infinity) - (b.pin ?? Infinity) || recent(a, b));
+  done.sort(recent);
   const row = c => {
     const a = c.agent ? agentOf(c.agent) : null;
     return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已置顶">${APP_PIN}</span>` : ""}${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
   };
   const html = !rows.length ? `<div class="none">还没有聊过</div>`
     : live.map(row).join("") + (done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成 ${done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "");
-  const pp = pop({currentTarget: btn, stopPropagation(){}}, html, true);
-  pp.classList.add("hist-pop");
-  btn.setAttribute("aria-expanded", "true");
-  const mo = new MutationObserver(() => { if (!pp.isConnected) { btn.setAttribute("aria-expanded", "false"); mo.disconnect(); } });
-  mo.observe(document.body, {childList: true});
+  if (pp) pp.innerHTML = html;
+  else {
+    pp = pop({currentTarget: btn, stopPropagation(){}}, html, true);
+    pp.classList.add("hist-pop");
+    btn.setAttribute("aria-expanded", "true");
+    const mo = new MutationObserver(() => { if (!pp.isConnected) { btn.setAttribute("aria-expanded", "false"); mo.disconnect(); } });
+    mo.observe(document.body, {childList: true});
+    popKeys(pp);
+  }
+  const redraw = () => drawAppHistory(btn, rows, pp);
   const byId = Object.fromEntries(rows.map(c => [c.id, c]));
   pp.querySelectorAll("[data-c]").forEach(b => {
     b.onclick = () => { closePop(); if (b.dataset.c !== cur) appShow(b.dataset.c); };
-    b.oncontextmenu = ev => { ev.preventDefault(); appHistMenu(pp, byId[b.dataset.c], ev.clientX, ev.clientY); };
+    b.oncontextmenu = ev => { ev.preventDefault(); appHistMenu(pp, byId[b.dataset.c], redraw, ev.clientX, ev.clientY); };
   });
-  pp.querySelectorAll("[data-m]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const r = b.getBoundingClientRect(); appHistMenu(pp, byId[b.dataset.m], r.right, r.bottom + 4, b); });
+  pp.querySelectorAll("[data-m]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const r = b.getBoundingClientRect(); appHistMenu(pp, byId[b.dataset.m], redraw, r.right, r.bottom + 4, b); });
   const hd = pp.querySelector(".hdone");
   if (hd) hd.onclick = () => { APP.histDone = !APP.histDone; hd.setAttribute("aria-expanded", APP.histDone); pp.querySelector(".hdone-list").hidden = !APP.histDone; };
-  popKeys(pp);
 }
-function appHistMenu(pp, c, x, y, src){
+function appHistMenu(pp, c, redraw, x, y, src){
   if (!c) return;
   pp.querySelectorAll(".hist-menu").forEach(m => m.remove());
   pp.querySelectorAll(".hmore.on").forEach(b => b.classList.remove("on"));
@@ -14648,16 +14765,15 @@ function appHistMenu(pp, c, x, y, src){
   pp.append(m);
   m.style.setProperty("--hx", Math.max(6, Math.min(x - (src ? m.offsetWidth : 0), innerWidth - m.offsetWidth - 6)) + "px");
   m.style.setProperty("--hy", Math.max(6, Math.min(y, innerHeight - m.offsetHeight - 6)) + "px");
-  const shut = () => { m.remove(); src && src.classList.remove("on"); };
+  const shut = () => { pp.removeEventListener("click", shut); m.remove(); src && src.classList.remove("on"); };
   m.addEventListener("click", ev => ev.stopPropagation());
   pp.addEventListener("click", shut, {once: true});
   m.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
     const k = b.dataset.k; shut();
-    const mark = ch => api("/api/chat/mark", {id: c.id, changes: ch});
+    if (k === "pin") return saveChatMark(c, c.pin != null ? {pin: null} : {pin: true, archived: null}, redraw);
+    if (k === "done") return saveChatMark(c, c.archived ? {archived: null} : {archived: true, pin: null}, redraw);
     try {
-      if (k === "pin") await mark(c.pin != null ? {pin: null} : {pin: true, archived: null});
-      else if (k === "done") { await mark(c.archived ? {archived: null} : {archived: true, pin: null}); if (!c.archived) toast("已标为完成"); }
-      else if (k === "hide") { await mark({app_hidden: true}); toast("已从这里拿掉，网页里还能找到"); }
+      if (k === "hide") { await api("/api/chat/mark", {id: c.id, changes: {app_hidden: true}}); toast("已从这里拿掉，网页里还能找到"); }
       else if (k === "del") {
         closePop();
         if (!await confirmBox("删除这个对话？", "对话记录会删掉，工作目录里的文件不受影响。", "删除")) return;

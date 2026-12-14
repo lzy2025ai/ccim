@@ -84,6 +84,11 @@ class PerfTests(unittest.TestCase):
         self.assertNotIn("chat", a)
         self.assertEqual((b["k"], b["chat"], b["from"]), ("web.chat", "w-1", "m1"))
 
+    def test_menu_timing(self):
+        perf.web([{"k": "nav", "n": "菜单 · 定时", "ms": 183}])
+        row, = self.rows()
+        self.assertEqual((row["k"], row["n"], row["ms"]), ("web.nav", "菜单 · 定时", 183))
+
     def test_rotation(self):
         with patch.object(perf, "MAX_BYTES", 200):
             for i in range(40):

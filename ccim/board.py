@@ -121,16 +121,17 @@ def board_kind(logs, cid, meta, summ=None):
     return None
 
 
-def _sid_owners(pf, chats):
+def _sid_owners(chats, summaries):
     """会话 → 算在哪个对话上（#240）。每轮回答记着当时的会话编号，但分叉会把之前的记录原样复制过去：
     正在用这个会话的对话优先，其次是最早建的那个。"""
     own = {}
-    for cid, m in sorted(chats.items(), key=lambda x: x[1].get("created") or ""):
+    ordered = sorted(chats.items(), key=lambda x: x[1].get("created") or "")
+    for cid, m in ordered:
         for k in ("session_id", "codex_session_id"):
             if m.get(k):
                 own[m[k]] = cid
-    for cid, m in sorted(chats.items(), key=lambda x: x[1].get("created") or ""):
-        for sid in summary(pf.channel.logs, cid).get("sids") or []:
+    for cid, m in ordered:
+        for sid in summaries[cid].get("sids") or []:
             own.setdefault(sid, cid)
     return own
 
@@ -156,11 +157,12 @@ def stats(pf, keep=None, everything=True, acct=None):
     day_chats, day_agents, day_msgs = 0, set(), 0
     mine = {}
     chats = pf.chats()
-    own = _sid_owners(pf, chats)
+    summaries = {cid: summary(pf.channel.logs, cid) for cid in chats}
+    own = _sid_owners(chats, summaries)
     for cid, m in chats.items():
         if not _counted(cid, m, keep):
             continue
-        s = summary(pf.channel.logs, cid)
+        s = summaries[cid]
         aid = m.get("agent")
         for day, n in (s.get("days") or {}).items():
             if day < since:
@@ -202,25 +204,25 @@ def stats(pf, keep=None, everything=True, acct=None):
            "tokens": {d: v for d, v in tk.items() if d >= tsince} if tokens.ready() else None}
     if everything:
         out["quota"] = usage.cached()
-    out["open"] = open_rows(pf, chats, keep)
+    out["open"] = open_rows(pf, chats, keep, summaries)
     return out
 
 
-def open_rows(pf, chats, keep=None):
+def open_rows(pf, chats, keep=None, summaries=None):
     """任务面板「等你处理」要的（#390）：没标完成、没在干活、回答过的顶层对话，不管多久以前的都在，直到标完成。
     定时任务刚回答过的不算（见 answered）。整体状态里只带了最近一部分对话，这一栏要的自己给。"""
     rows = []
     for cid, m in chats.items():
         if not _counted(cid, m, keep) or m.get("archived") or m.get("busy"):
             continue
-        s = summary(pf.channel.logs, cid)
+        s = summaries[cid] if summaries is not None else summary(pf.channel.logs, cid)
         # 只要顶层的：群成员子对话里直接聊的那一轮（direct）答完看过就不再提示（整体状态里的 _direct_subs），
         # 不用等标完成——子对话标完成会跟着到期清理，群里再 @ 它就没了
         if board_kind(pf.channel.logs, cid, m, s) != "top":
             continue
         if not answered(m, s):
             continue
-        rows.append(pf.chat_view(cid))
+        rows.append(pf.chat_view(cid, m=m, summ=s))
     return rows
 
 
@@ -229,11 +231,12 @@ def day(pf, d, keep=None, everything=True, acct=None):
     那天标为已完成的对话（#369）。"""
     rows, hours = [], [0] * 24
     chats = pf.chats()
-    own = _sid_owners(pf, chats)
+    summaries = {cid: summary(pf.channel.logs, cid) for cid in chats}
+    own = _sid_owners(chats, summaries)
     for cid, m in chats.items():
         if not _counted(cid, m, keep) or m.get("mention_of") or m.get("review"):
             continue
-        s = summary(pf.channel.logs, cid)
+        s = summaries[cid]
         sp = (s.get("spans") or {}).get(d)
         if not sp:
             continue

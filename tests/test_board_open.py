@@ -12,7 +12,8 @@ HTML = os.path.join(os.path.dirname(__file__), "..", "ccim", "web.html")
 def classify(chats):
     src = open(HTML, encoding="utf8").read()
     defs = [re.search(p, src, re.S | re.M).group(0) for p in
-            (r"^const working = .*?;$", r"^const schedTurn = .*?;$", r"^const showTag = .*?;", r"^const isOpen = .*?\)\)\)\);$")]
+            (r"^const working = .*?;$", r"^const schedTurn = .*?;$", r"^const showTag = .*?;",
+             r"^const bgRun = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$")]
     work = re.search(r"const work = tops\.filter\((.*?)\)\.sort", src).group(1)
     js = "\n".join(defs) + f"""
 const work = {work};

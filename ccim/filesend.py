@@ -4,6 +4,7 @@
 签名照旧），收到一段就往浏览器写一段，同时预取后面 AHEAD 段；内存里只放这几段，所以没有大小上限。
 """
 import json, logging, mimetypes, os, re, threading
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import formatdate
 from urllib.parse import parse_qs, quote, urlencode, urlparse
@@ -168,34 +169,30 @@ def serve_remote(handler, fetch, extra=None):
         return
     code, start, end = plan
     total = end - start + 1
-    segs, off = [], start                 # 第一段小一点，浏览器早点看到进度；后面按 PART 取
-    while off <= end:
-        n = min(FIRST if not segs else PART, end + 1 - off)
-        segs.append((off, n))
-        off += n
     pool = ThreadPoolExecutor(max_workers=AHEAD + 1)
     stop = threading.Event()
 
-    def get(seg):
+    def get(off, n):
         if stop.is_set():
-            return None
-        mm, data = fetch(*seg)
-        if mm["etag"] != m["etag"]:
+            raise Gone("下载已停止")
+        mm, data = fetch(off, n)
+        if mm["etag"] != m["etag"] or len(data) != n:
             raise Gone("文件传到一半被改了")
         return data
 
-    futs = [pool.submit(get, sg) for sg in segs[:AHEAD + 1]]
-    nxt, sent = len(futs), 0
-    _head(handler, m, code, start, end, extra)   # 文件信息有了就发头，浏览器马上进入下载
+    # Future 会一直引用结果。只保留当前段和预取的 AHEAD 段，写完再补下一段。
+    pending, off, sent = deque(), start, 0
     try:
-        for i in range(len(segs)):
-            if nxt < len(segs):
-                futs.append(pool.submit(get, segs[nxt]))
-                nxt += 1
-            data = futs[i].result()
-            if data:
-                handler.wfile.write(data)
-                sent += len(data)
+        _head(handler, m, code, start, end, extra)
+        while off <= end or pending:
+            while off <= end and len(pending) <= AHEAD:
+                n = min(FIRST if off == start else PART, end + 1 - off)
+                pending.append(pool.submit(get, off, n))
+                off += n
+            data = pending.popleft().result()
+            handler.wfile.write(data)
+            sent += len(data)
+            del data
     except (BrokenPipeError, ConnectionResetError, Gone):
         pass
     except Exception:

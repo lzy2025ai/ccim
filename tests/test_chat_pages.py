@@ -132,6 +132,46 @@ class ChatPageTests(unittest.TestCase):
         self.assertFalse(self.pf.chat_view("s-x-" + self.agent)["answered"])
         self.assertEqual([r["id"] for r in board.day(self.pf, "2026-10-25")["reviews"]], ["w-202"])
 
+    def test_chat_and_file_read_state_once_per_request(self):
+        from ccim import peers, filesend
+        from urllib.parse import urlencode
+        pf = self.pf
+        server = pf.serve()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        path = os.path.join(self.tmp.name, "sample.bin")
+        with open(path, "wb") as f:
+            f.write(b"abcdef")
+        cid = "w-001"
+        pf.channel.logs.append(cid, {"type": "file", "path": path})
+        state = registry.state_path(pf.home)
+        parse = registry._json
+        reads = []
+
+        def counted(p):
+            if p == state:
+                reads.append(p)
+            return parse(p)
+
+        def get(url):
+            reads.clear()
+            with patch.object(registry, "_json", counted):
+                status, _, data = peers.local_request(pf, "GET", url)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(reads), 1, url)
+            return data
+
+        url = "/api/chat?id=" + cid
+        self.assertEqual(json.loads(get(url))["title"], "对话1")
+        chats = pf.chats()
+        chats[cid]["title"] = "更新后的标题"
+        pf.store.write(chats)
+        self.assertEqual(json.loads(get(url))["title"], "更新后的标题")
+        part = "/api/file/part?" + urlencode(dict(chat=cid, path=path, start=2, len=3))
+        self.assertEqual(filesend.parse_part(get(part))[1], b"cde")
+        self.assertEqual(peers.local_request(pf, "GET", url, headers={"X-Account": "other"})[0], 403)
+        self.assertEqual(peers.local_request(pf, "GET", part, headers={"X-Account": "other"})[0], 403)
+
     def test_http(self):
         server = self.pf.serve()
         self.addCleanup(server.server_close)

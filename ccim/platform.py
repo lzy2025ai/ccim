@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
 from . import agents, registry
-from .peers import Server
+from .peers import Server, post_changes_state
 from . import bases, devices, docs, filesend, limits, origin, people, perf, share, tokens, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
@@ -3702,7 +3702,8 @@ class Platform:
         if not server:
             raise RuntimeError(f"端口 {port}～{port + 19} 都被占用了")
         server.daemon_threads = True
-        registry.write_state(self.home, port=server.server_address[1])
+        self.web_port = server.server_address[1]
+        registry.write_state(self.home, port=self.web_port)
         try:
             apps_mod.ensure()             # Agent 做应用前要读这里的 README（#103）
         except OSError:
@@ -3917,6 +3918,14 @@ def _handler(pf):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path.startswith("/api/") and u.path != "/api/events" and self._remote():
                 return
+            # 成员检查、工作区定位也读 state.json，和后面的详情共用这一次请求的快照。
+            if u.path in ("/api/chat", "/api/chat/sig", "/api/file/part", "/api/state", "/api/agent",
+                          "/api/agent/recent", "/api/chats"):
+                with registry.snapshot():
+                    return self._local_get(u, q)
+            return self._local_get(u, q)
+
+        def _local_get(self, u, q):
             acct, denied = self._guest("GET", u.path, q, None)
             if denied:
                 return
@@ -4014,9 +4023,6 @@ def _handler(pf):
                 "/api/diary/home": lambda: pf.diary_home_view(),         # 日记存在哪台电脑（#376）
                 "/api/diary/info": lambda: diary_mod.info(),            # 这台上的日记文件夹、能用什么打开
             }
-            if u.path in ("/api/state", "/api/agent", "/api/agent/recent", "/api/chats"):     # 只读、又要把各个文件查很多遍的：一次请求里只读一遍
-                fn = routes[u.path]
-                return self._api(lambda: _snapshot(fn))
             if u.path in routes:
                 return self._api(routes[u.path])
             self._send(404, {"error": "not found"})
@@ -4025,7 +4031,8 @@ def _handler(pf):
             try:
                 self._timed(self._post)
             finally:
-                pf.shared.changed()           # 做完一次改动：之后来要整体状态的都重新算（#258）
+                if post_changes_state(self.path):
+                    pf.shared.changed()
 
         def _post(self):
             u = urlparse(self.path)

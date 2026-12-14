@@ -299,6 +299,7 @@ class Dev:
     def __init__(self, pf):
         self.pf = pf
         self.cache, self.at, self.lock = None, 0, threading.Lock()
+        self._refresh_started = 0
         self.job = None                       # 正在做的上线 / 更新：{kind, prs, names, state, step, note, error, at}
         self.started = runtime._git("rev-parse", "HEAD").stdout.strip() if runtime._is_dev_install() else None   # 这个进程启动时用的代码
         self.job = self._load_job()
@@ -307,9 +308,11 @@ class Dev:
     # ----- 读 -----
 
     def overview(self, fresh=False):
+        fresh_since = time.monotonic_ns() if fresh else None
+        seen_at = self.at
         ttl = 5 if (self.cache or {}).get("updating") else REFRESH   # 后台升级还没做完：做完马上重算（#156 第三轮）
-        if fresh or not self.cache or time.time() - self.at > ttl:
-            self.refresh()
+        if fresh or not self.cache or time.time() - seen_at > ttl:
+            self.refresh(if_unchanged=seen_at, fresh_since=fresh_since)
         return dict(self.cache or {}, job=self.job, queue=self._queue_view())   # 排队等重启的现算，不等缓存
 
     def badge(self):
@@ -317,8 +320,13 @@ class Dev:
         c = self.cache or {}
         return len(c.get("review") or []) + (1 if (c.get("merged") or c.get("stale")) and not c.get("updating") else 0)
 
-    def refresh(self):
+    def refresh(self, if_unchanged=None, fresh_since=None):
         with self.lock:
+            if if_unchanged is not None and self.at != if_unchanged:
+                # 强制刷新可能紧跟在一次操作后，不能复用操作前就开始的后台查询。
+                if fresh_since is None or self._refresh_started >= fresh_since:
+                    return
+            self._refresh_started = time.monotonic_ns()
             try:
                 self.cache, self.at = self._build(), time.time()
             except Exception as e:

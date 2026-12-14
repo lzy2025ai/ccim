@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
 from . import registry, vault
-from .peers import OWNER, PAGE_GLOBAL, Server
+from .peers import OWNER, PAGE_GLOBAL, Server, post_changes_state
 
 log = logging.getLogger("ccim.hub")
 
@@ -877,7 +877,8 @@ def _handler(hub):
             try:
                 self._post()
             finally:
-                hub.shared.changed()          # 做完一次改动：之后来要整体状态的都重新合并（#258）
+                if post_changes_state(self.path):
+                    hub.shared.changed()
 
         def _post(self):
             if not self._host_ok() or self.headers.get("X-CCIM") != "1":

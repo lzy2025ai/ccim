@@ -2,6 +2,7 @@
 import gzip
 import json
 import os
+import queue
 import tempfile
 import threading
 import time
@@ -63,6 +64,74 @@ class PeerFasterTests(unittest.TestCase):
         reply = [s for s in sent if s[0] == "/peer/reply"][-1]
         self.assertEqual(reply[2], "gzip")
         self.assertLess(reply[1], len(BIG) / 3)
+
+    def test_push_deadline_survives_continuous_progress(self):
+        # 三个对话错开发进度。模拟时钟，避免实际等 20 秒或受机器负载影响。
+        node = peers.Peers(fake_pf())
+        node.hub = {"hub_id": "hub"}
+        node.online = lambda mid: True
+        now, seq, batches = 0.0, 0, []
+
+        def get(timeout):
+            nonlocal now, seq
+            due = seq * 0.1
+            if seq == 200 or due > now + timeout:
+                now += timeout
+                raise queue.Empty
+            now = due
+            seq += 1
+            return {"type": "progress", "state": "working", "chat": str(seq % 3), "seq": seq}
+
+        def receive(path, data, headers, timeout):
+            rows = json.loads(data)
+            batches.append((now, rows))
+            node.stopping = rows[-1]["seq"] == 200
+            return 200, {}, b""
+
+        node._hub_request = receive
+        node.pf.channel.events = types.SimpleNamespace(
+            subscribe=lambda: types.SimpleNamespace(get=get), alive=lambda q: True)
+        with patch.object(peers.time, "monotonic", lambda: now):
+            node._push_loop()
+        self.assertEqual([r["seq"] for _, batch in batches for r in batch], list(range(1, 201)))
+        for sent, batch in batches:
+            self.assertLessEqual(sent - (batch[0]["seq"] - 1) * 0.1, 0.151)
+
+    def test_push_failure_counts_are_limited_and_omit_payloads(self):
+        node = peers.Peers(fake_pf())
+        node.hub = {"hub_id": "hub"}
+        node.online = lambda mid: True
+        now, sent = 0.0, []
+
+        def get(timeout):
+            nonlocal now
+            if timeout < 5:
+                now += timeout
+                raise queue.Empty
+            return {"type": "progress", "text": "private text"}
+
+        def send(*args):
+            nonlocal now
+            sent.append(1)
+            if len(sent) == 1:
+                raise TimeoutError("private error")
+            if len(sent) == 2:
+                now += 1
+                return 503, {}, b""
+            now += 61
+            node.stopping = True
+            return 200, {}, b""
+
+        node._hub_request = send
+        node.pf.channel.events = types.SimpleNamespace(
+            subscribe=lambda: types.SimpleNamespace(get=get), alive=lambda q: True)
+        with patch.object(peers.time, "monotonic", lambda: now), self.assertLogs(peers.log, "WARNING") as logs:
+            node._push_loop()
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("1/1", logs.output[0])
+        self.assertIn("1/2", logs.output[1])
+        self.assertNotIn("private", str(logs.output))
 
     def test_no_compress_for_old_hub_or_small(self):
         node = peers.Peers(fake_pf())

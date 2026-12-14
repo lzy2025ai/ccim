@@ -62,6 +62,21 @@ class Key(unittest.TestCase):
         self.assertEqual(rp.call_count, 2)
 
 
+class StateWrite(unittest.TestCase):
+    def test_atomic_update_and_failed_encoding(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(registry, "HOME", home):
+            before = {"chats": {"w": {"title": "中文🚀", "steps": ["a", "b"]}}}
+            registry.write_state(home, **before)
+            with registry.snapshot():
+                self.assertEqual(registry.read_state(home), before)
+                registry.write_state(home, port=12345)
+                self.assertEqual(registry.read_state(home), dict(before, port=12345))
+            with self.assertRaises(TypeError):
+                registry.write_state(home, bad=object())
+            self.assertEqual(registry.read_state(home), dict(before, port=12345))
+            self.assertEqual(os.listdir(registry.pdir(home)), ["state.json"])
+
+
 class ClientGone(unittest.TestCase):
     def call(self, fn, send):
         from ccim import platform as P

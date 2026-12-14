@@ -2,6 +2,7 @@
 配图、追问只取那次结果的；最近一次出错的任务单独列出来。"""
 import time
 import unittest
+from unittest.mock import patch
 
 from ccim import board
 from ccim.schedules import Schedules, feed_hidden, split_quote
@@ -55,7 +56,9 @@ class FeedTests(unittest.TestCase):
                 "b": {"name": "巡检", "freq": "every", "target": {"kind": "chat", "id": "c1"}, "seen_at": now - 400}}
         sc = make(logs, data, {"s-a-x": {"agent": "x"}, "c1": {"agent": "y"}})
         sc._log = lambda sid: f"schedule-{sid}"
-        r = sc.feed(["a", "b"])
+        with patch.object(sc.pf.channel.logs, "read", wraps=sc.pf.channel.logs.read) as read:
+            r = sc.feed(["a", "b"])
+            self.assertEqual([c.args[0] for c in read.call_args_list].count("s-a-x"), 1)
         ps = {p["rid"]: p for p in r["posts"]}
         self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "b:2", "a:0"])   # 新的在前，b 一天合成一条
         self.assertEqual(ps["b:2"]["count"], 2)
@@ -69,7 +72,9 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(ps["b:2"]["agent"], "y")
         self.assertEqual([f["id"] for f in r["failing"]], ["b"])
         # 只看一个 Agent（#589）：按发帖人筛，没跑成的提醒也只留它的
+        logs["s-a-x"].append({"type": "user", "text": "新问题", "at": now - 10})
         r = sc.feed(["a", "b"], "x")
+        self.assertEqual(r["posts"][0]["replies"][-1]["text"], "新问题")
         self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "a:0"])
         self.assertEqual(r["failing"], [])
         self.assertEqual([p["rid"] for p in sc.feed(["a", "b"], "y")["posts"]], ["b:2"])

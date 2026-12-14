@@ -520,6 +520,9 @@ a.sp-src:hover span.t{text-decoration:underline}
 .breply .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 /* 等你处理：玻璃卡片。后面垫一层柔和的色块，卡片半透明 + 背景模糊 + 顶部高光 + 投影（#54） */
 .glass-bed{position:relative;isolation:isolate;padding:2px 0}
+/* 仍保留完整列表，让浏览器跳过屏幕外的布局和绘制，滚动后记住实际高度。 */
+.glass-bed .bchunk{content-visibility:auto;contain-intrinsic-block-size:auto var(--estimate);overflow-clip-margin:12px}
+.feed .fpost{content-visibility:auto;contain-intrinsic-block-size:auto 240px}
 .glass-bed::before{content:"";position:absolute;z-index:-1;inset:-10px -6px;border-radius:24px;pointer-events:none;
   background:radial-gradient(40% 70% at 12% 30%,color-mix(in srgb,var(--qing) 36%,transparent),transparent 70%),
              radial-gradient(35% 80% at 85% 70%,color-mix(in srgb,var(--zhu) 24%,transparent),transparent 70%),
@@ -5487,6 +5490,23 @@ function forgetChat(id){ const l = lastChat(); if (l && (!id || l.id === id)) se
 // 侧栏「AI 员工」（#397）：离开时停在某个 Agent 的页面，再点回到那里；回到总览后就不记了。
 // 只记从侧栏进来之后在 Agent 页里逛到的：从任务面板、链接临时打开的 Agent 对话不记，也不顶掉原来记的（agentsVisit）
 let agentsViaNav = false, agentsVisit = false;
+// 菜单点击到目标内容准备绘制的下一帧。只用固定名称，忽略过期、切走和后台标签页。
+const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · AI 员工", chats: "菜单 · 对话"};
+let menuClick = null, menuVisit = null;
+document.addEventListener("click", e => {
+  const a = e.target.closest?.(".rail a[data-nav]");
+  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const view = a.dataset.nav, now = performance.now();
+  menuClick = menuNames[view] && a.hash !== location.hash ? {view, at: e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now} : null;
+}, true);
+function menuReady(){
+  const visit = menuVisit;
+  if (!visit || visit.dest !== current) return;
+  menuVisit = null;
+  requestAnimationFrame(() => {
+    if (visit.dest === current && !document.hidden) perfMark("nav", menuNames[visit.view], performance.now() - visit.at);
+  });
+}
 function navAgents(e){
   if (current.view === "agents" || e.metaKey || e.ctrlKey || e.shiftKey) return true;
   agentsViaNav = true;
@@ -5542,6 +5562,8 @@ function route(){
   if (current.view === "agents" && current.id && (S.staff || []).some(a => a.id === current.id)) {   // 员工的对话在一人公司里看（#470）
     history.replaceState(null, "", `#/opc/${encodeURIComponent(current.id)}`); current = {view: "opc", id: current.id, sub: null, tab: null};
   }
+  menuVisit = menuClick && menuClick.view === current.view ? {...menuClick, dest: current} : null;
+  menuClick = null;
   const jm = hq && new URLSearchParams(hq).get("m");   // 带着某条记录（日记回到记它的地方，#363）：打开后滚到那条
   if (jm) jumpTo = {chat: current.view === "agents" ? current.sub : current.id, rid: jm};
   const own = ownerOf(current.id && current.id.startsWith("edit-") ? current.id.slice(5) : current.id);
@@ -5597,6 +5619,7 @@ function route(){
     current.id === "new" ? renderNewChat() : current.id ? openChat(current.id) : renderChatEmpty();
   }
   drawPocket();
+  if (current.view === "board" || (current.view === "chats" || current.view === "agents") && !current.id) menuReady();
 }
 // 回答里的站内链接（#284）：点过去的对话顶上有返回，回到点链接的地方（手机左上角的返回也一样），连着点几层就一层层回去；回去时滚动位置还原
 let linkTrail = [], linkNav = false;
@@ -5803,8 +5826,13 @@ async function openChat(id){
   const fresh = !detail || detail.id !== id;
   if (fresh) { chatRcpt = []; chatRefs = []; }
   if (DOC && DOC.chat !== id && !DOC.dirty) closeDoc(true);
-  try { detail = await openOn(id); }
-  catch (e) {
+  const dest = current;
+  try {
+    const next = await openOn(id);
+    if (current !== dest) return;
+    detail = next;
+  } catch (e) {
+    if (current !== dest) return;
     if (lastRestore && lastRestore.id === id && current.view === "chats" && current.id === id) {   // 记着的那个已经没了：照旧显示新对话页
       forgetChat(id); history.replaceState(null, "", lastRestore.back); route(); return;
     }
@@ -5834,6 +5862,7 @@ async function openChat(id){
   const rk = id + "|" + (current.view === "agents" ? current.id : "");   // 同一个群从不同 Agent 的列表打开，默认发给谁不一样（#359）
   if (fresh || rk !== rcptKey) { rcptKey = rk; toOff = null; chatRcpt = defaultRcpt(); }
   drawChat(); doJump(); markSeen(id);
+  if (current.view === "chats" || current.view === "agents") menuReady();
   if (sideOk(detail)) sideIdle();
   if (EMBED_SIDE) {
     try { parent.sideShownAt?.(id); } catch {}
@@ -5842,13 +5871,19 @@ async function openChat(id){
   if (!quiet) perfMark("chat", "打开对话", performance.now() - t0, {ctx: {chat: id, machine: (machineOf(ctxMachine) || {}).name || "", msgs: (detail.log || []).length}});
 }
 async function openOn(id){            // 列表里没有它（更早的、别的电脑上的，#268）：这台找不到就挨台电脑再找
+  const dest = current;
   if (EMBED_SIDE) { try { const d = parent.sideDet && parent.sideDet(id, ctxMachine); if (d) return d; } catch {} }   // 外层先取好的（#490）
   const path = `/api/chat?id=${encodeURIComponent(id)}`;
   try { return await api(path); }
   catch (e) {
-    if (ownerOf(id) || !multi()) throw e;
+    if (dest !== current || ownerOf(id) || !multi()) throw e;
     for (const m of chatMachines().filter(m => m.id !== ctxMachine)) {
-      try { const d = await api(path, undefined, m.id); ctxMachine = m.id; MORE.known[id] = {id, machine: m.id, title: d.title}; return d; } catch {}
+      if (dest !== current) throw e;
+      try {
+        const d = await api(path, undefined, m.id);
+        if (dest !== current) return;
+        ctxMachine = m.id; MORE.known[id] = {id, machine: m.id, title: d.title}; return d;
+      } catch {}
     }
     throw e;
   }
@@ -8315,9 +8350,33 @@ async function markSeen(id, force){
 }
 
 let boardStats = null, boardStatsAt = 0, BSEL = null;     // BSEL：「等你处理」多选时选中的对话编号
-async function loadBoardStats(){
+let boardRead = null;
+function refreshBoardStats(){
+  if (boardRead && boardRead.version === markVersion && boardRead.me === S.me) return;
+  const req = boardRead = {version: markVersion, me: S.me};
+  loadBoardStats(req).then(() => {
+    if (boardRead === req && current.view === "board") renderBoard(true, true);
+  }).catch(() => {}).finally(() => { if (boardRead === req) boardRead = null; });
+}
+async function loadBoardStats(req){
   const ms = multi() ? (S.machines || []).filter(m => m.online && !(S.hub && m.hub)) : [{id: S.me}];
-  const parts = await Promise.all(ms.map(m => api("/api/board", undefined, m.id).catch(() => null)));
+  const valid = () => boardRead === req && req.me === S.me && req.version === markVersion;
+  let timer;
+  const parts = await Promise.all(ms.map(async m => {
+    const part = await api("/api/board", undefined, m.id).catch(() => null);
+    // 即使网页连的是本机，其他电脑也可能经总控转发。首次进来先补齐本机列表，汇总数字等所有电脑。
+    // 两边几乎同时返回时合起来画，已有上次完整结果时也不用中途再画一次。
+    if (part && !S.hub && !boardStats && ms.length > 1 && m.id === req.me && valid()) {
+      timer = setTimeout(() => {
+        if (!valid() || boardStats) return;
+        req.preview = remember(part.open || part.recent, m.id);
+        if (current.view === "board" && !current.id) renderBoard(true, true);
+      }, 80);
+    }
+    return part;
+  }));
+  clearTimeout(timer);
+  if (!valid()) return;
   const out = {heat: {}, done: {}, turns_week: 0, done_week: 0, agents: {}, today: null, day: {chats: 0, agents: new Set(), msgs: 0}, tokens: null, quota: null};
   for (const p of parts.filter(Boolean)) {
     for (const [d, n] of Object.entries(p.heat || {})) out.heat[d] = (out.heat[d] || 0) + n;
@@ -8336,7 +8395,8 @@ async function loadBoardStats(){
 }
 function withOpen(){                  // 整体状态里的对话加上「等你处理」要的、更早的那些（#268、#390）
   const seen = new Set(S.chats.map(c => c.id));
-  return S.chats.concat(((boardStats || {}).open || []).filter(c => !seen.has(c.id)));
+  const open = boardStats?.open || (boardRead?.version === markVersion && boardRead?.preview) || [];
+  return S.chats.concat(open.filter(c => !seen.has(c.id)));
 }
 const REASON = {ask: ["等你批准", "ask"], err: ["出错停下了", "err"]};
 // 等你处理（#390）：回答过、没在干活、没标完成的都在，看过也不走；定时任务的对话你没在里面说过话的不算（后台给 answered）。
@@ -8422,9 +8482,25 @@ function endPick(){ BSEL = null; renderBoard(true); }
 // 组的先后跟着组里排得最前的那条走（两种排法都一样）；没有 Agent 的对话、只有一条的 Agent 仍是一行
 const WAIT_SHOW = 3;                  // 每组默认露几条，其余收进「还有 N 条」
 const BGRP = {open: new Set(), ids: {}, fold: new Set((() => { try { return JSON.parse(localStorage.getItem("ccim.waitFold") || "[]"); } catch { return []; } })())};
+// 每块保留十几张卡。给每张卡单独开 content-visibility 会产生几百次可见性变化。
+function waitBlocks(items, render){
+  if (items.length <= 16) return items.map(render).join("");
+  let html = "";
+  for (let i = 0; i < items.length; i += 16) {
+    const block = items.slice(i, i + 16);
+    const height = block.reduce((sum, g) => {
+      if (!g.list || g.list.length === 1) return sum + 78;
+      if (!BSEL && BGRP.fold.has(g.k)) return sum + 50;
+      const count = BGRP.open.has(g.k) ? g.list.length : Math.min(WAIT_SHOW, g.list.length);
+      return sum + 66 + count * 62;
+    }, 0);
+    html += `<div class="bchunk" style="--estimate:${height}px">${block.map(render).join("")}</div>`;
+  }
+  return html;
+}
 function waitHtml(wait){
   BGRP.ids = {};
-  if (waitView === "flat") return wait.map(c => boardRow(c, "wait")).join("");
+  if (waitView === "flat") return waitBlocks(wait, c => boardRow(c, "wait"));
   const out = [], groups = new Map();
   for (const c of wait) {
     const k = c.attention === "ask" || c.attention === "err" || !c.agent || !agentOf(c.agent) ? "" : c.agent;
@@ -8433,7 +8509,7 @@ function waitHtml(wait){
     if (!g) { g = {k, list: []}; groups.set(k, g); out.push(g); }
     g.list.push(c);
   }
-  return out.map(g => g.c ? boardRow(g.c, "wait") : g.list.length === 1 ? boardRow(g.list[0], "wait") : waitGroup(g)).join("");
+  return waitBlocks(out, g => g.c ? boardRow(g.c, "wait") : g.list.length === 1 ? boardRow(g.list[0], "wait") : waitGroup(g));
 }
 function waitGroup(g){
   const a = agentOf(g.k), n = g.list.length, ids = g.list.map(c => c.id);
@@ -8474,6 +8550,7 @@ async function finishOpen(ids){       // 标为已完成：离开「等你处理
   if (!rows.length) return;
   const res = await Promise.allSettled(rows.map(c => api("/api/chat/mark", {id: c.id, changes: {archived: true, pin: null}}, machineOfChat(c))));
   const ok = rows.filter((c, i) => res[i].status === "fulfilled");
+  if (ok.length) markVersion++;   // 仍在等另一台电脑的旧面板不能把刚完成的项目补回来
   ok.forEach(c => { c.archived = true; const k = MORE.known[c.id]; if (k) k.archived = true; });
   if (boardStats) boardStats.open = (boardStats.open || []).filter(c => !ok.some(x => x.id === c.id));
   if (boardReply && ok.some(c => c.id === boardReply.id)) boardReply = null;
@@ -8931,9 +9008,9 @@ function deskPick(i, j){
   sendChat();
   inp.value = keep; saveDraft();
 }
-async function renderBoard(quick){
+async function renderBoard(quick, fromStats = false){
   if (current.view === "board" && current.id === "day") return renderBoardDay(quick);
-  if (!quick || !boardStats || Date.now() - boardStatsAt > 60000) { loadBoardStats().then(() => current.view === "board" && renderBoard(true)).catch(() => {}); }
+  if (!quick || !boardStats || Date.now() - boardStatsAt > 60000) refreshBoardStats();
   if (current.view !== "board") return;
   if (current.id === "todo") return renderBoardTodo();   // 待办（#588，取代了这里的动态，动态在「定时」页）
   if (current.id === "desk") return renderDesk();   // 总台（#543）：对话是嵌着的页面，右边一栏自己取
@@ -8958,7 +9035,7 @@ async function renderBoard(quick){
   const tool = !wait.length ? "" : BSEL
     ? `<span class="sp"></span><span class="bpickbar"><button class="btn" onclick="pickAll(${ids})">${BSEL.size === wait.length ? "全不选" : "全选"}</button><button class="btn" onclick="endPick()">取消</button><button class="btn primary" ${BSEL.size ? "" : "disabled"} onclick="finishOpen([...BSEL])">标为已完成${BSEL.size ? `（${BSEL.size}）` : ""}</button></span>`
     : `<span class="sp"></span><button class="btn wviewbtn" onclick="waitMenu(event)">${waitView === "flat" ? "逐条" : "按 Agent"} · ${waitOrder === "old" ? "开得最久" : "最近回答"}${ICON.down}</button><button class="btn bpickbtn" onclick="startPick()">多选</button>`;
-  $("#main").innerHTML = `<div class="board"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("board")}</div>
+  const page = `<div class="board"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("board")}</div>
     <div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
       ${work.length ? sec("正在干活", "var(--warn)", work.length, `<div class="bwork">${work.map(c => boardRow(c, "work")).join("")}</div>`) : ""}
@@ -8969,6 +9046,10 @@ async function renderBoard(quick){
       <div class="bcard"><h2>本周各 Agent<span class="sp"></span><span class="rtabs" role="tablist">${[["turns", "条数"], ["tokens", "Token"]].map(([k, t]) => `<button role="tab" aria-selected="${agTab === k}" class="${agTab === k ? "on" : ""}" onclick="setAgTab('${k}')">${t}</button>`).join("")}</span></h2>
         ${ags.length ? ags.map(([id, v]) => { const a = agentOf(id), n = v[agTab] || 0; return `<a class="arow" href="#/agents/${encodeURIComponent(id)}">${seal(a, "sm", false)}<span class="an">${esc(a.name)}</span><span class="abar"><i style="width:${Math.round(n / maxT * 100)}%"></i></span><span class="acnt">${agTab === "tokens" ? fmtTok(n) : n + " 条"}</span></a>`; }).join("") : `<p class="bempty">${boardStats ? "这周还没和 Agent 聊过。" : "…"}</p>`}</div>
     </div></div></div>`;
+  // 刚进来已用上次统计画过，刷新结果相同就保留现有行和滚动位置。快照随当前节点释放。
+  if (fromStats && !boardReply && !BSEL && $(".board")?.renderedPage === page) return;
+  $("#main").innerHTML = page;
+  $(".board").renderedPage = page;
   if (top) $(".board").scrollTop = top;
   const nt = $("#br-text");
   if (nt && (focused || boardReply.focus)) {
@@ -10386,13 +10467,26 @@ function agentSig(id){
   return JSON.stringify([a.busy, a.last_active, a.name, (S.chats || []).filter(c => c.agent === id)
     .map(c => [c.id, c.title, c.busy, c.last_active, c.attention, c.unread, c.archived, c.pin, c.brief])]);
 }
-async function fetchAgentSide(id, quiet){
+// 路由、侧栏和对话详情可能同时要同一个 Agent。只复用在途请求，新状态到来后另取。
+let agentRead = null;
+function fetchAgentSide(id, quiet){
+  if (current.view !== "agents" || current.id !== id) return;
   const sig = agentSig(id), at = Date.now();
-  try {
-    const a = await readChatRows(() => (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`));
-    agentSide = {id, a, chats: a.chats || [], sig, at};
-  } catch (e) { agentSide = {id, error: e.message, chats: []}; }
-  if (current.view === "agents" && current.id === id) renderAgentSide();
+  if (agentRead && agentRead.id === id && agentRead.sig === sig && agentRead.version === markVersion) return agentRead.promise;
+  const req = {id, sig, version: markVersion};
+  if (agentRead?.id === id) agentRead.next = req;   // 等待打开页面的调用也要拿到新版
+  agentRead = req;
+  req.promise = readChatRows(() => (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`))
+    .then(a => ({id, a, chats: a.chats || [], sig, at}), e => ({id, error: e.message, chats: []}))
+    .then(side => {
+      if (current.view !== "agents" || current.id !== id) return;
+      if (agentRead !== req) return req.next?.promise;
+      agentSide = side;
+      renderAgentSide();
+      if (side.a && narrow() && !current.sub) menuReady();
+      return side;
+    }).finally(() => { if (agentRead === req) agentRead = null; });
+  return req.promise;
 }
 // 从别的对话点过来的（头像卡片、回答里的链接）：左上角回到那个对话（#307）
 function backLink(){
@@ -10446,8 +10540,11 @@ function showAgentOn(){   // 换了打开的对话：列表滚到它（推送重
 }
 function agentLastChats(){ try { return JSON.parse(localStorage.getItem("ccim.agentChats") || "{}") || {}; } catch { return {}; } }
 async function openAgentLatest(id){
-  if (!agentSide || agentSide.id !== id || !agentSide.a || agentSide.stale) await fetchAgentSide(id);
-  if (current.view !== "agents" || current.id !== id || current.sub) return;
+  const dest = current;
+  if (!agentSide || agentSide.id !== id || !agentSide.a || agentSide.stale) {
+    if (!await fetchAgentSide(id)) return;
+  }
+  if (current !== dest || current.view !== "agents" || current.id !== id || current.sub) return;
   const shown = (agentSide.chats || []).filter(c => !c.project && (!c.schedule || c.listed)), last = agentLastChats()[id];
   const first = shown.find(c => c.id === last) || shown[0];   // 上次看的那个（#397），没有了就最近的
   if (first) {
@@ -10456,14 +10553,16 @@ async function openAgentLatest(id){
     return;
   }
   const a = agentOf(id) || agentSide.a || {name: ""};
+  if (agentSide.a) menuReady();
   $("#main").innerHTML = `<div class="empty"><h2>和${esc(a.name)}聊点什么</h2><p>${esc(a.role || "")}</p>
     <button class="btn primary" onclick="startAgent(${q(id)})">${ICON.plus}开个新对话</button></div>`;
 }
 
 async function renderAgent(id){
-  let a;
-  try { a = await api(`/api/agent?id=${encodeURIComponent(id)}`); }
-  catch (e) { $("#main").innerHTML = `<div class="empty"><h2>找不到这个 Agent</h2><p>${esc(e.message)}</p></div>`; return; }
+  const dest = current, side = await fetchAgentSide(id);
+  if (!side || dest !== current) return;
+  const a = side.a;
+  if (!a) { $("#main").innerHTML = `<div class="empty"><h2>找不到这个 Agent</h2><p>${esc(side.error)}</p></div>`; return; }
   const stat = a.busy ? `<span class="status busy"><i></i>${esc(a.doing || "干活中")}</span>` : `<span class="status on"><i></i>空闲</span>`;
   $("#main").innerHTML = `<div class="agent-page">
     <div class="agent-top">${seal(a, "lg")}
@@ -10479,6 +10578,7 @@ async function renderAgent(id){
       <div class="sect"><h3>默认设置</h3><dl class="kv"><dt>模型</dt><dd>${a.model ? esc(modelName(a.model)) : "跟随全局设置"}</dd><dt>思考深度</dt><dd>${esc(a.effort || "跟随全局设置")}</dd>${(a.base || "claude") === "claude" ? `${sharedM(ownerOf(a.id)) ? "" : `<dt>Chrome 浏览器</dt><dd>${a.chrome ? "可以用" : "不用"}</dd>`}<dt>平台 Skill</dt><dd>${agentSkills(a)}</dd>` : ""}</dl></div>
     </div>`}</div>`;
   if (agentTab === "skills") drawAgentSkills(a);
+  menuReady();
 }
 // ---- Agent 的本地 Skill（#115）：它那台电脑上能用到的 Skill，能看、能改、能提交成平台 Skill ----
 let agentSk = null;    // {aid, groups, open: {group, name} | null}
@@ -13331,6 +13431,7 @@ function feedDay(sec){
   const d = new Date(sec * 1000), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
   return d.toDateString() === now.toDateString() ? "今天" : d.toDateString() === y.toDateString() ? "昨天" : `${d.getMonth() + 1}月${d.getDate()}日`;
 }
+let feedRead = 0;
 async function renderScheduleFeed(){
   sched = null;
   const live = feedOn();               // 已经开着（推送来了重取）：按眼前那条对齐；刚进来：回到上次看到的地方
@@ -13339,14 +13440,17 @@ async function renderScheduleFeed(){
       <button class="feed-pill" id="feed-pill" hidden onclick="useMark('feed.new_pill');feedToTop()"></button>
       <button class="feed-top" id="feed-top" hidden onclick="useMark('feed.top');feedToTop()" aria-label="回到顶部" title="回到顶部"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>`;
   }
-  let d; try { d = await api("/api/schedule/feed" + (FEED_AG ? "?agent=" + encodeURIComponent(FEED_AG) : "")); } catch (e) { if (feedOn()) $("#feed .feed-in").innerHTML = `<div class="feed-head"><h2>动态</h2></div><p class="muted" style="padding:0 22px">${esc(e.message)}</p>`; return; }
-  if (!feedOn()) return;
+  const req = ++feedRead, box = $("#feed");
+  const here = () => req === feedRead && feedOn() && box === $("#feed");
+  let d; try { d = await api("/api/schedule/feed" + (FEED_AG ? "?agent=" + encodeURIComponent(FEED_AG) : "")); } catch (e) { if (here()) $("#feed .feed-in").innerHTML = `<div class="feed-head"><h2>动态</h2></div><p class="muted" style="padding:0 22px">${esc(e.message)}</p>`; return; }
+  if (!here()) return;
   FEED = {open: new Set(), openRep: new Set(), ask: {}, at: {}, wait: new Set(), waitAt: {}, draft: {}, sent: new Set(), starOnly: false, ...(FEED || {}), posts: d.posts || [], failing: d.failing || []};
   FEED.wait.forEach(c => {             // 回复有了回答（那条动态下最后一句是 Agent 的），或等太久了：不再转圈
     const last = (FEED.posts.find(p => p.chat === c && (p.replies || []).length) || {replies: []}).replies.slice(-1)[0];
     if (last && last.who === "agent" || Date.now() - (FEED.waitAt[c] || 0) > 600000) FEED.wait.delete(c);
   });
   drawFeed(live || FEED_AG ? null : feedPos());
+  if (!FEED_AG) menuReady();
 }
 // 浏览位置（#520）：记着看到哪条、离那条的顶多远，和当时最上面那条（之后来的算「新动态」）
 function feedPos(){ try { return JSON.parse(localStorage.getItem("ccim.feedPos") || "null"); } catch { return null; } }

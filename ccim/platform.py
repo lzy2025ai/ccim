@@ -1036,19 +1036,20 @@ class Platform:
                         pass
         threading.Thread(target=go, daemon=True).start()
 
-    def _issue(self, cid, m):
+    def _issue(self, cid, m, summ):
         if not board_mod.top_level(m, cid):
             return None
         try:
             from . import devpanel
-            ats = board_mod.summary(self.channel.logs, cid).get("user_ats") or [0]
+            ats = summ.get("user_ats") or [0]
             return devpanel.issue_of(self, cid, m, since=ats[0])
         except Exception:
             log.debug("认 issue 出错", exc_info=True)
             return None
 
-    def _board_marks(self, cid, m):
-        summ = board_mod.summary(self.channel.logs, cid)
+    def _board_marks(self, cid, m, summ=None):
+        if summ is None:
+            summ = board_mod.summary(self.channel.logs, cid)
         kind = board_mod.board_kind(self.channel.logs, cid, m, summ)   # 算不算、怎么算只看这一个口径（#526）
         if kind == "direct":                   # 群成员的子对话里直接聊的那一轮（#409）：答完在它的列表里提示，任务面板也算它（#417）
             return {"attention": board_mod.attention(m, summ), "unread": board_mod.unread(m, summ), "direct": True,
@@ -2635,8 +2636,11 @@ class Platform:
         q = title_text(q)
         return f"从「{q[:16]}{'…' if len(q) > 16 else ''}」分出" if q else None
 
-    def chat_view(self, cid):
-        m = self.meta(cid)
+    def chat_view(self, cid, *, m=None, summ=None):
+        if m is None:
+            m = self.meta(cid)
+        if summ is None:
+            summ = board_mod.summary(self.channel.logs, cid)
         a = agents.get(m["agent"]) if m.get("agent") else None
         t = m.get("temp") or {}
         return {"id": cid, "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
@@ -2655,7 +2659,7 @@ class Platform:
                 "origin_source": m.get("source"),
                 "parent": m.get("parent") or ("x:" + m["origin"] if m.get("origin") and not self._linked(m) else None),
                 **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, archive_days()), "kbs": m.get("kbs") or [],
-                **self._board_marks(cid, m), "issue": self._issue(cid, m),
+                **self._board_marks(cid, m, summ), "issue": self._issue(cid, m, summ),
                 "brief": m.get("brief"), "doing": ((self.channel.progress_of.get(cid) or {}).get("steps") or [None])[-1],
                 "since": int(self.channel.turn_t0[cid]) if m.get("busy") and cid in self.channel.turn_t0 else None,   # 任务面板显示这一轮跑了多久（#659）
                 "stall": self._stall(cid), "bg": self.channel.bg_of.get(cid) or [],
@@ -4027,7 +4031,8 @@ def _handler(pf):
                 "/api/schedule": lambda: pf.call(pf.schedules.detail, q.get("id", "")),
                 "/api/schedule/list": lambda: {"schedules": [x for x in pf.call(pf.schedules.summary)
                                                              if share.of_schedule(pf, x) == acct]},   # ccim schedule list
-                "/api/schedule/feed": lambda: pf.call(pf.schedules.feed, my_schedules(pf, acct), q.get("agent") or None),   # 动态（#520）
+                # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
+                "/api/schedule/feed": lambda: _snapshot(lambda: pf.schedules.feed(my_schedules(pf, acct), q.get("agent") or None)),
                 "/api/space": lambda: space_mod.view(acct, notes=q.get("todos") != "1"),   # 个人空间（#542）
                 vault.PREFS: lambda: vault.preferences(acct),
                 "/api/logs": lambda: {"text": console.logs(q.get("proc", ""))},

@@ -132,6 +132,18 @@ class ChatPageTests(unittest.TestCase):
         self.assertFalse(self.pf.chat_view("s-x-" + self.agent)["answered"])
         self.assertEqual([r["id"] for r in board.day(self.pf, "2026-10-25")["reviews"]], ["w-202"])
 
+    def test_board_reuses_summary_only_within_one_request(self):
+        from ccim import board
+        logs = self.pf.channel.logs
+        for turn in (1, 2):
+            logs.append("w-111", {"type": "user", "text": "再改改"})
+            logs.append("w-111", {"type": "answer", "text": "改好了", "state": "done"})
+            with patch.object(board, "summary", wraps=board.summary) as read:
+                result = board.stats(self.pf, everything=False)
+                self.assertCountEqual([c.args[1] for c in read.call_args_list], self.pf.chats().keys())
+            row = next(r for r in result["open"] if r["id"] == "w-111")
+            self.assertEqual(row["rounds"], turn)
+
     def test_chat_and_file_read_state_once_per_request(self):
         from ccim import peers, filesend
         from urllib.parse import urlencode

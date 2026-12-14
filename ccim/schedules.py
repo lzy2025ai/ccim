@@ -339,8 +339,14 @@ class Schedules:
                 posts.append(post)
         posts.sort(key=lambda p: -p["at"])
         posts = posts[:FEED_MAX] + [p for p in posts[FEED_MAX:] if p["star"]]
+        # 同一对话里的多次运行共用一次读取。只保留当前对话的日志，输出仍按原来的时间排序。
+        by_chat = {}
         for p in posts:
-            self._replies(p)
+            by_chat.setdefault(p.get("chat"), []).append(p)
+        for cid, group in by_chat.items():
+            rows = self.pf.channel.logs.read(cid) if cid else []
+            for p in group:
+                self._replies(p, rows)
         failing.sort(key=lambda f: -(f["at"] or 0))
         return {"posts": posts, "failing": failing}
 
@@ -355,14 +361,13 @@ class Schedules:
             return (chats.get(t["id"]) or {}).get("agent")
         return None
 
-    def _replies(self, p):
+    def _replies(self, p, rows):
         """这次结果的配图和追问：结果那一轮发的图；之后的追问——任务自己的对话（s-）里是到下一次运行前的所有问答，
         发到别的对话里的只算在动态里追问的（feed_run）和紧跟着的回答。"""
         cid = p.get("chat")
         p["images"], p["replies"] = [], []
         if not cid:
             return
-        rows = self.pf.channel.logs.read(cid)
         start = next((i for i, r in enumerate(rows) if r.get("type") == "answer" and p["start"] <= (r.get("at") or 0) <= p["at"] + 5), None)
         if start is None:
             return

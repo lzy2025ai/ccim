@@ -1,5 +1,6 @@
 """混合请求不重复计算，缓存不遮住后续的写入。"""
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -62,6 +63,41 @@ class Views(unittest.TestCase):
             self.assertEqual(platform.shared_state(self.pf, None, False), {"me": "m"})
             self.assertEqual(build.call_count, 1)
 
+    def test_encoded_results_split_by_account_scope_and_generation(self):
+        pf = self.pf
+        pf.peers.merged_state.side_effect = lambda v: dict(v, me="this")
+        with patch.object(platform, "state", side_effect=lambda pf, a: {"owner": a}), \
+                patch.object(platform, "_json_response", wraps=platform._json_response) as encode:
+            def get(acct=None, local=False):
+                return platform.shared_state(pf, acct, local, encoded=True)
+
+            with ThreadPoolExecutor(4) as pool:
+                self.assertTrue(all(v == get() for v in pool.map(lambda _: get(), range(8))))
+            self.assertEqual(encode.call_count, 1)
+            self.assertEqual(json.loads(get()), {"owner": None, "me": "this"})
+            self.assertEqual(json.loads(get(local=True)), {"owner": None})
+            self.assertEqual(json.loads(get("guest")), {"owner": "guest"})
+            self.assertEqual(encode.call_count, 3)
+            pf.shared.changed()
+            get()
+            self.assertEqual(encode.call_count, 4)
+
+    def test_version_check_reuses_only_static_info(self):
+        from ccim import upgrade
+        git = SimpleNamespace(stdout="3", returncode=0)
+        with patch.object(upgrade, "_shown", [0, None]), patch.object(upgrade, "info", return_value={"kind": "dev"}), \
+                patch.object(upgrade.runtime, "_git", return_value=git) as query, \
+                patch.object(upgrade.runtime, "trying", side_effect=[None, {"label": "trial"}, None]), \
+                patch.object(upgrade, "job", side_effect=[{}, {"state": "running"}, {}]):
+            self.assertEqual(upgrade.status()["behind"], 3)
+            second = upgrade.status()
+            self.assertEqual((second["trying"], second["job"]["state"]), ("trial", "running"))
+            self.assertEqual(query.call_count, 1)
+            upgrade._shown[0] -= 11
+            git.stdout = "4"
+            self.assertEqual(upgrade.status()["behind"], 4)
+            self.assertEqual(query.call_count, 2)
+
 
 class Summaries(unittest.TestCase):
     def setUp(self):
@@ -85,6 +121,30 @@ class Summaries(unittest.TestCase):
             self.assertEqual(board.summary(logs, "w-a")["last_user"], "two")
             self.assertEqual(board.summary(logs, "w-b")["last_user"], "one")
             read.assert_called_once_with("w-a")
+
+    def test_concurrent_summary_miss_reads_log_once(self):
+        logs, cid = self.logs, "cold-conversation"
+        self.addCleanup(board._SUM.pop, cid, None)
+        logs.append(cid, {"type": "user", "text": "one"})
+        enter, release = threading.Event(), threading.Event()
+        original = logs.read
+
+        def delayed(key):
+            enter.set()
+            self.assertTrue(release.wait(3))
+            return original(key)
+
+        with patch.object(logs, "read", side_effect=delayed) as read, ThreadPoolExecutor(4) as pool:
+            jobs = [pool.submit(board.summary, logs, cid) for _ in range(4)]
+            try:
+                self.assertTrue(enter.wait(2))
+            finally:
+                release.set()
+            for job in jobs:
+                self.assertEqual(job.result()["last_user"], "one")
+            read.assert_called_once_with(cid)
+        logs.append(cid, {"type": "user", "text": "two"})
+        self.assertEqual(board.summary(logs, cid)["last_user"], "two")
 
     def test_schedule_seen_and_running_are_live(self):
         chats = {"c": {"title": "A"}}

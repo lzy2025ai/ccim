@@ -5,7 +5,7 @@
   以前任务面板里点「知道了」记 dismissed_at（#65）；#390 起「等你处理」是没标完成的对话都在，未读只管红点。
 - 一句话进度：每轮回答完（网页对话，不含 @ 的子对话、项目、定时任务）用小模型总结，存在 meta 的 brief。
 """
-import asyncio, datetime, logging, os, re, time, uuid
+import asyncio, datetime, logging, os, re, threading, time, uuid
 
 from . import limits, registry, tokens, usage
 from .schedules import listed
@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 log = logging.getLogger("ccim.board")
 _SUM = {}                                     # 对话 → (文件版本, 摘要)
+_SUM_LOCKS = [threading.Lock() for _ in range(64)]   # 同一文件第一次被面板、整体状态同时读时只扫描一次
 BRIEF_MODEL = "haiku"
 _brief_lock = None
 
@@ -37,9 +38,19 @@ def summary(logs, cid):
     hit = _SUM.get(cid)
     if hit and hit[0] == stamp:
         return hit[1]
+    with _SUM_LOCKS[hash(cid) % len(_SUM_LOCKS)]:
+        hit = _SUM.get(cid)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        s = _summarize(logs.read(cid))
+        _SUM[cid] = (stamp, s)
+        return s
+
+
+def _summarize(rows):
     s = {"answer_at": 0, "answer_state": None, "pending": False, "days": {}, "last_user": "", "rounds": 0,
          "spans": {}, "hours": {}, "sids": []}
-    for r in logs.read(cid):
+    for r in rows:
         t = r.get("type")
         at = r.get("at") or r.get("done_at")
         if at and t in ("user", "answer", "mention"):        # 每天从几点聊到几点（#240）
@@ -72,7 +83,6 @@ def summary(logs, cid):
             s["pending"] = bool(r.get("buttons"))
         elif t == "secret":
             s["pending"] = r.get("state") == "pending"
-    _SUM[cid] = (stamp, s)
     return s
 
 
@@ -212,6 +222,7 @@ def open_rows(pf, chats, keep=None, summaries=None):
     """任务面板「等你处理」要的（#390）：没标完成、没在干活、回答过的顶层对话，不管多久以前的都在，直到标完成。
     定时任务刚回答过的不算（见 answered）。整体状态里只带了最近一部分对话，这一栏要的自己给。"""
     rows = []
+    settings = pf.ViewSettings()
     for cid, m in chats.items():
         if not _counted(cid, m, keep) or m.get("archived") or m.get("busy"):
             continue
@@ -222,7 +233,7 @@ def open_rows(pf, chats, keep=None, summaries=None):
             continue
         if not answered(m, s):
             continue
-        rows.append(pf.chat_view(cid, m=m, summ=s))
+        rows.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
     return rows
 
 

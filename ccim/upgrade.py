@@ -135,13 +135,14 @@ _shown = [0, None]                            # 网页上显示的版本：开�
 def status():
     """给网页：版本、有没有新版本、正在升级或上次升级的结果。"""
     if not _shown[1] or time.time() - _shown[0] > 10:
-        _shown[:] = [time.time(), info()]
+        current = info()
+        if current["kind"] == "dev":          # 与 HEAD 的版本信息共用刷新周期，避免每次取整体状态都启动 git
+            r = runtime._git("rev-list", "--count", "HEAD..origin/main")
+            if r.returncode == 0 and r.stdout.strip().isdigit():
+                current = dict(current, behind=int(r.stdout.strip()))
+        _shown[:] = [time.time(), current]
     i = _shown[1]
     out = dict(i, job=job() or None)
-    if i["kind"] == "dev":                    # 开发机自己看落没落后于 main：服务器部署有几分钟延迟，拿它比会误报（#345）
-        r = runtime._git("rev-list", "--count", "HEAD..origin/main")
-        if r.returncode == 0 and r.stdout.strip().isdigit():
-            out["behind"] = int(r.stdout.strip())
     if i["kind"] == "dev":                    # 开发机在试某个需求（ccim try）：跑的是那个分支，不算没更新（#341）
         t = runtime.trying()
         if t:

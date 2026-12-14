@@ -1073,14 +1073,6 @@ class Platform:
             self.store.write(chats)
         return {}
 
-    def mark_seen(self, cid):
-        """网页里看过这个对话了（任务面板的未读，#48）。"""
-        chats = self.chats()
-        if cid in chats:
-            chats[cid]["seen_at"] = time.time()
-            self.store.write(chats)
-        return {}
-
     async def set_people(self, cid, who, add=(), remove=(), join=None):
         """群聊拉人、移人、同意 / 不同意邀请（#419）。在群里的访客变了，这个群的会话换成新的权限重新接上。"""
         try:
@@ -1097,10 +1089,20 @@ class Platform:
 
     def people_seen(self, cid, acct):
         """看过这个对话：被拉进群的人各记各的（#419），建群的人照旧记 seen_at。"""
-        if people.state_of(self, cid, people.me(acct)) in ("in", "invited"):
-            people.seen(self, cid, people.me(acct))
-            return {}
-        return self.mark_seen(cid)
+        # HTTP 线程检查权限后可能还要排队。轮到写时在主循环重新取，不能把请求到达时的旧对话写回去。
+        with registry.snapshot():
+            chats = self.chats()
+            if cid not in chats:
+                return {}
+            who = people.me(acct)
+            member = people.state_of(self, cid, who) in ("in", "invited")
+        row = dict(chats[cid])
+        if member:
+            row["seen_of"] = {**(row.get("seen_of") or {}), who: time.time()}
+        else:
+            row["seen_at"] = time.time()
+        self.store.write({**chats, cid: row})
+        return {}
 
     def _agent_bridges(self, aid):
         """这个 Agent 的 Bridge：本身、项目目录里的（@）、访客的（#）、侧边对话的（|）。"""
@@ -2611,18 +2613,46 @@ class Platform:
 
     # ----- 给网页的数据 -----
 
-    def _effective(self, m, c=None):
+    class ViewSettings:
+        """同一批列表行只查一次各 Agent、渠道和配置。每批单独创建，不跨请求复用。"""
+        def __init__(self):
+            self.config = registry.global_config()
+            self.days = archive_days(self.config)
+            self.agents = {}
+            self.defaults = {}
+            self.channels = {}
+
+        def channel_chats(self, cwd):
+            if cwd not in self.channels:
+                self.channels[cwd] = registry.all_chats(cwd)
+            return self.channels[cwd]
+
+        def agent(self, aid):
+            if not aid:
+                return None
+            if aid not in self.agents:
+                self.agents[aid] = agents.get(aid)
+            return self.agents[aid]
+
+        def model(self, base, path):
+            key = base, path
+            if key not in self.defaults:
+                self.defaults[key] = _defaults(base, path)
+            return self.defaults[key]
+
+    def _effective(self, m, c=None, *, settings=None):
         """这个对话实际用的底座、模型、思考深度（和是不是跟随默认）。"""
-        a = agents.get(m["agent"]) if m.get("agent") else None
+        settings = settings or self.ViewSettings()
+        a = settings.agent(m.get("agent"))
         t = m.get("temp") or {}
         base = (a or {}).get("base") or t.get("base") or "claude"
-        g = registry.global_config()
+        g = settings.config
         px = "" if base == "claude" else "codex_"
         c = c or {}
         keep = c.get("keep") or {}            # 改 Agent 设置时选了只用于新对话：留着当时的（#387）
         model = c.get("model") or (keep["model"] if "model" in keep else (a or t).get("model")) or g.get(px + "model")
         effort = c.get("effort") or (keep["effort"] if "effort" in keep else (a or t).get("effort")) or g.get(px + "effort")
-        dm, de = _defaults(base, agents.cwd(a) if a else (t.get("dir") or os.path.expanduser("~")))
+        dm, de = settings.model(base, agents.cwd(a) if a else (t.get("dir") or os.path.expanduser("~")))
         return {"base": base, "model": model or dm, "effort": effort or de,
                 "model_custom": bool(c.get("model") or keep.get("model")), "effort_custom": bool(c.get("effort") or keep.get("effort")),
                 "perm": c.get("perm"), "perm_once": c.get("perm_once") is not False,
@@ -2636,12 +2666,13 @@ class Platform:
         q = title_text(q)
         return f"从「{q[:16]}{'…' if len(q) > 16 else ''}」分出" if q else None
 
-    def chat_view(self, cid, *, m=None, summ=None):
+    def chat_view(self, cid, *, m=None, summ=None, settings=None):
         if m is None:
             m = self.meta(cid)
         if summ is None:
             summ = board_mod.summary(self.channel.logs, cid)
-        a = agents.get(m["agent"]) if m.get("agent") else None
+        settings = settings or self.ViewSettings()
+        a = settings.agent(m.get("agent"))
         t = m.get("temp") or {}
         return {"id": cid, "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
                 "agent_name": a["name"] if a else None, "temp": bool(not m.get("agent")),
@@ -2658,7 +2689,7 @@ class Platform:
                 "listed": listed(cid, m), "company": m.get("company"), "staff": m.get("staff"), "pocket": bool(m.get("pocket")), "review": bool(m.get("review")), "review_span": board_mod.span(m),
                 "origin_source": m.get("source"),
                 "parent": m.get("parent") or ("x:" + m["origin"] if m.get("origin") and not self._linked(m) else None),
-                **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, archive_days()), "kbs": m.get("kbs") or [],
+                **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kbs": m.get("kbs") or [],
                 **self._board_marks(cid, m, summ), "issue": self._issue(cid, m, summ),
                 "brief": m.get("brief"), "doing": ((self.channel.progress_of.get(cid) or {}).get("steps") or [None])[-1],
                 "since": int(self.channel.turn_t0[cid]) if m.get("busy") and cid in self.channel.turn_t0 else None,   # 任务面板显示这一轮跑了多久（#659）
@@ -2666,7 +2697,7 @@ class Platform:
                 "limit": {"until": m["limit"].get("until"), "text": limits.text(m["limit"].get("until") or 0)}
                 if isinstance(m.get("limit"), dict) and not m.get("busy") else None,
                 "last_active": m.get("last_active"), "created": m.get("created"), "ctx": m.get("ctx"),
-                "member_ctx": self.mentions.member_ctx(cid, m), **self._effective(m, m),
+                "member_ctx": self.mentions.member_ctx(cid, m), **self._effective(m, m, settings=settings),
                 "perm_ok": not (share.chat_owner(self, cid) or m.get("helper"))}
 
     def _group_of(self, m):
@@ -2779,11 +2810,11 @@ class Platform:
     # ----- 对话列表：整体状态里只带一部分，其余按页取（#268） -----
     # 对话一直在涨，每次都给全部对话生成列表数据、整份传给网页太重。先用记录里现成的字段挑出要的，只给挑中的生成。
 
-    def _tops(self, ok):
+    def _tops(self, ok, settings=None):
         """列表里的对话，新的在前：[(最后活跃, 编号, 网页对话的记录 或 None, 飞书 / 微信 / 终端里那行 或 None)]。"""
         out = [(m.get("last_active") or "", cid, m, None) for cid, m in self.chats().items()
                if board_mod.top_level(m, cid) and ok(cid, m.get("agent"))]
-        out += [(r.get("last_active") or "", r["id"], None, r) for r in self.external_chats() if ok(r["id"], r.get("agent"))]
+        out += [(r.get("last_active") or "", r["id"], None, r) for r in self.external_chats(settings=settings) if ok(r["id"], r.get("agent"))]
         out.sort(key=lambda t: (t[0], t[1]), reverse=True)
         return out
 
@@ -2791,7 +2822,7 @@ class Platform:
     def _archived(t):
         return bool((t[2] if t[2] is not None else t[3]).get("archived"))
 
-    def _hot(self, t):
+    def _hot(self, t, summaries):
         """一直带在整体状态里的：置顶、星标、在干活 / 卡住 / 群里有人在干活、等你处理、没看过的回答。"""
         m = t[2] if t[2] is not None else t[3]
         if m.get("pin") is not None or m.get("busy"):
@@ -2802,7 +2833,7 @@ class Platform:
             return True
         if self._stall(t[1]) or self.mentions.crew(t[1]):
             return True
-        summ = board_mod.summary(self.channel.logs, t[1])
+        summ = summaries[t[1]] = board_mod.summary(self.channel.logs, t[1])
         return bool(board_mod.attention(m, summ) or board_mod.unread(m, summ))
 
     def _parent(self, t):
@@ -2811,8 +2842,8 @@ class Platform:
         m = t[2]
         return m.get("parent") or ("x:" + m["origin"] if m.get("origin") and not self._linked(m) else None)
 
-    def _row(self, t):
-        return t[3] if t[3] is not None else self.chat_view(t[1])
+    def _row(self, t, settings=None, summ=None):
+        return t[3] if t[3] is not None else self.chat_view(t[1], m=t[2], summ=summ, settings=settings)
 
     @staticmethod
     def _listed(t):
@@ -2831,14 +2862,17 @@ class Platform:
         who = people.me(acct)
         return {cid for cid, ps in people.visible_map(self).items() if who in ps}
 
-    def chat_head(self, acct=None):
+    def chat_head(self, acct=None, *, settings=None):
         """整体状态里的对话：「对话」列表里最近 CHAT_PAGE 条（不含归档）、常驻的（和 Agent 的对话也算）、它们分叉前的原对话
         （分叉出来的挂在它下面）。另外给列表里更早的、已归档的各有多少，和翻下一页从哪开始。"""
-        tops = self._tops(share.chat_filter(self, acct))
+        settings = settings or self.ViewSettings()
+        tops = self._tops(share.chat_filter(self, acct), settings)
         joined = self._joined(acct)
         listed = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
         live = [t for t in listed if not self._archived(t)]
-        keep = {t[1] for t in live[:CHAT_PAGE]} | {t[1] for t in tops if self._hot(t)}
+        keep = {t[1] for t in live[:CHAT_PAGE]}
+        summaries = {}
+        keep.update(t[1] for t in tops if t[1] not in keep and self._hot(t, summaries))
         byid = {t[1]: t for t in tops}
         for cid in list(keep):
             seen = set()
@@ -2849,9 +2883,10 @@ class Platform:
         more = {"older": sum(1 for t in live[CHAT_PAGE:] if t[1] not in keep),
                 "archived": sum(1 for t in listed if self._archived(t) and t[1] not in keep),
                 "next": _cursor(live[CHAT_PAGE - 1]) if len(live) > CHAT_PAGE else None}
-        return [self._row(t) for t in tops if t[1] in keep] + self._direct_subs(share.chat_filter(self, acct)), more
+        rows = [self._row(t, settings, summaries.get(t[1])) for t in tops if t[1] in keep]
+        return rows + self._direct_subs(share.chat_filter(self, acct), settings), more
 
-    def _direct_subs(self, ok):
+    def _direct_subs(self, ok, settings=None):
         """群成员的子对话里直接聊的那一轮（#417）：在干活、等批准、答完没看的也带在整体状态里，任务面板和角标算它。
         子对话不进「对话」列表（网页按 mention_of 认）。"""
         out = []
@@ -2860,7 +2895,7 @@ class Platform:
                 continue
             summ = board_mod.summary(self.channel.logs, cid)
             if board_mod.board_kind(self.channel.logs, cid, m, summ) == "direct" and (m.get("busy") or self._stall(cid) or board_mod.attention(m, summ)):
-                out.append(self.chat_view(cid))
+                out.append(self.chat_view(cid, m=m, summ=summ, settings=settings))
         return out
 
     def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
@@ -3192,7 +3227,7 @@ class Platform:
 
     # ----- 飞书、微信、终端里的对话 -----
 
-    def external_chats(self, aid=None, terminal=False):
+    def external_chats(self, aid=None, terminal=False, *, settings=None):
         """各 Agent 在飞书、微信里的对话（terminal=True 时加上终端、桌面端里开的）。网页里接着聊过的不重复列。"""
         mine = set()                          # 网页对话自己的会话（接着别处聊出来的分支有新编号，原来那个照常列出）
         for c in self.chats().values():
@@ -3204,7 +3239,7 @@ class Platform:
             a = dict(a, id=a_id)
             base, cwd = a.get("base") or "claude", agents.cwd(a)
             key = registry.sid_key(base)
-            for where, k, c in registry.all_chats(cwd):
+            for where, k, c in (settings.channel_chats(cwd) if settings else registry.all_chats(cwd)):
                 sid = c.get(key)
                 if not sid or sid in mine:
                     continue
@@ -3977,7 +4012,7 @@ def _handler(pf):
             if u.path == "/api/file/part":
                 return self._file_part(q)
             routes = {
-                "/api/state": lambda: shared_state(pf, acct, bool(q.get("local"))),
+                "/api/state": lambda: shared_state(pf, acct, bool(q.get("local")), encoded=True),
                 "/api/dirs": lambda: list_dirs(q.get("path") or "", share.root(acct) if acct else None),
                 "/api/kb": lambda: {"libs": share.filter_libs(kb_mod.libs(), acct)},
                 "/api/kb/lib": lambda: kb_mod.lib_detail(q.get("id", "")),
@@ -3997,8 +4032,7 @@ def _handler(pf):
                 "/api/chats": lambda: pf.chat_page(acct, q.get("before") or None, q.get("archived") == "1", (q.get("q") or "").strip(),
                                                    q.get("groups") == "1", (q.get("app") or "").strip()),
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
-                "/api/board": lambda: pf.shared.get(("board", acct), lambda: _snapshot(   # 几个页面差不多同时来要的只算一次（#584）
-                    lambda: board_mod.stats(pf, lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct))),
+                "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),
                 # 复盘的 Agent 在别的电脑上时，从这台拉这几天的材料（#364）
                 "/api/board/material": lambda: _snapshot(lambda: {"material": board_mod.material(
@@ -4093,7 +4127,11 @@ def _handler(pf):
                 body = {}
             if getattr(self, "_pt", None):
                 self._pt.ctx.update(perf.ctx_of(body=body))
-            acct, denied = self._guest("POST", u.path, {}, body)
+            if u.path == "/api/chat/seen":
+                with registry.snapshot():
+                    acct, denied = self._guest("POST", u.path, {}, body)
+            else:
+                acct, denied = self._guest("POST", u.path, {}, body)
             if denied:
                 return
             b = body.get
@@ -4637,9 +4675,9 @@ def title_text(text):
     return " ".join((body or re.sub(r"^>\s?", "", text or "", flags=re.M)).split())
 
 
-def agent_view(pf, aid, detail=False, activity=None):
+def agent_view(pf, aid, detail=False, activity=None, *, settings=None):
     from . import web as console
-    a = agents.get(aid)
+    a = settings.agent(aid) if settings else agents.get(aid)
     if not a:
         raise Problem("找不到这个 Agent。")
     if activity is None:
@@ -4658,9 +4696,11 @@ def agent_view(pf, aid, detail=False, activity=None):
                 seen.add(ch["proc"])
                 chans.append(dict(ch, path=path))
     cwd = agents.cwd(a)
+    defaults = settings.model if settings else _defaults
     view = {**a, "cwd": cwd, "busy": busy, "doing": doing,
-            "channels": chans, "defaults": dict(zip(("model", "effort"), _defaults(a.get("base") or "claude", cwd)))}
-    view["last_active"] = max([last] + [c.get("last_active") or "" for _, _, c in registry.all_chats(cwd)]) or None
+            "channels": chans, "defaults": dict(zip(("model", "effort"), defaults(a.get("base") or "claude", cwd)))}
+    external_chats = settings.channel_chats(cwd) if settings else registry.all_chats(cwd)
+    view["last_active"] = max([last] + [c.get("last_active") or "" for _, _, c in external_chats]) or None
     if detail:
         view["chats"] = _agent_chats(pf, aid) + pf.external_chats(aid, terminal=True)
         view["chats"].sort(key=lambda r: r.get("last_active") or "", reverse=True)
@@ -4717,32 +4757,51 @@ def agent_recent(pf, aid, acct=None, n=5, at=None):
     return {"rows": rows, "total": len(picks)}
 
 
-def shared_state(pf, acct, local):
+def _json_response(view):
+    return json.dumps(view, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def board_response(pf, acct):
+    """看板只通过 HTTP 返回。在 Shared 内完成编码，多个页面复用同一份字节。"""
+    with registry.snapshot():
+        view = board_mod.stats(pf, lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)
+    return _json_response(view)
+
+
+def shared_state(pf, acct, local, *, encoded=False):
     """本机网页和总控转来的 local=1 共用同一份本机状态。合并结果跟着这份状态一起过期。"""
-    view, derived = pf.shared.get(("state", acct), lambda: (state(pf, acct), {}))
-    if local or acct:
-        return view
+    view, derived, encode_lock = pf.shared.get(("state", acct), lambda: (state(pf, acct), {}, threading.Lock()))
     # 不在 Shared 计算本机状态时等其他电脑，否则互相询问会卡住。merged_state 复制各行后再标电脑。
-    with pf._merge_lock:
-        if "merged" not in derived:
-            derived["merged"] = pf.peers.merged_state(view)
-        return derived["merged"]
+    merged = not local and not acct
+    if merged:
+        with pf._merge_lock:
+            if "merged" not in derived:
+                derived["merged"] = pf.peers.merged_state(view)
+            view = derived["merged"]
+    if not encoded:
+        return view
+    # 只在同一个账号、同一代结果内共享，不能用合并锁挡住 local=1。
+    key = "merged_json" if merged else "local_json"
+    with encode_lock:
+        if key not in derived:
+            derived[key] = _json_response(view)
+        return derived[key]
 
 
 def state(pf, acct=None):
     """acct：共享电脑上访客的账号，只给它自己的；主人（None）看不到访客的（#154）。"""
     from . import web as console
-    g = registry.global_config()
+    settings = pf.ViewSettings()
     from . import upgrade
-    chats, more = pf.chat_head(acct)
+    chats, more = pf.chat_head(acct, settings=settings)
     activity = pf.store.activity()
     return share.filter_state(pf, {
         "ccim": dict(upgrade.status(), **({"dev": pf.dev.badge()} if pf.dev else {})),
-        "agents": [agent_view(pf, aid, activity=activity) for aid in agents.all_agents()],
+        "agents": [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()],
         "chats": chats, "chat_more": more,
         "projects": pf.projects.summary(), "schedules": pf.schedules.summary(), "opc": opc.view(pf),
-        "global": g, "defaults": {"claude": _defaults("claude", os.path.expanduser("~")),
-                                  "codex": _defaults("codex", os.path.expanduser("~"))},
+        "global": settings.config, "defaults": {"claude": settings.model("claude", os.path.expanduser("~")),
+                                                "codex": settings.model("codex", os.path.expanduser("~"))},
         "codex": console._codex(), "dsh": dsh_status(), "home": os.path.expanduser("~"), "perms": devices.perms(),
         "bases": bases.status(), "os": devices.os_kind(),   # 底座装没装、配好没有；哪种系统（#522）
         "caps": ["side_at"],                  # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290）
@@ -4892,9 +4951,9 @@ def kb_write(pf, fn, *args):
     return r
 
 
-def archive_days():
+def archive_days(config=None):
     """已完成的对话多少天没有新消息就清理；0 = 不清理。"""
-    v = registry.global_config().get("archive_days") or "30"
+    v = (registry.global_config() if config is None else config).get("archive_days") or "30"
     return 0 if v == "never" else int(v) if str(v).isdigit() else 30
 
 

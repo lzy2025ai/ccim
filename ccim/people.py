@@ -228,18 +228,6 @@ def ping(pf, cid, ids):
     pf.store.write(chats)
 
 
-def seen(pf, cid, who):
-    chats = pf.chats()
-    if cid not in chats:
-        return
-    so = dict(chats[cid].get("seen_of") or {})
-    so[who] = time.time()
-    chats[cid]["seen_of"] = so
-    if who == creator(pf, cid):
-        chats[cid]["seen_at"] = time.time()
-    pf.store.write(chats)
-
-
 def backlog(pf, cid):
     """多人群里没 @ Agent 的话（记录带 quiet、还没交给它的）：拼成一段放在下次交给它的消息前面，并标成已交。"""
     rows = [r for r in pf.channel.logs.read(cid) if r.get("type") == "user" and r.get("quiet") and not r.get("handed")]

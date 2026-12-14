@@ -144,6 +144,63 @@ class ChatPageTests(unittest.TestCase):
             row = next(r for r in result["open"] if r["id"] == "w-111")
             self.assertEqual(row["rounds"], turn)
 
+    def test_board_settings_cached_only_within_page(self):
+        from ccim import board
+        pf = self.pf
+        ids = ("w-200", "w-201")
+        for cid in ids:
+            pf.channel.logs.append(cid, {"type": "user", "text": "问题"})
+            pf.channel.logs.append(cid, {"type": "answer", "text": "回答", "state": "done"})
+        with patch.object(self.P, "_defaults", side_effect=[("old", None), ("new", None)]) as defaults:
+            for i, model in enumerate(("old", "new"), 1):
+                rows = board.open_rows(pf, pf.chats(), lambda cid: cid in ids)
+                self.assertEqual([r["model"] for r in rows], [model, model])
+                self.assertEqual(defaults.call_count, i)
+
+    def test_seen_refreshes_after_wait_and_preserves_other_writes(self):
+        from ccim import peers
+        pf = self.pf
+        server = pf.serve()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        original, cid = pf.call, "w-002"
+
+        def queued(fn, *args, **kwargs):
+            def update():
+                chats = pf.chats()
+                chats[cid]["title"] = "排队期间的标题"
+                pf.store.write(chats)
+                registry.write_state(pf.home, heartbeat="保留")
+            original(update)
+            return original(fn, *args, **kwargs)
+
+        with patch.object(pf, "call", side_effect=queued):
+            code, _, _ = peers.local_request(pf, "POST", "/api/chat/seen", json.dumps({"id": cid}).encode())
+        self.assertEqual(code, 200)
+        st = registry.read_state(pf.home)
+        self.assertEqual(st["heartbeat"], "保留")
+        self.assertEqual(st["chats"][cid]["title"], "排队期间的标题")
+        self.assertGreater(st["chats"][cid]["seen_at"], 0)
+
+    def test_seen_reads_once_in_each_thread(self):
+        from ccim import peers
+        pf = self.pf
+        server = pf.serve()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        state, parse, reads = registry.state_path(pf.home), registry._json, []
+
+        def count(path):
+            if path == state:
+                reads.append(threading.get_ident())
+            return parse(path)
+
+        with patch.object(registry, "_json", count):
+            code, _, _ = peers.local_request(pf, "POST", "/api/chat/seen", b'{"id":"w-001"}')
+        self.assertEqual(code, 200)
+        self.assertEqual(len(reads), 2)
+        self.assertNotEqual(*reads)
+
     def test_chat_and_file_read_state_once_per_request(self):
         from ccim import peers, filesend
         from urllib.parse import urlencode

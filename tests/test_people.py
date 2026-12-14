@@ -149,6 +149,46 @@ class PeopleTests(unittest.TestCase):
             chat.as_fence = None
         asyncio.run_coroutine_threadsafe(go(), self.pf.loop).result(20)
 
+    def test_seen_is_scoped_to_the_reader(self):
+        cid = self.guest_chat()
+        self.assertEqual(self.req("POST", "/api/chat/people", {"id": cid, "add": [OWNER]})[0], 200)
+        before = self.pf.chats()[cid].get("seen_at")
+
+        def seen(guest):
+            return self.req("POST", "/api/chat/seen", {"id": cid}, guest=guest)[0]
+
+        self.assertEqual(seen(None), 200)     # 邀请尚未接受
+        row = self.pf.chats()[cid]
+        self.assertEqual(row.get("seen_at"), before)
+        self.assertGreater(row["seen_of"][OWNER], 0)
+        self.assertEqual(seen("a2"), 403)     # 没被邀请
+        self.assertEqual(self.req("POST", "/api/chat/join", {"id": cid, "accept": True}, guest=None)[0], 200)
+        self.assertEqual(seen(None), 200)
+        last = self.pf.chats()[cid]["seen_of"][OWNER]
+        self.assertEqual(seen("a1"), 200)
+        row = self.pf.chats()[cid]
+        self.assertEqual(row["seen_of"], {OWNER: last})
+        self.assertGreaterEqual(row["seen_at"], last)
+
+    def test_board_bytes_do_not_cross_accounts_and_seen_refreshes_rows(self):
+        mine, theirs = self.owner_chat(), self.guest_chat()
+        for cid in (mine, theirs):
+            self.pf.channel.logs.append(cid, {"type": "user", "text": "查一下"})
+            self.pf.channel.logs.append(cid, {"type": "answer", "text": "好了", "state": "done"})
+        self.pf.shared.changed()
+
+        def board(guest):
+            code, data = self.req("GET", "/api/board", guest=guest)
+            self.assertEqual(code, 200)
+            return {x["id"]: x["unread"] for x in data["open"]}
+
+        self.assertEqual(board(None), {mine: True})
+        self.assertEqual(board("a1"), {theirs: True})
+        self.assertEqual(board(None), {mine: True})
+        self.assertEqual(self.req("POST", "/api/chat/seen", {"id": mine}, guest=None)[0], 200)
+        self.assertEqual(board(None), {mine: False})
+        self.assertEqual(board("a1"), {theirs: True})
+
     def test_hub_visible(self):
         from ccim.hubserver import Hub
         hub = Hub.__new__(Hub)

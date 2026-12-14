@@ -360,7 +360,7 @@ class Bridge:
 
     async def shutdown(self):
         for c in list(self.chats.values()):
-            await c.stop()
+            await c.stop(quitting=True)
             if c.worker:
                 c.worker.cancel()
         await asyncio.sleep(0.2)

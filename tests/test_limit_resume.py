@@ -117,6 +117,17 @@ class ChatParkTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(saved["limit"])
         self.assertEqual(task.future.result()[0], "stopped")
 
+    async def test_restart_keeps_waiting(self):
+        c, saved = self.chat(FakeChannel())
+        c.parked, saved["limit"] = [Task("去做")], {"until": 1, "at": 1}
+        c.unpark("stopped", keep=True)          # 进程退出（重启）：重启后还要到点唤醒
+        self.assertEqual(saved["limit"], {"until": 1, "at": 1})
+        from ccim.bridge import Bridge
+        got = []
+        fake = SimpleNamespace(stop=lambda **kw: got.append(kw) or asyncio.sleep(0), worker=None)
+        await Bridge.shutdown(SimpleNamespace(chats={"w-1": fake}))
+        self.assertEqual(got, [{"quitting": True}])
+
     async def test_other_channels_only_translate(self):
         ch = FakeChannel()
         ch.resumes = False

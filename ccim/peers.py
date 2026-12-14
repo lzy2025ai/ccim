@@ -18,7 +18,7 @@ import base64, gzip, hashlib, hmac, http.client, json, logging, os, queue, secre
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import registry
+from . import perf, registry
 
 log = logging.getLogger("ccim.peers")
 
@@ -199,8 +199,15 @@ class Shared:
                 hit = None
                 turn = self.turns.setdefault(key, threading.RLock())
         if hit:
-            return self._wait(hit)
+            if hit["done"].is_set():
+                return self._wait(hit)
+            with perf.part("wait"):           # 等另一个请求正在算的那份
+                return self._wait(hit)
+        queued = time.monotonic()
         with turn:                            # 前面有一份在算（可能已过期）：等它算完
+            waited = (time.monotonic() - queued) * 1000
+            if waited >= 1:
+                perf.add("wait", waited)
             with self.lock:
                 s = self.slots.get(key)
                 if (s and s["gen"] >= mine and s["err"] is None and s["done"].is_set()

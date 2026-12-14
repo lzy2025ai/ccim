@@ -2,9 +2,11 @@
 
 每条一行 JSON 记在 ~/.ccim/perf/perf.jsonl，按大小滚动（留 KEEP 份）。
 慢的（超过 SLOW 秒）多记现场：参数、同时在处理几个请求，以及还没做完时它卡在哪段代码（看门狗抓的调用栈），并写一行日志方便对照。
+分块耗时（#783）：一个请求里的几步各花多久（part），记在这条请求自己的记录里；每条接口记录带上当时有几个对话在干活（working）。
 """
 import json, logging, os, sys, threading, time, uuid
 from collections import Counter
+from contextlib import contextmanager
 
 from . import registry
 
@@ -17,6 +19,8 @@ WEB_KINDS = {"load", "state", "chat", "api", "nav"}   # 网页报回来的几种
 _lock = threading.Lock()
 _flight = {}                    # 进行中的请求：编号 → {name, start, thread, stacks}
 _watch = None
+_now = threading.local()        # 这个线程正在处理的请求（Track），分块耗时记到它上面
+working = None                  # 平台启动时给：() → 现在有几个对话在干活
 
 
 def _dir():
@@ -112,12 +116,46 @@ def ctx_of(q=None, body=None):
     return out
 
 
+@contextmanager
+def part(name):
+    """这个请求里的一步：with perf.part("chats"): …。同名的累加；不在请求里（定时器、主循环自己的事）就什么都不记。"""
+    t = getattr(_now, "track", None)
+    if t is None:
+        yield
+        return
+    t0 = time.monotonic()
+    try:
+        yield
+    finally:
+        add(name, (time.monotonic() - t0) * 1000, t)
+
+
+def add(name, ms, track=None):
+    """别的线程替这个请求做的那一步（主循环里排队、执行）：把 current() 取到的请求传回来。"""
+    t = track or getattr(_now, "track", None)
+    if t is not None:
+        with _lock:
+            t.parts[name] = t.parts.get(name, 0) + ms
+
+
+def current():
+    return getattr(_now, "track", None)
+
+
+def _working():
+    try:
+        return working() if working else None
+    except Exception:
+        return None
+
+
 class Track:
     """包住一个请求：with perf.Track("api", "/api/state", via=…) as t: …；t.status、t.size 做完前填上。"""
 
     def __init__(self, kind, name, **ctx):
         self.kind, self.name, self.ctx = kind, name, ctx
         self.status = self.size = None
+        self.parts = {}
 
     def __enter__(self):
         _start_watch()
@@ -127,16 +165,24 @@ class Track:
         with _lock:
             self.busy = len(_flight)               # 进来时已经有几个在处理
             _flight[self.id] = self.it
+        self.outer, _now.track = getattr(_now, "track", None), self
+        self.work = _working()
         return self
 
     def took(self):
         return (time.monotonic() - self.t0) * 1000
 
     def __exit__(self, et, ev, tb):
+        _now.track = self.outer
         with _lock:
             _flight.pop(self.id, None)
+            parts = dict(self.parts)
         ms = self.took()
         rec = {"at": round(time.time(), 3), "k": self.kind, "n": self.name, "ms": round(ms, 1)}
+        if self.work is not None:
+            rec["w"] = self.work
+        if parts:                                  # 不只记慢的：要看分布
+            rec["parts"] = {k: round(v, 1) for k, v in parts.items()}
         if self.status is not None:
             rec["st"] = self.status
         if et is not None:

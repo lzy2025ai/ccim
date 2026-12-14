@@ -130,6 +130,82 @@ class PerfTests(unittest.TestCase):
         r = got[0]
         self.assertTrue(any("platform.py" in line for line in r["stacks"][0]["stack"]), r)
 
+    def test_parts_and_working(self):
+        with perf.part("outside"):                   # 不在请求里：不记，也不出错
+            pass
+        with patch.object(perf, "working", lambda: 3):
+            with perf.Track("api", "GET /a") as outer:
+                with perf.part("x"):
+                    time.sleep(0.02)
+                with perf.part("x"):                 # 同名的累加
+                    time.sleep(0.02)
+                with perf.Track("api", "GET /inner"):
+                    with perf.part("y"):
+                        pass
+                perf.add("z", 5)                     # 里面那个结束后回到外面这个
+                threading.Thread(target=perf.add, args=("far", 7, outer)).start()   # 别的线程替它做的
+                time.sleep(0.05)
+        inner, a = self.rows()
+        self.assertEqual((inner["n"], list(inner["parts"])), ("GET /inner", ["y"]))
+        self.assertEqual((a["w"], a["parts"]["z"], a["parts"]["far"]), (3, 5, 7))
+        self.assertGreaterEqual(a["parts"]["x"], 40)
+        self.assertNotIn("y", a["parts"])
+        with patch.object(perf, "working", lambda: 1 / 0):   # 数不出来不影响请求
+            with perf.Track("api", "GET /b"):
+                pass
+        self.assertNotIn("w", self.rows()[-1])
+
+    def test_shared_wait(self):
+        from ccim.peers import Shared
+        shared, entered, release = Shared(), threading.Event(), threading.Event()
+
+        def slow():
+            entered.set()
+            release.wait(5)
+            return 1
+
+        def first():
+            with perf.Track("api", "GET /first"):
+                shared.get("k", slow)
+
+        def second():
+            with perf.Track("api", "GET /second"):
+                shared.get("k", slow)
+        a = threading.Thread(target=first)
+        a.start()
+        self.assertTrue(entered.wait(2))
+        b = threading.Thread(target=second)
+        b.start()
+        time.sleep(0.1)
+        release.set()
+        a.join(5), b.join(5)
+        rows = {r["n"]: r for r in self.rows()}
+        self.assertNotIn("parts", rows["GET /first"])
+        self.assertGreaterEqual(rows["GET /second"]["parts"]["wait"], 80)
+
+    def test_http_parts(self):
+        port = self.serve()
+        st, r, _ = self.req(port, "GET", "/api/state?local=1")
+        self.assertEqual(st, 200, r)
+        st, r, _ = self.req(port, "GET", "/api/board")
+        self.assertEqual(st, 200, r)
+        st, r, _ = self.req(port, "POST", "/api/chat/mark", {"id": "nope", "changes": {"pin": True}})
+        self.assertEqual(st, 400, r)
+        for _ in range(50):
+            rows = {x["n"]: x for x in self.rows()}
+            if len(rows) == 3:
+                break
+            time.sleep(0.05)
+        state, board, mark = rows["GET /api/state"], rows["GET /api/board"], rows["POST /api/chat/mark"]
+        self.assertEqual(state["w"], 0)
+        for k in ("chats", "agents", "schedules", "projects", "opc", "ccim", "bases", "models", "filter", "json", "send"):
+            self.assertIn(k, state["parts"])
+        for k in ("summaries", "owners", "count", "tokens", "done", "json"):
+            self.assertIn(k, board["parts"])
+        self.assertLessEqual(sum(v for k, v in state["parts"].items() if k != "send"), state["ms"] + 1)
+        for k in ("guest", "loop_wait", "loop_run"):
+            self.assertIn(k, mark["parts"])
+
 
 if __name__ == "__main__":
     unittest.main()

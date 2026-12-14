@@ -3732,7 +3732,19 @@ class Platform:
         return dict(r or {"done": False}, apps=apps, sent=sent)
 
     def run(self, coro, timeout=30):
-        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+        track = perf.current()
+        if track is None:
+            return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+        sent = time.monotonic()                # 接口请求：在主循环里排了多久、执行了多久分开记（#783）
+
+        async def timed():
+            start = time.monotonic()
+            perf.add("loop_wait", (start - sent) * 1000, track)
+            try:
+                return await coro
+            finally:
+                perf.add("loop_run", (time.monotonic() - start) * 1000, track)
+        return asyncio.run_coroutine_threadsafe(timed(), self.loop).result(timeout)
 
     def call(self, fn, *args, **kw):
         """在主循环里执行（state.json 只在主循环里改，不和 Chat 的保存抢）。"""
@@ -3768,6 +3780,7 @@ class Platform:
         if not server:
             raise RuntimeError(f"端口 {port}～{port + 19} 都被占用了")
         server.daemon_threads = True
+        perf.working = lambda: len(self.channel.progress_of)   # 每条接口记录带上当时有几个对话在干活（#783）
         self.web_port = server.server_address[1]
         registry.write_state(self.home, port=self.web_port)
         try:
@@ -3918,7 +3931,8 @@ def _handler(pf):
                 self._send(500, {"error": f"出错了：{e}"})
             else:
                 try:
-                    self._send(200, body)
+                    with perf.part("send"):
+                        self._send(200, body)
                 except (BrokenPipeError, ConnectionResetError, TimeoutError):   # 对方等不及先断开了，接口本身没出错（#440）
                     self._st, self.close_connection = 499, True
 
@@ -3941,8 +3955,9 @@ def _handler(pf):
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) if self.command == "POST" else b""
             from .peers import Offline
             try:
-                status, ctype, data = pf.peers.forward(mid, self.command, self.path, body,
-                                                       {k: self.headers[k] for k in ("X-Name", "Content-Type") if self.headers.get(k)})
+                with perf.part("forward"):
+                    status, ctype, data = pf.peers.forward(mid, self.command, self.path, body,
+                                                           {k: self.headers[k] for k in ("X-Name", "Content-Type") if self.headers.get(k)})
             except Offline:
                 name = next((m["name"] for m in pf.peers.machines() if m["id"] == mid), "那台电脑")
                 if self.command == "POST" and path in ("/api/chat/send", "/api/chat/mention"):
@@ -4127,11 +4142,12 @@ def _handler(pf):
                 body = {}
             if getattr(self, "_pt", None):
                 self._pt.ctx.update(perf.ctx_of(body=body))
-            if u.path == "/api/chat/seen":
-                with registry.snapshot():
+            with perf.part("guest"):
+                if u.path == "/api/chat/seen":
+                    with registry.snapshot():
+                        acct, denied = self._guest("POST", u.path, {}, body)
+                else:
                     acct, denied = self._guest("POST", u.path, {}, body)
-            else:
-                acct, denied = self._guest("POST", u.path, {}, body)
             if denied:
                 return
             b = body.get
@@ -4765,7 +4781,8 @@ def board_response(pf, acct):
     """看板只通过 HTTP 返回。在 Shared 内完成编码，多个页面复用同一份字节。"""
     with registry.snapshot():
         view = board_mod.stats(pf, lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)
-    return _json_response(view)
+    with perf.part("json"):
+        return _json_response(view)
 
 
 def shared_state(pf, acct, local, *, encoded=False):
@@ -4774,7 +4791,7 @@ def shared_state(pf, acct, local, *, encoded=False):
     # 不在 Shared 计算本机状态时等其他电脑，否则互相询问会卡住。merged_state 复制各行后再标电脑。
     merged = not local and not acct
     if merged:
-        with pf._merge_lock:
+        with perf.part("merge"), pf._merge_lock:
             if "merged" not in derived:
                 derived["merged"] = pf.peers.merged_state(view)
             view = derived["merged"]
@@ -4782,7 +4799,7 @@ def shared_state(pf, acct, local, *, encoded=False):
         return view
     # 只在同一个账号、同一代结果内共享，不能用合并锁挡住 local=1。
     key = "merged_json" if merged else "local_json"
-    with encode_lock:
+    with perf.part("json"), encode_lock:
         if key not in derived:
             derived[key] = _json_response(view)
         return derived[key]
@@ -4791,21 +4808,41 @@ def shared_state(pf, acct, local, *, encoded=False):
 def state(pf, acct=None):
     """acct：共享电脑上访客的账号，只给它自己的；主人（None）看不到访客的（#154）。"""
     from . import web as console
-    settings = pf.ViewSettings()
     from . import upgrade
-    chats, more = pf.chat_head(acct, settings=settings)
-    activity = pf.store.activity()
-    return share.filter_state(pf, {
-        "ccim": dict(upgrade.status(), **({"dev": pf.dev.badge()} if pf.dev else {})),
-        "agents": [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()],
-        "chats": chats, "chat_more": more,
-        "projects": pf.projects.summary(), "schedules": pf.schedules.summary(), "opc": opc.view(pf),
-        "global": settings.config, "defaults": {"claude": settings.model("claude", os.path.expanduser("~")),
-                                                "codex": settings.model("codex", os.path.expanduser("~"))},
-        "codex": console._codex(), "dsh": dsh_status(), "home": os.path.expanduser("~"), "perms": devices.perms(),
-        "bases": bases.status(), "os": devices.os_kind(),   # 底座装没装、配好没有；哪种系统（#522）
-        "caps": ["side_at"],                  # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290）
-        "models": models_now()}, acct)
+    part = perf.part                          # 每块花多久记进这条请求的性能记录（#783）
+    with part("chats"):
+        settings = pf.ViewSettings()
+        chats, more = pf.chat_head(acct, settings=settings)
+    with part("activity"):
+        activity = pf.store.activity()
+    with part("ccim"):
+        version = dict(upgrade.status(), **({"dev": pf.dev.badge()} if pf.dev else {}))
+    with part("agents"):
+        agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
+    with part("projects"):
+        project_rows = pf.projects.summary()
+    with part("schedules"):
+        schedule_rows = pf.schedules.summary()
+    with part("opc"):
+        company = opc.view(pf)
+    with part("defaults"):
+        model_defaults = {"claude": settings.model("claude", os.path.expanduser("~")),
+                          "codex": settings.model("codex", os.path.expanduser("~"))}
+    with part("bases"):                       # 底座装没装、配好没有；哪种系统（#522）
+        codex, dsh, perms, base_status, os_kind = console._codex(), dsh_status(), devices.perms(), bases.status(), devices.os_kind()
+    with part("models"):
+        model_list = models_now()
+    with part("filter"):
+        return share.filter_state(pf, {
+            "ccim": version,
+            "agents": agent_rows,
+            "chats": chats, "chat_more": more,
+            "projects": project_rows, "schedules": schedule_rows, "opc": company,
+            "global": settings.config, "defaults": model_defaults,
+            "codex": codex, "dsh": dsh, "home": os.path.expanduser("~"), "perms": perms,
+            "bases": base_status, "os": os_kind,
+            "caps": ["side_at"],                  # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290）
+            "models": model_list}, acct)
 
 
 def _new_reply(pf, cid):

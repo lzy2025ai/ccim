@@ -7,7 +7,7 @@
 """
 import asyncio, datetime, logging, os, re, threading, time, uuid
 
-from . import limits, registry, tokens, usage
+from . import limits, perf, registry, tokens, usage
 from .schedules import listed
 from urllib.parse import quote
 
@@ -167,8 +167,12 @@ def stats(pf, keep=None, everything=True, acct=None):
     day_chats, day_agents, day_msgs = 0, set(), 0
     mine = {}
     chats = pf.chats()
-    summaries = {cid: summary(pf.channel.logs, cid) for cid in chats}
-    own = _sid_owners(chats, summaries)
+    with perf.part("summaries"):
+        summaries = {cid: summary(pf.channel.logs, cid) for cid in chats}
+    with perf.part("owners"):
+        own = _sid_owners(chats, summaries)
+    token_ms = 0
+    counting = time.monotonic()
     for cid, m in chats.items():
         if not _counted(cid, m, keep):
             continue
@@ -193,7 +197,9 @@ def stats(pf, keep=None, everything=True, acct=None):
             a["last"] = max(a["last"], m["last_active"])
         sids = _sids(cid, m, s, own)
         if sids:
+            t0 = time.monotonic()
             used = tokens.of_sessions(sids)
+            token_ms += (time.monotonic() - t0) * 1000
             if aid:
                 agents.setdefault(aid, {"turns": 0, "last": "", "tokens": 0})["tokens"] += \
                     sum(n for d, (n, _) in used.items() if d >= week0)
@@ -202,19 +208,25 @@ def stats(pf, keep=None, everything=True, acct=None):
                     t = mine.setdefault(d, [0, 0])
                     t[0] += n
                     t[1] += r
-    tk = tokens.days() if everything else mine
+    perf.add("count", (time.monotonic() - counting) * 1000 - token_ms)
+    perf.add("tokens", token_ms)
+    with perf.part("tokens"):
+        tk = tokens.days() if everything else mine
     done = {}
-    for rec in done_records(pf, keep, acct, chats).values():
-        d = _date(rec["at"])
-        if d >= since:
-            done[d] = done.get(d, 0) + 1
+    with perf.part("done"):
+        for rec in done_records(pf, keep, acct, chats).values():
+            d = _date(rec["at"])
+            if d >= since:
+                done[d] = done.get(d, 0) + 1
     done_week = sum(n for d, n in done.items() if d >= week0)
     out = {"heat": heat, "done": done, "turns_week": turns_week, "done_week": done_week, "agents": agents, "today": today,
            "day": {"chats": day_chats, "agents": sorted(day_agents), "msgs": day_msgs},
            "tokens": {d: v for d, v in tk.items() if d >= tsince} if tokens.ready() else None}
     if everything:
-        out["quota"] = usage.cached()
-    out["open"] = open_rows(pf, chats, keep, summaries)
+        with perf.part("quota"):
+            out["quota"] = usage.cached()
+    with perf.part("open"):
+        out["open"] = open_rows(pf, chats, keep, summaries)
     return out
 
 

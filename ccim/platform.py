@@ -660,9 +660,32 @@ class Store:
         self.home = home
         self.deleted = set()                  # 删掉的对话：Chat 断开时还会写一次状态，不能让它冒回来
         self.ver = 0                          # 写过几次：share.owner_map 据此重算
+        self._activity = None
 
     def read(self):
         return registry.read_state(self.home).get("chats") or {}
+
+    def activity(self):
+        """整体状态只扫一遍网页对话。文件没换时复用每个 Agent 的最后活动和第一条忙碌进度。"""
+        try:
+            st = os.stat(registry.state_path(self.home))
+        except OSError:
+            return {}
+        stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
+        hit = self._activity
+        if hit and hit[0] == stamp:
+            return hit[1]
+        out = {}
+        for c in self.read().values():
+            aid = c.get("agent")
+            if not aid:
+                continue
+            last, busy, doing = out.get(aid, ("", False, None))
+            if not busy and c.get("busy"):
+                busy, doing = True, (c.get("steps") or [None])[-1]
+            out[aid] = (max(last, c.get("last_active") or ""), busy, doing)
+        self._activity = stamp, out
+        return out
 
     def write(self, chats):
         for cid in self.deleted:
@@ -903,6 +926,7 @@ class Platform:
         self.titles = devpanel.Titles(self)  # 任务面板上对话在做的 issue 的标题（#157）
         from .peers import Shared
         self.shared = Shared()                # 同时到的 /api/state 只算一次（#258）
+        self._merge_lock = threading.Lock()   # 合并会更新其他电脑的缓存，同一时间只合并一份
 
     def handlers(self):
         return {"platform": self}
@@ -3949,8 +3973,7 @@ def _handler(pf):
             if u.path == "/api/file/part":
                 return self._file_part(q)
             routes = {
-                "/api/state": lambda: pf.shared.get(("state", bool(q.get("local")), acct), lambda: state(pf, acct) if q.get("local")
-                                                    else pf.peers.merged_state(state(pf))),
+                "/api/state": lambda: shared_state(pf, acct, bool(q.get("local"))),
                 "/api/dirs": lambda: list_dirs(q.get("path") or "", share.root(acct) if acct else None),
                 "/api/kb": lambda: {"libs": share.filter_libs(kb_mod.libs(), acct)},
                 "/api/kb/lib": lambda: kb_mod.lib_detail(q.get("id", "")),
@@ -4592,11 +4615,13 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
     return out
 
 
-def _busy_of(a):
+def _busy_of(a, paths=None):
     """这个 Agent 在各处（网页、飞书、微信）有没有在干活，在干什么。"""
     from . import web as console
     rows = []
-    for kind, proc, path in agents.linked_paths(a["id"]):
+    if paths is None:
+        paths = agents.linked_paths(a["id"])
+    for kind, proc, path in paths:
         rows += [c for c in console._all_chats(proc) if c.get("busy")]
     return rows
 
@@ -4607,24 +4632,30 @@ def title_text(text):
     return " ".join((body or re.sub(r"^>\s?", "", text or "", flags=re.M)).split())
 
 
-def agent_view(pf, aid, detail=False):
+def agent_view(pf, aid, detail=False, activity=None):
     from . import web as console
     a = agents.get(aid)
     if not a:
         raise Problem("找不到这个 Agent。")
-    web_busy = [c for c in pf.chats().values() if c.get("agent") == aid and c.get("busy")]
-    busy = web_busy + _busy_of(a)
+    if activity is None:
+        activity = pf.store.activity()
+    last, busy, doing = activity.get(aid, ("", False, None))
+    paths = agents.linked_paths(aid)
+    if not busy:
+        external = _busy_of(a, paths)
+        if external:
+            busy, doing = True, (external[0].get("steps") or [None])[-1]
     chans = []
     seen = set()
-    for kind, proc, path in agents.linked_paths(aid):
+    for kind, proc, path in paths:
         for ch in console._channels(path):
             if ch["proc"] not in seen and ((kind == "feishu" and ch["kind"] != "weixin") or (kind == "weixin" and ch["kind"] == "weixin")):
                 seen.add(ch["proc"])
                 chans.append(dict(ch, path=path))
-    view = {**a, "cwd": agents.cwd(a), "busy": bool(busy), "doing": ((busy[0].get("steps") or [None])[-1] if busy else None),
-            "channels": chans, "defaults": dict(zip(("model", "effort"), _defaults(a.get("base") or "claude", agents.cwd(a))))}
-    view["last_active"] = max([c.get("last_active") or "" for c in pf.chats().values() if c.get("agent") == aid] +
-                              [c.get("last_active") or "" for _, _, c in registry.all_chats(agents.cwd(a))] + [""]) or None
+    cwd = agents.cwd(a)
+    view = {**a, "cwd": cwd, "busy": busy, "doing": doing,
+            "channels": chans, "defaults": dict(zip(("model", "effort"), _defaults(a.get("base") or "claude", cwd)))}
+    view["last_active"] = max([last] + [c.get("last_active") or "" for _, _, c in registry.all_chats(cwd)]) or None
     if detail:
         view["chats"] = _agent_chats(pf, aid) + pf.external_chats(aid, terminal=True)
         view["chats"].sort(key=lambda r: r.get("last_active") or "", reverse=True)
@@ -4681,14 +4712,28 @@ def agent_recent(pf, aid, acct=None, n=5, at=None):
     return {"rows": rows, "total": len(picks)}
 
 
+def shared_state(pf, acct, local):
+    """本机网页和总控转来的 local=1 共用同一份本机状态。合并结果跟着这份状态一起过期。"""
+    view, derived = pf.shared.get(("state", acct), lambda: (state(pf, acct), {}))
+    if local or acct:
+        return view
+    # 不在 Shared 计算本机状态时等其他电脑，否则互相询问会卡住。merged_state 复制各行后再标电脑。
+    with pf._merge_lock:
+        if "merged" not in derived:
+            derived["merged"] = pf.peers.merged_state(view)
+        return derived["merged"]
+
+
 def state(pf, acct=None):
     """acct：共享电脑上访客的账号，只给它自己的；主人（None）看不到访客的（#154）。"""
     from . import web as console
     g = registry.global_config()
     from . import upgrade
     chats, more = pf.chat_head(acct)
+    activity = pf.store.activity()
     return share.filter_state(pf, {
-        "ccim": dict(upgrade.status(), **({"dev": pf.dev.badge()} if pf.dev else {})), "agents": [agent_view(pf, aid) for aid in agents.all_agents()],
+        "ccim": dict(upgrade.status(), **({"dev": pf.dev.badge()} if pf.dev else {})),
+        "agents": [agent_view(pf, aid, activity=activity) for aid in agents.all_agents()],
         "chats": chats, "chat_more": more,
         "projects": pf.projects.summary(), "schedules": pf.schedules.summary(), "opc": opc.view(pf),
         "global": g, "defaults": {"claude": _defaults("claude", os.path.expanduser("~")),

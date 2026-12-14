@@ -13,7 +13,7 @@ deliver 里有 feishu / weixin 的，做完用这个 Agent 接的机器人私聊
 动态里回复那次结果交给那次运行的会话答；那个对话的会话下次开口时带上它没看过的结果和动态里的问答（unseen）。session=same 是接着那个对话的上下文跑。
 quiet：提示里让它没有值得说的就只回 QUIET，这种回答网页不记（WebChannel.send_text），对话里那条任务也去掉，也不发飞书、微信。
 """
-import asyncio, datetime as dt, logging, time, uuid
+import asyncio, datetime as dt, logging, os, time, uuid
 
 from . import agents, registry
 
@@ -118,6 +118,7 @@ class Schedules:
         self.pf = pf
         self.running = {}                     # 运行编号 → 正在跑的 asyncio 任务
         self.loop_task = None
+        self._summaries = {}                  # 只留计算摘要用的字段，不缓存回答全文
 
     # ----- 存取（主循环里） -----
 
@@ -248,14 +249,31 @@ class Schedules:
         data.pop(sid, None)
         self._write(data)
         self.pf.channel.logs.remove(self._log(sid))
+        self._summaries.pop(sid, None)
         return {}
 
     # ----- 给网页的数据 -----
 
+    def _summary_runs(self, sid):
+        logs, key = self.pf.channel.logs, self._log(sid)
+        try:
+            st = os.stat(logs._f(key))
+        except OSError:
+            self._summaries.pop(sid, None)
+            return []
+        stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
+        hit = self._summaries.get(sid)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        runs = [{k: r.get(k) for k in ("id", "state", "at", "done_at", "chat")}
+                for r in logs.read(key) if r.get("type") == "run"]
+        self._summaries[sid] = stamp, runs
+        return runs
+
     def summary(self):
         out, chats = [], self.pf.chats()
         for sid, s in self.all().items():
-            runs = [r for r in self.pf.channel.logs.read(self._log(sid)) if r.get("type") == "run"]
+            runs = self._summary_runs(sid)    # running、seen_at 和目标对话每次按当前值判断
             last = runs[-1]["state"] if runs else None
             if last == "working" and runs[-1]["id"] not in self.running:
                 last = "lost"

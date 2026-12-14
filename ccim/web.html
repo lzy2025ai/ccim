@@ -4539,7 +4539,9 @@ async function api(path, body, machine){
 const PERF_SLOW = 1000, PERFQ = [];
 function perfMark(k, n, ms, extra){ if (PERFQ.length < 300) PERFQ.push({k, n, ms: Math.round(ms), ...(extra || {})}); }
 function perfFlush(){
-  if (!(PERFQ.length || USEQ.length) || typeof S === "undefined" || !S) return;
+  if (typeof S === "undefined" || !S) return;
+  uiFlush();
+  if (!(PERFQ.length || USEQ.length)) return;
   const to = devMachine() || (S.hub ? null : S.me);
   if (!to && S.hub) { PERFQ.length = 0; USEQ.length = 0; return; }
   const items = PERFQ.splice(0), uses = USEQ.splice(0);
@@ -4576,6 +4578,55 @@ function useView(){                       // 当前页面算哪个功能；同�
   useLast = k; useMark(f);
 }
 setInterval(perfFlush, 30000);
+// 主线程耗时（#787）：重画列表、消息区、任务面板、处理推送各花多久，和浏览器报的长任务（一次连续占用超过 50 毫秒）。
+// 攒着每 30 秒随性能数据报一次汇总：次数 c、合计 sum、最长一次 ms、当时几个对话在干活 w。页面在后台时浏览器会降频，不记
+const UI = {sum: new Map(), spans: [], depth: 0};
+function uiAdd(k, n, ms){
+  const key = k + "|" + n, s = UI.sum.get(key) || {k, n, c: 0, sum: 0, ms: 0};
+  s.c++; s.sum += ms; if (ms > s.ms) s.ms = ms;
+  UI.sum.set(key, s);
+}
+function uiTimed(n, fn){
+  return function(){
+    const t0 = performance.now(); UI.depth++;
+    try { return fn.apply(this, arguments); }
+    finally {
+      const t1 = performance.now(), top = !--UI.depth;
+      if (!document.hidden) {
+        uiAdd("ui", n, t1 - t0);
+        if (top && t1 - t0 >= 20) { UI.spans.push({n, t0, t1}); if (UI.spans.length > 40) UI.spans.shift(); }   // 最外层的留着给长任务归类
+      }
+    }
+  };
+}
+function uiLong(entries){
+  if (document.hidden) return;
+  for (const e of entries) {
+    const end = e.startTime + e.duration;
+    let best = null, most = 0;
+    for (const s of UI.spans) { const o = Math.min(end, s.t1) - Math.max(e.startTime, s.t0); if (o > most) { most = o; best = s; } }
+    uiAdd("long", "长任务 · " + (best && most >= e.duration / 2 ? best.n : "其他"), e.duration);
+  }
+}
+function uiFlush(){
+  let embed = false; try { embed = EMBED; } catch {}
+  const w = (S.chats || []).filter(c => c.busy).length;
+  for (const s of UI.sum.values()) if (s.sum >= 50) perfMark(s.k, s.n + (embed ? " · 嵌入页" : ""), s.ms, {c: s.c, sum: Math.round(s.sum), w});
+  UI.sum.clear();
+  try { performance.clearResourceTimings(); } catch {}   // 记满了就不再记新请求，慢请求的排队时间会取不到
+}
+try { new PerformanceObserver(list => uiLong(list.getEntries())).observe({type: "longtask", buffered: true}); } catch {}
+const uiParse = uiTimed("解析返回内容", raw => { try { return JSON.parse(raw); } catch { return {}; } });
+// 函数声明会提升，这里换成带计时的；之后页面里调用的就是它们
+afterState = uiTimed("整体状态回来后重画", afterState);
+renderList = uiTimed("重画对话列表", renderList);
+drawAttention = uiTimed("重画待处理角标", drawAttention);
+drawThread = uiTimed("重画消息区", drawThread);
+renderBoard = uiTimed("重画任务面板", renderBoard);
+onEvent = uiTimed("处理推送", onEvent);
+function queuedMs(path){              // 这个请求发出去之前在浏览器里排了多久（连接占满、主线程在忙）
+  try { const e = performance.getEntriesByName(new URL(path, location.href).href).pop(); return e && e.requestStart ? Math.round(e.requestStart - e.startTime) : undefined; } catch {}
+}
 const serverMs = r => { const m = /dur=([\d.]+)/.exec(r.headers.get("Server-Timing") || ""); return m ? +m[1] : undefined; };
 // 应用里嵌的：init 给了本机登记时拿到的应用凭据（key）就带上，请求按这个应用处理（#724）
 function appKeyHeader(){ const k = EMBED_APP && typeof APP !== "undefined" && APP.init && APP.init.key; return k ? {"X-CCIM-App": String(k)} : {}; }
@@ -4585,10 +4636,11 @@ async function api0(path, body, machine, again){
                                headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to), ...appKeyHeader()},
                                body: body === undefined ? undefined : JSON.stringify(body)});
   const took = performance.now() - t0;
-  if (took >= PERF_SLOW && path !== "/api/perf")
+  const raw = await r.text().catch(() => "");
+  if (took >= PERF_SLOW && path !== "/api/perf")   // 浏览器要等内容收完才有这个请求的排队时间，所以放在读完之后记
     perfMark("api", `${body === undefined ? "GET" : "POST"} ${path.split("?")[0]}`, took,
-             {server: serverMs(r), ctx: {status: r.status, to: to ? ((machineOf(to) || {}).name || to) : "", hub: S && S.hub ? 1 : 0}});
-  const d = await r.json().catch(() => ({}));
+             {server: serverMs(r), ctx: {status: r.status, to: to ? ((machineOf(to) || {}).name || to) : "", hub: S && S.hub ? 1 : 0, queue: queuedMs(path)}});
+  const d = uiParse(raw);
   if (r.status === 401 && EMBED_APP && path !== "/auth/app" && !again && await appRelogin()) return api0(path, body, machine, true);   // 应用里：拿应用的令牌重新换登录（#616）
   if (r.status === 401 && S.hub && !EMBED_APP) { location.reload(); throw new Error(d.error || "登录过期了"); }   // 服务器上：登录过期回到登录页
   // 别的电脑还没升级到有这个接口的版本（#74）

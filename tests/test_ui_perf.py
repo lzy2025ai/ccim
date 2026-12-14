@@ -1,0 +1,45 @@
+"""网页主线程耗时（#787）：各类重画的次数和合计、长任务按当时在做什么归类、后台页面不记。"""
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+
+@unittest.skipUnless(shutil.which("node"), "需要 Node.js")
+class UIPerfTests(unittest.TestCase):
+    def test_spans_and_longtasks(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        i = html.index("const UI = {")
+        source = html[i:html.index("try { new PerformanceObserver", i)]
+        script = r"""
+const assert = require("node:assert/strict");
+let now = 0;
+const performance = {now: () => now, clearResourceTimings(){}}, document = {hidden: false};
+const marks = [], perfMark = (k, n, ms, extra) => marks.push({k, n, ms, ...extra});
+const S = {chats: [{busy: true}, {busy: false}, {busy: true}]}, EMBED = false;
+const list = uiTimed("重画对话列表", () => { now += 30; });
+const after = uiTimed("整体状态回来后重画", () => { now += 10; list(); now += 40; return 7; });
+assert.equal(after(), 7);                       // 0–80：外层 80，里面的列表 30
+now = 200; list();                              // 200–230：单独重画一次
+uiLong([{startTime: 0, duration: 82}, {startTime: 198, duration: 60}, {startTime: 500, duration: 70}]);
+document.hidden = true; list();                 // 后台页面不记
+uiLong([{startTime: 600, duration: 90}]);
+document.hidden = false;
+assert.throws(uiTimed("出错的", () => { now += 5; throw new Error("x"); }));
+assert.equal(UI.depth, 0);
+uiFlush();
+const got = Object.fromEntries(marks.map(m => [m.k + "|" + m.n, m]));
+assert.deepEqual(Object.keys(got).sort(), ["long|长任务 · 其他", "long|长任务 · 整体状态回来后重画", "long|长任务 · 重画对话列表",
+                                           "ui|整体状态回来后重画", "ui|重画对话列表"]);
+assert.deepEqual([got["ui|重画对话列表"].c, got["ui|重画对话列表"].sum, got["ui|重画对话列表"].ms, got["ui|重画对话列表"].w], [2, 60, 30, 2]);
+assert.deepEqual([got["ui|整体状态回来后重画"].c, got["ui|整体状态回来后重画"].sum], [1, 80]);
+assert.equal(got["long|长任务 · 其他"].ms, 70);
+assert.equal(UI.sum.size, 0);                   // 报过就清掉；合计不到 50 毫秒的（出错的那次）不报
+uiFlush();
+assert.equal(marks.length, 5);
+"""
+        subprocess.run(["node", "-e", source + script], check=True, timeout=10)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -89,6 +89,15 @@ class PerfTests(unittest.TestCase):
         row, = self.rows()
         self.assertEqual((row["k"], row["n"], row["ms"]), ("web.nav", "菜单 · 定时", 183))
 
+    def test_ui_summary(self):
+        perf.web([{"k": "ui", "n": "重画消息区", "ms": 84, "c": 12, "sum": 431, "w": 2},
+                  {"k": "long", "n": "长任务 · 其他", "ms": 120, "c": True, "sum": "x"}])
+        a, b = self.rows()
+        self.assertEqual((a["k"], a["ms"], a["c"], a["sum"], a["w"]), ("web.ui", 84, 12, 431, 2))
+        self.assertEqual(b["k"], "web.long")
+        self.assertNotIn("c", b)
+        self.assertNotIn("sum", b)
+
     def test_rotation(self):
         with patch.object(perf, "MAX_BYTES", 200):
             for i in range(40):

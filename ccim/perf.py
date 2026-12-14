@@ -14,7 +14,7 @@ log = logging.getLogger("ccim.perf")
 SLOW = 1.0                      # 秒：超过就算慢，抓现场
 STACK_AT = (1.0, 3.0, 10.0)     # 还没做完时，到这几个时间点各抓一次调用栈
 MAX_BYTES, KEEP = 5 << 20, 3    # 每份 5MB，留 3 份（当前 + 2 份旧的）
-WEB_KINDS = {"load", "state", "chat", "api", "nav"}   # 网页报回来的几种
+WEB_KINDS = {"load", "state", "chat", "api", "nav", "ui", "long"}   # 网页报回来的几种
 
 _lock = threading.Lock()
 _flight = {}                    # 进行中的请求：编号 → {name, start, thread, stacks}
@@ -213,6 +213,9 @@ def web(items, machine=None):
         rec = {"at": now, "k": "web." + x["k"], "n": _short(str(x.get("n") or ""), 120), "ms": round(ms, 1)}
         if isinstance(x.get("server"), (int, float)):
             rec["server"] = round(float(x["server"]), 1)
+        for k in ("c", "sum", "w"):               # 主线程耗时的汇总（#787）：次数、合计、当时几个对话在干活
+            if isinstance(x.get(k), (int, float)) and not isinstance(x[k], bool) and 0 <= x[k] < 1e9:
+                rec[k] = round(float(x[k]), 1)
         if ms >= SLOW * 1000:
             rec["id"] = uuid.uuid4().hex[:8]
             if isinstance(x.get("ctx"), dict):

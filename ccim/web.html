@@ -4000,12 +4000,15 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .gmem+.gmem::before{content:"";position:absolute;left:46px;right:0;top:0;border-top:1px solid var(--line)}
 .gmem>.seal,.gmem>.pav{width:36px;height:36px;border-radius:12px;flex:none}
 .gmem .title{font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
-.gmem .sub{font-size:12px;margin-top:2px;display:flex;align-items:center;gap:8px;font-weight:500}
+.gmem .sub{font-size:12px;margin-top:2px;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-weight:500}
+.gmem .sub>*{white-space:nowrap;flex:none}
+.gmem .sub .ctx-mini{margin-left:0}
 .owner{font-size:11px;font-weight:700;padding:0 7px;line-height:18px;border-radius:6px;background:var(--yellow);color:var(--ink);flex:none}
 .gmem .danger-link{font-size:12px;font-weight:700;color:var(--bad);text-decoration:none;border-radius:999px;padding:3px 10px;opacity:0;transition:opacity .15s}
 .gmem:hover .danger-link,.gmem .danger-link:focus-visible{opacity:1}
 .gmem .danger-link:hover{background:#FFE3DD}
 @media (hover:none){.gmem .danger-link{opacity:1}}
+@media (hover:hover){.gmem .danger-link{position:absolute;right:0;top:50%;transform:translateY(-50%);background:var(--panel)}}   /* 平时不占宽度，底下一行才不被挤 */
 /* 深色主题（#768）：面板跟着换深色底，字才看得清 */
 html.ws-dark .gpanel,html.pk-dark .gpanel{background:var(--paper)}
 html.ws-dark .gp-sec,html.pk-dark .gp-sec{background:var(--sunk);box-shadow:none}
@@ -6623,7 +6626,7 @@ function groupPanel(c){
   const home = ctxMachine || S.me;
   const row = (aid, main) => { const x = agentOf(aid) || {name: "已删除的 Agent", base: "claude"};
     return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title">${esc(x.name)} ${main ? `<span class="owner">主 Agent</span>` : whereTag(aid, home)}</span>
-      <span class="sub">${baseName(x.base || "claude")}${x.busy ? "，正在干活" : ""}${memRing(main ? c.ctx : (c.member_ctx || {})[aid])}</span></span>
+      <span class="sub">${baseName(x.base || "claude")}${x.busy ? `<span class="dlive"><i></i>干活中</span>` : ""}${memRing(main ? c.ctx : (c.member_ctx || {})[aid])}</span></span>
       ${main || notCreator() ? "" : `<button class="link danger-link" onclick="removeMember(${q(aid)})">移出</button>`}</div>`; };
   const boss = !notCreator();
   const person = (p, tag) => `<div class="gmem">${personAv(p.name)}<span class="t"><span class="title">${esc(p.name)}${pv && p.id === pv.me ? "（我）" : ""} ${tag}</span></span>

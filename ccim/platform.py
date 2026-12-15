@@ -2866,6 +2866,12 @@ class Platform:
         """整体状态里的对话：「对话」列表里最近 CHAT_PAGE 条（不含归档）、常驻的（和 Agent 的对话也算）、它们分叉前的原对话
         （分叉出来的挂在它下面）。另外给列表里更早的、已归档的各有多少，和翻下一页从哪开始。"""
         settings = settings or self.ViewSettings()
+        picked, summaries, more, subs = self._head(acct, settings)
+        rows = [self._row(t, settings, summaries.get(t[1])) for t in picked]
+        return rows + [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs], more
+
+    def _head(self, acct, settings):
+        """chat_head 挑中的：(顶层对话 [t…], 它们的摘要, 分页计数, 直接聊的子对话 [(编号, 记录, 摘要)…])。只挑不生成行。"""
         tops = self._tops(share.chat_filter(self, acct), settings)
         joined = self._joined(acct)
         listed = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
@@ -2883,10 +2889,9 @@ class Platform:
         more = {"older": sum(1 for t in live[CHAT_PAGE:] if t[1] not in keep),
                 "archived": sum(1 for t in listed if self._archived(t) and t[1] not in keep),
                 "next": _cursor(live[CHAT_PAGE - 1]) if len(live) > CHAT_PAGE else None}
-        rows = [self._row(t, settings, summaries.get(t[1])) for t in tops if t[1] in keep]
-        return rows + self._direct_subs(share.chat_filter(self, acct), settings), more
+        return [t for t in tops if t[1] in keep], summaries, more, self._direct_subs(share.chat_filter(self, acct))
 
-    def _direct_subs(self, ok, settings=None):
+    def _direct_subs(self, ok):
         """群成员的子对话里直接聊的那一轮（#417）：在干活、等批准、答完没看的也带在整体状态里，任务面板和角标算它。
         子对话不进「对话」列表（网页按 mention_of 认）。"""
         out = []
@@ -2895,8 +2900,19 @@ class Platform:
                 continue
             summ = board_mod.summary(self.channel.logs, cid)
             if board_mod.board_kind(self.channel.logs, cid, m, summ) == "direct" and (m.get("busy") or self._stall(cid) or board_mod.attention(m, summ)):
-                out.append(self.chat_view(cid, m=m, summ=summ, settings=settings))
+                out.append((cid, m, summ))
         return out
+
+    def chat_head_diff(self, have, acct=None):
+        """网页手上这台电脑的对话行（have：编号）和现在整体状态里该带的差多少（#789）：要补上的行 enter、要拿掉的编号 leave、
+        分页计数 more。标完成、置顶、删除之后网页据此就地改列表，不用整份重取；只给缺的生成行。"""
+        have = {x for x in have if isinstance(x, str)}
+        settings = self.ViewSettings()
+        picked, summaries, more, subs = self._head(acct, settings)
+        now = {t[1] for t in picked} | {cid for cid, _, _ in subs}
+        enter = [self._row(t, settings, summaries.get(t[1])) for t in picked if t[1] not in have]
+        enter += [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs if cid not in have]
+        return {"enter": share.mark_people(self, enter, acct), "leave": sorted(have - now), "more": more}
 
     def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
         out = self._chat_page(acct, before, archived, q, groups, app)
@@ -4044,8 +4060,9 @@ def _handler(pf):
                 "/api/agent/skill": lambda: skills_mod.agent_detail(_agent(q.get("id")), q.get("group", ""), q.get("name", "")),
                 "/api/agent/skill/file": lambda: skills_mod.agent_read(_agent(q.get("id")), q.get("group", ""), q.get("name", ""), q.get("path", "")),
                 "/api/skills/manifest": lambda: skills_mod.manifest(),
-                "/api/chats": lambda: pf.chat_page(acct, q.get("before") or None, q.get("archived") == "1", (q.get("q") or "").strip(),
-                                                   q.get("groups") == "1", (q.get("app") or "").strip()),
+                "/api/chats": lambda: head_diff(pf, acct, q.get("have")) if q.get("head") == "1" else
+                    pf.chat_page(acct, q.get("before") or None, q.get("archived") == "1", (q.get("q") or "").strip(),
+                                 q.get("groups") == "1", (q.get("app") or "").strip()),
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
                 "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),
@@ -4176,9 +4193,10 @@ def _handler(pf):
                 "/api/chat/skip": lambda: {"skipped": pf.run(pf.skip_step(b("id")))},
                 "/api/chat/action": lambda: pf.run(pf.action(b("id"), b("mid"), b("value"))),
                 "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"))),
-                "/api/chat/delete": lambda: pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
-                    else pf.run(pf.delete_chat(b("id"))),
-                "/api/chat/mark": lambda: pf.call(pf.mark_chat, b("id"), b("changes")),
+                # 带了 have（网页手上的对话编号）就连列表首页的变化一起回，网页不用再整份取（#789）
+                "/api/chat/delete": lambda: with_head(pf, acct, b("have"), pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
+                                                      else pf.run(pf.delete_chat(b("id")))),
+                "/api/chat/mark": lambda: with_head(pf, acct, b("have"), pf.call(pf.mark_chat, b("id"), b("changes"))),
                 "/api/kb/lib/save": lambda: kb_write(pf, kb_mod.save_lib, b("id"), b("name"), b("desc") or "", b("color"), acct),
                 "/api/kb/lib/delete": lambda: kb_write(pf, kb_mod.delete_lib, b("id")),
                 "/api/kb/entry/save": lambda: kb_write(pf, kb_mod.save_entry, b("lib"), b("id"), b("title"), b("content"), b("source")),
@@ -4195,7 +4213,7 @@ def _handler(pf):
                 "/api/agent/skill/share": lambda: skill_write(pf, lambda: {"names": skills_mod.agent_share(_agent(b("id")), b("group"), b("name"),
                                                                                                            pf.peers.me.get("name") or "")}),
                 "/api/skills/export": lambda: skills_mod.export(b("keys")),
-                "/api/chat/seen": lambda: pf.call(pf.people_seen, b("id"), acct),
+                "/api/chat/seen": lambda: seen_row(pf, b("id"), acct),
                 "/api/chat/people": lambda: pf.run(pf.set_people(b("id"), people.me(acct), add=b("add") or [], remove=b("remove") or [])),
                 "/api/chat/join": lambda: pf.run(pf.set_people(b("id"), people.me(acct), join=bool(b("accept")))),
                 "/api/chat/dismiss": lambda: pf.call(pf.dismiss, b("id")),
@@ -4771,6 +4789,38 @@ def agent_recent(pf, aid, acct=None, n=5, at=None):
             r.update(member=True, title=r["title"] if (chats.get(cid) or {}).get("title_set") else r["group"]["title"], here=x == at)
         rows.append(r)
     return {"rows": rows, "total": len(picks)}
+
+
+HAVE_MAX = 5000
+
+
+def head_diff(pf, acct, have):
+    """have：编号列表，或它的 JSON（GET 参数）。在请求线程的快照里算，不占主循环。"""
+    if isinstance(have, str):
+        try:
+            have = json.loads(have)
+        except ValueError:
+            have = None
+    if not isinstance(have, list) or len(have) > HAVE_MAX:
+        raise Problem("参数不对。")
+    with registry.snapshot(), perf.part("head"):
+        return pf.chat_head_diff(have, acct)
+
+
+def with_head(pf, acct, have, out):
+    """改列表的操作做完后（out 是它的结果），网页带了 have 就把列表首页的变化放进 head。"""
+    if not isinstance(have, list):
+        return out
+    return dict(out or {}, head=head_diff(pf, acct, have))
+
+
+def seen_row(pf, cid, acct):
+    """标已读，返回改后的那一行（#789）：未读、待处理标记按这个人自己看到哪算。行在请求线程里取，不占主循环。"""
+    pf.call(pf.people_seen, cid, acct)
+    with registry.snapshot():
+        if not isinstance(cid, str) or cid not in pf.chats():
+            return {}
+        return share.mark_people(pf, [pf.chat_view(cid)], acct)[0]
 
 
 def _json_response(view):

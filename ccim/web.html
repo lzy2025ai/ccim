@@ -7082,7 +7082,9 @@ async function saveChatMark(c, changes, redrawHistory){
     else { renderList(); drawAttention(); }
   };
   markVersion++;
-  const request = api("/api/chat/mark", {id, changes}, machine);
+  // 完成、置顶会让列表首页有进有出：带上手上的编号，响应里就有要补的行和新的分页计数，不用整份重取（#789）
+  const mid = machine || S.me, moves = !redrawHistory && ("pin" in edit || "archived" in edit);
+  const request = api("/api/chat/mark", moves ? {id, changes, have: headHave(mid)} : {id, changes}, machine);
   marking.set(id, request);
   let saved;
   try {
@@ -7098,8 +7100,8 @@ async function saveChatMark(c, changes, redrawHistory){
   } finally {
     marking.delete(id);
     markVersion++;
-    // 改名有完整回包，应用历史也有自己的列表。分页边界变化、遇到旧查询或失败才补取。
-    if (!saved || stateReq || (!redrawHistory && ("pin" in edit || "archived" in edit || !saved.title))) syncLists = true;
+    // 改名有完整回包，应用历史也有自己的列表。失败、遇到保存前发出的旧查询、对面没带回首页变化（旧版本）才补取。
+    if (!saved || stateReq || (!redrawHistory && !saved.head && ("pin" in edit || "archived" in edit || !saved.title))) syncLists = true;
     if (!marking.size && syncLists) refreshSoon(true);
   }
   // 服务端会规范标题并给置顶排序号。外部对话仅返回 {}，留待下次同步。
@@ -7109,7 +7111,13 @@ async function saveChatMark(c, changes, redrawHistory){
       row[key] = saved[key]; changed = true;
     }
   }
-  if (!redrawHistory && "archived" in edit && !c.agent && !c.mention_of) {
+  if (!redrawHistory && applyHead(mid, saved.head)) {
+    // 首页和分页计数已经是保存后的：这一行不在首页了，就看它该在的那一页翻开过没有
+    if (!c.agent && !c.mention_of && !S.chats.some(r => r.id === id)) {
+      if (c.archived ? MORE.archLoaded : mid in (MORE.next || {})) MORE.rows[id] = c; else delete MORE.rows[id];
+    }
+    changed = true;
+  } else if (!redrawHistory && "archived" in edit && !c.agent && !c.mention_of) {
     // 未翻开已完成页时，下一份状态会带上未加载的总数，同一行不能再留在旧分页里。
     if (c.archived && !MORE.archLoaded) {
       if (MORE.rows[id] && !S.chats.some(r => r.id === id)) S.chats.push(c);
@@ -7121,6 +7129,33 @@ async function saveChatMark(c, changes, redrawHistory){
     toast("已标为完成");
     if (!redrawHistory && SP.chats.has(id)) api("/api/space/todo/chat", {chat: id, on: false}, spM()).then(() => spaceLoad()).catch(() => {});   // 名下的待办一起勾掉（#554）
   }
+}
+// 列表首页的变化（#789）：标完成、置顶、删除时把手上这台电脑的对话编号带给后台，它回 {enter 要补的行, leave 要拿掉的编号, more 分页计数}
+const headHave = mid => S.chats.filter(c => (c.machine || S.me) === mid).map(c => c.id);
+function applyHead(mid, head){
+  if (!head || !Array.isArray(head.enter) || !Array.isArray(head.leave)) return false;
+  const info = (S.machine_info || {})[mid], gone = new Set(head.leave), here = c => (c.machine || S.me) === mid;
+  if (info && head.more) info.chat_more = head.more;
+  for (const c of S.chats) {
+    if (!gone.has(c.id) || !here(c)) continue;
+    MORE.known[c.id] = c;                 // 开着的对话还要按编号找到它
+    // 它该在的那一页（已完成、更早的）翻开过就留在那一页，没翻开的算在分页计数里
+    if (!c.agent && !c.mention_of && (c.archived ? MORE.archLoaded : mid in (MORE.next || {}))) MORE.rows[c.id] = c;
+  }
+  if (gone.size) S.chats = S.chats.filter(c => !gone.has(c.id) || !here(c));
+  for (const r of head.enter) {
+    const old = S.chats.find(c => c.id === r.id);
+    if (old) Object.assign(old, r); else S.chats.push({...r, machine: mid});
+    delete MORE.rows[r.id];
+  }
+  return true;
+}
+async function syncHead(mid){            // 一次改了好几条（任务面板批量标完成）之后对一次；对面是旧版本就整份取
+  try {
+    const head = await api0(`/api/chats?head=1&have=${encodeURIComponent(JSON.stringify(headHave(mid)))}`, undefined, mid);
+    if (applyHead(mid, head)) return;
+  } catch {}
+  syncLists = true;
 }
 async function markChat(id, changes){
   const c = rowOf(id);
@@ -7153,7 +7188,13 @@ async function moveChat(id, d){
   if (pa === pb) { pa = pb + d * 0.001; }
   await act(() => api("/api/chat/mark", {id: a.id, changes: {pin: pa}}, machineOfChat(a)));
   await act(() => api("/api/chat/mark", {id: o.id, changes: {pin: pb}}, machineOfChat(o)));
-  await refreshLists();
+  // 两条都还在置顶里，只是换了位置：就地改排序号，不用整份重取（#789）
+  markVersion++;
+  for (const r of [a, o, ...S.chats, ...Object.values(MORE.rows), ...Object.values(MORE.known), ...(agentSide?.chats || [])]) {
+    if (r.id === a.id) r.pin = pa; else if (r.id === o.id) r.pin = pb;
+  }
+  renderList();
+  if (stateReq) refreshSoon(true);     // 保存前发出的旧查询会被丢掉，补一次
 }
 function renameChat(id){
   const c = rowOf(id);
@@ -7187,8 +7228,9 @@ async function deleteChat(id){
     });
     if (!ok) return;
   } else if (!await confirmBox("删除这个对话？", ext ? `在${c.source || "原来的地方"}还能找到它。` : "对话记录会删掉，工作目录里的文件不受影响。", "删除")) return;
-  await act(() => ext && !(term && withTerm) ? api("/api/chat/mark", {id, changes: {hidden: true}}, machineOfChat(c))
-    : api("/api/chat/delete", {id}, machineOfChat(c)), "已删除");
+  const mid = machineOfChat(c) || S.me, have = headHave(mid);
+  const res = await act(() => ext && !(term && withTerm) ? api("/api/chat/mark", {id, changes: {hidden: true}, have}, machineOfChat(c))
+    : api("/api/chat/delete", {id, have}, machineOfChat(c)), "已删除");
   forgetChat(id);
   // 删除仍要等用户确认和服务端成功。清掉分页里的副本，否则整体状态刷新后仍能看到旧行。
   markVersion++;
@@ -7205,7 +7247,9 @@ async function deleteChat(id){
     const back = current.view === "agents" ? `#/agents/${encodeURIComponent(current.id)}` : "#/chats";
     detail = null; location.hash = back;
   }
-  renderList(); drawAttention(); refreshSoon(true);
+  // 后面那条补进首页、分页计数都在响应里（#789）；对面是旧版本，或保存前有查询在路上，才整份取
+  if (!applyHead(mid, res && res.head) || stateReq) refreshSoon(true);
+  renderList(); drawAttention();
 }
 // ---- 管理员权限：看命令、输密码 ----
 function secretHtml(r){
@@ -8398,7 +8442,14 @@ async function markSeen(id, force){
   const c = chatById(id);
   if (c && !c.attention && !c.unread && !force) return;
   if (c) { if (c.attention !== "ask") c.attention = null; c.unread = false; drawAttention(); }
-  try { await api("/api/chat/seen", {id}, ownerOf(id) || ctxMachine); } catch {}
+  try {
+    const r = await api("/api/chat/seen", {id}, ownerOf(id) || ctxMachine);
+    const now = chatById(id);          // 后台回了改后的那一行（#789）：未读、待处理以它为准
+    if (now && r && r.id === id && (now.attention !== r.attention || !!now.unread !== !!r.unread)) {
+      now.attention = r.attention; now.unread = r.unread; drawAttention();
+      if (current.view === "board") renderBoard(true);
+    }
+  } catch {}
 }
 
 let boardStats = null, boardStatsAt = 0, BSEL = null;     // BSEL：「等你处理」多选时选中的对话编号
@@ -8610,7 +8661,10 @@ async function finishOpen(ids){       // 标为已完成：离开「等你处理
   const bad = rows.length - ok.length;
   toast(bad ? `${ok.length} 个标好了，${bad} 个没标上：${res.find(x => x.status === "rejected").reason.message}` : ok.length > 1 ? `${ok.length} 个已标为完成` : "已标为完成");
   drawAttention(); renderBoard(true);
-  refreshLists().catch(() => {});
+  // 每台电脑对一次列表首页（#789）：补进来的行、分页计数就地改；对面是旧版本才整份取
+  await Promise.all([...new Set(ok.map(c => machineOfChat(c) || S.me))].map(syncHead));
+  renderList();
+  if (syncLists || stateReq) refreshSoon(true);
 }
 function openBoardReply(id){
   if (!boardReply || boardReply.id !== id) boardReply = {id, text: ""};

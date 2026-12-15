@@ -198,8 +198,91 @@ class ChatPageTests(unittest.TestCase):
         with patch.object(registry, "_json", count):
             code, _, _ = peers.local_request(pf, "POST", "/api/chat/seen", b'{"id":"w-001"}')
         self.assertEqual(code, 200)
-        self.assertEqual(len(reads), 2)
-        self.assertNotEqual(*reads)
+        # 写之前权限检查和主循环各读一次；写完后请求线程再读一次，取改后的那一行（#789）
+        self.assertEqual(len(reads), 3)
+        self.assertNotEqual(reads[0], reads[1])
+        self.assertEqual(reads[0], reads[2])
+
+    def serve(self):
+        server = self.pf.serve()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def call(self, method, path, body=None):
+        from ccim import peers
+        code, _, data = peers.local_request(self.pf, method, path, json.dumps(body).encode() if body is not None else b"")
+        return code, json.loads(data or b"{}")
+
+    def test_mark_returns_head_changes(self):
+        """标完成、置顶之后（#789）：响应里带列表首页谁进谁出和分页计数，网页不用整份重取。"""
+        pf = self.pf
+        self.serve()
+        have = [r["id"] for r in pf.chat_head()[0]]
+
+        def apply(head):
+            nonlocal have
+            self.assertFalse(set(r["id"] for r in head["enter"]) & set(have))
+            self.assertTrue(set(head["leave"]) <= set(have))
+            have = [i for i in have if i not in head["leave"]] + [r["id"] for r in head["enter"]]
+            rows, more = pf.chat_head()
+            self.assertEqual(set(have), {r["id"] for r in rows})      # 和整份重取的结果一样
+            self.assertEqual(head["more"], more)
+
+        code, r = self.call("POST", "/api/chat/mark", {"id": "w-000", "changes": {"archived": True, "pin": None}, "have": have})
+        self.assertEqual((code, r["id"], r["archived"]), (200, "w-000", True))
+        self.assertEqual(r["head"]["leave"], ["w-000"])
+        self.assertEqual(len(r["head"]["enter"]), 1)                   # 下一条补进首页，带完整的行
+        self.assertEqual(r["head"]["enter"][0]["title"], pf.chat_view(r["head"]["enter"][0]["id"])["title"])
+        apply(r["head"])
+        code, r = self.call("POST", "/api/chat/mark", {"id": "w-000", "changes": {"archived": None}, "have": have})
+        self.assertEqual([x["id"] for x in r["head"]["enter"]], ["w-000"])
+        self.assertEqual(len(r["head"]["leave"]), 1)
+        apply(r["head"])
+        code, r = self.call("POST", "/api/chat/mark", {"id": "w-110", "changes": {"pin": True}, "have": have})   # 很早的对话置顶：进首页
+        self.assertEqual(([x["id"] for x in r["head"]["enter"]], r["head"]["leave"]), (["w-110"], []))
+        apply(r["head"])
+        code, r = self.call("POST", "/api/chat/mark", {"id": "w-110", "changes": {"pin": None}, "have": have})
+        self.assertEqual((r["head"]["enter"], r["head"]["leave"]), ([], ["w-110"]))
+        apply(r["head"])
+        code, r = self.call("POST", "/api/chat/mark", {"id": "w-001", "changes": {"title": "改个名"}})   # 没带 have：照旧只回这一行
+        self.assertEqual((code, r["title"]), (200, "改个名"))
+        self.assertNotIn("head", r)
+
+    def test_delete_and_head_sync(self):
+        pf = self.pf
+        self.serve()
+        have = [r["id"] for r in pf.chat_head()[0]]
+        code, r = self.call("POST", "/api/chat/delete", {"id": "w-001", "have": have})
+        self.assertEqual((code, r["head"]["leave"]), (200, ["w-001"]))
+        self.assertEqual(len(r["head"]["enter"]), 1)
+        now = {x["id"] for x in pf.chat_head()[0]}
+        self.assertEqual((set(have) - {"w-001"}) | {r["head"]["enter"][0]["id"]}, now)
+        # 批量操作之后单独对一次（任务面板一次标完成好几个）：手上的和现在的一样就是空的
+        from urllib.parse import quote
+        code, r = self.call("GET", "/api/chats?head=1&have=" + quote(json.dumps(sorted(now))))
+        self.assertEqual((code, r["enter"], r["leave"]), (200, [], []))
+        code, r = self.call("GET", "/api/chats?head=1&have=" + quote(json.dumps(["w-000", "gone", 7])))
+        self.assertEqual((r["leave"], {x["id"] for x in r["enter"]}), (["gone"], now - {"w-000"}))
+        self.assertEqual(self.call("GET", "/api/chats?head=1&have=oops")[0], 400)
+        self.assertEqual(self.call("GET", "/api/chats?head=1")[0], 400)
+
+    def test_head_diff_only_own(self):
+        d = self.pf.chat_head_diff([], "a1")                          # 访客只拿到自己的
+        self.assertEqual([r["id"] for r in d["enter"]], ["w-300"])
+        d = self.pf.chat_head_diff(["w-300", "w-000"], "a1")
+        self.assertEqual((d["enter"], d["leave"]), ([], ["w-000"]))
+        self.assertNotIn("w-300", {r["id"] for r in self.pf.chat_head_diff([])["enter"]})
+
+    def test_seen_returns_row(self):
+        pf = self.pf
+        self.serve()
+        cid = "w-003"
+        pf.channel.logs.append(cid, {"type": "user", "text": "问题"})
+        pf.channel.logs.append(cid, {"type": "answer", "text": "回答", "state": "done"})
+        self.assertTrue(pf.chat_view(cid)["unread"])
+        code, r = self.call("POST", "/api/chat/seen", {"id": cid})
+        self.assertEqual((code, r["id"], r["unread"], r["attention"]), (200, cid, False, None))
+        self.assertEqual(self.call("POST", "/api/chat/seen", {"id": "nope"}), (200, {}))
 
     def test_chat_and_file_read_state_once_per_request(self):
         from ccim import peers, filesend

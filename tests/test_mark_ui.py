@@ -91,3 +91,109 @@ let S = {chats:[a,b,child]};
         run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout.strip(), "done")
+
+    def test_head_merge(self):
+        """标完成、置顶、删除、批量完成之后（#789）：按响应里带回的首页变化就地改列表，不再取整体状态；对面是旧版本才整份取。"""
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+
+        def block(start, end):
+            i = html.index(start)
+            return html[i:html.index(end, i)]
+
+        code = (block("let stateReq =", "function afterState()")
+                + block("function refreshSoon(", "// =================")
+                + block("async function saveChatMark(", "async function chatTodo(")
+                + block("async function refreshLists(", "function renameChat(")
+                + block("async function finishOpen(", "function openBoardReply("))
+        script = r"""
+const assert = require("node:assert/strict");
+const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"};
+const detail = null, agentSide = null, EMBED_IN = false;
+let boardStats = null, boardReply = null, BSEL = null, draws = 0;
+const messages = [], calls = [], timers = new Set();
+const renderList = () => { draws++; }, afterState = renderList, renderBoard = noop;
+const drawAttention = noop, closePop = noop, toast = s => messages.push(s), snapSoon = noop, perfMark = noop;
+const act = fn => fn(), withOpen = () => S.chats, listRows = () => S.chats;
+const machineOfChat = c => c.machine, rowOf = id => S.chats.find(c => c.id === id) || MORE.rows[id];
+const send = (path, body, machine) => new Promise((resolve, reject) => calls.push({path, body, machine, resolve, reject}));
+const api = send, api0 = send;
+const setTimeout = fn => {timers.add(fn); return fn}, clearTimeout = fn => timers.delete(fn);
+const MORE = {rows:{}, known:{}, next:{}, archLoaded:false};
+let STALE = null, refreshTimer = null;
+const row = (id, extra) => ({id, machine:"m", title:id, ...extra});
+let S = {me:"m", chats:[row("a"), row("b"), row("p", {pin:-5}), row("q", {pin:-3}), {id:"far", machine:"n"}],
+         machine_info:{m:{chat_more:{older:3, archived:0, next:"cur"}}, n:{chat_more:{older:0, archived:0, next:null}}}};
+const ids = () => S.chats.map(c => c.id).sort().join();
+const quiet = () => { assert.equal(timers.size, 0); assert.ok(!calls.some(c => c.path === "/api/state")); };
+(async () => {
+  // 标完成：带上这台电脑手上的编号；响应里 a 出去、下一条 c 进来、计数更新。不取整体状态。
+  let p = markChat("a", {archived:true, pin:null});
+  assert.deepEqual(calls[0].body.have, ["a","b","p","q"]);           // 别的电脑上的不带
+  calls.shift().resolve({id:"a", archived:true, head:{enter:[{id:"c", title:"补进来的"}], leave:["a"], more:{older:2, archived:1, next:"cur2"}}});
+  await p;
+  assert.equal(ids(), "b,c,far,p,q");
+  assert.equal(S.chats.find(c => c.id === "c").machine, "m");
+  assert.deepEqual(S.machine_info.m.chat_more, {older:2, archived:1, next:"cur2"});
+  assert.ok(!MORE.rows.a && MORE.known.a.archived);                  // 已完成页没翻开：算在计数里，按编号还找得到
+  assert.equal(messages.at(-1), "已标为完成");
+  quiet();
+
+  // 已完成页翻开过：留在那一页里。取消完成：回到首页，挤出去的一条在更早的页翻开过时留在那一页。
+  MORE.archLoaded = true;
+  p = markChat("b", {archived:true, pin:null});
+  calls.shift().resolve({id:"b", archived:true, head:{enter:[], leave:["b"], more:{older:2, archived:2, next:"cur2"}}});
+  await p;
+  assert.equal(MORE.rows.b.archived, true);
+  MORE.next.m = "x";
+  p = markChat("b", {archived:null});
+  calls.shift().resolve({id:"b", head:{enter:[{id:"b", title:"b"}], leave:["c"], more:{older:3, archived:1, next:"cur3"}}});
+  await p;
+  assert.equal(ids(), "b,far,p,q");
+  assert.ok(!MORE.rows.b && MORE.rows.c);
+  quiet();
+
+  // 改名不带编号，也不取整体状态。
+  p = markChat("b", {title:"新名字"});
+  assert.ok(!("have" in calls[0].body));
+  calls.shift().resolve({id:"b", title:"新名字"}); await p;
+  quiet();
+
+  // 调整置顶顺序：就地换排序号。
+  p = moveChat("p", 1);
+  calls.shift().resolve({}); await Promise.resolve(); await Promise.resolve();
+  calls.shift().resolve({}); await p;
+  assert.deepEqual([rowOf("p").pin, rowOf("q").pin], [-3, -5]);
+  quiet();
+
+  // 任务面板批量标完成：每台电脑对一次首页。
+  p = finishOpen(["p", "q"]);
+  assert.deepEqual(calls.map(c => c.path), ["/api/chat/mark", "/api/chat/mark"]);
+  assert.ok(!calls.some(c => "have" in c.body));
+  calls.splice(0).forEach(c => c.resolve({}));
+  await new Promise(r => setImmediate(r));
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].path.startsWith("/api/chats?head=1&have=") && calls[0].machine === "m");
+  assert.deepEqual(JSON.parse(decodeURIComponent(calls[0].path.split("have=")[1])), ["p","q","b"]);
+  calls.shift().resolve({enter:[], leave:["p","q"], more:{older:3, archived:3, next:"cur3"}});
+  await p;
+  assert.equal(ids(), "b,far");
+  assert.equal(S.machine_info.m.chat_more.archived, 3);
+  quiet();
+
+  // 对面是旧版本（响应里没有首页变化）：照旧整份取一次。
+  p = markChat("b", {pin:true});
+  calls.shift().resolve({id:"b", pin:-9}); await p;
+  assert.equal(timers.size, 1);
+  timers.clear();
+  p = finishOpen(["b"]);
+  calls.shift().resolve({});
+  await new Promise(r => setImmediate(r));
+  calls.shift().resolve({rows:[], next:null});                       // 旧版本把它当成普通分页
+  await p;
+  assert.equal(timers.size, 1);
+  console.log("done");
+})().catch(e => { console.error(e); process.exitCode=1; });
+"""
+        run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.strip(), "done")

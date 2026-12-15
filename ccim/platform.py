@@ -663,7 +663,25 @@ class Store:
         self._activity = None
 
     def read(self):
-        return registry.read_state(self.home).get("chats") or {}
+        t0 = time.monotonic()
+        try:
+            return registry.read_state(self.home).get("chats") or {}
+        finally:
+            self._tally("读对话状态", t0)
+
+    @staticmethod
+    def _tally(what, t0):
+        """读、写一次对话状态文件花了多久（#799）：一千个对话时文件有七八百 KB，每改一个标记都整份读、整份写。
+        分主循环和请求线程记；快照里没重读的（不到 1 毫秒）不记。"""
+        ms = (time.monotonic() - t0) * 1000
+        if ms < 1:
+            return
+        try:
+            asyncio.get_running_loop()        # 只有正在主循环里跑的代码拿得到
+            where = "主循环 · "
+        except RuntimeError:
+            where = "请求线程 · "
+        perf.tally(where + what, ms)
 
     def activity(self):
         """整体状态只扫一遍网页对话。文件没换时复用每个 Agent 的最后活动和第一条忙碌进度。"""
@@ -688,10 +706,12 @@ class Store:
         return out
 
     def write(self, chats):
+        t0 = time.monotonic()
         for cid in self.deleted:
             chats.pop(cid, None)
         registry.write_state(self.home, chats=chats)
         self.ver += 1
+        self._tally("写对话状态", t0)
 
 
 class Problem(Exception):

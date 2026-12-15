@@ -164,6 +164,35 @@ class PerfTests(unittest.TestCase):
                 pass
         self.assertNotIn("w", self.rows()[-1])
 
+    def test_tally(self):
+        with patch.object(perf, "TALLY_EVERY", 0.2), patch.object(perf, "working", lambda: 2), \
+                patch.object(perf, "_tally_at", time.monotonic()), patch.dict(perf._tally, clear=True):
+            perf.tally("主循环 · 写对话状态", 30)
+            perf.tally("主循环 · 写对话状态", 50)
+            perf.tally("主循环 · 读对话状态", 20)
+            self.assertEqual(self.rows(), [])                # 还没到汇总的时候
+            time.sleep(0.25)
+            perf.tally("主循环 · 读对话状态", 10)
+            rows = {r["n"]: r for r in self.rows()}
+            self.assertEqual({k: rows["主循环 · 写对话状态"][k] for k in ("k", "ms", "c", "sum", "w")},
+                             {"k": "tally", "ms": 50, "c": 2, "sum": 80, "w": 2})
+            self.assertEqual((rows["主循环 · 读对话状态"]["c"], rows["主循环 · 读对话状态"]["sum"]), (2, 30))
+            perf.tally("x", 1)                               # 汇总过就清掉，重新攒
+            self.assertEqual(len(self.rows()), 2)
+
+    def test_store_tally_tells_loop_from_request_thread(self):
+        from ccim import platform
+        seen = []
+        store = platform.Store("/nowhere")
+        with patch.object(perf, "tally", lambda name, ms: seen.append(name)):
+            store._tally("读对话状态", time.monotonic() - 0.01)
+
+            async def on_loop():
+                store._tally("写对话状态", time.monotonic() - 0.01)
+            asyncio.run(on_loop())
+            store._tally("读对话状态", time.monotonic())       # 快照里没重读的：不到 1 毫秒，不记
+        self.assertEqual(seen, ["请求线程 · 读对话状态", "主循环 · 写对话状态"])
+
     def test_shared_wait(self):
         from ccim.peers import Shared
         shared, entered, release = Shared(), threading.Event(), threading.Event()

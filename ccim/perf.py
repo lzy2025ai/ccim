@@ -142,6 +142,34 @@ def current():
     return getattr(_now, "track", None)
 
 
+TALLY_EVERY = 30                # 秒：不在请求里的零碎耗时（主循环读写状态文件）攒这么久汇总成一条
+_tally = {}                     # 名字 → [次数, 合计毫秒, 最长一次]
+_tally_at = time.monotonic()
+
+
+def tally(name, ms):
+    """不属于哪个请求、又很零碎的耗时（#799）：攒着，每 TALLY_EVERY 秒每个名字写一条汇总
+    {k: "tally", n, ms: 最长一次, c: 次数, sum: 合计, w}。写文件在锁外做，调用的地方（主循环）不等磁盘以外的东西。"""
+    global _tally_at
+    out = None
+    with _lock:
+        t = _tally.setdefault(name, [0, 0.0, 0.0])
+        t[0] += 1
+        t[1] += ms
+        t[2] = max(t[2], ms)
+        now = time.monotonic()
+        if now - _tally_at >= TALLY_EVERY:
+            out, _tally_at = dict(_tally), now
+            _tally.clear()
+    if out:
+        w, at = _working(), round(time.time(), 3)
+        for n, (c, total, top) in out.items():
+            rec = {"at": at, "k": "tally", "n": n, "ms": round(top, 1), "c": c, "sum": round(total, 1)}
+            if w is not None:
+                rec["w"] = w
+            _write(rec)
+
+
 def _working():
     try:
         return working() if working else None

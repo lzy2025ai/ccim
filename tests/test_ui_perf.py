@@ -17,6 +17,8 @@ let now = 0;
 const performance = {now: () => now, clearResourceTimings(){}}, document = {hidden: false};
 const marks = [], perfMark = (k, n, ms, extra) => marks.push({k, n, ms, ...extra});
 const S = {chats: [{busy: true}, {busy: false}, {busy: true}]}, EMBED = false;
+uiLong([{startTime: 5, duration: 300}]);       // 页面还没启动完：单独一类
+UI.bootAt = 0; UI.sum.clear();
 const list = uiTimed("重画对话列表", () => { now += 30; });
 const after = uiTimed("整体状态回来后重画", () => { now += 10; list(); now += 40; return 7; });
 assert.equal(after(), 7);                       // 0–80：外层 80，里面的列表 30

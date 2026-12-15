@@ -1889,38 +1889,83 @@ html.embed .box .bar .opts{flex-wrap:wrap;overflow:visible;-webkit-mask-image:no
 @media (max-width:760px){.afeed{width:100vw;border-left:0}.afeed-btn .afeed-t{display:none}.afeed-btn{padding:5px 8px}}
 @media (max-width:1100px){.feed-top{bottom:88px}}   /* 贴在动态那一栏右边；窄了贴边时让开右下角的浮动按钮 */
 @media (max-width:760px){.feed-top{bottom:88px;right:16px}}
-/* ---------- 总台（#543，实验）：左边是嵌着的总台对话，右边是它手上的事；手机上右边一栏收成顶上三个数字 ---------- */
+/* ---------- 总台 ---------- */
 .exp-tag{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:#F4ECD3;color:#8A6A12;font-size:10.5px;line-height:16px;vertical-align:1px}
 .desk{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--paper)}
 .desk>.bhead{flex:none}
-.desk-body{flex:1;min-height:0;display:flex;margin-top:8px}
-.desk-chat{flex:1;min-width:0;display:flex}
-.desk-chat iframe{flex:1;width:100%;height:100%;border:0;background:var(--paper)}
+/* 总台：一张工作台。窄屏一次只看一面，隐藏时保留对话、滚动位置和草稿。 */
+.desk-body{position:relative;flex:1;min-height:0;display:flex;margin:12px 18px 18px 22px;border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 1px 4px #362d1910}
+.desk-side{flex:none;width:clamp(302px,30vw,418px);min-height:0;display:flex;flex-direction:column;background:#fcfbf8;border-right:1px solid #edeae3}
+.desk-scroll{overflow:auto;overscroll-behavior:contain;flex:1;padding:24px 14px}
+.dk-summary{padding:0 10px 10px}
+.dk-summary small{font:600 13px var(--sans);color:#756e61}
+.dk-summary h2{font:800 24px/1.4 var(--sans);letter-spacing:-.04em;margin:6px 0 0}
+.dk-summary mark{background:linear-gradient(transparent 66%,#ffe17b 66%);color:inherit}
+.dk-sec{margin-top:20px}
+.dk-sec:first-of-type{margin-top:6px}
+.dk-sec h3{display:flex;align-items:center;gap:7px;margin:0 10px 5px;font:700 14px/1.5 var(--sans)}
+.dk-sec h3 svg{width:16px;height:16px}
+.dk-sec.k-done h3 svg{color:#25734c}
+.dk-sec h3 .n{font-weight:500;color:var(--muted)}
+.dk-row{display:flex;align-items:center;gap:11px;padding:13px 10px;border-radius:12px;color:var(--ink);text-decoration:none}
+.dk-row:hover{background:#f2efe9}
+.dk-row[aria-current=true]{background:#fff1c0}
+.dk-row .seal.sm{width:34px;height:34px;border-radius:11px;flex:none}
+.dk-row .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.dk-row b,.dk-row .ln>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dk-row b{font:700 15px/1.45 var(--sans)}
+.dk-row .ln{display:flex;align-items:center;gap:5px;font-size:12.5px;line-height:18px;color:#6c675f}
+.dk-row .ln>span:first-child{max-width:45%;flex:none}
+.dk-row .tm{font-size:12px;color:#726d63;align-self:flex-start;line-height:21px}
+.dk-row .dk-action{display:flex;align-items:center;gap:2px;font-size:13px;font-weight:700}
+.dk-row .dk-action svg{width:14px;height:14px}
+.dk-sec.k-waiting{background:#fff;border:1px solid #ece6d9;box-shadow:0 2px 4px #33240005;border-radius:16px;overflow:hidden}
+.dk-sec.k-waiting .dk-row{border-radius:0;padding:16px 12px}
+.dk-sec.k-waiting .dk-row+.dk-row{border-top:1px solid #efede8}
+.dk-sec.k-waiting .ln>span:last-child{color:#a54a14}
+.dk-more{margin:6px 10px;font-size:13px}
+.desk-pane,.desk-chat{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+.desk-chat iframe{flex:1;min-height:0;width:100%;border:0;background:white}
 .desk-chat .empty{margin:auto}
-.desk-side{width:320px;flex:none;border-left:1px solid var(--line);overflow:auto;padding:4px 18px 28px}
-.dk-sec{margin-top:14px}
-.dk-sec h3{display:flex;align-items:center;gap:7px;margin:0 0 6px;padding:0 6px;font-size:13px;font-weight:600}
-.dk-sec h3 i{width:7px;height:7px;border-radius:50%;background:var(--faint)}
-.dk-sec.k-working h3 i{background:var(--huang)}.dk-sec.k-waiting h3 i{background:var(--zhu)}.dk-sec.k-done h3 i{background:var(--lu)}
-.dk-sec h3 .n{color:var(--muted);font-weight:400}
-.dk-row{display:flex;align-items:flex-start;gap:10px;padding:8px 6px;border-radius:10px;color:var(--ink);text-decoration:none}
-.dk-row:hover{background:var(--sunk)}
-.dk-row .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dk-row b{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dk-row .ln{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0}
-.dk-row .ln>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dk-row .ln.k-waiting{color:var(--zhu)}
-.dk-row .tm{flex:none;font-size:11.5px;color:var(--faint);padding-top:2px}
-.dk-none{padding:2px 6px 4px;font-size:12.5px;color:var(--faint)}
-.dk-more{margin:2px 6px;font-size:12.5px}
-.desk-nums{display:none}
-@media (max-width:760px){
-  .desk-side{display:none}
-  .desk-body{margin-top:0}
-  .desk-nums{display:flex;gap:8px;padding:4px 16px 8px;flex:none}
-  .dk-num{flex:1;display:flex;align-items:baseline;gap:6px;padding:8px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
-  .dk-num b{font:600 18px/1 var(--sans)}.dk-num span{font-size:12px;color:var(--muted)}
-  .dk-num.k-working b{color:var(--huang)}.dk-num.k-waiting b{color:var(--zhu)}.dk-num.k-done b{color:var(--lu)}
+.desk-bar{display:flex;align-items:center;gap:10px;padding:12px 22px;min-height:64px;border-bottom:1px solid #efede8}
+.desk-bar strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:750}
+.desk-bar .desk-symbol,.dk-welcome .desk-symbol{display:grid;place-items:center;background:var(--yellow);width:34px;height:34px;border-radius:11px}
+.desk-symbol svg{width:22px;height:22px}
+.desk-bar button,.desk-bar a,.desk-cta{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;white-space:nowrap;color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;border-radius:12px;padding:0 10px}
+.desk-bar button:hover,.desk-bar a:hover{background:var(--sunk)}
+.desk-bar :is(button,a) svg,.desk-cta svg{width:17px;height:17px}
+.desk-bar .desk-back,.desk-cta,.desk.idle .desk-side{display:none}
+.desk-bar .desk-home{background:#f4f2ed}
+.desk.has-reply .desk-home{background:#ffe17b}
+.desk-chat iframe[hidden]{position:absolute;inset:0;height:100%;display:block;visibility:hidden;pointer-events:none}
+.desk.idle .desk-bar{width:min(100%,760px);margin-inline:auto;border:0}
+.desk.idle .desk-bar small{color:#746e64;font-size:13px}
+.desk.idle .desk-body{max-width:1000px;width:calc(100% - 40px);align-self:center}
+@media(max-width:760px){
+  .desk .bhead{padding:10px 14px;justify-content:space-between;white-space:nowrap}
+  .desk .bhead h1{font-size:21px}
+  .desk .exp-tag{display:none}
+  .desk-body,.desk.idle .desk-body{margin:0 8px 8px;border-radius:18px;width:auto;align-self:stretch}
+  .desk-side{width:100%;border:0}
+  .desk-scroll{padding:18px 12px}
+  .desk:not(.show-list) .desk-side,.desk.show-list:not(.idle) .desk-pane{position:absolute;inset:0;visibility:hidden;pointer-events:none}
+  .desk-cta{display:flex;flex:none;margin:10px 14px 14px;background:var(--ink);color:white;min-height:48px;font-size:15px;border-radius:16px}
+  .desk-cta svg{width:21px;height:21px;color:var(--yellow)}
+  .desk:not(.idle) .desk-back{display:inline-flex;padding:0 6px;min-width:40px}
+  .desk-bar{gap:6px;padding:6px 10px;min-height:54px}
+  .desk-bar button,.desk-bar a{padding:0 8px;min-height:40px}
+  .desk-bar a span{display:none}
+  .desk-bar .desk-home span{display:none}
+  .desk-bar .desk-home,.desk-bar a{width:40px}
+  .desk-bar .desk-home svg,.desk-bar a svg{width:19px;height:19px}
+  .desk:not(.idle) .desk-bar .desk-symbol{display:none}
+  .desk-bar strong{font-size:15px}
+  .dk-row .seal.sm{width:30px;height:30px}
+  .dk-row .tm{font-size:11px}
+  .dk-row{padding-block:10px}
+  .dk-sec{margin-top:14px}
+  .dk-sec.k-waiting .dk-row{padding:13px 10px}
+  .dk-summary{padding-bottom:6px}
 }
 /* 嵌着的总台对话页：比右下角助理宽，字号、操作条照对话页 */
 html.embed-desk,html.embed-desk body,html.embed-desk .app .main,html.embed-todo,html.embed-todo body,html.embed-todo .app .main{background:var(--paper)}
@@ -1933,10 +1978,8 @@ html.embed-desk .composer,html.embed-todo .composer{max-width:760px;margin:6px a
 html.embed-desk .msg-acts button:has(svg),html.embed-todo .msg-acts button:has(svg){width:auto;padding:0 8px;font-size:12px;gap:4px}
 html.embed-desk .bar .at-btn,html.embed-desk #chip-perm{display:none}
 html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;width:100%}
-.dk-card{max-width:560px;padding:12px 14px 12px 16px;border:1px solid var(--line);border-left:3px solid var(--huang);border-radius:12px;background:var(--panel)}
-.dk-card.s-done{border-left-color:var(--lu)}
-.dk-card.s-error,.dk-card.s-stopped,.dk-card.s-lost{border-left-color:var(--zhu)}
-.dk-card.s-moved{border-left-color:var(--line-strong);opacity:.7}
+.dk-card{max-width:560px}
+.dk-card.s-moved{opacity:.7}
 .dk-h{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .dk-h b{color:var(--ink);font-weight:500}
 .dk-tag{padding:0 6px;border-radius:4px;background:var(--qing-soft);color:var(--qing);font-size:11px;line-height:17px}
@@ -1949,7 +1992,6 @@ html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;widt
 .dk-card.s-moved .dk-st{color:var(--muted)}
 .dk-st svg{width:13px;height:13px}
 .dk-f{display:flex;align-items:center;gap:6px;margin-top:10px}
-.dk-f .sp{flex:1}
 .dk-f .btn.sm{padding:4px 10px;font-size:12.5px;text-decoration:none;color:var(--ink)}
 .dk-f .btn.sm.primary{color:#fff}
 .dk-f .btn svg{width:13px;height:13px}
@@ -3435,29 +3477,47 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .rv-item{border-radius:12px}
 .rv-item:hover{background:#F6F4F0}
 .rv-item .nm{font-weight:700;font-size:13.5px}
-/* 总台：对话区是浮起的白面板；右边三组各一张白卡片，圆点用全站的黄、红、绿；派活卡片去掉左侧色条，状态用小标签色 */
-.desk-body{margin-top:4px;gap:14px;padding:0 14px 14px 22px}
-.desk-chat{background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 1px 2px rgba(60,50,30,.05)}
-.desk-chat iframe{background:#fff}
-.desk-side{border-left:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.dk-sec{margin:0;background:#fff;border-radius:22px;padding:14px 10px 10px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
-.dk-sec h3{font:800 14.5px/1.3 var(--sans);padding:0 8px;margin-bottom:8px}
-.dk-sec h3 .n{font-weight:700;color:var(--faint)}
-.dk-sec.k-working h3 i{background:var(--yellow);box-shadow:0 0 0 1.5px var(--ink) inset}
-.dk-sec.k-waiting h3 i{background:#E5484D}.dk-sec.k-done h3 i{background:#2E9E5B}
-.dk-row{border-radius:14px;padding:9px 8px}
-.dk-row:hover{background:#F6F4F0}
-.dk-row b{font-weight:700;font-size:14px}
-.dk-row .ln.k-waiting{color:#C2331A;font-weight:600}
-.dk-none{padding:2px 8px 6px;font-weight:600}
-.dk-card{border:0;border-left:0;border-radius:20px;background:#fff;box-shadow:0 0 0 1.5px #ECE9E3,0 2px 0 #ECE9E3;padding:14px 16px}
-.dk-card.s-error,.dk-card.s-stopped,.dk-card.s-lost{box-shadow:0 0 0 1.5px #F3C9C0,0 2px 0 #F3C9C0}
-.dk-title{font:800 16px/1.4 var(--sans)}
-.dk-h b{font-weight:700}
-.dk-tag{background:#F3F0EA;color:#5f5b53;font-weight:700;border-radius:6px;padding:0 7px}
-.dk-st{font-weight:700;color:#8A6A12}
-.dk-card.s-done .dk-st{color:#1F8A4C}
-.dk-card.s-error .dk-st,.dk-card.s-stopped .dk-st,.dk-card.s-lost .dk-st{color:#C2331A}
+/* 总台里只给派活结果一层边界，卡片与简报打开同一份对话。 */
+.dk-card{border:1px solid #e7e3da;border-radius:16px;background:#fcfbf8;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+.dk-card .dk-h,.dk-card .dk-title,.dk-card .dk-st{grid-column:1}
+.dk-card .dk-f{grid-column:2;grid-row:2 / 4;margin:0;align-content:center;justify-content:flex-end}
+.dk-card .dk-tm{grid-column:2;grid-row:1;align-self:center;text-align:right}
+.dk-card .dk-title{margin:7px 0 3px}
+.dk-card .dk-f .btn{background:transparent;box-shadow:none}
+.dk-card .dk-f .btn.primary{background:var(--ink);color:#fff}
+.dk-card .dk-f .btn:hover{background:var(--yellow);color:var(--ink)}
+@media(max-width:500px){
+  .dk-card{display:block}
+  .dk-card .dk-f{justify-content:flex-start;margin-top:6px}
+  .dk-card .dk-tm{float:right;font-size:11px}
+  .dk-card .dk-h{min-height:20px}
+}
+.dk-title{font:750 16px/1.45 var(--sans);overflow-wrap:anywhere}
+.dk-h{flex-wrap:wrap}
+.dk-h b{font-weight:650}
+.dk-tag{background:#efede6;color:#645f55;font-weight:600;border-radius:6px;padding:0 7px}
+.dk-st{font-weight:600;color:#826212}
+.dk-card.s-done .dk-st{color:#24724b}
+.dk-card.s-error .dk-st,.dk-card.s-stopped .dk-st,.dk-card.s-lost .dk-st{color:#b83a20}
+.dk-f{flex-wrap:wrap}
+.dk-f .btn.sm{min-height:34px}
+html.embed-desk .box textarea#input,html.desk-detail .box textarea#input{min-height:48px;font-size:15px}
+html.embed-desk .answer,html.embed-desk .bubble,html.desk-detail .answer,html.desk-detail .bubble{font-size:15px}
+html.embed-desk .thread:has(.dk-welcome)::before{flex:0}
+html.embed-desk .dk-welcome{margin:auto;padding:28px 20px;text-align:center}
+.dk-welcome .desk-symbol{margin:0 auto 16px;width:52px;height:52px;border-radius:17px}
+.dk-welcome .desk-symbol svg{width:32px;height:32px}
+html.embed-desk .dk-welcome h3{font-size:24px;margin:0 0 8px}
+.dk-welcome p{font-size:14px;color:var(--muted);margin:0 0 22px}
+.dk-welcome button{padding:10px 14px;margin:4px;border:1px solid var(--line);border-radius:22px;font-size:14px}
+.dk-welcome button:hover{background:var(--sunk)}
+@media(max-width:600px){
+  html.embed-desk .msg,html.desk-detail .msg{padding:0 14px}
+  html.embed-desk .composer,html.desk-detail .composer{padding:0 10px;margin:4px auto 10px}
+  html.embed-desk .box textarea#input,html.desk-detail .box textarea#input{font-size:16px;min-height:44px}
+  .dk-card{padding:12px}
+  .dk-f .btn.sm{min-height:40px}
+}
 /* 嵌在任务面板里的对话（待办右边、总台）：输入框和底下的选项跟对话页一样 */
 html.embed,html.embed body,html.embed .app .main{background:#fff}
 html.embed .box{border-radius:22px}
@@ -3858,7 +3918,6 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 @media (max-width:760px){
   .td-wrap{padding:0 12px 12px;gap:10px}
   .main:has(>.tdb),.main:has(>.desk){background:transparent}
-  .desk-body{padding:0 12px 12px}
 }
 
 /* ---- 开发页（#622）：「需求 / 性能 / 功能使用」分三页；需求页左边等你验收、右边已上线，各一张白卡片 ---- */
@@ -5103,6 +5162,7 @@ async function fetchState(quiet){
   afterState(); snapSoon();
   try { pocketWin()?.pkState(); } catch {}
   try { tdWin()?.pkState(); } catch {}
+  try { deskWin()?.pkState(); deskWin("desk-task")?.pkState(); } catch {}
 }
 function afterState(){
   if (!S._split) {                       // 一人公司的员工（#470）不在 AI 员工里：单独放，别处的选择、列表都看不到它们
@@ -5205,6 +5265,7 @@ function rowsDrawSoon(){              // 几条对话的行前后脚到：合成
     afterState(); snapSoon();
     try { pocketWin()?.pkState(); } catch {}
     try { tdWin()?.pkState(); } catch {}
+    try { deskWin()?.pkState(); deskWin("desk-task")?.pkState(); } catch {}
   }, 30);
 }
 function rowsSettle(next, t0){
@@ -5461,6 +5522,7 @@ function connectEvents(again){
     if (detail && !starting && !(detail.log || []).some(r => r.sending)) reloadChat(true).catch(() => {});
     pocketForward({type: "resync"});    // 右下角助理、侧边栏里嵌着的对话页也重新取一次（#294）
     sideForward({type: "resync"});
+    deskForward({type: "resync"});
   };
 }
 function onEvent(ev){
@@ -6683,7 +6745,7 @@ function drawChat(){
         <div class="pending" id="pending"></div>
         <div class="grip" id="grip"></div>
         <div id="quotes"></div>
-        <div class="ta-wrap" id="ta-wrap"><textarea id="input" rows="2" aria-label="输入消息"></textarea>
+        <div class="ta-wrap" id="ta-wrap"><textarea id="input" rows="${EMBED_DESK || DESK_DETAIL ? 1 : 2}" aria-label="输入消息"></textarea>
           <button class="icon-btn" id="ta-size" hidden onclick="toggleInput()"></button></div>
         <div class="bar"><div class="opts">${EMBED ? `
           <button class="icon-btn" aria-label="添加" title="添加" onclick="embedAdd(event)">${ICON.plus}</button>
@@ -6729,7 +6791,7 @@ function drawChat(){
 }
 function drawComposerState(){
   const c = detail; if (!c || !$("#send")) return;
-  $("#input").placeholder = c.readonly ? "在这里接着聊" : EMBED ? (c.busy ? "补充说明" : EMBED_SIDE || EMBED_APP ? "想问什么、要做什么" : EMBED_DESK ? "有事直接说，我来安排" : EMBED_TODO ? "接着聊这件事" : "交代件事")
+  $("#input").placeholder = c.readonly ? "在这里接着聊" : EMBED ? (c.busy ? "补充说明" : EMBED_SIDE || EMBED_APP ? "想问什么、要做什么" : EMBED_DESK ? "有事直接说，我来安排" : DESK_DETAIL && c.agent_name ? `回复${c.agent_name}` : EMBED_TODO ? "接着聊这件事" : "交代件事")
     : listTo() && chatRcpt.includes(listTo()) ? `给 ${agentOf(listTo()).name} 发消息`
     : chatRcpt.some(agentOf) ? `给 ${chatRcpt.map(agentOf).filter(Boolean).map(a => a.name).join("、")} 发消息`
     : c.busy ? "补充说明，它做完当前这一步就会看到；/queue 排到后面"
@@ -6950,7 +7012,7 @@ async function sendChat(){
     return;
   }
   if (detail.readonly && starting) return;
-  const tb = EMBED_TODO && !detail.readonly ? parent.tdBranchFor?.(detail) : null;
+  const tb = EMBED_TODO && !DESK_DETAIL && !detail.readonly ? parent.tdBranchFor?.(detail) : null;
   if (tb) {                               // 待办里回复、原话之后又聊过（#667）：从原话分出一个对话接着聊
     $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); drawPending(); drawComposerState();
     try { await parent.tdBranchSend(tb, v, files); } catch { back(); }
@@ -9023,43 +9085,117 @@ function feedBadgeSync(){ document.querySelectorAll(".bmodes .bm-n").forEach(el 
 function boardModes(on){
   return `<span class="rtabs bmodes" role="tablist" aria-label="看法">${[["board", "概览", "#/board"], ["todo", "待办", "#/board/todo"], ...(S.guest ? [] : [["desk", "总台", "#/board/desk"]])].map(([k, t, h]) => `<a role="tab" aria-selected="${on === k}" class="${on === k ? "on" : ""}" href="${h}">${t}${k === "desk" ? `<span class="exp-tag">实验</span>` : ""}</a>`).join("")}</span>`;
 }
-// ================= 总台（#543，实验）：一个固定的对话 + 右边「它手上的事」 =================
-// 对话是嵌着的对话页（?embed=desk，和右下角助理同一套），派活卡片、反问的候选在对话页里画（deskCard / choicesHtml）；
-// 右边一栏取 /api/desk，推送来了节流着重取。总台在这台电脑上（S.me），访客没有。
-const DESK = {id: null, mid: null, panel: null, t: 0, more: false, err: null, html: ""};
-function deskWin(){ try { const w = $("#desk-frame")?.contentWindow; return w && w.pkReady ? w : null; } catch { return null; } }
-function deskForward(ev){ if (current.view === "board" && current.id === "desk") try { deskWin()?.pkEvent(structuredClone(ev)); } catch {} }
-function deskGo(hash){ location.hash = hash; }
-async function renderDesk(){
-  if (!$("#desk-shell")) {
-    $("#main").innerHTML = `<div class="desk" id="desk-shell"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("desk")}</div>
-      <div class="desk-nums" id="desk-nums"></div>
-      <div class="desk-body"><div class="desk-chat" id="desk-chat"></div><aside class="desk-side" id="desk-side" aria-label="总台手上的事"></aside></div></div>`;
-    if (DESK.panel) drawDeskSide();
-  } else {
-    const b = $("#desk-shell .bmodes"); if (b) b.outerHTML = boardModes("desk");   // 「动态」上的数字
-  }
-  if (!DESK.id || DESK.mid !== S.me) {
-    try { const {id} = await api0("/api/helper", {kind: "desk"}, S.me); DESK.id = id; DESK.mid = S.me; DESK.err = null; }
-    catch (e) { DESK.err = e.message; }
-  }
+// 总台与任务共用一个阅读区。保留总台 iframe，切换事项时只替换任务对话。
+const DESK = {};
+function deskWin(id = "desk-frame"){
+  try { const w = document.getElementById(id)?.contentWindow; return w?.pkReady ? w : null; } catch { return null; }
+}
+function deskForward(ev){
   if (current.view !== "board" || current.id !== "desk") return;
-  const box = $("#desk-chat");
-  if (DESK.err) { box.innerHTML = `<div class="empty"><h2>总台打不开</h2><p>${esc(DESK.err)}</p></div>`; return; }
-  if (box && !box.querySelector("iframe")) {
-    const f = document.createElement("iframe"); f.id = "desk-frame"; f.title = "总台";
-    embedSrc(f, "desk", DESK.mid, `#/chats/${encodeURIComponent(DESK.id)}`);   // 带上电脑：经服务器打开时图片地址要指明哪台（#570）
-    box.append(f);   // name 要在插进页面前设好，插进去以后再改 name 页面里拿不到
+  for (const id of ["desk-frame", "desk-task"]) try { deskWin(id)?.pkEvent(structuredClone(ev)); } catch {}
+  if (ev.chat === DESK.id && ["answer","choices"].includes(ev.type) && (DESK.task || deskListing())){
+    DESK.unread = true; deskBar();
   }
-  deskPanelSoon(DESK.panel ? 1500 : 0);
+}
+function deskGo(hash){ location.hash = hash; }
+function deskListing(){ return narrow() && $("#desk-shell")?.matches(".show-list:not(.idle)"); }
+function deskBar(){
+  const bar = $("#desk-bar"), shell = $("#desk-shell"); if (!bar) return;
+  const r = DESK.task, a = r && agentOf(r.agent);
+  const back = '<button class="desk-back" aria-label="返回任务列表" onclick="deskList()">' + ICON.left + '任务</button>';
+  const hint = DESK.unread ? "总台有新回复" : "和总台聊";
+  const cta = $("#desk-cta");
+  cta.innerHTML = ICON.pocket + (DESK.unread ? "查看总台新回复" : "和总台聊");
+  const html = back + (r ? `${seal(a,"sm",false)}<strong title="${esc(r.title)}">${esc(r.title)}</strong>
+    <a href="#/chats/${encodeURIComponent(r.chat)}" title="打开原对话" aria-label="打开原对话">${ICON.ext}<span>原对话</span></a>
+    <button class="desk-home" title="${hint}" aria-label="${hint}" onclick="deskOpen()">${ICON.pocket}<span>${hint}</span></button>`
+    : `<span class="desk-symbol">${ICON.pocket}</span><strong>总台对话</strong>${shell.classList.contains("idle") && DESK.panel ? "<small>暂无待处理事项</small>" : ""}`);
+  if (bar.deskHtml !== html) { bar.innerHTML = html; bar.deskHtml = html; }
+  shell.classList.toggle("has-reply", DESK.unread);
+}
+function deskList(){
+  const shell = $("#desk-shell"); if (!shell) return;
+  const last = DESK.task;
+  shell.classList.add("show-list");
+  deskOpen(null, true);
+  const row = last && document.querySelector(`#desk-side [data-chat="${CSS.escape(last.chat)}"]`);
+  (row || $("#desk-cta")).focus({preventScroll:true});
+}
+function deskOpen(r = null, list = false){
+  const shell = $("#desk-shell"); if (!shell) return;
+  if (!list) shell.classList.remove("show-list");
+  if (!r && !list) DESK.unread = false;
+  const box = $("#desk-chat"), helper = $("#desk-frame");
+  if (helper) helper.hidden = !!r;
+  if (r?.chat !== DESK.task?.chat){
+    $("#desk-task")?.remove();
+    if (r){
+      const f = document.createElement("iframe"); f.id = "desk-task"; f.title = r.title;
+      embedSrc(f, "todo", DESK.mid, "#/chats/" + encodeURIComponent(r.chat));
+      box.append(f);
+    }
+  }
+  DESK.task = r;
+  DESK.first = false;
+  if (DESK.panel) drawDeskSide(); else deskBar();
+  if (!list && !r) deskWin()?.pkFocus();
+  if (r) $("#desk-bar .desk-home")?.focus({preventScroll:true});
+}
+function deskVisit(e, chat, title, agent){
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+  e.preventDefault(); deskOpen({chat, title, agent});
+}
+async function renderDesk(){
+  const mid = S.me;
+  if (!$("#desk-shell") || DESK.mid !== mid){
+    clearTimeout(DESK.t);
+    Object.assign(DESK, {mid, id:null, panel:null, task:null, more:false, t:0, html:"", unread:false, first:true});
+    $("#main").innerHTML = `<div class="desk idle" id="desk-shell"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("desk")}</div>
+      <div class="desk-body"><aside class="desk-side" aria-label="总台任务"><div class="desk-scroll" id="desk-side"></div>
+        <button class="desk-cta" id="desk-cta" onclick="deskOpen()"></button></aside>
+        <section class="desk-pane"><header class="desk-bar" id="desk-bar"></header><div class="desk-chat" id="desk-chat"></div></section>
+      </div></div>`;
+    deskBar();
+  } else if ($("#desk-frame")){
+    deskPanelSoon(); return;
+  }
+  const box = $("#desk-chat");
+  if (box.dataset.loading) return;
+  box.dataset.loading = "1";
+  try {
+    const {id} = await api0("/api/helper", {kind:"desk"}, mid);
+    if (!box.isConnected || mid !== S.me) return;
+    DESK.id = id;
+    const f = document.createElement("iframe"); f.id = "desk-frame"; f.title = "总台";
+    embedSrc(f, "desk", mid, "#/chats/" + encodeURIComponent(id));   // name 要在插进页面前设置（#570）
+    // 不靠焦点判断用户是否已在对话里操作：对话初始化也会自动聚焦。
+    f.addEventListener("load", () => {
+      const touched = () => { if (box.isConnected) DESK.first = false; };
+      for (const type of ["input","pointerdown","keydown"]) f.contentDocument?.addEventListener(type, touched, {once:true});
+    }, {once:true});
+    box.replaceChildren(f);
+    deskPanelSoon(0);
+  } catch(e) {
+    box.innerHTML = `<div class="empty"><h2>总台打不开</h2><p>${esc(e.message)}</p><button class="btn" onclick="renderDesk()">重试</button></div>`;
+  } finally { delete box.dataset.loading; }
 }
 function deskPanelSoon(wait = 1500){
   if (DESK.t) return;
   DESK.t = setTimeout(async () => {
     DESK.t = 0;
     if (current.view !== "board" || current.id !== "desk") return;
-    try { DESK.panel = await api0("/api/desk", undefined, S.me); } catch { return; }
-    if (current.view === "board" && current.id === "desk") drawDeskSide();
+    const shell = $("#desk-shell"); if (!shell) return;
+    try {
+      const panel = await api0("/api/desk", undefined, DESK.mid);
+      if (!shell.isConnected) return;
+      if (DESK.first && narrow()) shell.classList.add("show-list");
+      DESK.first = false;
+      $("#desk-retry")?.remove();
+      DESK.panel = panel; drawDeskSide();
+    } catch {
+      if (shell.isConnected && !DESK.panel && !$("#desk-retry"))
+        $("#desk-bar").insertAdjacentHTML("beforeend", '<button id="desk-retry" onclick="deskPanelSoon(0)">重新加载任务</button>');
+    }
   }, wait);
 }
 function deskEvent(ev){
@@ -9083,26 +9219,46 @@ const deskHM = ts => { const d = new Date(ts * 1000), now = new Date();
   const y = new Date(now); y.setDate(now.getDate() - 1);
   return d.toDateString() === y.toDateString() ? "昨天" : `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };
 function deskDur(start){ const m = Math.max(0, Math.floor((Date.now() / 1000 - (start || 0)) / 60)); return m < 1 ? "刚开始" : m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时 ${m % 60} 分`; }
-// 右边一栏：内容没变不重写（整栏重写时头像重建、转圈重来，看着在闪）（#564）
+// 列表只在内容变化时重画，当前对话即使在已读后移出列表，也保留到用户主动切走。
 function drawDeskSide(){
   const p = DESK.panel, side = $("#desk-side"); if (!p || !side) return;
-  const h = deskSideHtml();
-  if (h !== DESK.html || !side.firstElementChild) { side.innerHTML = h; DESK.html = h; }
-  const nums = $("#desk-nums");
-  if (nums) { const n = [["working", "在干活"], ["waiting", "等你"], ["done", "今天做完"]].map(([k, n]) =>
-    `<div class="dk-num k-${k}"><b>${p[k].length}</b><span>${n}</span></div>`).join(""); if (nums.innerHTML !== n) nums.innerHTML = n; }
+  const shell = $("#desk-shell"), h = deskSideHtml();
+  const empty = !p.waiting.length && !p.working.length && !p.done.length;
+  shell.classList.toggle("idle", empty);
+  if (empty) shell.classList.remove("show-list");
+  if (!deskListing() && !DESK.task) DESK.unread = false;
+  if (h !== DESK.html || !side.firstElementChild){
+    const active = side.contains(document.activeElement) && document.activeElement.dataset.chat;
+    side.innerHTML = h; DESK.html = h;
+    if (active) side.querySelector(`[data-chat="${CSS.escape(active)}"]`)?.focus({preventScroll:true});
+  }
+  for (const el of side.querySelectorAll(".dk-row")) el.setAttribute("aria-current", String(el.dataset.chat === DESK.task?.chat));
+  deskBar();
 }
 function deskSideHtml(){
   const p = DESK.panel; if (!p) return "";
-  const row = (r, k) => { const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"};
-    return `<a class="dk-row" data-chat="${esc(r.chat)}" href="#/chats/${encodeURIComponent(r.chat)}" title="${esc(a.name)}">${seal(a, "sm", false)}<span class="t"><b>${esc(r.title)}</b>
-      <span class="ln k-${k}">${k === "working" ? `<span class="spin"></span>` : ""}<span>${esc(r.line)}</span></span></span>
-      <span class="tm" ${k === "working" ? `data-start="${r.start || 0}"` : ""}>${k === "working" ? deskDur(r.start) : r.done_at ? deskHM(r.done_at) : ""}</span></a>`; };
-  const sec = (k, name, none) => { const rows = p[k], cut = k === "done" && !DESK.more && rows.length > 5;
-    return `<section class="dk-sec k-${k}"><h3><i></i>${name}<span class="n">${rows.length}</span></h3>
-      ${rows.length ? (cut ? rows.slice(0, 5) : rows).map(r => row(r, k)).join("") : `<div class="dk-none">${none}</div>`}
-      ${cut ? `<button class="link dk-more" onclick="DESK.more=true;drawDeskSide()">再看 ${rows.length - 5} 件</button>` : ""}</section>`; };
-  return sec("working", "在干活", "现在没有") + sec("waiting", "等你", "没有要你处理的") + sec("done", "今天做完", "今天还没有");
+  const row = (r,k) => {
+    const a = agentOf(r.agent) || {name:"已删除的 Agent",base:"claude"};
+    const time = k === "working" ? deskDur(r.start) : r.done_at ? deskHM(r.done_at) : "";
+    const action = r.action === "approve" ? "去审批" : r.action === "review" ? "去验收" : "查看";
+    return `<a class="dk-row" data-chat="${esc(r.chat)}" href="#/chats/${encodeURIComponent(r.chat)}" title="${esc(r.title)}" onclick="deskVisit(event,${q(r.chat)},${q(r.title)},${q(r.agent)})">
+      ${seal(a,"sm",false)}<span class="t"><b>${esc(r.title)}</b>
+      <span class="ln"><span>${esc(a.name)}</span> · <span>${esc(r.line)}</span></span></span>
+      ${k === "waiting" ? `<span class="dk-action">${action}${ICON.chev}</span>` :
+        `<span class="tm" ${k === "working" ? `data-start="${esc(r.start)}"` : ""}>${time}</span>`}</a>`;
+  };
+  const sec = (k, name, icon) => {
+    const rows = p[k], cut = k === "done" && !DESK.more && rows.length > 5;
+    if (!rows.length) return "";
+    return `<section class="dk-sec k-${k}" aria-label="${name}">
+      ${icon ? `<h3>${icon}${name}<span class="n">${rows.length}</span></h3>` : ""}
+      ${(cut ? rows.slice(0,5) : rows).map(r => row(r,k)).join("")}
+      ${cut ? `<button class="link dk-more" onclick="DESK.more=true;drawDeskSide()">再看 ${rows.length-5} 件</button>` : ""}</section>`;
+  };
+  const date = new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"}).replace("星期"," · 星期");
+  const head = p.waiting.length ? `<mark>${p.waiting.length} 件</mark>等你处理` : "暂时不用你处理";
+  return `<div class="dk-summary"><small>${date}</small><h2>${head}</h2></div>`
+    + sec("waiting","等你处理","") + sec("working","进行中",ICON.clock) + sec("done","今天完成",ICON.check);
 }
 setInterval(() => {   // 每分钟只改「已做几分钟」
   if (current.view !== "board" || current.id !== "desk" || document.hidden || !DESK.panel) return;
@@ -9111,9 +9267,10 @@ setInterval(() => {   // 每分钟只改「已做几分钟」
 }, 60000);
 // ---- 嵌着的总台对话页里 ----
 function deskEmpty(){
-  const list = ["现在都在忙什么，有什么要我处理的", "帮我找个合适的人去做一件事", "昨天交代的那件做到哪了"];
-  return `<div class="pk-empty"><h3>有事直接说，我来安排</h3><div class="pk-sugg">${list.map(t =>
-    `<button onclick="pocketFill(${q(t)})"><span>${esc(t)}</span>${ICON.chev}</button>`).join("")}</div></div>`;
+  const list = ["有哪些事等我处理？", "昨天交代的事进展如何？"];
+  return `<div class="pk-empty dk-welcome"><span class="desk-symbol">${ICON.pocket}</span>
+    <h3>今天想安排什么？</h3><p>告诉我需求，我会找人去做，完成后在这里汇报。</p>
+    ${list.map(t => `<button onclick="pocketFill(${q(t)})">${esc(t)}</button>`).join("")}</div>`;
 }
 // 派活卡片、候选排在这一轮的回答后面；做完回来汇报的回答（前面没有用户消息）按时间排
 function deskOrder(log, from){
@@ -9153,16 +9310,16 @@ function deskCard(r){
   const sp = (detail.sub_progress || {})[r.chat], step = sp && (sp.steps || []).slice(-1)[0];
   const st = (r.state === "working" ? `<span class="spin"></span>` : r.state === "done" ? ICON.check : "")
     + `<span class="sx">${esc({working: step || "在处理", done: "做完了", error: "出错停下了", stopped: "停下了", lost: "没做完（ccim 重启过）", moved: "已改派"}[r.state] || "")}</span>`;
-  const head = r.desk === "new" ? `交给 ${seal(a, "xs", false)}<b>${esc(a.name)}</b><span class="dk-tag">新对话</span>`
-    : `接着原来的对话 ${seal(a, "xs", false)}<b>${esc(a.name)}</b><span class="dk-tag">接着做</span>`;
+  const head = `${seal(a,"xs",false)}<b>${esc(a.name)}</b><span class="dk-tag">${r.desk === "new" ? "新对话" : "接着做"}</span>`;
   const href = `#/chats/${encodeURIComponent(r.chat)}`;
-  const open = `<a class="btn sm" href="${href}">${ICON.ext}打开</a>`;
+  const visit = EMBED_DESK && EMBED_IN ? `onclick="parent.deskVisit(event,${q(r.chat)},${q(r.title)},${q(r.agent)})"` : "";
+  const open = `<a class="btn sm" href="${href}" ${visit}>查看对话</a>`;
   const move = `<button class="btn sm ghost" onclick="deskMove(event,${q(r.id)})">${ICON.swap}改派</button>`;
-  const btns = r.state === "moved" ? "" : r.state === "done" ? `<a class="btn sm primary" href="${href}">去验收</a>` : open + move;
+  const btns = r.state === "moved" ? "" : r.state === "done" ? `<a class="btn sm primary" href="${href}" ${visit}>去验收</a>` : open + move;
   const dur = deskDur(r.start || r.at), tm = r.state === "working" ? (dur === "刚开始" ? dur : `已做 ${dur}`) : r.done_at && r.state !== "moved" ? `${deskHM(r.done_at)}${r.state === "done" ? " 做完" : ""}` : "";
-  return `<div class="msg" data-wk="${esc(r.id || "")}" data-st="${esc(r.state || "")}"><div class="dk-card s-${esc(r.state || "")}"><div class="dk-h">${head}</div>
+  return `<div class="msg" data-wk="${esc(r.id || "")}" data-st="${esc(r.state || "")}"><div class="dk-card s-${esc(r.state || "")}"><span class="dk-tm">${tm}</span><div class="dk-h">${head}</div>
     <div class="dk-title">${esc(r.title)}</div><div class="dk-st">${st}</div>
-    ${btns || tm ? `<div class="dk-f">${btns}<span class="sp"></span><span class="dk-tm">${tm}</span></div>` : ""}</div></div>`;
+    ${btns ? `<div class="dk-f">${btns}</div>` : ""}</div></div>`;
 }
 function deskMove(e, wid){
   const r = detail.log.find(x => x.type === "work" && x.id === wid); if (!r) return;
@@ -9199,7 +9356,7 @@ async function renderBoard(quick, fromStats = false){
   if (!quick || !boardStats || Date.now() - boardStatsAt > 60000) refreshBoardStats();
   if (current.view !== "board") return;
   if (current.id === "todo") return renderBoardTodo();   // 待办（#588，取代了这里的动态，动态在「定时」页）
-  if (current.id === "desk") return renderDesk();   // 总台（#543）：对话是嵌着的页面，右边一栏自己取
+  if (current.id === "desk") return renderDesk();   // 总台（#543）：对话与任务清单独立更新
   const tops = withOpen().filter(c => onBoard(c) && !c.archived);
   // 等你批准、出错停下的总在最上面（#390）。默认「最近回答」：有新回答没看过的（红点）在前，
   // 再按最后回答从新到旧，刚做完的一眼看到；切到「开得最久」按开对话的时间从早到晚，方便清理拖着的老对话
@@ -14521,6 +14678,8 @@ let EMBED_HASH = EMBED ? location.hash : null;
 if (EMBED) document.documentElement.classList.add("embed");
 if (EMBED_DESK) document.documentElement.classList.add("embed-desk");
 if (EMBED_TODO) document.documentElement.classList.add("embed-todo");
+const DESK_DETAIL = EMBED_TODO && window.frameElement?.id === "desk-task";
+if (DESK_DETAIL) document.documentElement.classList.add("desk-detail");
 if (EMBED_APP) { document.documentElement.classList.add("embed-app"); document.documentElement.dataset.style = ["ccim", "minimal"].includes(new URLSearchParams(location.search).get("style")) ? new URLSearchParams(location.search).get("style") : "native"; }
 const POCKET = {open: false, id: null, src: null, busy: false, unread: false, subs: new Set(), synced: false, idle: false};
 function pocketCfg(){ return {on: true, base: "claude", model: null, effort: null, ...((S.global || {}).pocket || {})}; }

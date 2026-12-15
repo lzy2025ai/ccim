@@ -9214,6 +9214,16 @@ function deskPick(i, j){
   sendChat();
   inp.value = keep; saveDraft();
 }
+// 把任务面板写进页面。不是刚进来（quick）、内容又和页面上现有的一模一样：不重写，保留现有节点和滚动位置（#781、#809）。
+// 600 条「等你处理」重写一次要重新解析、排版几百 KB，占一次重画的八成；而对话一有变化就会来重画，多数时候内容并没有变。
+// 正在回复、正在多选时页面上有用户输入的东西，照旧重写（后面会把输入放回去）。快照随当前节点释放。
+function boardPaint(page, quick){
+  const old = $(".board");
+  if (quick && !boardReply && !BSEL && old && old.renderedPage === page) return false;
+  $("#main").innerHTML = page;
+  $(".board").renderedPage = page;
+  return true;
+}
 async function renderBoard(quick, fromStats = false){
   if (current.view === "board" && current.id === "day") return renderBoardDay(quick);
   if (!quick || !boardStats || Date.now() - boardStatsAt > 60000) refreshBoardStats();
@@ -9252,10 +9262,7 @@ async function renderBoard(quick, fromStats = false){
       <div class="bcard"><h2>本周各 Agent<span class="sp"></span><span class="rtabs" role="tablist">${[["turns", "条数"], ["tokens", "Token"]].map(([k, t]) => `<button role="tab" aria-selected="${agTab === k}" class="${agTab === k ? "on" : ""}" onclick="setAgTab('${k}')">${t}</button>`).join("")}</span></h2>
         ${ags.length ? ags.map(([id, v]) => { const a = agentOf(id), n = v[agTab] || 0; return `<a class="arow" href="#/agents/${encodeURIComponent(id)}">${seal(a, "sm", false)}<span class="an">${esc(a.name)}</span><span class="abar"><i style="width:${Math.round(n / maxT * 100)}%"></i></span><span class="acnt">${agTab === "tokens" ? fmtTok(n) : n + " 条"}</span></a>`; }).join("") : `<p class="bempty">${boardStats ? "这周还没和 Agent 聊过。" : "…"}</p>`}</div>
     </div></div></div>`;
-  // 刚进来已用上次统计画过，刷新结果相同就保留现有行和滚动位置。快照随当前节点释放。
-  if (fromStats && !boardReply && !BSEL && $(".board")?.renderedPage === page) return;
-  $("#main").innerHTML = page;
-  $(".board").renderedPage = page;
+  if (!boardPaint(page, quick || fromStats)) return;
   if (top) $(".board").scrollTop = top;
   const nt = $("#br-text");
   if (nt && (focused || boardReply.focus)) {

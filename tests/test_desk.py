@@ -1,4 +1,4 @@
-"""总台（#543）：派活、接着做、做完汇报、改派、反问的候选、右边一栏的分组；不跑真实对话。"""
+"""总台（#543）：派活、接着做、做完汇报、改派、反问的候选、任务清单的分组；不跑真实对话。"""
 import asyncio
 import tempfile
 import time
@@ -136,6 +136,12 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(r["chat"], r["line"]) for r in p["waiting"]], [(b["chat"], "做完了，等你验收")])
         self.assertEqual([r["chat"] for r in p["done"]], ["w-old"])
         self.assertTrue(c)
+        self.assertEqual(p["waiting"][0]["action"], "review")
+        self.meta[a["chat"]]["att"] = "ask"
+        self.meta[b["chat"]]["att"] = "err"
+        with mock.patch.object(desk, "find", lambda pf, acct=None: "w-desk"):
+            actions = {r["chat"]: r["action"] for r in desk.panel(self.pf)["waiting"]}
+        self.assertEqual(actions, {a["chat"]: "approve", b["chat"]: "inspect"})
 
     def test_search_everyone(self):
         self.pf.mentions = SimpleNamespace(_name=lambda m, rec: self.agents[m["agent"]]["name"],

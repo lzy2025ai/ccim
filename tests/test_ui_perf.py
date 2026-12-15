@@ -29,6 +29,14 @@ uiLong([{startTime: 600, duration: 90}]);
 document.hidden = false;
 assert.throws(uiTimed("出错的", () => { now += 5; throw new Error("x"); }));
 assert.equal(UI.depth, 0);
+uiFrames([{startTime: 1000, duration: 300, styleAndLayoutStart: 1280, scripts: [{duration: 40, sourceFunctionName: "a"}, {duration: 230, sourceFunctionName: "drawThread", invoker: "x"}]},
+          {startTime: 2000, duration: 400, styleAndLayoutStart: 2050, scripts: [{duration: 30, sourceFunctionName: "", invoker: "BUTTON.onclick", sourceCharPosition: 4521}]},
+          {startTime: 0, duration: 120, scripts: [{duration: 100, sourceFunctionName: "anonymous"}]},     // 和包了计时的那次重画重叠过半：用它的名字
+          {startTime: 3000, duration: 150, scripts: []}, {startTime: 4000, duration: 60, scripts: [{duration: 60, sourceFunctionName: "short"}]}]);
+const frames = [...UI.sum.values()].filter(s => s.k === "frame").map(s => [s.n, s.ms]);
+assert.deepEqual(frames, [["卡顿帧 · drawThread", 300], ["卡顿帧 · BUTTON.onclick @4521 · 排版为主", 400], ["卡顿帧 · 整体状态回来后重画", 120],
+                          ["卡顿帧 · 没有脚本", 150]]);   // 不到 100 毫秒的不记
+for (const k of [...UI.sum.keys()]) if (k.startsWith("frame|")) UI.sum.delete(k);
 uiFlush();
 const got = Object.fromEntries(marks.map(m => [m.k + "|" + m.n, m]));
 assert.deepEqual(Object.keys(got).sort(), ["long|长任务 · 其他", "long|长任务 · 整体状态回来后重画", "long|长任务 · 重画对话列表",

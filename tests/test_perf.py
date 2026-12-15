@@ -127,7 +127,7 @@ class PerfTests(unittest.TestCase):
         orig = board.day
 
         def slow_day(*a, **k):
-            time.sleep(1.2)
+            time.sleep(1.4)               # 抓调用栈的线程 0.25 秒看一次、满 1 秒才抓：1.2 秒会偶尔错过
             return orig(*a, **k)
         with patch.object(board, "day", slow_day):
             self.req(port, "GET", "/api/board/day?d=2026-10-21")

@@ -2867,18 +2867,21 @@ class Platform:
         （分叉出来的挂在它下面）。另外给列表里更早的、已归档的各有多少，和翻下一页从哪开始。"""
         settings = settings or self.ViewSettings()
         picked, summaries, more, subs = self._head(acct, settings)
-        rows = [self._row(t, settings, summaries.get(t[1])) for t in picked]
-        return rows + [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs], more
+        with perf.part("chats.rows"):
+            rows = [self._row(t, settings, summaries.get(t[1])) for t in picked]
+            return rows + [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs], more
 
     def _head(self, acct, settings):
         """chat_head 挑中的：(顶层对话 [t…], 它们的摘要, 分页计数, 直接聊的子对话 [(编号, 记录, 摘要)…])。只挑不生成行。"""
-        tops = self._tops(share.chat_filter(self, acct), settings)
-        joined = self._joined(acct)
-        listed = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
-        live = [t for t in listed if not self._archived(t)]
+        with perf.part("chats.tops"):         # 对话列表这一块再细分（#796）：列出顶层对话、挑常驻的、生成行、子对话
+            tops = self._tops(share.chat_filter(self, acct), settings)
+            joined = self._joined(acct)
+            listed = [t for t in tops if (self._listed(t) or t[1] in joined) and not self._blank_app(t)]
+            live = [t for t in listed if not self._archived(t)]
         keep = {t[1] for t in live[:CHAT_PAGE]}
         summaries = {}
-        keep.update(t[1] for t in tops if t[1] not in keep and self._hot(t, summaries))
+        with perf.part("chats.hot"):
+            keep.update(t[1] for t in tops if t[1] not in keep and self._hot(t, summaries))
         byid = {t[1]: t for t in tops}
         for cid in list(keep):
             seen = set()
@@ -2889,7 +2892,9 @@ class Platform:
         more = {"older": sum(1 for t in live[CHAT_PAGE:] if t[1] not in keep),
                 "archived": sum(1 for t in listed if self._archived(t) and t[1] not in keep),
                 "next": _cursor(live[CHAT_PAGE - 1]) if len(live) > CHAT_PAGE else None}
-        return [t for t in tops if t[1] in keep], summaries, more, self._direct_subs(share.chat_filter(self, acct))
+        with perf.part("chats.subs"):
+            subs = self._direct_subs(share.chat_filter(self, acct))
+        return [t for t in tops if t[1] in keep], summaries, more, subs
 
     def _direct_subs(self, ok):
         """群成员的子对话里直接聊的那一轮（#417）：在干活、等批准、答完没看的也带在整体状态里，任务面板和角标算它。

@@ -32,13 +32,49 @@ def _is_ccim(pid):
 
 
 
+_libc = None
+
+
+def _procargs(pid):
+    """macOS：直接向系统要一个进程的命令行（sysctl kern.procargs2），不开子进程（#796）。要不到返回 None。
+    开子进程问 ps 一次十几毫秒，而且创建子进程那几毫秒整个进程的其他线程都得等；整体状态里每个渠道进程都要问，
+    10 秒的缓存又几乎次次过期（整体状态平均一分钟才重算一次），占了整体状态计算的三分之一。"""
+    global _libc
+    if sys.platform != "darwin":
+        return None
+    try:
+        import ctypes, ctypes.util, struct
+        if _libc is None:
+            _libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+        mib = (ctypes.c_int * 3)(1, 49, int(pid))             # CTL_KERN, KERN_PROCARGS2
+        size = ctypes.c_size_t(0)
+        if _libc.sysctl(mib, 3, None, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0 or size.value < 8:
+            return None
+        buf = ctypes.create_string_buffer(size.value)
+        if _libc.sysctl(mib, 3, buf, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0:
+            return None
+        raw = buf.raw[:size.value]
+        argc = struct.unpack("i", raw[:4])[0]
+        rest = raw[4:]
+        rest = rest[max(rest.find(b"\0"), 0):].lstrip(b"\0")   # 先是可执行文件的路径和补齐的 0，后面才是各个参数
+        args = rest.split(b"\0")[:argc]
+        if argc <= 0 or len(args) < argc:
+            return None
+        return b" ".join(args).decode(errors="replace")
+    except Exception:
+        return None
+
+
 def _cmdline(pid):
-    """进程的命令行。Linux 读 /proc（精简系统可能没装 ps）。"""
+    """进程的命令行。Linux 读 /proc（精简系统可能没装 ps），macOS 用 sysctl，都不行才问 ps。"""
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             return f.read().replace(b"\0", b" ").decode(errors="replace")
     except OSError:
         pass
+    args = _procargs(pid)
+    if args:
+        return args
     try:
         return subprocess.run(["ps", "-o", "args=", "-p", str(pid)], capture_output=True, text=True).stdout
     except OSError:

@@ -14,7 +14,7 @@ log = logging.getLogger("ccim.perf")
 SLOW = 1.0                      # 秒：超过就算慢，抓现场
 STACK_AT = (1.0, 3.0, 10.0)     # 还没做完时，到这几个时间点各抓一次调用栈
 MAX_BYTES, KEEP = 5 << 20, 3    # 每份 5MB，留 3 份（当前 + 2 份旧的）
-WEB_KINDS = {"load", "state", "chat", "api", "nav", "ui", "long"}   # 网页报回来的几种
+WEB_KINDS = {"load", "state", "chat", "api", "nav", "ui", "long", "diff"}   # 网页报回来的几种
 
 _lock = threading.Lock()
 _flight = {}                    # 进行中的请求：编号 → {name, start, thread, stacks}

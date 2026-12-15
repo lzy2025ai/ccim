@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from . import agents, registry
 from .peers import Server, post_changes_state
-from . import bases, devices, docs, filesend, limits, origin, people, perf, share, tokens, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, origin, people, perf, rowpush, share, tokens, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -926,6 +926,7 @@ class Platform:
         self.titles = devpanel.Titles(self)  # 任务面板上对话在做的 issue 的标题（#157）
         from .peers import Shared
         self.shared = Shared()                # 同时到的 /api/state 只算一次（#258）
+        self.rows = rowpush.RowPush(self)     # 对话有变化时把这一行推给网页（#798）
         self._merge_lock = threading.Lock()   # 合并会更新其他电脑的缓存，同一时间只合并一份
 
     def handlers(self):
@@ -949,6 +950,7 @@ class Platform:
     def attach(self, channel):
         self.channel = channel
         channel.events.on_publish.append(self.shared.changed)
+        channel.events.on_publish.append(self.rows.touch)   # 对话有变化：稍后把这一行推给网页（#798）
         self.loop = asyncio.get_event_loop()
         self.schedules.start()                # 到点就跑的定时任务
         from .peers import Peers

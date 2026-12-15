@@ -179,6 +179,8 @@ class Shared:
             return                            # 正在干活的进度每 0.3 秒一条，只是在做哪一步，不作废
         if ev and ev.get("type") == "bg" and ev.get("moved"):
             return                            # 后台任务走到下一步，也一样
+        if ev and ev.get("type") == "row":
+            return                            # 跟在别的推送后面、带着算好的那一行（#798）：本身不是改动
         with self.lock:
             self.gen += 1
 
@@ -471,8 +473,8 @@ class Peers:
     def _touched(self, ev):
         """别的电脑上有了变化（正在干活的进度不算）：它的 state 下次要现问。"""
         mid = ev.get("_m")
-        if mid and not (ev.get("type") == "progress" and ev.get("state") == "working"):
-            self.dirty.add(mid)
+        if mid and not (ev.get("type") == "progress" and ev.get("state") == "working") and ev.get("type") != "row":
+            self.dirty.add(mid)               # row 跟在别的推送后面（#798），那一条已经标过了
 
     def forward(self, mid, method, path, body=b"", headers=None):
         """把一个接口请求交给另一台电脑执行，返回 (状态码, 内容类型, 内容)。连不上抛 Offline。"""

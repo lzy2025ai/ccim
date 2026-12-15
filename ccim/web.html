@@ -8652,7 +8652,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const side = wait ? [age, who].filter(Boolean).join(" · ") : who;
   const ran = kind === "work" ? runFor(c) : null;
   const round = ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
-  const row = `<a class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, a, "sm")}${dot}</span>`}
+  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, a, "sm")}${dot}</span>`}
     <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
     <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${esc(a.name)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}</span></span>
     ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
@@ -8686,9 +8686,12 @@ function endPick(){ BSEL = null; renderBoard(true); }
 const WAIT_SHOW = 3;                  // 每组默认露几条，其余收进「还有 N 条」
 const BGRP = {open: new Set(), ids: {}, fold: new Set((() => { try { return JSON.parse(localStorage.getItem("ccim.waitFold") || "[]"); } catch { return []; } })())};
 // 每块保留十几张卡。给每张卡单独开 content-visibility 会产生几百次可见性变化。
-function waitBlocks(items, render){
-  if (items.length <= 16) return items.map(render).join("");
+let WAITV = null;                   // 这次画的「等你处理」：{html 整段, rows [[标识, 内容]…], chunks [每块估的高度, 几条]… 或 null}，boardPaint 用它只换变了的条目
+function waitBlocks(items, render, keyOf){
+  const rows = items.map(it => [keyOf(it), render(it)]);
+  if (items.length <= 16) { WAITV = {rows, chunks: null, html: rows.map(r => r[1]).join("")}; return WAITV.html; }
   let html = "";
+  const chunks = [];
   for (let i = 0; i < items.length; i += 16) {
     const block = items.slice(i, i + 16);
     const height = block.reduce((sum, g) => {
@@ -8697,13 +8700,15 @@ function waitBlocks(items, render){
       const count = BGRP.open.has(g.k) ? g.list.length : Math.min(WAIT_SHOW, g.list.length);
       return sum + 66 + count * 62;
     }, 0);
-    html += `<div class="bchunk" style="--estimate:${height}px">${block.map(render).join("")}</div>`;
+    chunks.push([height, block.length]);
+    html += `<div class="bchunk" style="--estimate:${height}px">${rows.slice(i, i + 16).map(r => r[1]).join("")}</div>`;
   }
+  WAITV = {rows, chunks, html};
   return html;
 }
 function waitHtml(wait){
   BGRP.ids = {};
-  if (waitView === "flat") return waitBlocks(wait, c => boardRow(c, "wait"));
+  if (waitView === "flat") return waitBlocks(wait, c => boardRow(c, "wait"), c => c.id);
   const out = [], groups = new Map();
   for (const c of wait) {
     const k = c.attention === "ask" || c.attention === "err" || !c.agent || !agentOf(c.agent) ? "" : c.agent;
@@ -8712,7 +8717,8 @@ function waitHtml(wait){
     if (!g) { g = {k, list: []}; groups.set(k, g); out.push(g); }
     g.list.push(c);
   }
-  return waitBlocks(out, g => g.c ? boardRow(g.c, "wait") : g.list.length === 1 ? boardRow(g.list[0], "wait") : waitGroup(g));
+  return waitBlocks(out, g => g.c ? boardRow(g.c, "wait") : g.list.length === 1 ? boardRow(g.list[0], "wait") : waitGroup(g),
+                    g => g.c ? g.c.id : g.list.length === 1 ? g.list[0].id : "g:" + g.k);
 }
 function waitGroup(g){
   const a = agentOf(g.k), n = g.list.length, ids = g.list.map(c => c.id);
@@ -8722,7 +8728,7 @@ function waitGroup(g){
   const rest = fold ? 0 : n - show.length;
   const last = g.list.reduce((m, c) => (c.last_active || "") > m ? c.last_active : m, "");
   const picked = BSEL && ids.every(id => BSEL.has(id));
-  return `<div class="bgrp ${fold ? "folded" : ""}"><div class="bghead">${BSEL ? `<button class="bpick bgpick ${picked ? "on" : ""}" role="checkbox" aria-checked="${!!picked}" aria-label="选中这组" onclick="pickGroup(${q(g.k)})">${picked ? ICON.check : ""}</button>` : ""}
+  return `<div data-k="g:${esc(g.k)}" class="bgrp ${fold ? "folded" : ""}"><div class="bghead">${BSEL ? `<button class="bpick bgpick ${picked ? "on" : ""}" role="checkbox" aria-checked="${!!picked}" aria-label="选中这组" onclick="pickGroup(${q(g.k)})">${picked ? ICON.check : ""}</button>` : ""}
     <a class="bgwho" href="#/agents/${encodeURIComponent(g.k)}">${seal(a, "sm", false)}<span class="bgname">${esc(a.name)}</span></a><span class="bgn">${n} 条</span>
 <span class="sp"></span>
     <span class="bgwhen">最近 ${esc(when(last))}</span>${BSEL ? "" : `<button class="bglink" onclick="finishGroup(${q(g.k)})">全部标为已完成</button>`}
@@ -9214,12 +9220,108 @@ function deskPick(i, j){
   sendChat();
   inp.value = keep; saveDraft();
 }
+// 把新画出来的一棵节点对到页面上现有的那棵上（#809）：一样的留着不动，不一样的往下找到真正变了的那一小块才换。
+// 孩子按「标签 + class + 标识」认：多出来的插进去、没了的拿掉、认得的往下对。所以「正在干活」那一栏出现或消失、
+// 少了一行，旁边的节点都不受牵连。live 在页面上，fresh 是刚解析出来、还没进页面的。
+// 「等你处理」那一长串（.glass-bed）里面不在这里管，由 bedSync 按条目对。
+function domSync(live, fresh){
+  if (live.classList.contains("glass-bed") && fresh.classList.contains("glass-bed")) return;
+  if (live.isEqualNode(fresh)) return;
+  if (live.tagName !== fresh.tagName) { live.replaceWith(fresh); return; }
+  for (const at of [...live.attributes]) if (!fresh.hasAttribute(at.name)) live.removeAttribute(at.name);
+  for (const at of [...fresh.attributes]) if (live.getAttribute(at.name) !== at.value) live.setAttribute(at.name, at.value);
+  const key = n => n.nodeType !== 1 ? "#" + n.nodeType : `${n.tagName}|${n.getAttribute("class") || ""}|${n.getAttribute("data-k") || ""}|${n.getAttribute("id") || ""}`;
+  const a = [...live.childNodes];
+  let i = 0;
+  for (const f of [...fresh.childNodes]) {
+    const k = key(f);
+    let j = i;
+    if (f.nodeType === 1) while (j < a.length && key(a[j]) !== k) j++;
+    else if (!a[i] || key(a[i]) !== k) j = a.length;                          // 文字（多半是标签之间的空白）只和眼前这个对，不为它跳过元素
+    if (j === a.length) { live.insertBefore(f, a[i] || null); continue; }   // 页面上没有：新来的
+    for (; i < j; i++) a[i].remove();                                         // 它前面那些新的里已经没有了
+    if (f.nodeType === 1) domSync(a[j], f);
+    else if (a[j].nodeValue !== f.nodeValue) a[j].nodeValue = f.nodeValue;
+    i = j + 1;
+  }
+  for (; i < a.length; i++) a[i].remove();
+}
+function htmlNode(html){ const t = document.createElement("template"); t.innerHTML = html; return t.content.firstElementChild; }   // 只解析，不进页面：不排版
+// 「等你处理」那一长串：条目按标识对（对话编号、Agent 分组），内容和上次一字不差的接着用页面上那个节点，连解析都省掉；
+// 变了的、新来的才解析；十几个一块放进 .bchunk。一个对话开始干活、答完，列表就少一条、多一条，后面每块的分界都挪一位：
+// 节点在块之间挪位置就行，不用重写。root：.board；v：WAITV；fresh：这次整页写进来的（节点都是新的，只登记）。
+function bedSync(root, v, fresh){
+  const bed = root.querySelector(".glass-bed");
+  if (!bed || !v) { root.bedOf = root.bedItems = null; return; }
+  const prev = !fresh && root.bedOf === bed && root.bedItems || new Map(), next = new Map();
+  if (fresh) {
+    const nodes = [...bed.children].flatMap(c => c.classList.contains("bchunk") ? [...c.children] : [c]);
+    v.rows.forEach(([k, html], i) => { if (nodes[i]) next.set(k, {html, node: nodes[i]}); });
+    root.bedOf = bed; root.bedItems = next;
+    return;
+  }
+  const nodes = v.rows.map(([k, html]) => {
+    const p = prev.get(k), it = p && p.html === html ? p : {html, node: htmlNode(html)};
+    next.set(k, it);
+    return it.node;
+  });
+  const fill = (box, items) => {          // 让 box 的孩子正好是 items：不该在这儿的先拿掉（该去别的块的稍后会放过去），缺的插进来
+    const want = new Set(items);
+    items.forEach((n, j) => {
+      while (box.children[j] && !want.has(box.children[j])) box.children[j].remove();
+      if (box.children[j] !== n) box.insertBefore(n, box.children[j] || null);
+    });
+    while (box.children.length > items.length) box.lastElementChild.remove();
+  };
+  if (!v.chunks) fill(bed, nodes);
+  else {
+    let at = 0;
+    v.chunks.forEach(([height, count], i) => {
+      let box = bed.children[i] || null;
+      if (!box || !box.classList.contains("bchunk")) { const d = document.createElement("div"); d.className = "bchunk"; box = bed.insertBefore(d, box); }
+      const style = `--estimate:${height}px`;
+      if (box.getAttribute("style") !== style) box.setAttribute("style", style);
+      fill(box, nodes.slice(at, at + count)); at += count;
+    });
+    while (bed.children.length > v.chunks.length) bed.lastElementChild.remove();
+  }
+  root.bedOf = bed; root.bedItems = next;
+}
+// 把任务面板写进页面。返回 false：页面上的没动（内容一模一样）。
+// 不是刚进来（quick）时不整页重写（#781、#809）：600 条「等你处理」重写一次要重新解析、排版几百 KB，有对话在干活时
+// 每几秒就来一次（进度文字、已做几分钟在变），滚动时撞上就是一顿。内容一样就不碰；不一样就只换变了的：
+// 「等你处理」以外的部分（很小）解析出来往下对，「等你处理」按条目对。别的节点和滚动位置都留着。
+// 正在回复、正在多选时页面上有用户输入的东西，照旧整页重写（后面会把输入放回去）。快照随当前节点释放。
+function boardPaint(page, quick){
+  const main = $("#main"), old = main.children.length === 1 ? main.firstElementChild : null;
+  const v = WAITV && WAITV.html && page.includes(WAITV.html) ? WAITV : null;
+  const frame = v ? page.replace(v.html, "") : page;       // 去掉「等你处理」那一长串剩下的
+  if (quick && !boardReply && !BSEL && old && old.renderedPage != null) {
+    if (old.renderedPage === page) return false;
+    let ok = old.renderedFrame === frame;
+    if (!ok) {
+      const fresh = htmlNode(frame);
+      if (fresh && fresh.tagName === old.tagName && fresh.className === old.className) { domSync(old, fresh); ok = true; }
+    }
+    if (ok) {
+      bedSync(old, v, false);
+      old.renderedPage = page; old.renderedFrame = frame;
+      return true;
+    }
+  }
+  main.innerHTML = page;
+  const root = $(".board");
+  root.renderedPage = page; root.renderedFrame = frame;
+  bedSync(root, v, true);
+  return true;
+}
 async function renderBoard(quick, fromStats = false){
   if (current.view === "board" && current.id === "day") return renderBoardDay(quick);
   if (!quick || !boardStats || Date.now() - boardStatsAt > 60000) refreshBoardStats();
   if (current.view !== "board") return;
   if (current.id === "todo") return renderBoardTodo();   // 待办（#588，取代了这里的动态，动态在「定时」页）
   if (current.id === "desk") return renderDesk();   // 总台（#543）：对话是嵌着的页面，右边一栏自己取
+  WAITV = null;
   const tops = withOpen().filter(c => onBoard(c) && !c.archived);
   // 等你批准、出错停下的总在最上面（#390）。默认「最近回答」：有新回答没看过的（红点）在前，
   // 再按最后回答从新到旧，刚做完的一眼看到；切到「开得最久」按开对话的时间从早到晚，方便清理拖着的老对话
@@ -9252,11 +9354,8 @@ async function renderBoard(quick, fromStats = false){
       <div class="bcard"><h2>本周各 Agent<span class="sp"></span><span class="rtabs" role="tablist">${[["turns", "条数"], ["tokens", "Token"]].map(([k, t]) => `<button role="tab" aria-selected="${agTab === k}" class="${agTab === k ? "on" : ""}" onclick="setAgTab('${k}')">${t}</button>`).join("")}</span></h2>
         ${ags.length ? ags.map(([id, v]) => { const a = agentOf(id), n = v[agTab] || 0; return `<a class="arow" href="#/agents/${encodeURIComponent(id)}">${seal(a, "sm", false)}<span class="an">${esc(a.name)}</span><span class="abar"><i style="width:${Math.round(n / maxT * 100)}%"></i></span><span class="acnt">${agTab === "tokens" ? fmtTok(n) : n + " 条"}</span></a>`; }).join("") : `<p class="bempty">${boardStats ? "这周还没和 Agent 聊过。" : "…"}</p>`}</div>
     </div></div></div>`;
-  // 刚进来已用上次统计画过，刷新结果相同就保留现有行和滚动位置。快照随当前节点释放。
-  if (fromStats && !boardReply && !BSEL && $(".board")?.renderedPage === page) return;
-  $("#main").innerHTML = page;
-  $(".board").renderedPage = page;
-  if (top) $(".board").scrollTop = top;
+  if (!boardPaint(page, quick || fromStats)) return;
+  if (top && $(".board").scrollTop !== top) $(".board").scrollTop = top;
   const nt = $("#br-text");
   if (nt && (focused || boardReply.focus)) {
     boardReply.focus = false; nt.focus();

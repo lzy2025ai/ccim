@@ -4580,7 +4580,7 @@ function useView(){                       // 当前页面算哪个功能；同�
 setInterval(perfFlush, 30000);
 // 主线程耗时（#787）：重画列表、消息区、任务面板、处理推送各花多久，和浏览器报的长任务（一次连续占用超过 50 毫秒）。
 // 攒着每 30 秒随性能数据报一次汇总：次数 c、合计 sum、最长一次 ms、当时几个对话在干活 w。页面在后台时浏览器会降频，不记
-const UI = {sum: new Map(), spans: [], depth: 0};
+const UI = {sum: new Map(), spans: [], depth: 0, bootAt: Infinity};   // bootAt：页面启动完成的时刻（第一次按地址画出来之后）
 function uiAdd(k, n, ms){
   const key = k + "|" + n, s = UI.sum.get(key) || {k, n, c: 0, sum: 0, ms: 0};
   s.c++; s.sum += ms; if (ms > s.ms) s.ms = ms;
@@ -4605,7 +4605,8 @@ function uiLong(entries){
     const end = e.startTime + e.duration;
     let best = null, most = 0;
     for (const s of UI.spans) { const o = Math.min(end, s.t1) - Math.max(e.startTime, s.t0); if (o > most) { most = o; best = s; } }
-    uiAdd("long", "长任务 · " + (best && most >= e.duration / 2 ? best.n : "其他"), e.duration);
+    // 归不到哪种重画的：页面启动完成之前的（解析脚本、第一次画出来）单独一类（#799），其余才算「其他」
+    uiAdd("long", "长任务 · " + (best && most >= e.duration / 2 ? best.n : e.startTime < UI.bootAt ? "页面启动" : "其他"), e.duration);
   }
 }
 function uiFlush(){
@@ -16590,13 +16591,13 @@ addEventListener("resize", () => listTip());
   }
   if (DOC_ONLY) {
     document.body.classList.add("doc-only"); document.title = DOC_ONLY.path.split("/").pop();
-    ctxMachine = DOC_ONLY.m || S.me; booted = true;
+    ctxMachine = DOC_ONLY.m || S.me; booted = true; UI.bootAt = performance.now();
     addEventListener("beforeunload", e => { if (DOC && DOC.dirty) e.preventDefault(); });
     return openDoc(DOC_ONLY.path, null, DOC_ONLY.chat);
   }
   if (EMBED_APP && !await appBoot()) return;
   if (!location.hash) history.replaceState(null, "", lastChat() && !narrow() ? "#/chats" : "#/chats/new");   // 上次开着的对话由 route 接着打开
-  route(); booted = true;
+  route(); booted = true; UI.bootAt = performance.now();
   if (EMBED) window.pkReady = true;
   perfMark("load", S.hub ? "打开网页（经总控）" : "打开网页", performance.now());
 })();

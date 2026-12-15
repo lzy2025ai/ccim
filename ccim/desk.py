@@ -2,7 +2,7 @@
 
 总台本身是页面专用的助手对话（platform.HELPERS 的 desk，和 Skill 助手同一套：不进对话列表、每台电脑一个），
 派活、反问这两个工具在 session._desk_tools。卡片（type=work，带 desk）记在总台里，做完由总台自己汇报（新的一轮），
-网页任务面板「总台」右边一栏按卡片和目标对话的状态分成 在干活 / 等你 / 今天做完。
+网页任务面板「总台」按卡片和目标对话的状态分成 等你处理 / 进行中 / 今天完成。
 只有电脑的主人能用；只派给这台电脑上的 Agent（别的电脑上的要跨电脑开对话、更新卡片，第一版不做）。
 """
 import asyncio, time, uuid
@@ -217,7 +217,7 @@ def _today(ts):
 
 
 def panel(pf, acct=None):
-    """右边一栏「它手上的事」：{desk, working, waiting, done}。每条 {card, chat, title, agent, state, line, at}。"""
+    """总台任务清单：{desk, working, waiting, done}。每条 {card, chat, title, agent, state, line, at}。"""
     desk = find(pf, acct)
     out = {"desk": desk, "working": [], "waiting": [], "done": []}
     if not desk:
@@ -242,7 +242,7 @@ def panel(pf, acct=None):
         failed = r.get("state") in ("error", "stopped") and \
             (board.summary(pf.channel.logs, r["chat"]).get("answer_at") or 0) <= (r.get("done_at") or 0) + 5
         if att == "ask":
-            out["waiting"].append(dict(row, line="等你批准"))
+            out["waiting"].append(dict(row, line="等你批准", action="approve"))
         elif v.get("limit"):                  # 额度用完，等刷新后自动接着做
             out["working"].append(dict(row, line=v["limit"]["text"]))
         elif v.get("busy") or (r.get("state") == "working" and r["id"] in pf.works):
@@ -250,7 +250,7 @@ def panel(pf, acct=None):
         elif att in ("done", "err") or failed:
             line = "做完了，等你验收" if att == "done" and not failed else \
                 "被停下了，等你看看" if r.get("state") == "stopped" else "出错停下了，等你看看"
-            out["waiting"].append(dict(row, line=line))
+            out["waiting"].append(dict(row, line=line, action="review" if att == "done" and not failed else "inspect"))
         elif _today(r.get("done_at") or 0):
             out["done"].append(dict(row, line=v.get("brief") or "做完了"))
     return out

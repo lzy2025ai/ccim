@@ -5592,7 +5592,7 @@ function onEvent(ev){
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
         if (ev.type === "answer" || ev.type === "user") detail.ending = null;
-        if (own >= 0) detail.log[own] = rec;
+        if (own >= 0) { keepLocal(detail.log[own], rec); detail.log[own] = rec; }
         else if (i >= 0) detail.log[i] = ev.type === "card" ? rec : {...detail.log[i], ...rec, at: detail.log[i].at}; else detail.log.push(rec);
         const wk = EMBED_DESK && ev.type === "work" && i >= 0 && $("#thread")?.querySelector(`.msg[data-wk="${CSS.escape(ev.id)}"]`);
         if (wk) deskCardSwap(wk, detail.log[i]); else drawThread();   // 总台：派活卡片更新只换这一张（#564）
@@ -6241,10 +6241,15 @@ function canFork(i, r, src = "log"){
   const last = detail.log.map(x => x.type).lastIndexOf("answer");
   return i === last || (!!r.fork && detail.base === "claude");
 }
+// 刚发的图片（#802）：服务器那条到了以后这一页里继续用本地那份显示，不再从服务器重新加载一遍（会先空一下）
+const localImgs = new Map();
+function keepLocal(mine, rec){
+  (rec.files || []).forEach((f, j) => { const u = ((mine.files || [])[j] || {}).url; if (u && f.path && f.name === mine.files[j].name) localImgs.set(f.path, u); });
+}
 function userFiles(r){
   return r.files && r.files.length ? `<div class="files">${r.files.map(f => {
     const src = f.path ? fileUrl(detail.id, f.path) : f.url;   // 刚发、服务器那条还没到：用本地预览
-    return src && isImg(f.name) ? `<a class="shot" href="${src}" target="_blank"><img src="${src}" alt="${esc(f.name)}"></a>`
+    return src && isImg(f.name) ? `<a class="shot" href="${src}" target="_blank"><img src="${(f.path && localImgs.get(f.path)) || src}" alt="${esc(f.name)}"></a>`
       : src && isVideo(f.name) ? videoHtml(src, f.name)
       : src && isAudio(f.name) ? audioHtml(src, f.name)
       : f.path && docKind(f.name) ? `<button class="file doc" onclick="openDoc(${q(f.path)})">${ICON.file}${esc(f.name)}</button>`
@@ -6404,6 +6409,9 @@ function drawThread(){
   const typed = [...t.querySelectorAll("form[data-sid]")].map(f => [f.dataset.sid, f.pw.value, document.activeElement === f.pw]);
   // 视频也一样：把原来那个元素放回去，正在放的不会被打断
   const vids = new Map([...t.querySelectorAll("video[data-k]")].map(v => [v.dataset.k, v]));
+  // 图片也一样（#802）：已经加载好的放回去，不重新加载、解码，重画时不会闪
+  const imgs = new Map();
+  for (const im of t.querySelectorAll("img")) if (im.complete && im.naturalWidth) { const k = im.getAttribute("src"); imgs.has(k) ? imgs.get(k).push(im) : imgs.set(k, [im]); }
   // 长对话先画最近的，更早的点一下再展开（#32）
   const from = detail.showAll ? 0 : Math.max(0, detail.log.length - SHOW_RECENT);
   const earlier = from ? "" : (detail.earlier || []).map((r, i) => recHtml(r, i, "earlier")).join("");
@@ -6424,6 +6432,10 @@ function drawThread(){
   }
   for (const v of t.querySelectorAll("video[data-k]")){
     const old = vids.get(v.dataset.k); if (old){ v.replaceWith(old); vids.delete(v.dataset.k); }
+  }
+  if (imgs.size) for (const im of t.querySelectorAll("img")){
+    const old = (imgs.get(im.getAttribute("src")) || []).shift();
+    if (old && old.outerHTML === im.outerHTML) im.replaceWith(old);
   }
   if (EMBED && !detail.log.length && !detail.progress && !(detail.earlier || []).length) t.innerHTML = EMBED_TODO ? "" : EMBED_APP ? appEmpty() : EMBED_SIDE ? sideEmpty() : EMBED_DESK ? deskEmpty() : pocketEmpty();
   if (near) t.scrollTop = t.scrollHeight;

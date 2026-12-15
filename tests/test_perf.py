@@ -191,7 +191,7 @@ class PerfTests(unittest.TestCase):
                 store._tally("写对话状态", time.monotonic() - 0.01)
             asyncio.run(on_loop())
             store._tally("读对话状态", time.monotonic())       # 快照里没重读的：不到 1 毫秒，不记
-        self.assertEqual(seen, ["请求线程 · 读对话状态", "主循环 · 写对话状态"])
+        self.assertEqual(seen, ["请求线程 · 读对话状态", "主循环 · 写对话状态", "主循环 · 写对话状态 · on_loop"])   # 主循环上的再按是谁调的记一份
 
     def test_shared_wait(self):
         from ccim.peers import Shared

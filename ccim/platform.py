@@ -14,7 +14,7 @@ Agent 的对话用 Agent 的 Bridge（工作目录、角色、默认模型）；
 
 安全：只监听 127.0.0.1；Host 必须是本机地址（挡 DNS rebinding）；接口要带 X-CCIM 头（别的网站跨域发不过来）。
 """
-import asyncio, base64, glob, hashlib, json, logging, os, queue, re, shutil, subprocess, threading, time, uuid
+import asyncio, base64, glob, hashlib, json, logging, os, queue, re, shutil, subprocess, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -682,6 +682,16 @@ class Store:
         except RuntimeError:
             where = "请求线程 · "
         perf.tally(where + what, ms)
+        if where == "主循环 · ":              # 主循环上是谁在读、在写（#799 第二轮）：按调用的函数再记一份，找出最该省的那几处
+            perf.tally(f"{where}{what} · {Store._caller()}", ms)
+
+    @staticmethod
+    def _caller():
+        """跳过存储和 Platform 里取对话的那几层包装，往外第一个函数的名字。"""
+        f = sys._getframe(2)
+        while f is not None and f.f_code.co_name in ("read", "write", "_tally", "chats", "meta", "go", "<lambda>", "<genexpr>", "<listcomp>", "<dictcomp>"):
+            f = f.f_back
+        return f.f_code.co_name if f is not None else "?"
 
     def activity(self):
         """整体状态只扫一遍网页对话。文件没换时复用每个 Agent 的最后活动和第一条忙碌进度。"""

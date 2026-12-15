@@ -34,7 +34,8 @@ def _proc(proc):
         state = "stopped"
     return {"proc": proc, "state": state, "error": s.get("error") if state in ("error", "retrying") else None,
             "always": always, "foreground": bool(r and r[1] == "fg"),
-            "version": (runtime.describe(s.get("python")) if r else ""), "fallback": bool(r and s.get("fallback"))}
+            "version": (runtime.describe(s.get("python"), lazy=True) if r else ""),   # 显示用：不等 git（#805）
+            "fallback": bool(r and s.get("fallback"))}
 
 
 def _chats_of(proc, path):

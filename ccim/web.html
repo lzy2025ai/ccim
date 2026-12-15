@@ -4602,6 +4602,8 @@ function uiTimed(n, fn){
 function uiLong(entries){
   if (document.hidden) return;
   for (const e of entries) {
+    // 同一个长任务，外层页面和嵌着的页面各收到一条（名字是 same-origin-ancestor 之类）：只记发生在自己这里的，不然嵌入页越多重复算得越多
+    if (e.name && e.name !== "self") continue;
     const end = e.startTime + e.duration;
     let best = null, most = 0;
     for (const s of UI.spans) { const o = Math.min(end, s.t1) - Math.max(e.startTime, s.t0); if (o > most) { most = o; best = s; } }

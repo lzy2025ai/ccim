@@ -23,7 +23,8 @@ const list = uiTimed("重画对话列表", () => { now += 30; });
 const after = uiTimed("整体状态回来后重画", () => { now += 10; list(); now += 40; return 7; });
 assert.equal(after(), 7);                       // 0–80：外层 80，里面的列表 30
 now = 200; list();                              // 200–230：单独重画一次
-uiLong([{startTime: 0, duration: 82}, {startTime: 198, duration: 60}, {startTime: 500, duration: 70}]);
+uiLong([{startTime: 0, duration: 82}, {startTime: 198, duration: 60, name: "self"}, {startTime: 500, duration: 70},
+        {startTime: 700, duration: 400, name: "same-origin-ancestor"}]);   // 外层页面的长任务，嵌着的页面也会收到：不重复记
 document.hidden = true; list();                 // 后台页面不记
 uiLong([{startTime: 600, duration: 90}]);
 document.hidden = false;

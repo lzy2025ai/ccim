@@ -5,7 +5,7 @@
   以前任务面板里点「知道了」记 dismissed_at（#65）；#390 起「等你处理」是没标完成的对话都在，未读只管红点。
 - 一句话进度：每轮回答完（网页对话，不含 @ 的子对话、项目、定时任务）用小模型总结，存在 meta 的 brief。
 """
-import asyncio, datetime, logging, os, re, threading, time, uuid
+import asyncio, datetime, hashlib, inspect, json, logging, os, re, tempfile, threading, time, uuid
 
 from . import limits, perf, registry, tokens, usage
 from .schedules import listed
@@ -14,6 +14,9 @@ from urllib.parse import quote
 log = logging.getLogger("ccim.board")
 _SUM = {}                                     # 对话 → (文件版本, 摘要)
 _SUM_LOCKS = [threading.Lock() for _ in range(64)]   # 同一文件第一次被面板、整体状态同时读时只扫描一次
+# 摘要存一份到磁盘（#804）：只在内存里的话，每次重启后第一次取整体状态要把所有对话的记录重读一遍，一千个对话十几二十秒
+SUM_SAVE_EVERY = 30                           # 秒：有新算出来的摘要，隔这么久存一次（后台线程）
+_SUM_DISK = {"lock": threading.Lock(), "loaded": set(), "dirty": set(), "thread": None}
 BRIEF_MODEL = "haiku"
 _brief_lock = None
 
@@ -38,13 +41,101 @@ def summary(logs, cid):
     hit = _SUM.get(cid)
     if hit and hit[0] == stamp:
         return hit[1]
+    disk = _sum_file(logs)
+    if disk and disk not in _SUM_DISK["loaded"]:
+        _sum_load(disk)
+        hit = _SUM.get(cid)
+        if hit and hit[0] == stamp:
+            return hit[1]
     with _SUM_LOCKS[hash(cid) % len(_SUM_LOCKS)]:
         hit = _SUM.get(cid)
         if hit and hit[0] == stamp:
             return hit[1]
         s = _summarize(logs.read(cid))
         _SUM[cid] = (stamp, s)
+        if disk:
+            _sum_dirty(disk)
         return s
+
+
+def _sum_file(logs):
+    """这些对话记录的摘要存在哪：记录文件夹旁边的 summaries.json。"""
+    folder = getattr(logs, "folder", None)
+    return os.path.join(os.path.dirname(os.path.abspath(folder)), "summaries.json") if isinstance(folder, str) else None
+
+
+def _sum_version():
+    """摘要算法的版本：_summarize 的代码一变，磁盘上存的那份就不认了，全部重算。"""
+    try:
+        return hashlib.sha1(inspect.getsource(_summarize).encode()).hexdigest()[:12]
+    except (OSError, TypeError):
+        return None
+
+
+def _sum_load(disk):
+    """启动后第一次用到时读一次。读不了、版本不对就当没有。内存里已有的（刚算的）不覆盖。"""
+    with _SUM_DISK["lock"]:
+        if disk in _SUM_DISK["loaded"]:
+            return
+        _SUM_DISK["loaded"].add(disk)
+        try:
+            with open(disk, encoding="utf-8") as f:
+                d = json.load(f)
+            if not isinstance(d, dict) or not d.get("v") or d.get("v") != _sum_version():
+                return
+            for cid, row in (d.get("rows") or {}).items():
+                stamp, s = row
+                if isinstance(s, dict) and isinstance(stamp, list) and len(stamp) == 4:
+                    _SUM.setdefault(cid, (tuple(stamp), s))
+        except (OSError, ValueError, TypeError):
+            log.debug("读不了存着的对话摘要，重新算", exc_info=True)
+
+
+def _sum_dirty(disk):
+    with _SUM_DISK["lock"]:
+        _SUM_DISK["dirty"].add(disk)
+        if _SUM_DISK["thread"] is None:
+            _SUM_DISK["thread"] = threading.Thread(target=_sum_saver, name="ccim-summaries", daemon=True)
+            _SUM_DISK["thread"].start()
+
+
+def _sum_saver():
+    while True:
+        time.sleep(SUM_SAVE_EVERY)
+        _sum_flush()
+
+
+def _sum_flush():
+    """有新摘要的文件夹各存一次。"""
+    with _SUM_DISK["lock"]:
+        todo, _SUM_DISK["dirty"] = _SUM_DISK["dirty"], set()
+    for disk in todo:
+        try:
+            _sum_save(disk)
+        except Exception:
+            log.debug("对话摘要没存上", exc_info=True)
+
+
+def _sum_save(disk):
+    """把这个文件夹的对话摘要整份存一次（先写临时文件再换上）。"""
+    v = _sum_version()
+    if not v:
+        return
+    home = os.path.dirname(disk)
+    rows = {cid: [list(stamp), s] for cid, (stamp, s) in list(_SUM.items())
+            if os.path.dirname(os.path.dirname(os.path.abspath(stamp[0]))) == home}
+    data = json.dumps({"v": v, "rows": rows}, ensure_ascii=False, separators=(",", ":"))
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(disk), prefix=".summaries.", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(data)
+        os.replace(tmp, disk)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _summarize(rows):

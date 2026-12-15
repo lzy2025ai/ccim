@@ -5094,6 +5094,7 @@ async function fetchState(quiet){
   } else next = await (quiet ? api0 : api)("/api/state");
   if (marking.size) { syncLists = true; return; }
   if (version !== markVersion) return;   // 操作结束会合并补取，不能把旧行画回来
+  if (!fromParent) rowsSettle(next, t0);
   S = next;
   if (fromParent) return afterState();
   perfMark("state", S.hub ? "取整体状态（经总控）" : "取整体状态", performance.now() - t0);
@@ -5145,6 +5146,82 @@ function refreshSoon(lists = false){
     if (all) refreshLists(true).catch(() => toast("列表暂未同步"));
     else loadState(true);
   }, 400);
+}
+// 推送里带着变化的那条对话（#798）：对话有了新记录，后台稍后把这一行（和它的 Agent 的状态）算好推过来，就地改，不整份取。
+// on：哪些电脑会这样推（收到过就算）；at：按推送改过的行，整份的回来时用来核对和补回；wait：等着哪些对话的行
+const ROWS = {on: new Set(), at: new Map(), wait: new Map(), dirty: false, drawT: null, safeT: null};
+const ROWS_SAFE = 120000;             // 兜底：按推送改过列表后，这么久内没整份取过就取一次（分页计数、退出首页的行靠它带上）
+const ROWS_LATE = 3000;               // 该来的行这么久没来（对面换回了旧版本、推送丢了）：照旧整份取
+const ROW_CHECK = ["busy", "attention", "unread", "archived", "pin", "last_active"];
+const ROW_ELSE = new Set(["schedule", "group", "project"]);   // 这几种后台不推行，网页照原来的办法刷新
+function rowsComing(ev){              // 这条推送之后会有它那一行推过来：不用整份取，等着就行
+  if (!ev.chat || ROW_ELSE.has(ev.type) || !ROWS.on.has(ev._m || S.me)) return false;
+  if (!ROWS.wait.has(ev.chat)) ROWS.wait.set(ev.chat, setTimeout(() => { ROWS.wait.delete(ev.chat); refreshSoon(); }, ROWS_LATE));
+  return true;
+}
+function rowEvent(ev){
+  const mid = ev._m || S.me, id = ev.chat;
+  ROWS.on.add(mid);
+  clearTimeout(ROWS.wait.get(id)); ROWS.wait.delete(id);
+  if (EMBED_IN) return;                // 嵌着的页面用的是外面那份整体状态，外面改好会交过来
+  if (ev.gone) {                       // 删掉了，或者是不再该带着的子对话
+    ROWS.at.delete(id);
+    if (S.chats.some(c => c.id === id)) { S.chats = S.chats.filter(c => c.id !== id); rowsDrawSoon(); }
+    return;
+  }
+  if (!ev.row) return refreshSoon();   // 每个人看到的不一样的对话：后台不推内容，照旧自己取
+  if (marking.has(id)) return;         // 正在保存这一条的标记：保存的响应会对齐
+  const row = {...ev.row, machine: mid};
+  ROWS.at.set(id, {t: performance.now(), row});
+  applyRow(row);
+  if (ev.agent) {
+    const a = [...(S.agents || []), ...(S.staff || [])].find(x => x.id === ev.agent.id && (x.machine || S.me) === mid);
+    if (a) Object.assign(a, ev.agent);
+  }
+  ROWS.dirty = true;
+  if (!ROWS.safeT) ROWS.safeT = setTimeout(() => { ROWS.safeT = null; if (ROWS.dirty) loadState(true); }, ROWS_SAFE);
+  rowsDrawSoon();
+}
+function applyRow(row){
+  let listed = false, side = false;
+  for (const list of [S.chats, typeof agentSide !== "undefined" && agentSide ? agentSide.chats : null,
+                      typeof boardStats !== "undefined" && boardStats ? boardStats.open : null, MORE.found]) {
+    for (const c of list || []) {
+      if (c.id !== row.id) continue;
+      Object.assign(c, row, c.member ? {title: c.title} : null);   // Agent 页里成员子对话显示的是群名
+      listed ||= list === S.chats;
+      side ||= list !== S.chats && typeof agentSide !== "undefined" && agentSide && list === agentSide.chats;
+    }
+  }
+  for (const m of [MORE.rows, MORE.known]) if (m[row.id]) Object.assign(m[row.id], row);
+  if (!listed) S.chats.push({...row});
+  if (side) agentSide.sig = agentSig(agentSide.id);   // 它列表里这一行已经改好：下次整份的回来不用为它重取 Agent 页
+}
+function rowsDrawSoon(){              // 几条对话的行前后脚到：合成一次重画
+  if (ROWS.drawT) return;
+  ROWS.drawT = setTimeout(() => {
+    ROWS.drawT = null;
+    afterState(); snapSoon();
+    try { pocketWin()?.pkState(); } catch {}
+    try { tdWin()?.pkState(); } catch {}
+  }, 30);
+}
+function rowsSettle(next, t0){
+  // 整份的回来了（t0：这次是什么时候去取的）。去取之后才推来的行比它新，放回去；更早推来的行，3 秒以上没再动过的
+  // 和整份的对一遍，对不上记到性能数据里（应该一样，不一样说明哪里漏推了）。
+  const fresh = new Map((next.chats || []).map(c => [c.id, c]));
+  for (const [id, p] of ROWS.at) {
+    const now = fresh.get(id);
+    if (p.t > t0) { if (now) Object.assign(now, p.row); else next.chats.push({...p.row}); continue; }
+    const old = S.chats.find(c => c.id === id);
+    if (now && old && p.t < t0 - 3000) {
+      for (const k of ROW_CHECK) if ((old[k] ?? null) !== (now[k] ?? null)) perfMark("diff", "推送的行和整份取的不一样 · " + k, 0);
+    }
+    ROWS.at.delete(id);
+  }
+  ROWS.dirty = ROWS.at.size > 0;
+  clearTimeout(ROWS.safeT); ROWS.safeT = null;
+  if (ROWS.dirty) ROWS.safeT = setTimeout(() => { ROWS.safeT = null; if (ROWS.dirty) loadState(true); }, ROWS_SAFE);
 }
 
 // ================= 打开时先用上次的（#560） =================
@@ -5378,6 +5455,7 @@ function connectEvents(again){
     esFails = 0;
     if (!lost) return;
     lost = false;
+    ROWS.on.clear();                     // 重启后可能换了版本：会不会推行重新认（#798）
     refreshSoon();
     if (detail && !starting && !(detail.log || []).some(r => r.sending)) reloadChat(true).catch(() => {});
     pocketForward({type: "resync"});    // 右下角助理、侧边栏里嵌着的对话页也重新取一次（#294）
@@ -5386,9 +5464,10 @@ function connectEvents(again){
 }
 function onEvent(ev){
     if (ev.type === "app_call") { appCall(ev); return; }   // Agent 调用应用的工具（#616）
+    if (ev.type === "row") { rowEvent(ev); return; }       // 变化的那条对话的行（#798）：就地改列表
     if (!EMBED) { pocketForward(ev); sideForward(ev); deskForward(ev); tdForward(ev); if (ev.chat) delete SIDE_DET[ev.chat]; }
     if (!EMBED) deskEvent(ev);
-    if (ev.type === "idle") { refreshSoon(); return; }
+    if (ev.type === "idle") { if (!rowsComing(ev)) refreshSoon(); return; }
     if (ev.type === "pairing") { pairEvent(ev); return; }   // 添加电脑：那台电脑走到哪一步了（#175）   // 一轮结束的状态记下了（#98）
     if (ev.type === "group") {            // 群成员、群聊说明改了（#15）
       if (detail && detail.id === ev.chat) { clearTimeout(window._grt); window._grt = setTimeout(async () => {
@@ -5423,7 +5502,7 @@ function onEvent(ev){
     }
     if (ev.type === "progress"){          // 某个对话卡住 / 不卡了：刷新列表和任务面板（#109）
       const was = stallSeen.has(ev.chat), now = !!ev.stall && ev.state === "working";
-      if (was !== now) { now ? stallSeen.add(ev.chat) : stallSeen.delete(ev.chat); refreshSoon(); }
+      if (was !== now) { now ? stallSeen.add(ev.chat) : stallSeen.delete(ev.chat); if (!rowsComing(ev)) refreshSoon(); }
     }
     if (EMBED_DESK && detail && ev.type === "progress" && detail.log.some(r => r.type === "work" && r.desk && r.chat === ev.chat)){
       detail.sub_progress = detail.sub_progress || {};
@@ -5484,8 +5563,8 @@ function onEvent(ev){
     if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }
     if (ev.type === "kb" && current.view === "kb") { clearTimeout(window._kt); window._kt = setTimeout(() => { kbCache = null; route(); }, 400); }
-    if (ev.type === "progress" && ev.state === "working") { const c = S.chats.find(x => x.id === ev.chat); if (c ? !c.busy : unlisted(ev.chat)) refreshSoon(); }
-    else if (!LOCAL_EVENTS.has(ev.type)) refreshSoon();
+    if (ev.type === "progress" && ev.state === "working") { const c = S.chats.find(x => x.id === ev.chat); if ((c ? !c.busy : unlisted(ev.chat)) && !rowsComing(ev)) refreshSoon(); }
+    else if (!LOCAL_EVENTS.has(ev.type) && !rowsComing(ev)) refreshSoon();
 }
 
 // ================= 路由 =================

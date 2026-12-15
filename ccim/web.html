@@ -4602,11 +4602,30 @@ function uiTimed(n, fn){
 function uiLong(entries){
   if (document.hidden) return;
   for (const e of entries) {
+    // 同一个长任务，外层页面和嵌着的页面各收到一条（名字是 same-origin-ancestor 之类）：只记发生在自己这里的，不然嵌入页越多重复算得越多
+    if (e.name && e.name !== "self") continue;
     const end = e.startTime + e.duration;
     let best = null, most = 0;
     for (const s of UI.spans) { const o = Math.min(end, s.t1) - Math.max(e.startTime, s.t0); if (o > most) { most = o; best = s; } }
     // 归不到哪种重画的：页面启动完成之前的（解析脚本、第一次画出来）单独一类（#799），其余才算「其他」
     uiAdd("long", "长任务 · " + (best && most >= e.duration / 2 ? best.n : e.startTime < UI.bootAt ? "页面启动" : "其他"), e.duration);
+  }
+}
+// 卡顿帧（#799 第二轮）：长任务只知道「卡了多久」，归类靠包了计时的那几种重画，大多数对不上。浏览器的长动画帧记录里有
+// 这一帧是哪个函数、哪种事件占的时间，脚本和排版各多少：超过 100 毫秒的帧按占时间最多的那个归类，排版比脚本久的标出来。
+// 名字：对得上包了计时的那几种重画就用它；否则用浏览器给的函数名或事件，匿名的带上它在页面源码里的位置（@字符位置），事后能对回是哪一段。
+function uiFrames(entries){
+  if (document.hidden) return;
+  for (const e of entries) {
+    if (e.duration < 100) continue;
+    const end = e.startTime + e.duration;
+    let top = null, script = 0, best = null, most = 0;
+    for (const s of e.scripts || []) { script += s.duration; if (!top || s.duration > top.duration) top = s; }
+    for (const s of UI.spans) { const o = Math.min(end, s.t1) - Math.max(e.startTime, s.t0); if (o > most) { most = o; best = s; } }
+    const layout = e.styleAndLayoutStart ? end - e.styleAndLayoutStart : 0;
+    const who = best && most >= e.duration / 2 ? best.n
+      : top ? String(top.sourceFunctionName || top.invoker || "脚本").slice(0, 48) + (top.sourceCharPosition > 0 ? " @" + top.sourceCharPosition : "") : "没有脚本";
+    uiAdd("frame", "卡顿帧 · " + who + (layout > script ? " · 排版为主" : "") + (e.startTime < UI.bootAt ? " · 启动时" : ""), e.duration);
   }
 }
 function uiFlush(){
@@ -4617,6 +4636,7 @@ function uiFlush(){
   try { performance.clearResourceTimings(); } catch {}   // 记满了就不再记新请求，慢请求的排队时间会取不到
 }
 try { new PerformanceObserver(list => uiLong(list.getEntries())).observe({type: "longtask", buffered: true}); } catch {}
+try { new PerformanceObserver(list => uiFrames(list.getEntries())).observe({type: "long-animation-frame", buffered: true}); } catch {}
 const uiParse = uiTimed("解析返回内容", raw => { try { return JSON.parse(raw); } catch { return {}; } });
 // 函数声明会提升，这里换成带计时的；之后页面里调用的就是它们
 afterState = uiTimed("整体状态回来后重画", afterState);

@@ -349,8 +349,9 @@ class Chat:
         if not self.worker or self.worker.done():
             self.worker = asyncio.create_task(self._work())
 
-    async def stop(self):
-        self.unpark("stopped")
+    async def stop(self, quitting=False):
+        """quitting：进程要退出了（重启）。在等额度刷新的记录留着，重启后照样到点唤醒。"""
+        self.unpark("stopped", keep=quitting)
         while not self.queue.empty():
             prompt, _, react = self.queue.get_nowait()
             if isinstance(prompt, Task):
@@ -358,12 +359,12 @@ class Chat:
             asyncio.create_task(self._unreact(react))
         return await self._interrupt()
 
-    def unpark(self, state, answer=""):
+    def unpark(self, state, answer="", keep=False):
         """不再等额度刷新了（停下、人自己接着做完）：在等的派活交结果，不再自动唤醒（#563）。"""
         for p in self.parked:
             p.finish(state, answer)
         self.parked = []
-        if state == "stopped" and self.b.saved(self.chat_id).get("limit"):
+        if state == "stopped" and not keep and self.b.saved(self.chat_id).get("limit"):
             self.b.save(self.chat_id, limit=None)
 
     async def skip(self):

@@ -148,6 +148,34 @@ class AppCwdTests(unittest.TestCase):
         self.pf.mark_chat(d, {"app_hidden": None})
         self.assertIn(d, [r["id"] for r in self.pf.chat_page(app="obsidian")["rows"]])
 
+    def test_bg_task(self):
+        """应用的后台任务对话（#819）：不进对话列表、Agent 页、任务面板、应用的历史，search_chats / open_chat 照样能找到；取消标记后照常列出"""
+        from ccim import board, search
+        app = {"id": "obsidian", "name": "Obsidian"}
+        c = self.pf.new_chat(agent=self.aid, temp={"app": app, "dir": self.vault})
+        self.pf.mark_chat(c, {"title": "2026-12-15 · 微信群聊总结", "app_hidden": True, "bg_task": True})
+        self.pf.channel.logs.append(c, {"type": "user", "text": "总结一下微信群"})
+        self.pf.channel.logs.append(c, {"type": "answer", "text": "标题：群聊要点 柚子茶", "at": 1})
+
+        t = self.pf.new_chat(temp={"app": app})          # 临时对话列在「对话」里，和 Agent 的对话列在 Agent 页
+        self.pf.mark_chat(t, {"bg_task": True})
+        self.pf.channel.logs.append(t, {"type": "user", "text": "你好"})
+
+        def listed():
+            m = self.pf.chats()[c]
+            return {"chats": t in [r["id"] for r in self.pf.chat_page()["rows"]],
+                    "app": c in [r["id"] for r in self.pf.chat_page(app="obsidian")["rows"]],
+                    "agent": c in [r["id"] for r in self.P._agent_chats(self.pf, self.aid)],
+                    "recent": c in [r["id"] for r in self.P.agent_recent(self.pf, self.aid)["rows"]],
+                    "board": board.board_kind(self.pf.channel.logs, c, m) is not None}
+        self.assertEqual(listed(), dict.fromkeys(("chats", "app", "agent", "recent", "board"), False))
+        self.assertIn("柚子茶", search.search(self.pf, self.aid, None, "柚子茶"))
+        self.assertIn("柚子茶", search.open_chat(self.pf, self.aid, None, c))
+        self.assertNotIn("archived", self.pf.chats()[c])
+        self.pf.mark_chat(c, {"bg_task": None, "app_hidden": None})
+        self.pf.mark_chat(t, {"bg_task": None})
+        self.assertEqual(listed(), dict.fromkeys(("chats", "app", "agent", "recent", "board"), True))
+
 
 if __name__ == "__main__":
     unittest.main()

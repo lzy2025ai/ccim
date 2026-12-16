@@ -88,7 +88,8 @@ def frame_headers(origins):
 
 UPLOAD_LIMIT = 100 * 1024 * 1024
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
-MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档）
+MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden", "bg_task")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档；
+# bg_task：应用开的后台任务对话，不进各个列表、search_chats 照样搜得到，#819）
 ICONS = ["star", "flag", "bolt", "bug", "heart", "bookmark"]
 COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
 # 页面专用的助手（#116）
@@ -4788,7 +4789,7 @@ def _agent_chats(pf, aid):
                     and not (chats.get(c["dispatched_from"]) or {}).get("mention_of"):
                 rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面
             continue
-        if pf._blank_app(("", cid, c, None)):
+        if pf._blank_app(("", cid, c, None)) or c.get("bg_task"):
             continue
         v = pf.chat_view(cid)
         if c.get("mention_of"):               # 子对话自己改过名的用自己的名字（#409 第二轮），没改过的用群名

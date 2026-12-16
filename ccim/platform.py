@@ -4717,8 +4717,8 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
     person = pf.call(people.label, pf, cid, who) if crowd else None
     main = m.get("agent") in to and crowd     # 多人群聊（#419）：同时 @ 了这个对话的 Agent，它也接着回答
     others = [a for a in to if a != m.get("agent")]
-    if main and not others:
-        return send(pf, cid, text, files, acct=acct, call=True, at=at)
+    if m.get("agent") in to and not others:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
+        return send(pf, cid, text, files, acct=acct, call=main, at=at)
     quiet = crowd and not main and pf.call(people.quiet, pf, cid)    # 主 Agent 没被 @：下次轮到它时带上这句
     out = dict(pf.run(pf.mentions.send(cid, (text or "").strip(), others if crowd else to, files, person=person, quiet=quiet)),
                chat=cid)

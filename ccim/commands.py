@@ -112,11 +112,12 @@ async def _resume(bridge, chat, arg, say):
         await say(f"已接上「{_title(hits[0])}」，之前的内容都在，接着说就行。原来那边的对话不受影响。")
 
 
-async def handle(bridge, chat, text, reply_to, sender=None):
-    """处理了就返回 True；不认识的命令返回 False，交给 Claude。"""
+async def handle(bridge, chat, text, reply_to, sender=None, say=None):
+    """处理了就返回 True；不认识的命令返回 False，交给 Claude。
+    say：回复写到哪；群里 @ 成员发的命令（#794）把回复收回群里，不发到成员自己的对话。"""
     cmd, _, arg = text.partition(" ")
     cmd, arg = cmd.lower(), arg.strip()
-    say = lambda s: bridge.channel.send_text(chat.chat_id, s, reply_to)
+    say = say or (lambda s: bridge.channel.send_text(chat.chat_id, s, reply_to))
 
     from . import diary
     note = diary.parse(text)

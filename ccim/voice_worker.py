@@ -1,10 +1,14 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["sherpa-onnx>=1.12", "numpy"]
+# dependencies = ["sherpa-onnx==2.0.3", "numpy"]
+#
+# [tool.uv]
+# exclude-newer = "2026-12-08T00:00:00Z"
 # ///
 """语音输入的识别进程（#445）：由 ccim/voice.py 用 `uv run --script` 起，不导入 ccim 的任何东西。
 
 依赖（sherpa-onnx、numpy）写在上面，uv 第一次跑时装进它自己的缓存，不进 ccim 的环境（体积大，大多数人用不到）。
+版本固定住（#762）：不锁的话每次起进程 uv 都去追新版，一出新版就要重下，连不上 PyPI 就起不来。升级时连 exclude-newer 一起改。
 模型第一次用时下载。一行一个 JSON 和父进程说话：
   收：{"id": ..., "path": 16kHz 单声道 int16 的裸 PCM 文件}；边说边识别时多带 "sid"（同一次录音）和 "final"（最后一块），
       回这一块里说完的句子（text）和还没说完那句目前识别出的字（partial）；{"drop": sid} 丢掉这次录音

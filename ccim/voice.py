@@ -48,6 +48,7 @@ class Engine:
         self.ready = threading.Event()
         self.waits = {}             # 请求编号 → [Event, 结果]
         self.used = 0.0
+        self.online = False
         self.sessions = {}          # 边说边识别：录音编号 → 收到第几块、交给识别进程多少字节了
         threading.Thread(target=self._reaper, daemon=True).start()
 
@@ -62,8 +63,10 @@ class Engine:
             s["text"] = STEPS.get(s.get("step"), STEPS["start"]) + (f" {s['pct']}%" if s.get("pct") is not None else "")
         return s
 
-    def prepare(self):
-        """开始准备（装依赖、下模型、加载），马上返回状态。"""
+    def prepare(self, online=False):
+        """开始准备（装依赖、下模型、加载），马上返回状态。
+
+        先离线起（#762），只用 uv 缓存里装好的依赖，不碰网络；缓存里没有、进程没准备好就退了，再联网起一次。"""
         with self.lock:
             if self.proc and self.proc.poll() is None:
                 return self.status()
@@ -76,8 +79,9 @@ class Engine:
             self.state = {"state": "preparing", "step": "start"}
             d = self._dir()
             err = open(os.path.join(d, "worker.log"), "ab")
+            self.online = online
             self.proc = subprocess.Popen(
-                [uv, "run", "--quiet", "--no-project", "--script", os.path.join(os.path.dirname(__file__), "voice_worker.py"),
+                [uv, "run", "--quiet", "--no-project"] + ([] if online else ["--offline"]) + ["--script", os.path.join(os.path.dirname(__file__), "voice_worker.py"),
                  os.path.join(d, "models")],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, cwd=d, text=True, bufsize=1,
                 start_new_session=True)
@@ -102,6 +106,10 @@ class Engine:
                 w[1] = m
                 w[0].set()
         code = proc.wait()
+        if self.proc is proc and not self.ready.is_set() and not self.online and self.state.get("state") != "idle":
+            self.proc = None
+            self.prepare(online=True)               # 缓存里没有，联网装
+            return
         if self.proc is proc:
             if self.state.get("state") != "idle":           # 不是闲置时我们自己关的
                 log.warning("语音识别进程退出了（%s）", code)

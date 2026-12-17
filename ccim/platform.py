@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from . import agents, registry
 from .peers import Server, post_changes_state
+from .lazy import Lazy
 from . import bases, devices, docs, filesend, limits, origin, people, perf, rowpush, share, tokens, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
@@ -967,6 +968,8 @@ class Platform:
         self.shared = Shared()                # 同时到的 /api/state 只算一次（#258）
         self.rows = rowpush.RowPush(self)     # 对话有变化时把这一行推给网页（#798）
         self._merge_lock = threading.Lock()   # 合并会更新其他电脑的缓存，同一时间只合并一份
+        # 整体状态里的底座状态（装没装、登没登录、权限、系统）：过期了先用上次的，后台重查，变了推一条让网页重取（#805）
+        self.sysview = Lazy(_sys_view, 10, changed=lambda: self._sys_changed("sys"))
 
     def handlers(self):
         return {"platform": self}
@@ -986,8 +989,18 @@ class Platform:
             raise Problem("这台电脑上没有 ccim 的代码目录，开发页和上线要在开发用的电脑上用。")
         return self.dev
 
+    def _sys_changed(self, kind):
+        """后台重查出来和上次不一样：推一条，网页会重新取整体状态。还没接上渠道（测试里）就不推。"""
+        ch = getattr(self, "channel", None)
+        if ch is not None:
+            ch.events.publish({"type": kind, "chat": None})
+
     def attach(self, channel):
         self.channel = channel
+        from . import upgrade
+        upgrade._shown.changed = lambda: self._sys_changed("dev")   # 版本信息变了：和开发页有变化一样推（#805）
+        from . import runtime
+        runtime.describe_changed = lambda: self._sys_changed("sys")   # 渠道进程跑的版本变了
         channel.events.on_publish.append(self.shared.changed)
         channel.events.on_publish.append(self.rows.touch)   # 对话有变化：稍后把这一行推给网页（#798）
         self.loop = asyncio.get_event_loop()
@@ -4188,6 +4201,13 @@ def _handler(pf):
             finally:
                 if post_changes_state(self.path):
                     pf.shared.changed()
+                    if not urlparse(self.path).path.startswith("/api/chat/"):
+                        # 改设置、装底座、登录、升级这类操作之后：版本信息和底座状态下一次当场重查，不给旧的（#805）
+                        pf.sysview.expire()
+                        from . import runtime, upgrade
+                        upgrade._shown.expire()
+                        for d in list(runtime._described.values()):
+                            d.expire()
 
         def _post(self):
             u = urlparse(self.path)
@@ -4915,7 +4935,6 @@ def shared_state(pf, acct, local, *, encoded=False):
 
 def state(pf, acct=None):
     """acct：共享电脑上访客的账号，只给它自己的；主人（None）看不到访客的（#154）。"""
-    from . import web as console
     from . import upgrade
     part = perf.part                          # 每块花多久记进这条请求的性能记录（#783）
     with part("chats"):
@@ -4924,7 +4943,7 @@ def state(pf, acct=None):
     with part("activity"):
         activity = pf.store.activity()
     with part("ccim"):
-        version = dict(upgrade.status(), **({"dev": pf.dev.badge()} if pf.dev else {}))
+        version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge()} if pf.dev else {}))
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
     with part("projects"):
@@ -4937,7 +4956,7 @@ def state(pf, acct=None):
         model_defaults = {"claude": settings.model("claude", os.path.expanduser("~")),
                           "codex": settings.model("codex", os.path.expanduser("~"))}
     with part("bases"):                       # 底座装没装、配好没有；哪种系统（#522）
-        codex, dsh, perms, base_status, os_kind = console._codex(), dsh_status(), devices.perms(), bases.status(), devices.os_kind()
+        codex, dsh, perms, base_status, os_kind = pf.sysview.get(wait=False)
     with part("models"):
         model_list = models_now()
     with part("filter"):
@@ -5213,6 +5232,11 @@ def _acp_login(fn, *args):
 def dsh_status():
     from . import dsh
     return dsh.status()
+
+
+def _sys_view():
+    from . import web as console
+    return console._codex(), dsh_status(), devices.perms(), bases.status(), devices.os_kind()
 
 
 def save_global(body):

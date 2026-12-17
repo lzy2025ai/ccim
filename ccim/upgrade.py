@@ -11,6 +11,7 @@ uv 会把装着 ccim 的环境整个换掉，所以这个进程开头就把要�
 import json, os, re, shutil, subprocess, sys, time
 
 from . import daemon, registry, runtime   # noqa: F401  先加载好，升级时磁盘上的代码会被换掉
+from .lazy import Lazy
 
 LATEST_TTL = 3600
 HUB = "hub"                                   # 发布地址是总控（从总控装的）
@@ -129,19 +130,24 @@ def latest(url, block=False):
     return v
 
 
-_shown = [0, None]                            # 网页上显示的版本：开发版要问 git，整体状态每次都要带，几秒内不重问（#264）
+def _current():
+    current = info()
+    if current["kind"] == "dev":              # 与 HEAD 的版本信息共用刷新周期，避免每次取整体状态都启动 git
+        r = runtime._git("rev-list", "--count", "HEAD..origin/main")
+        if r.returncode == 0 and r.stdout.strip().isdigit():
+            current = dict(current, behind=int(r.stdout.strip()))
+    return current
 
 
-def status():
-    """给网页：版本、有没有新版本、正在升级或上次升级的结果。"""
-    if not _shown[1] or time.time() - _shown[0] > 10:
-        current = info()
-        if current["kind"] == "dev":          # 与 HEAD 的版本信息共用刷新周期，避免每次取整体状态都启动 git
-            r = runtime._git("rev-list", "--count", "HEAD..origin/main")
-            if r.returncode == 0 and r.stdout.strip().isdigit():
-                current = dict(current, behind=int(r.stdout.strip()))
-        _shown[:] = [time.time(), current]
-    i = _shown[1]
+# 网页上显示的版本：开发版要问 git，整体状态每次都要带，10 秒内不重问（#264）。整体状态里过期了也先用上次的，
+# 后台去问，变了再通知网页（#805，平台启动时给 _shown.changed）
+_shown = Lazy(lambda: _current(), 10)
+
+
+def status(lazy=False):
+    """给网页：版本、有没有新版本、正在升级或上次升级的结果。lazy：版本信息过期了不等 git，先用上次的。
+    升级进度、正在试哪个需求每次都现读。"""
+    i = _shown.get(wait=not lazy)
     out = dict(i, job=job() or None)
     if i["kind"] == "dev":                    # 开发机在试某个需求（ccim try）：跑的是那个分支，不算没更新（#341）
         t = runtime.trying()

@@ -85,7 +85,7 @@ class Views(unittest.TestCase):
     def test_version_check_reuses_only_static_info(self):
         from ccim import upgrade
         git = SimpleNamespace(stdout="3", returncode=0)
-        with patch.object(upgrade, "_shown", [0, None]), patch.object(upgrade, "info", return_value={"kind": "dev"}), \
+        with patch.object(upgrade, "_shown", upgrade.Lazy(lambda: upgrade._current(), 10)), patch.object(upgrade, "info", return_value={"kind": "dev"}), \
                 patch.object(upgrade.runtime, "_git", return_value=git) as query, \
                 patch.object(upgrade.runtime, "trying", side_effect=[None, {"label": "trial"}, None]), \
                 patch.object(upgrade, "job", side_effect=[{}, {"state": "running"}, {}]):
@@ -93,7 +93,7 @@ class Views(unittest.TestCase):
             second = upgrade.status()
             self.assertEqual((second["trying"], second["job"]["state"]), ("trial", "running"))
             self.assertEqual(query.call_count, 1)
-            upgrade._shown[0] -= 11
+            upgrade._shown.at -= 11
             git.stdout = "4"
             self.assertEqual(upgrade.status()["behind"], 4)
             self.assertEqual(query.call_count, 2)

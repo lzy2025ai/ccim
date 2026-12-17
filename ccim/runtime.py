@@ -109,19 +109,21 @@ def _env(python):
 
 
 DESCRIBE_TTL = 10
-_described = {}                               # python → (算的时刻, 结果)：开发版要问 git，网页每次刷新都要列一遍
+_described = {}                               # python → Lazy：开发版要问 git，网页每次刷新都要列一遍
+describe_changed = None                       # 平台启动时给：后台重查出来和上次不一样时叫一声（#805）
 
 
-def describe(python):
-    """正在运行的那个 python 是哪个版本，给 ccim show、list 用。"""
+def describe(python, lazy=False):
+    """正在运行的那个 python 是哪个版本，给 ccim show、list 用。
+    lazy：只是在网页上显示（整体状态里 Agent 的渠道）：过期了不等 git，先用上次的，后台再问（#805）。"""
     if not python:
         return ""
     hit = _described.get(python)
-    if hit and time.time() - hit[0] < DESCRIBE_TTL:
-        return hit[1]
-    v = _describe(python)
-    _described[python] = (time.time(), v)
-    return v
+    if hit is None:
+        from .lazy import Lazy
+        hit = _described.setdefault(python, Lazy(lambda: _describe(python), DESCRIBE_TTL,
+                                                 changed=lambda: describe_changed and describe_changed()))
+    return hit.get(wait=not lazy)
 
 
 def _describe(python):

@@ -7,9 +7,15 @@
 Linux（#522，多是服务器）：不收密码，所有渠道（网页、总控转来的、飞书、微信）都弹审批卡片，用户点「执行」后用 sudo -n 执行
 （join.sh 给 ccim 建的用户默认免密 sudo）。Agent 在 Bash 里直接 sudo 由 session 的 _pre_bash 拦下。
 """
-import asyncio, logging, shutil, sys
+import asyncio, logging, re, shutil, sys
 
 log = logging.getLogger("ccim.admin")
+
+# Linux 上 ccim 的用户多半有免密 sudo（#522）：Bash 里直接提权一律拦下，改用 run_as_admin（用户在聊天里批准后才执行）。
+# 只认命令开头的位置（行首、; & | ( ` 引号、$( 之后，前面可以有 VAR=值、env、command、exec、nohup、time、绝对路径）
+SUDO_CMD = re.compile(
+    r"(?:^|[;&|(`'\"\n]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:env|command|exec|nohup|time|xargs)\s+(?:-\S+\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*)*"
+    r"(?:\S*/)?(?:sudo|su|pkexec|doas|run0|sudoedit)(?=$|[\s;&|)`'\"])")
 
 TIMEOUT = 600                                 # 等用户确认
 RUN_TIMEOUT = 600                             # 命令本身最多跑这么久

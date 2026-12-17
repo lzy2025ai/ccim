@@ -8,8 +8,10 @@ Agent 调 run_on_machine：本机平台把请求经 peers.forward 交给那台�
 - 命令用登录 shell 跑（和终端里一样能找到用户装的命令行工具），不能交互（标准输入是空的）。
 - 每次执行记一条到 remote-log.jsonl（哪台电脑、哪个 Agent、命令、退出码、多久），电脑页显示最近的。
 - 工具不进免确认列表：和本机的 Bash 一样由权限判断决定要不要用户点头。
+- 管理员权限（#839）：Linux 电脑上 ccim 的用户多半有免密 sudo（#522）。命令里直接提权的不执行；要用的设 admin，
+  发起的一方先在对话里弹审批卡片，用户同意了才发过来，这边用 sudo -n 执行。不能放后台（停任务时停不掉 root 的进程）。
 """
-import base64, json, logging, os, secrets, shutil, subprocess, threading, time
+import base64, json, logging, os, secrets, shutil, subprocess, sys, threading, time
 
 from . import registry
 
@@ -126,6 +128,28 @@ def _files(paths, cwd):
     return out
 
 
+ADMIN_HINT = ("这台电脑上要用管理员权限，不要在命令里直接写 sudo / su：调用 run_on_machine 时设 admin 为 true、reason 写原因，"
+              "command 写完整命令（不带 sudo），用户在聊天里批准后才执行。")
+
+
+def _argv(command, admin, background):
+    """要执行的命令行；admin 的用免密 sudo。不能这样执行的抛 Problem。"""
+    from .admin import SUDO_CMD
+    linux = sys.platform.startswith("linux")
+    if not admin:
+        if linux and SUDO_CMD.search(command):
+            raise Problem(ADMIN_HINT)
+        return [_shell(), "-lc", command]
+    if not linux:
+        raise Problem("这台电脑不是 Linux，管理员命令要在这台电脑上的对话里用 run_as_admin 执行。")
+    if background:
+        raise Problem("用管理员权限执行的命令不能放到后台。")
+    sudo = shutil.which("sudo") or ("/usr/bin/sudo" if os.path.exists("/usr/bin/sudo") else None)
+    if not sudo:
+        raise Problem("这台电脑上没有 sudo，命令没有执行。")
+    return [sudo, "-n", "--", "/bin/sh", "-c", command]
+
+
 def execute(body, headers):
     """那台电脑上：执行别的电脑转来的命令。"""
     if not headers.get("X-From-Peer") or headers.get("X-Account"):
@@ -144,6 +168,10 @@ def execute(body, headers):
     except (TypeError, ValueError):
         timeout = TIMEOUT
     who = {"from": str(body.get("from") or "")[:80], "by": str(body.get("by") or "")[:80]}
+    admin = bool(body.get("admin"))
+    argv = _argv(command, admin, bool(body.get("background"))) if command else None
+    if admin:
+        who["admin"] = True
     put = _put(ups, os.path.join(cwd, os.path.expanduser(str(body.get("upload_to") or ""))), bool(body.get("overwrite"))) if ups else []
     if put:
         _record(dict(who, kind="upload", paths=put))
@@ -152,7 +180,7 @@ def execute(body, headers):
     if body.get("background"):
         return dict(_start_job(command, cwd, who), uploaded=put)
     start = time.time()
-    p = subprocess.Popen([_shell(), "-lc", command], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    p = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, start_new_session=True)
     killed = False
     try:

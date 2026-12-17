@@ -34,7 +34,7 @@ def describe_tool(name, inp):
     if name.startswith("mcp__ccim__run_on_machine"):   # #546
         if not inp.get("command"):
             return f"传文件到「{inp.get('machine', '')}」：" + short("、".join(base(x) for x in inp.get("upload") or []), 60)
-        return f"在「{inp.get('machine', '')}」上{'后台' if inp.get('background') else ''}执行：" + short(inp.get("command"), 60)
+        return f"在「{inp.get('machine', '')}」上{'后台' if inp.get('background') else ''}{'用管理员权限' if inp.get('admin') else ''}执行：" + short(inp.get("command"), 60)
     if name.startswith("mcp__ccim__machine_job"):     # #552
         return f"{'停掉' if inp.get('stop') else '查看'}「{inp.get('machine', '')}」上的后台任务 {inp.get('job', '')}"
     if name.startswith("mcp__ccim__ask_agent"):
@@ -97,7 +97,7 @@ def describe_request(name, inp):
         if not inp.get("command"):
             return up
         up = up + "\n" if up else ""
-        return up + f"在「{inp.get('machine')}」上{'放到后台' if inp.get('background') else ''}执行" + (f"（工作目录 `{inp.get('cwd')}`）" if inp.get("cwd") else "") + \
+        return up + f"在「{inp.get('machine')}」上{'放到后台' if inp.get('background') else ''}{'用管理员权限（root）' if inp.get('admin') else ''}执行" + (f"（工作目录 `{inp.get('cwd')}`）" if inp.get("cwd") else "") + \
             f"：\n```\n{short(inp.get('command'), 1500)}\n```" + (f"\n取回文件：{'、'.join(map(str, files))}" if files else "")
     if name.endswith("skill_delete"):
         return f"删除平台 Skill「{inp.get('name')}」，所有电脑上都删掉"

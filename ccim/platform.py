@@ -1352,7 +1352,9 @@ class Platform:
             return False
         log.info("[%s] 重启打断了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "上一轮被 ccim 重启打断了，接着做"}))
-        c.submit(Task(RESUME))
+        task = Task(RESUME)
+        c.submit(task)
+        self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）
         return True
 
     async def cleanup_archived(self):

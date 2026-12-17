@@ -184,7 +184,7 @@ class Mentions:
                     from .session import Speaker
                     prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]))
             if not (by or side or q) and home[aid] == me:
-                into = await self._inject(cid, aid, mid, prompt, text, user["at"], depth)
+                into = await self._inject(cid, aid, mid, prompt, text, user["at"], depth, shown)
                 if into:
                     rids.append(into)
                     continue
@@ -200,7 +200,7 @@ class Mentions:
                 t = asyncio.create_task(self._run_remote(cid, rid, sub, prompt, home[aid], aid, title, text, depth, bool(side)))
             else:
                 self._ensure(cid, aid, view.get("dir"), title, bool(side))
-                t = asyncio.create_task(self._run(cid, rid, sub, prompt, user["at"], text, depth, by=by))
+                t = asyncio.create_task(self._run(cid, rid, sub, prompt, user["at"], text, depth, by=by, files=shown))
             self.pf.background.add(t)
             t.add_done_callback(self.pf.background.discard)
             if by:
@@ -232,7 +232,7 @@ class Mentions:
                 return b.chats[sub]
         return None
 
-    async def _inject(self, cid, aid, mid, prompt, text, upto, depth):
+    async def _inject(self, cid, aid, mid, prompt, text, upto, depth, files=()):
         """成员正在做这个对话交给它的活：这条补充进它这一轮（#304），回答合在那一条里。
         补上了返回那条 mention 的 id；它没在做（或刚好做完）返回 None，照常排队。"""
         sub = self.sub(cid, aid)
@@ -257,9 +257,28 @@ class Mentions:
             chats[sub]["seen_upto"] = upto
             self.pf.store.write(chats)
         log = self.pf.channel.logs
-        self.pf.channel._emit(sub, log.append(sub, {"type": "user", "text": text, "files": [], "from_chat": cid}))
+        self.pf.channel._emit(sub, log.append(sub, {"type": "user", "text": text, "files": list(files), "from_chat": cid}))
         self.pf.channel._emit(cid, log.append(cid, {"type": "mention", "id": rid, "joined": [j[0] for j in self.joined[rid]]}))
         return rid
+
+    def resumed(self, sub, task):
+        """群成员的对话被重启打断、接着做了（#825）：群里那条 @ 停在「停下了」，改回干活中，等这一轮的结果。"""
+        cid = (self.pf.chats().get(sub) or {}).get("mention_of")
+        if not cid or cid not in self.pf.chats():
+            return
+        rec = next((r for r in reversed(self.pf.channel.logs.read(cid))
+                    if r.get("type") == "mention" and r.get("chat") == sub), None)
+        if not rec or rec["id"] in self.running or rec.get("report") or rec.get("state") not in ("queued", "stopped", "lost"):
+            return
+        rid = rec["id"]
+        task.group = cid                      # 这一轮发的东西群里也记（#409）
+        self.running.add(rid)
+        self.where[rid] = (cid, rec.get("agent"), sub)
+        self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": rid, "state": "queued",
+                                                                     "text": "", "done_at": None}))
+        t = asyncio.create_task(self._run(cid, rid, sub, None, None, "", task=task))
+        self.pf.background.add(t)
+        t.add_done_callback(self.pf.background.discard)
 
     def _unjoin(self, cid, rid, sub):
         """那一轮做完了：补充进去、却被单独排成一轮的，改成自己的一条回答。"""
@@ -368,8 +387,9 @@ class Mentions:
             self.pf.channel._emit(cid, self.pf.channel.logs.append(
                 cid, {"type": "mention", "id": rid, "limit": {"until": until, "text": limits.text(until)}}))
 
-    async def _run(self, cid, rid, sub, prompt, upto, text, depth=0, extra=None, task=None, by=None):
-        """task：已经交给它的（补充进去后被单独排成一轮的，#304），只等结果。"""
+    async def _run(self, cid, rid, sub, prompt, upto, text, depth=0, extra=None, task=None, by=None, files=()):
+        """task：已经交给它的（补充进去后被单独排成一轮的，#304；重启后接着做的，#825），只等结果。
+        files：群里这句话带的附件，它的对话里也显示（#825）。"""
         from .session import Task
         start = time.time()
         upd = {"type": "mention", "id": rid, **(extra or {})}
@@ -382,7 +402,7 @@ class Mentions:
                 b = self.pf._bridge(sub)
                 chat = b.chat(sub, "p2p")
                 # 它的对话里只显示用户说的那句，带过去的之前的内容不重复显示
-                self.pf.channel._emit(sub, self.pf.channel.logs.append(sub, {"type": "user", "text": text, "files": [], "from_chat": cid,
+                self.pf.channel._emit(sub, self.pf.channel.logs.append(sub, {"type": "user", "text": text, "files": list(files), "from_chat": cid,
                                                                           **({"from_by": by} if by else {})}))
                 task = Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt)   # 还在 Word 里开着的文档（#515）
                 if hasattr(prompt, "fence"):  # 多人群聊（#419）：按 @ 它的人的权限跑

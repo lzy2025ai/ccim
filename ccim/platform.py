@@ -4287,6 +4287,7 @@ def _handler(pf):
                 "/api/kb/sync_now": lambda: (pf.kb_wake.set(), {})[1],
                 "/api/skills/install": lambda: skill_write(pf, install_skill, pf, body),
                 "/api/skills/toggle": lambda: skill_write(pf, skills_mod.set_disabled, b("name"), not b("on")),
+                "/api/skills/agents": lambda: skill_write(pf, skills_mod.set_agents, b("name"), b("agents") or []),
                 "/api/skills/delete": lambda: skill_write(pf, skills_mod.delete, b("name")),
                 "/api/skills/update": lambda: skill_write(pf, skills_mod.update, b("name"), pf.peers.me),
                 "/api/skills/file/save": lambda: skill_write(pf, skills_mod.save_file, b("name"), b("path"), b("text"), b("mtime")),

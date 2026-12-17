@@ -172,7 +172,7 @@ class Summaries(unittest.TestCase):
                 patch.object(registry, "pdir", return_value=self.home):
             store.write({"a": dict(agent="p", last_active="1", busy=True, steps=["x", "y"]),
                          "b": dict(agent="p", last_active="2", busy=True, steps=["z"])})
-            with patch.object(store, "read", wraps=store.read) as read:
+            with patch.object(store, "view", wraps=store.view) as read:
                 self.assertEqual(store.activity()["p"], ("2", True, "y"))
                 store.activity()
                 read.assert_called_once()

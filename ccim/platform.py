@@ -14,7 +14,7 @@ Agent 的对话用 Agent 的 Bridge（工作目录、角色、默认模型）；
 
 安全：只监听 127.0.0.1；Host 必须是本机地址（挡 DNS rebinding）；接口要带 X-CCIM 头（别的网站跨域发不过来）。
 """
-import asyncio, base64, glob, hashlib, json, logging, os, queue, re, shutil, subprocess, sys, threading, time, uuid
+import asyncio, base64, glob, hashlib, json, logging, marshal, os, queue, re, shutil, subprocess, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -670,6 +670,14 @@ class Store:
         finally:
             self._tally("读对话状态", t0)
 
+    def view(self):
+        """只读的对话状态（#821）：不复制，调用的人绝不能改里面的东西；要改用 read()。"""
+        t0 = time.monotonic()
+        try:
+            return registry.peek_state(self.home).get("chats") or {}
+        finally:
+            self._tally("读对话状态", t0)
+
     @staticmethod
     def _tally(what, t0):
         """读、写一次对话状态文件花了多久（#799）：一千个对话时文件有七八百 KB，每改一个标记都整份读、整份写。
@@ -690,7 +698,7 @@ class Store:
     def _caller():
         """跳过存储和 Platform 里取对话的那几层包装，往外第一个函数的名字。"""
         f = sys._getframe(2)
-        while f is not None and f.f_code.co_name in ("read", "write", "_tally", "chats", "meta", "go", "<lambda>", "<genexpr>", "<listcomp>", "<dictcomp>"):
+        while f is not None and f.f_code.co_name in ("read", "view", "write", "_tally", "chats", "chats_view", "meta", "go", "<lambda>", "<genexpr>", "<listcomp>", "<dictcomp>"):
             f = f.f_back
         return f.f_code.co_name if f is not None else "?"
 
@@ -705,13 +713,13 @@ class Store:
         if hit and hit[0] == stamp:
             return hit[1]
         out = {}
-        for c in self.read().values():
+        for c in self.view().values():
             aid = c.get("agent")
             if not aid:
                 continue
             last, busy, doing = out.get(aid, ("", False, None))
             if not busy and c.get("busy"):
-                busy, doing = True, (c.get("steps") or [None])[-1]
+                busy, doing = True, marshal.loads(marshal.dumps((c.get("steps") or [None])[-1]))   # 只读的那份里取的，交出去前复制
             out[aid] = (max(last, c.get("last_active") or ""), busy, doing)
         self._activity = stamp, out
         return out
@@ -1288,7 +1296,7 @@ class Platform:
     def wake_limited(self, last=0, now=None):
         """到点了就唤醒在等额度的对话（先放一个试试，没问题再放剩下的，见 limits.due），返回唤醒的时刻；没唤醒返回 None。"""
         now = now or time.time()
-        chats = self.chats()
+        chats = self.chats_view()             # 每隔几秒查一次：只读，要清掉过期的再取一份能改的
         waiting, drop = [], []
         for cid, m in chats.items():
             lim = m.get("limit")
@@ -1299,8 +1307,10 @@ class Platform:
             elif not m.get("busy"):
                 waiting.append((cid, lim))
         if drop:
+            chats = self.chats()
             for cid in drop:
-                chats[cid].pop("limit", None)
+                if cid in chats:
+                    chats[cid].pop("limit", None)
             self.store.write(chats)
         woke = False
         for cid in limits.due(waiting, last, now):
@@ -1484,11 +1494,17 @@ class Platform:
     def chats(self):
         return self.store.read()
 
+    def chats_view(self):
+        """只读的对话状态，不复制（#821）：只用来查，绝不能改里面的东西。"""
+        view = getattr(self.store, "view", None)
+        return view() if view else self.chats()
+
     def meta(self, cid):
-        c = self.chats().get(cid)
+        """这个对话的记录，一份能改的副本：只复制这一个，不复制整份对话状态（#821）。"""
+        c = self.chats_view().get(cid)
         if not c:
             raise Problem("找不到这个对话。")
-        return c
+        return marshal.loads(marshal.dumps(c))
 
     def chat_dir(self, cid):
         """这个对话在哪个目录里干活（工作区的根，#206）。和 _bridge 里一样算，只是不建目录、不开会话。"""
@@ -3354,7 +3370,7 @@ class Platform:
         """终端里分叉出来的对话挂到原来那个下面（原来那个可能是网页对话）。"""
         from . import history
         ids = {r["sid"]: r["id"] for r in rows if r.get("agent") == aid}
-        for cid, c in self.chats().items():
+        for cid, c in self.chats_view().items():
             if c.get("agent") == aid and c.get("session_id") and board_mod.top_level(c, cid):
                 ids.setdefault(c["session_id"], cid)
         try:

@@ -174,5 +174,189 @@ class GitRepo(Base):
         self.assertEqual([os.path.relpath(f["path"], self.repo) for f in r["files"]], ["docs/a.md"])
 
 
+class ReuseIndex(Base):
+    """留着的 index 接着用（#837）：每一步都和重新拍的结果比，树哈希必须一样。"""
+
+    def setUp(self):
+        super().setUp()
+        self.fresh = 0
+        real = turnsnap._fresh
+
+        def count(w, idx):
+            self.fresh += 1
+            return real(w, idx)
+
+        self.p2 = mock.patch.object(turnsnap, "_fresh", count)
+        self.p2.start()
+
+    def tearDown(self):
+        self.p2.stop()
+        super().tearDown()
+
+    def same(self, root, reused=True):
+        w = turnsnap.where(root)
+        n = self.fresh
+        got = turnsnap.snap(w)
+        took_fresh = self.fresh - n
+        self.fresh = n
+        want = turnsnap.snap(w, reuse=False)
+        self.assertEqual(got, want)
+        if reused is not None:
+            self.assertEqual(took_fresh == 0, reused)
+        return got
+
+    def make_repo(self):
+        repo = os.path.join(self.base, "repo")
+        os.makedirs(repo)
+        git(repo, "init", "-q")
+        git(repo, "config", "user.email", "t@example.com")
+        git(repo, "config", "user.name", "t")
+        self.write(os.path.join(repo, "a.txt"), "a\n")
+        self.write(os.path.join(repo, "sub", "b.txt"), "b\n")
+        self.write(os.path.join(repo, ".gitignore"), "*.log\n")
+        self.write(os.path.join(repo, "forced.log"), "f\n")
+        git(repo, "add", "-A")
+        git(repo, "add", "-f", "forced.log")                      # 被忽略但照样跟踪的
+        git(repo, "commit", "-qm", "init")
+        self.write(os.path.join(repo, "u1.txt"), "u1\n")
+        self.write(os.path.join(repo, "sub", "u2.txt"), "u2\n")
+        self.write(os.path.join(repo, "x.log"), "ignored\n")
+        self.write(os.path.join(repo, "node_modules", "m.js"), "m\n")
+        return repo
+
+    def steps(self, root, repo=None):
+        """一连串改动，每一步都比一次。"""
+        p = lambda *a: os.path.join(root, *a)
+        self.same(root, reused=False)                              # 第一次没有留着的
+        self.same(root)
+        self.write(p("u1.txt"), "u1 改了\n")                       # 改未跟踪的
+        self.same(root)
+        self.write(p("new", "n.txt"), "新\n")                      # 新增
+        self.write(p("a.txt"), "a 改了\n")                         # 改跟踪的
+        self.same(root)
+        os.remove(p("sub", "u2.txt"))                              # 删未跟踪的
+        os.remove(p("a.txt"))                                      # 删跟踪的
+        self.same(root)
+        self.write(p(".gitignore"), "*.log\nu1.txt\nnew/\n")       # 上一轮拍进去的，现在被忽略了
+        self.same(root)
+        self.write(p(".gitignore"), "*.log\n")                     # 又不忽略了
+        self.same(root)
+        self.write(p("forced.log"), "f 改了\n")                    # 被忽略但跟踪的照样拍
+        self.write(p("y.log"), "忽略的\n")
+        self.same(root)
+        os.makedirs(p("emptydir"), exist_ok=True)
+        os.symlink("a.txt", p("link"))
+        self.same(root)
+        if repo:
+            git(repo, "add", "u1.txt")                             # 仓库 index 变了：重新拍
+            self.same(root, reused=False)
+            self.same(root)
+            git(repo, "commit", "-qm", "c2")                       # HEAD 变了：重新拍
+            self.same(root, reused=False)
+            self.same(root)
+            git(repo, "status")                                    # 只是刷新了仓库 index：内容没变，接着用
+            self.same(root)
+            git(repo, "rm", "-q", "--cached", "forced.log")
+            self.same(root, reused=False)
+            git(repo, "checkout", "-qb", "other")
+            self.write(p("u1.txt"), "在别的分支\n")
+            self.same(root)
+
+    def test_repo(self):
+        repo = self.make_repo()
+        before = state(repo)
+        self.steps(repo, repo)
+        self.assertEqual(git(repo, "stash", "list"), "")
+        self.assertNotEqual(before, state(repo))                   # 测试自己改了仓库；下面单独看拍快照不动它
+
+    def test_repo_untouched(self):
+        repo = self.make_repo()
+        w = turnsnap.where(repo)
+        before = state(repo) + (git(repo, "branch", "--list"),)
+        with open(os.path.join(repo, ".git", "index"), "rb") as f:
+            idx = f.read()
+        for i in range(3):
+            self.write(os.path.join(repo, "u1.txt"), f"{i}\n")
+            turnsnap.snap(w)
+        self.assertEqual(before, state(repo) + (git(repo, "branch", "--list"),))
+        with open(os.path.join(repo, ".git", "index"), "rb") as f:
+            self.assertEqual(idx, f.read())
+
+    def test_subdir(self):
+        repo = self.make_repo()
+        sub = os.path.join(repo, "sub")
+        self.same(sub, reused=False)
+        self.write(os.path.join(sub, "c.txt"), "c\n")
+        self.write(os.path.join(repo, "outside.txt"), "o\n")
+        self.same(sub)
+        self.write(os.path.join(sub, ".gitignore"), "c.txt\n")
+        self.same(sub)
+
+    def test_plain_dir(self):
+        root = os.path.join(self.base, "vault")
+        self.write(os.path.join(root, "a.txt"), "a\n")
+        self.write(os.path.join(root, "sub", "b.txt"), "b\n")
+        self.write(os.path.join(root, "forced.log"), "f\n")
+        self.write(os.path.join(root, "u1.txt"), "u1\n")
+        self.write(os.path.join(root, "sub", "u2.txt"), "u2\n")
+        self.write(os.path.join(root, ".gitignore"), "x.log\n")
+        self.write(os.path.join(root, "node_modules", "m.js"), "m\n")
+        self.steps(root)
+
+    def test_broken_index(self):
+        repo = self.make_repo()
+        self.same(repo, reused=False)
+        d = turnsnap._keep_dir(turnsnap.where(repo))
+        for n in os.listdir(d):
+            if n.startswith("index."):
+                with open(os.path.join(d, n), "wb") as f:
+                    f.write(b"garbage")
+        self.same(repo, reused=False)
+        self.same(repo)
+        with open(os.path.join(d, "meta.json"), "w") as f:
+            f.write("{")
+        self.same(repo, reused=False)
+        self.same(repo)
+
+    def test_missing_objects(self):
+        """留着的 index 里引用的对象被清掉了（外置 git-dir 定期 prune）：重新拍。"""
+        root = os.path.join(self.base, "vault")
+        self.write(os.path.join(root, "a.txt"), "a\n")
+        w = turnsnap.where(root)
+        self.same(root, reused=False)
+        blob = subprocess.run(["git", "--git-dir", w["git_dir"], "hash-object", os.path.join(root, "a.txt")],
+                              capture_output=True, text=True).stdout.strip()
+        os.remove(os.path.join(w["git_dir"], "objects", blob[:2], blob[2:]))
+        self.write(os.path.join(root, "b.txt"), "b\n")
+        got = turnsnap.snap(w)
+        self.assertEqual(got, turnsnap.snap(w, reuse=False))
+        subprocess.run(["git", "--git-dir", w["git_dir"], "cat-file", "-e", blob], check=True)
+
+    def test_concurrent(self):
+        """两个对话同时在同一个目录拍：结果都对，留着的 index 不被踩坏。"""
+        import threading
+        repo = self.make_repo()
+        w = turnsnap.where(repo)
+        turnsnap.snap(w)
+        want = turnsnap.snap(w, reuse=False)
+        got, errs = [], []
+
+        def run():
+            try:
+                for _ in range(8):
+                    got.append(turnsnap.snap(w))
+            except Exception as e:                                 # noqa
+                errs.append(e)
+
+        ts = [threading.Thread(target=run) for _ in range(4)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(errs, [])
+        self.assertEqual(set(got), {want})
+        self.same(repo)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 快照用 git 的树对象记：
 - 工作目录在 git 仓库里：用一份临时 index（GIT_INDEX_FILE，先复制仓库的 index 借它的文件状态缓存）`add -A` 再 `write-tree`。
+  拍完这份 index 留着，下一轮校验通过就接着用（#837）。
   只往仓库里写对象，不动分支、暂存区、提交记录、stash。只拍工作目录这一棵子树。
 - 不在 git 仓库里：在 ~/.ccim/snapshots/<目录摘要>/ 下建一个外置的 git-dir，work-tree 指向工作目录，做同样的事。
 主目录、根目录、文件太多或太大的目录不拍。快照记录存在 ~/.ccim/snapshots/turns/<对话>.json，按天数和轮数清理。
@@ -16,6 +17,7 @@ SCAN_SECONDS = 2.0                        # 数文件最多花这么久，超时
 GIT_TIMEOUT = 30                          # 一次 git 命令最多等这么久
 KEEP_DAYS = 10                            # 快照记录留几天（外置 git-dir 里的对象也按这个清）
 KEEP_TURNS = 60                           # 每个对话最多留几轮
+KEEP_INDEX_DAYS = 2                       # 留着接着用的 index 多久没用就删
 MAX_DIFF = 400 << 10                      # 一个文件的对比超过这么大就不给内容
 # 易变、没意义的文件：不拍
 EXCLUDE = ["node_modules/", ".DS_Store", ".obsidian/workspace*.json", ".obsidian/cache", ".obsidian/plugins/*/data.json", ".trash/", "__pycache__/",
@@ -110,23 +112,165 @@ def _pathspec(w):
     return spec
 
 
-def snap(w):
-    """拍一次：返回树对象编号。"""
-    fd, idx = tempfile.mkstemp(prefix="ccim-snap-", suffix=".index")
-    os.close(fd)
-    try:
-        if w["kind"] == "git":
-            real = os.path.join(w["git_dir"], "index")
-            if os.path.isfile(real):
-                shutil.copyfile(real, idx)          # 借仓库 index 里的文件状态缓存，大仓库也快；拷贝，不动原来的
-            else:
-                os.remove(idx)
-            env, kw = {"GIT_INDEX_FILE": idx}, {"cwd": w["top"]}
+def _fresh(w, idx):
+    """现在的做法：仓库 index 复制一份（外置 git-dir 从空的开始）。"""
+    real = os.path.join(w["git_dir"], "index") if w["kind"] == "git" else None
+    if real and os.path.isfile(real):
+        shutil.copy2(real, idx)           # 借仓库 index 里的文件状态缓存；连修改时间一起拷，git 判断「刚改过、不能信」的文件要用
+    elif os.path.exists(idx):
+        os.remove(idx)
+
+
+def _env(w, idx):
+    if w["kind"] == "git":
+        return {"GIT_INDEX_FILE": idx}, {"cwd": w["top"]}
+    return {"GIT_INDEX_FILE": idx}, {"git_dir": w["git_dir"], "work_tree": w["root"], "cwd": w["root"]}
+
+
+def _keep_dir(w):
+    key = (w["kind"] + "\0" + w["git_dir"] + "\0" + w["root"]).encode()
+    return os.path.join(_home(), "index", hashlib.sha1(key).hexdigest()[:16])
+
+
+def _digest(*parts):
+    h = hashlib.sha1()
+    for p in parts:
+        h.update(p if isinstance(p, bytes) else str(p).encode())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _key(w, prev=None):
+    """留着的 index 能不能接着用，看这些有没有变：HEAD、仓库 index 的内容、git 配置、排除规则。
+    仓库 index 先看文件状态，没变就不用再读内容（git status 会刷新它，内容没变的话照样能用）。"""
+    run = (lambda a: _git(a, git_dir=w["git_dir"], text=False)) if w["kind"] == "own" else \
+          (lambda a: _git(a, cwd=w["top"], text=False))
+    k = {"v": 1, "kind": w["kind"], "root": w["root"], "top": w["top"], "git_dir": w["git_dir"], "prefix": w["prefix"],
+         "exclude": EXCLUDE, "config": _digest(run(["config", "-l", "-z"]))}
+    if w["kind"] == "git":
+        try:
+            k["head"] = run(["rev-parse", "-q", "--verify", "HEAD"]).decode().strip()
+        except Problem:
+            k["head"] = ""
+        real = os.path.join(w["git_dir"], "index")
+        try:
+            st = os.stat(real)
+            k["istat"] = [st.st_mtime_ns, st.st_size, st.st_ino]
+        except FileNotFoundError:
+            k["istat"] = None
+        if prev and prev.get("istat") == k["istat"] and prev.get("index"):
+            k["index"] = prev["index"]
         else:
-            os.remove(idx)
-            env, kw = {"GIT_INDEX_FILE": idx}, {"git_dir": w["git_dir"], "work_tree": w["root"], "cwd": w["root"]}
-        _git(["add", "-A", "--ignore-errors", "--"] + _pathspec(w), env=env, **kw)
-        return _git(["write-tree"], env=env, **kw).strip()
+            k["index"] = _digest(run(["ls-files", "-s", "-z"])) if k["istat"] else ""
+    return k
+
+
+def _meta_key(meta):
+    return {k: v for k, v in meta.items() if k not in ("id", "tree")}
+
+
+def _same(a, b):
+    return {x: y for x, y in a.items() if x != "istat"} == {x: y for x, y in b.items() if x != "istat"}
+
+
+def _claim(w, idx):
+    """把留着的 index 拿过来（改名，同一时间只有一个人拿得到）。拿到且还能用返回它的记录，否则 None。"""
+    d = _keep_dir(w)
+    mine = os.path.join(d, "meta." + uuid.uuid4().hex)
+    try:
+        os.rename(os.path.join(d, "meta.json"), mine)
+    except OSError:
+        return None                       # 没有，或者被别的对话先拿走了
+    try:
+        with open(mine, encoding="utf-8") as f:
+            meta = json.load(f)
+        os.rename(os.path.join(d, "index." + meta["id"]), idx)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    finally:
+        try:
+            os.remove(mine)
+        except OSError:
+            pass
+    return meta
+
+
+def _drop_ignored(w, env, kw):
+    """上一轮加进来、现在被忽略了的文件：git add -A 不会去掉已经在 index 里的，要先删，结果才和重新拍一样。
+    仓库 index 里本来就有的（被忽略也照样跟踪）留着。"""
+    spec = _pathspec(w)
+    ign = _git(["ls-files", "-c", "-i", "--exclude-standard", "-z", "--"] + spec, env=env, **kw)
+    ign = [p for p in ign.split("\0") if p]
+    if not ign:
+        return
+    if w["kind"] == "git":
+        own = set(p for p in _git(["ls-files", "-c", "-i", "--exclude-standard", "-z", "--"] + spec, cwd=w["top"]).split("\0") if p)
+        ign = [p for p in ign if p not in own]
+    if ign:
+        _git(["update-index", "--force-remove", "-z", "--stdin"], env=env, inp="\0".join(ign) + "\0", **kw)
+
+
+def _keep(w, idx, key, tree):
+    d = _keep_dir(w)
+    try:
+        os.makedirs(d, exist_ok=True)
+        i = uuid.uuid4().hex
+        os.rename(idx, os.path.join(d, "index." + i))
+        tmp = os.path.join(d, "meta.tmp." + i)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dict(key, id=i, tree=tree), f)
+        os.replace(tmp, os.path.join(d, "meta.json"))   # 两个对话同时放回来，后放的留下
+        cut = time.time() - 60
+        for n in os.listdir(d):           # 没人认的 index 删掉；正在拍的临时 index 叫 tmp.*，不在这里删
+            if n.startswith(("index.", "meta.")) and n not in ("index." + i, "meta.json"):
+                p = os.path.join(d, n)
+                try:
+                    if os.path.getmtime(p) < cut:
+                        os.remove(p)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+def _add(w, env, kw):
+    _git(["add", "-A", "--ignore-errors", "--"] + _pathspec(w), env=env, **kw)
+    return _git(["write-tree"], env=env, **kw).strip()
+
+
+def snap(w, reuse=True):
+    """拍一次：返回树对象编号。
+    上一轮拍完的 index 留着（~/.ccim/snapshots/index/），这一轮校验通过就接着用：git 按大小和修改时间跳过没改的文件，
+    没被 git 跟踪的文件（不在仓库 index 里）也不用每次重读。校验不过、用的时候出错，就照原来的做法重新拍。"""
+    d = _keep_dir(w)                      # 临时 index 和留着的放一起，改名不跨磁盘
+    try:
+        os.makedirs(d, exist_ok=True)
+        fd, idx = tempfile.mkstemp(prefix="tmp.", suffix=".index", dir=d)
+    except OSError:
+        fd, idx = tempfile.mkstemp(prefix="ccim-snap-", suffix=".index")
+    os.close(fd)
+    env, kw = _env(w, idx)
+    try:
+        key = meta = None
+        if reuse:
+            meta = _claim(w, idx)
+            try:
+                key = _key(w, meta)
+            except (Problem, OSError, subprocess.SubprocessError):
+                key = None
+        tree = None
+        if meta and key and _same(_meta_key(meta), key):
+            try:
+                _drop_ignored(w, env, kw)
+                tree = _add(w, env, kw)
+            except (Problem, OSError, subprocess.SubprocessError):
+                tree = None               # 这份 index 坏了：重新拍
+        if tree is None:
+            _fresh(w, idx)
+            tree = _add(w, env, kw)
+        if key:
+            _keep(w, idx, key, tree)
+        return tree
     finally:
         try:
             os.remove(idx)
@@ -333,4 +477,13 @@ def cleanup():
         try:
             _git(["prune", f"--expire={KEEP_DAYS}.days.ago"], git_dir=gd, timeout=120)
         except (Problem, OSError, subprocess.SubprocessError):
+            pass
+    idx = os.path.join(base, "index")
+    cut = time.time() - KEEP_INDEX_DAYS * 86400
+    for name in os.listdir(idx) if os.path.isdir(idx) else []:
+        d = os.path.join(idx, name)
+        try:
+            if max([os.path.getmtime(os.path.join(d, n)) for n in os.listdir(d)] or [0]) < cut:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
             pass

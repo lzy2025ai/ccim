@@ -60,7 +60,7 @@ class RemoteProgressTests(unittest.TestCase):
         finally:
             asyncio.sleep = sleep
         fp = [e for e in evs if e.get("type") == "far_progress"]
-        self.assertEqual([e["progress"] for e in fp], [p1, p2, None])   # 没变的不重复推，做完推一个清掉的
+        self.assertEqual([e["progress"] for e in fp], [p1, p2])          # 没变的不重复推
         self.assertTrue(all(e["chat"] == cid and e["sub"] == sub for e in fp))
         self.assertEqual(seen[-1], {sub: p2})                           # 做着的时候整体状态里也有
         self.assertEqual(m.far_progress, {})

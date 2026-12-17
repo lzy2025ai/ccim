@@ -494,8 +494,7 @@ class Mentions:
             upd["limit"] = None
             self.running.discard(rid)
             self.tasks.pop(rid, None)
-            if self.far_progress.pop(sub, None) is not None:
-                self.pf.channel.events.publish({"type": "far_progress", "chat": cid, "sub": sub, "progress": None})
+            self.far_progress.pop(sub, None)  # 网页上的等这条 @ 的结果到了再清，中间不空一下
         self._settle(cid, upd)
 
     async def stop(self, rid):

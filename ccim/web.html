@@ -5569,8 +5569,10 @@ function onEvent(ev){
       deskDrawSoon();
     }
     if (detail && ev.type === "progress" && detail.log.some(r => r.type === "mention" && r.chat === ev.chat)){
+      // 做完了：回答要等收尾（找改了哪些文件）之后才到群里，进度先留着，等那条 @ 不再是排队中时再清（#833）
       detail.sub_progress = detail.sub_progress || {};
-      if (ev.state === "working") detail.sub_progress[ev.chat] = ev; else delete detail.sub_progress[ev.chat];
+      if (ev.state === "working" || detail.log.some(r => r.type === "mention" && r.chat === ev.chat && r.state === "queued")) detail.sub_progress[ev.chat] = ev;
+      else delete detail.sub_progress[ev.chat];
       drawThread();
     }
     if (detail && ev.type === "far_progress" && ev.chat === detail.id){   // 别的电脑上的成员（#833）
@@ -5603,6 +5605,10 @@ function onEvent(ev){
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
         if (ev.type === "answer" || ev.type === "user") detail.ending = null;
+        if (ev.type === "mention" && rec.state && rec.state !== "queued" && detail.sub_progress) {   // 成员这一轮的回答到了：留着的进度清掉
+          const m = detail.log.find(r => r.type === "mention" && r.id === ev.id);
+          if (m && m.chat) delete detail.sub_progress[m.chat];
+        }
         if (own >= 0) { keepLocal(detail.log[own], rec); detail.log[own] = rec; }
         else if (i >= 0) detail.log[i] = ev.type === "card" ? rec : {...detail.log[i], ...rec, at: detail.log[i].at}; else detail.log.push(rec);
         const wk = EMBED_DESK && ev.type === "work" && i >= 0 && $("#thread")?.querySelector(`.msg[data-wk="${CSS.escape(ev.id)}"]`);

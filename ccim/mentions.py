@@ -45,6 +45,7 @@ class Mentions:
         self.waiters = {}                     # mention id → future，对话里的助手自己 @ 别人时等回答（ask_agent 工具）
         self.joined = {}                      # mention id → [(补充那条消息, 成员, session.Task, 原话)]：补充进它这一轮的 @（#304）
         self.asker = {}                       # mention id → 谁用 ask_agent 派的（Agent 编号），对方在等它的回答（#488）
+        self.far_progress = {}                # 子对话 → 别的电脑上的成员这一轮的进度，取结果时带回来（#833）
 
     @staticmethod
     def sub(cid, aid):
@@ -461,7 +462,7 @@ class Mentions:
                 upd.update(state="stopped", text="")
             opened = set()
             while token:
-                await asyncio.sleep(4)
+                await asyncio.sleep(2)
                 try:
                     status, r = await call("/api/peer/result", {"token": token})
                 except Offline:
@@ -478,6 +479,10 @@ class Mentions:
                         opened.add((x["type"], x.get("at")))
                         rec = {k: x[k] for k in ("type", "path", "name", "size", "title", "items", "text", "source") if k in x}
                         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(rec, mid=mid, sub=sub)))
+                p = r.get("progress")
+                if p and not r.get("done") and p != self.far_progress.get(sub):
+                    self.far_progress[sub] = p
+                    self.pf.channel.events.publish({"type": "far_progress", "chat": cid, "sub": sub, "progress": p})
                 if r.get("done"):
                     upd.update(state=r.get("state") or "done", text=r.get("text") or "", steps=r.get("steps") or [],
                                said=r.get("said"), elapsed=r.get("elapsed"), agent=aid, ctx=r.get("ctx"))
@@ -489,6 +494,8 @@ class Mentions:
             upd["limit"] = None
             self.running.discard(rid)
             self.tasks.pop(rid, None)
+            if self.far_progress.pop(sub, None) is not None:
+                self.pf.channel.events.publish({"type": "far_progress", "chat": cid, "sub": sub, "progress": None})
         self._settle(cid, upd)
 
     async def stop(self, rid):

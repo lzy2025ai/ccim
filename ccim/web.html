@@ -5573,6 +5573,11 @@ function onEvent(ev){
       if (ev.state === "working") detail.sub_progress[ev.chat] = ev; else delete detail.sub_progress[ev.chat];
       drawThread();
     }
+    if (detail && ev.type === "far_progress" && ev.chat === detail.id){   // 别的电脑上的成员（#833）
+      detail.sub_progress = detail.sub_progress || {};
+      if (ev.progress) detail.sub_progress[ev.sub] = ev.progress; else delete detail.sub_progress[ev.sub];
+      drawThread();
+    }
     if (detail && ev.chat === detail.id){
       if (ev.type === "progress"){
         // 做完了：后台还要找这一轮改了哪些文件，回答要晚一点才到。进度先留着，等回答来了一起换，消息区不会先缩一下再弹回来
@@ -7645,9 +7650,10 @@ function slashKey(e){
 }
 function liveOfMention(r){
   if (r.state !== "queued") return null;
-  const p = (detail.sub_progress || {})[r.chat]; if (!p) return null;
   const first = detail.log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
-  return first && first.id === r.id ? p : null;
+  if (!first || first.id !== r.id) return null;
+  // 轮到它了、进度还没到（开会话、别的电脑上的还没取回来）：先显示思考中，和单聊一样（#833）
+  return (detail.sub_progress || {})[r.chat] || (r.limit ? null : {steps: [], text: "", guess: true});
 }
 function mentionActs(i, r, live){
   if (live || r.state === "queued") return `<div class="msg-acts" style="opacity:1"><button onclick="stopMention(${q(r.id)})">停下</button></div>`;
@@ -13384,9 +13390,9 @@ function liveOf(r){
 function stateLabel(r, live){
   if (live) return `<span class="status busy"><i></i>干活中</span>`;
   if (r.type === "mention" && r.state === "queued" && r.limit) return `<span class="status"><i></i>${esc(r.limit.text)}</span>`;   // 额度用完，在等刷新（#563）
-  if (r.type === "mention" && r.state === "queued" && detail && detail.log) {     // 只有前面真有它没做完的活才算排队；轮到它了、进度还没到时是准备中
+  if (r.type === "mention" && r.state === "queued" && detail && detail.log) {     // 只有前面真有它没做完的活才算排队
     const first = detail.log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
-    if (!first || first.id === r.id) return `<span class="status busy"><i></i>准备中</span>`;
+    if (!first || first.id === r.id) return `<span class="status busy"><i></i>干活中</span>`;
   }
   return {done: `<span class="status on"><i></i>完成${r.elapsed ? `，用时 ${fmtSec(r.elapsed)}` : ""}</span>`,
           queued: `<span class="status"><i></i>排队中，前面的做完就开始</span>`,

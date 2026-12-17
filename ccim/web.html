@@ -4932,6 +4932,13 @@ function mdPath(t){   // [文字](路径) 里的本机路径：相对路径、�
   else if (/^[a-z][\w+.-]*:|^#|^\/\//i.test(t)) return "";
   return t && t.length <= 300 && !/[\n<>]/.test(t) ? t.replace(/:\d+(?::\d+)?$/, "") : "";
 }
+// 正文里的裸网址变成链接（#845）：只在代码、已有链接、标签之外找；紧跟中文标点（「控制台：https://…」）也认，
+// 遇到全角标点、转义后的 < > " ' 就算结束，句末的英文标点留在链接外面
+const BARE_URL = /(^|[^\w\/])(https?:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s<）)，。；：！？、」』】》])+)/g;
+const bareUrls = s => s.replace(BARE_URL, (m, p, u) => {
+  const t = (u.match(/[.,;:!?]+$/) || [""])[0]; u = u.slice(0, u.length - t.length);
+  return `${p}<a href="${u}" target="_blank" rel="noopener">${u}</a>${t}`;
+});
 // ---- Markdown（只认常见写法，先转义再排版） ----
 function md(src){
   const lines = String(src || "").replace(/\r/g, "").split("\n"), out = [];
@@ -4942,8 +4949,8 @@ function md(src){
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\[([^\]]+)\]\((#\/[\w\-.~%\/]+(?:\?[\w\-.~%=&]+)?)\)/g, '<a href="$2">$1</a>')   // 站内链接（复盘里提到的对话，#284；日记回到那条，?m=记录，#363）：当前页打开
     .replace(/\[([^\]]+)\]\((?:&lt;(.+?)&gt;|([^)\s]+))\)/g, (all, t, a, b) => { const f = mdPath(unesc(a || b)); return f ? `<span class="fp" data-fp="${esc(f)}">${t}</span>` : all; })   // 本机文件（#400）：和反引号路径一样认
-    .replace(/(^|[\s（(])(https?:\/\/[^\s<）)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>')
-    .split(/(<code[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)/).map((x, k) => k % 2 ? x : x.replace(GREF, (m, w, n) => `<span class="gref" data-n="${n}">${m}</span>`)).join("");
+    .split(/(<code[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)/).map((x, k) => k % 2 ? x : bareUrls(x).split(/(<a [\s\S]*?<\/a>)/)
+      .map((y, j) => j % 2 ? y : y.replace(GREF, (m, w, n) => `<span class="gref" data-n="${n}">${m}</span>`)).join("")).join("");
   let i = 0;
   while (i < lines.length){
     let l = lines[i];

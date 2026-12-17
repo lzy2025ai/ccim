@@ -86,6 +86,12 @@ WRONG_SEND_HINT = "（ccim）这里没有 SendUserFile，刚才的文件没发�
 CHATLOG_MAX = 300         # 一份聊天记录最多几条
 CHATLOG_SOURCES = ("feishu", "weixin", "wecom", "dingtalk")   # 聊天记录的来源应用，网页上显示对应的图标（#682）
 CRON_TOOLS = ["CronCreate", "CronDelete", "CronList"]   # 只在 Claude 进程活着时触发；ccim 的对话空闲会断开（#122）
+SKILL_SHARE_CLAUDE = """
+- 你自己做的 Skill（你的工作流程、给用户办某类事的做法，和某个代码仓库无关的）不要放进工作目录或 ~/.claude 的 skills 里：
+  在临时文件夹里写好，用 ccim 的 share_skill_to_platform 交到平台，scope 填 self，它就只挂给你，在哪个工作目录、哪台电脑被叫到都能用。
+  以后要改也是改好再交一次。只跟某个项目有关的（比如这个仓库的上线流程）才放在项目的 .claude/skills 里。
+  用户明确说共享 / 同步到平台、给所有 Agent 用时，scope 填 platform。别人写的 Skill（GitHub 等）照你平常的方式和位置装，用户没说装到哪，按你的习惯问一句。
+  平台上已经有哪些 Skill，用 ccim 的 skill_list、skill_read 工具看。"""
 SKILL_SHARE = """
 - 装 Skill 照你自己平常的方式和位置装，不要动 ccim 平台；用户没说装到哪，按你的习惯问一句。只有用户明确说要把某个 Skill 共享 / 同步到平台（ccim Skill 库）时，
   才用 ccim 的 share_skill_to_platform 工具，把那个 Skill 所在的文件夹交上去（平台 Skill 会同步到所有电脑，所有 Agent 都会加载）。
@@ -775,7 +781,7 @@ class Chat:
                        "PermissionDenied": [HookMatcher(hooks=[self._denied], timeout=approval.TIMEOUT + 30)],
                        "PostToolUse": [HookMatcher(matcher="Bash", hooks=[self._post_bash])]},
                 include_partial_messages=True, max_buffer_size=MAX_BUFFER,
-                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs)}, cli_path=CLI,
+                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs)}, cli_path=CLI,
                 stderr=lambda line: log.debug("claude: %s", line))
             client = ClaudeSDKClient(options=opts)
             try:
@@ -1656,8 +1662,8 @@ def _skill_tools(chat, full=True, sync=False):
                 skills.SPACE.reset(tok)
         return run
 
-    t_list = tool("skill_list", "列出平台上装的所有 Skill：名字、说明、来源、是否停用。", {})(
-        guard(lambda a: [{k: m.get(k) for k in ("name", "desc", "source", "disabled", "updated", "shared")} for m in skills.view_listing()]))
+    t_list = tool("skill_list", "列出平台上装的所有 Skill：名字、说明、来源、是否停用、只给哪些 Agent 用（agents，空的是所有 Agent）。", {})(
+        guard(lambda a: [{k: m.get(k) for k in ("name", "desc", "source", "disabled", "updated", "shared", "agents")} for m in skills.view_listing()]))
     t_files = tool("skill_files", "列出某个平台 Skill 里的所有文件（相对路径）。", {"name": str})(
         guard(lambda a: skills.detail(a.get("name") or "")["files"]))
     t_read = tool("skill_read", "读平台 Skill 里的一个文件，path 是相对路径，比如 SKILL.md。", {"name": str, "path": str})(
@@ -1713,31 +1719,53 @@ def _skill_sync(chat, ok):
     会装到所有电脑上的 Agent，所以先弹确认卡片（卡片走渠道，Codex 这些经 toolsock 调的也一样弹）。"""
     from . import skills
 
-    @tool("share_skill_to_platform", "把你自己的某个 Skill 共享到 ccim 平台 Skill 库：平台上已有同名的会被替换，"
-          "之后所有电脑上的所有 Agent 都会加载它。只有用户明确说要把它共享 / 同步到平台（ccim Skill 库）时才用。"
-          "这不是安装 Skill 的工具：平常装 Skill 照你自己原来的方式和位置装，不要动平台。"
+    from . import agents as agents_mod
+    aid = chat.b.entry.get("agent_id")
+    me_agent = agents_mod.get(aid) if aid else None
+    mine = bool(me_agent) and (me_agent.get("base") or "claude") == "claude"   # 只有 Claude Code 挂得上平台 Skill
+
+    @tool("share_skill_to_platform", "把你的某个 Skill 交到 ccim 平台 Skill 库。scope=self（默认）：只挂给你自己，"
+          "你在哪个工作目录、哪台电脑被叫到都能加载；scope=platform：所有电脑上的所有 Agent 都会加载，只有用户明确说要共享 / 同步到平台时才用。"
           "path 是这个 Skill 所在的文件夹（里面有 SKILL.md），绝对路径或相对项目目录的路径。"
-          "平台上的名字取 SKILL.md 里的 name，没有就用文件夹名。会先请用户确认。", {"path": str})
+          "平台上的名字取 SKILL.md 里的 name，没有就用文件夹名；平台上已有同名的会被替换。"
+          "共享到平台、替换别的 Agent 也在用的，会先请用户确认。", {"path": str, "scope": str})
     async def run(args):
+        scope = (args.get("scope") or "self").strip().lower()
+        if scope not in ("self", "platform"):
+            return _err("scope 只能是 self 或 platform。")
+        if scope == "self" and not mine:
+            return _err("这个对话不属于某个 Claude Code 的 Agent，只给自己用的 Skill 挂不上；要给所有 Agent 用，scope 填 platform。")
         try:
             d = skills.skill_dir(args.get("path"), chat.b.path)
             name = skills._skill_name(d)
             skills._check(name)
         except (skills.Problem, OSError, ValueError) as e:
             return _err(str(e))
-        have = any(m["name"] == name for m in await asyncio.to_thread(skills.listing))
-        r = await chat.b.approvals.ask(chat.chat_id, "share_skill_to_platform", {"name": name, "path": d, "replace": have}, None)
-        if not isinstance(r, PermissionResultAllow):
-            return _err("用户没有同意共享到平台。")
+        old = next((m for m in await asyncio.to_thread(skills.listing) if m["name"] == name), None)
+        scope_now = (old or {}).get("agents") or []
+        if old and scope_now and aid not in scope_now:
+            names = "、".join((agents_mod.get(x) or {}).get("name") or x for x in scope_now)
+            return _err(f"平台上已经有一个「{name}」，是只给 {names} 用的。换个名字（改 SKILL.md 里的 name）再交。")
+        agents = [] if scope == "platform" else scope_now if old else [aid]   # 替换已有的：只给自己时不收窄原来的范围
+        if scope == "platform" or (old and agents != [aid]):
+            r = await chat.b.approvals.ask(chat.chat_id, "share_skill_to_platform", {"name": name, "path": d, "replace": bool(old),
+                                                                                       "others": [x for x in agents if x != aid] if agents else None}, None)
+            if not isinstance(r, PermissionResultAllow):
+                return _err("用户没有同意。")
         from . import peers
         pf = getattr(chat.b.channel, "platform", None)
         me = pf.peers.me if pf else peers.identity()
         try:
-            names = await asyncio.to_thread(skills.import_path, d, me.get("name") or "", me.get("id") or "")
+            names = await asyncio.to_thread(skills.import_path, d, me.get("name") or "", me.get("id") or "", agents)
         except (skills.Problem, OSError) as e:
             return _err(str(e))
         skills.changed()
-        return ok(f"已共享到平台 Skill 库：{'、'.join(names)}，所有电脑上的 Agent 下次对话起都能用。")
+        # 工作目录、这台电脑通用的里面还有同名的（包括刚交的那份本身）：提醒删掉，免得两份同时加载
+        homes = [os.path.expanduser("~/.claude/skills")] + ([os.path.join(chat.b.path, ".claude", "skills")] if chat.b.path else [])
+        dup = [p for p in (os.path.join(h, name) for h in homes) if os.path.isdir(p)]
+        tail = ("。" + "、".join(f"`{p}`" for p in dict.fromkeys(dup)) + " 里还有一份同名的，会和平台上的同时加载；确认平台上的能用后把它删掉。") if dup else "。"
+        who = "所有电脑上的 Agent" if not agents else "你" if agents == [aid] else "、".join((agents_mod.get(x) or {}).get("name") or x for x in agents)
+        return ok(f"已交到平台 Skill 库：{'、'.join(names)}，{who}下次对话起能用（显示成 platform:{names[0]}）{tail}")
     return run
 
 

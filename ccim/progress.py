@@ -62,7 +62,7 @@ def describe_tool(name, inp):
     if name.startswith("mcp__ccim__platform_agents"):
         return "查看平台上的 Agent"
     if "share_skill_to_platform" in name:      # #276（Codex 里没有 mcp__ccim__ 前缀）
-        return f"把 Skill 共享到平台 {short(inp.get('path'), 50)}".strip()
+        return f"把 Skill 交到平台 {short(inp.get('path'), 50)}".strip()
     if name.startswith("mcp__ccim__skill_"):     # Skill 助手（#116）
         what = {"skill_list": "看 Skill 列表", "skill_files": "看 Skill 里的文件", "skill_read": "读", "skill_write": "改",
                 "skill_install": "安装 Skill", "skill_enable": "启用 / 停用 Skill", "skill_delete": "删除 Skill"}.get(name.split("__")[-1], "处理 Skill")
@@ -102,6 +102,8 @@ def describe_request(name, inp):
     if name.endswith("skill_delete"):
         return f"删除平台 Skill「{inp.get('name')}」，所有电脑上都删掉"
     if name.endswith("share_skill_to_platform"):
+        if inp.get("others"):                 # 替换的这个还有别的 Agent 在用（#843）
+            return f"用 `{inp.get('path')}` 替换平台 Skill「{inp.get('name')}」，在用它的其他 Agent 也会换成这一份"
         return (f"把「{inp.get('name')}」共享到平台 Skill 库，所有电脑上的 Agent 都会加载它"
                 + ("（平台上同名的会被替换）" if inp.get("replace") else "") + f"\n来源：`{inp.get('path')}`")
     return f"{name}\n```\n{short(inp, 600)}\n```"

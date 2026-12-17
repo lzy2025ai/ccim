@@ -60,11 +60,7 @@ APPS = """
   可以做成新的应用，做法先读 ~/.ccim/apps/README.md；一次性的事直接做，不用做成应用。"""
 GH_ISSUE = __import__("re").compile(r"\bgh\s+(issue\s+(create|reopen)|pr\s+create)\b")   # 建 / 重开 issue、开 PR（#156）
 GH_REF = __import__("re").compile(r"github\.com/([\w.-]+/[\w.-]+)/(issues|pull)/(\d+)|\b([\w.-]+/[\w.-]+)#(\d+)")
-# Linux 上 ccim 的用户多半有免密 sudo（#522）：Bash 里直接提权一律拦下，改用 run_as_admin（用户在聊天里批准后才执行）。
-# 只认命令开头的位置（行首、; & | ( ` 引号、$( 之后，前面可以有 VAR=值、env、command、exec、nohup、time、绝对路径）
-SUDO_CMD = __import__("re").compile(
-    r"(?:^|[;&|(`'\"\n]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:env|command|exec|nohup|time|xargs)\s+(?:-\S+\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*)*"
-    r"(?:\S*/)?(?:sudo|su|pkexec|doas|run0|sudoedit)(?=$|[\s;&|)`'\"])")
+from .admin import SUDO_CMD           # Linux 上 Bash 里直接提权一律拦下（#522）
 PR_MERGE = __import__("re").compile(r"\bgh\s+pr\s+merge\b")   # 合并 ccim 的 PR 改用 ccim ship（#230）
 
 
@@ -1430,7 +1426,7 @@ class Chat:
                 tools.append(_notify_user(chat))      # Agent 接了飞书、微信：能主动给主人发一条（#463）
             if pf and chat.chat_id in pf.chats() and not lent and not side and not chat._guest() \
                     and not chat.b.entry.get("helper") and getattr(pf, "peers", None):
-                tools += _remote_tools(chat, pf)     # 在用户的另一台电脑上执行命令、取回文件（#546）
+                tools += _remote_tools(chat, pf, run_as_admin in tools)   # 在用户的另一台电脑上执行命令、取回文件（#546）
         if chat.b.entry.get("helper") == "skills":   # Skill 页的助手（#116）
             tools += _skill_tools(chat)
         else:                                 # 其他对话（不管哪个底座）：只能看平台 Skill，用户要求时把自己的某个 Skill 共享上去（#276）
@@ -1447,7 +1443,7 @@ def _agent_label(chat):
         return os.path.basename(chat.b.path)
 
 
-def _remote_tools(chat, pf):
+def _remote_tools(chat, pf, admin_ok=False):
     """在用户的另一台电脑上执行命令（#546）、上传文件和后台任务（#552）。
     不进免确认列表：和本机的 Bash 一样由权限判断决定要不要用户点头。"""
     from . import remote
@@ -1484,8 +1480,9 @@ def _remote_tools(chat, pf):
           f"上面的文件。能用的电脑：{names}。命令不能交互（没有标准输入），默认最多跑 {remote.TIMEOUT} 秒，"
           f"timeout 最大 {remote.MAX_TIMEOUT}；更久的设 background 放到后台跑，再用 machine_job 查。"
           "upload 写本机文件路径，执行命令前先传到那台电脑的 upload_to 文件夹（默认 cwd），同名的不覆盖，除非 overwrite；"
-          "只上传可以不写 command。cwd 不写就是那台电脑的主目录。要在那台电脑的项目里改代码、长时间干活，"
-          "还是用 ask_agent 交给那台电脑上的 Agent。",
+          "只上传可以不写 command。cwd 不写就是那台电脑的主目录。Linux 电脑上要用管理员权限（root）时设 admin 为 true、"
+          "reason 写原因、command 不带 sudo，用户在聊天里批准后才执行；命令里直接写 sudo / su 不会执行。"
+          "要在那台电脑的项目里改代码、长时间干活，还是用 ask_agent 交给那台电脑上的 Agent。",
           {"type": "object", "properties": {
               "machine": {"type": "string", "description": "电脑名"},
               "command": {"type": "string", "description": "完整的 shell 命令"},
@@ -1495,7 +1492,9 @@ def _remote_tools(chat, pf):
               "upload": {"type": "array", "items": {"type": "string"}, "description": "执行前要传到那台电脑上的本机文件"},
               "upload_to": {"type": "string", "description": "上传到那台电脑上的哪个文件夹，默认 cwd"},
               "overwrite": {"type": "boolean", "description": "那台电脑上有同名文件时覆盖"},
-              "background": {"type": "boolean", "description": "放到后台跑，马上返回任务编号"}},
+              "background": {"type": "boolean", "description": "放到后台跑，马上返回任务编号"},
+              "admin": {"type": "boolean", "description": "在 Linux 电脑上用管理员权限（root）执行，用户批准后才执行；不能放后台"},
+              "reason": {"type": "string", "description": "admin 时写一句为什么需要管理员权限"}},
            "required": ["machine"]})
     async def run_on_machine(args):
         m, why = remote.find(pf.peers, args.get("machine"))
@@ -1510,6 +1509,23 @@ def _remote_tools(chat, pf):
         body = {"command": args.get("command") or "", "cwd": args.get("cwd") or "", "timeout": args.get("timeout"),
                 "files": as_list(args.get("files")), "upload": ups, "upload_to": args.get("upload_to") or "",
                 "overwrite": bool(args.get("overwrite")), "background": bool(args.get("background"))}
+        if args.get("admin"):                 # 管理员权限（#839）：先在这个对话里让用户批准，和本机的 run_as_admin 一样
+            command = body["command"].strip()
+            if command.startswith("sudo "):
+                command = command[5:].strip()
+            if not command:
+                return _err("command 是空的。")
+            if m.get("os") and m["os"] != "linux":
+                return _err(f"「{m['name']}」不是 Linux 电脑，管理员命令要交给那台电脑上的 Agent，在那边用 run_as_admin 执行。")
+            if body["background"]:
+                return _err("用管理员权限执行的命令不能放到后台。")
+            if not admin_ok:
+                return _err("这个对话里不能用管理员权限。")
+            from . import admin
+            reason = (args.get("reason") or "").strip() or "需要管理员权限"
+            if not await admin._approve(chat, command, f"在「{m['name']}」上：{reason}"):
+                return _err("用户没有同意（或者超时了），命令没有执行。用户拒绝了就不要换个说法再试。")
+            body.update(command=command, admin=True)
         r, why = await call(m, "/api/remote/exec", body)
         if why:
             return _err(why)

@@ -74,9 +74,10 @@ class Mentions:
         a = agents.get(m.get("agent")) if m.get("agent") else None
         if a:
             return a["name"]
-        # 没选 Agent 的对话（#177）：写明是这个对话里的哪个助手，笼统写「助手」会被当成被 @ 的人自己说的
+        # 没选 Agent 的对话（#177）：写明是对话原本的助手和它的底座。笼统写「助手」、或只写「这个对话里的 Claude」，
+        # 被 @ 的 Agent 底座也是 Claude 时会当成自己说过的话
         e = self.pf._effective(m, m)
-        return f"这个对话里的 {'Codex' if e['base'] == 'codex' else 'Claude'}" + (f"（{e['model']}）" if e.get("model") else "")
+        return f"对话原本的助手（{registry.base_name(e['base'])}" + (f" · {e['model']}" if e.get("model") else "") + "）"
 
     def _context(self, cid, since, aid=None):
         """对话里 since 之后的内容，整理成文字。aid 自己说过的（被 @ 时的回答、它 @ 别人的话）已经在它的会话里，不再带。"""
@@ -172,13 +173,13 @@ class Mentions:
             also = (f"（这条同时 @ 了{'、'.join(also)}：话里给各人分了工的，只做点到你的那份；没分工的，各自完整回答）"
                     if also else "")
             if side:
-                prompt = main[aid] + (f"（侧边对话里之前的内容，每段开头写的是谁说的，都不是你；你自己说过的在你的记忆里）\n{ctx[aid]}\n\n"
+                prompt = main[aid] + (f"（侧边对话里之前的内容，每段开头写的是谁说的，都不是你；「对话原本的助手」也不是你；你自己说过的在你的记忆里）\n{ctx[aid]}\n\n"
                                       if ctx[aid] else "") + f"[用户在侧边对话里 @ 了你]{also} {text}{att}"
             else:
                 from . import people
                 prompt = groups.note_prefix(self.pf, cid, aid) + (people.note(self.pf, cid) if person else "") + \
                     (f"（下面是这个对话之前的内容，供参考。你是「{self._agent_name(aid)}」，每段开头写的是谁说的，都不是你；"
-                     f"你自己在这个对话里说过的在你的记忆里，没再列出来）\n{ctx[aid]}\n\n" if ctx[aid] else "") + \
+                     f"「对话原本的助手」是这个对话自己的会话，也不是你；你自己在这个对话里说过的在你的记忆里，没再列出来）\n{ctx[aid]}\n\n" if ctx[aid] else "") + \
                     f"[{(person or {}).get('name') or self._who(cid, by)}在对话里 @ 了你]{also}{AT_HINT if by else ''} {text}{att}"
                 if person:                    # 多人群聊（#419）：这一轮按 @ 它的人的权限跑
                     from .session import Speaker

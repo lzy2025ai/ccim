@@ -3865,7 +3865,9 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .pop.hist-pop .hmore svg{width:14px;height:14px}
 .pop.hist-pop .hrow:hover .hmore,.pop.hist-pop .hmore.on,.pop.hist-pop .hmore:focus-visible{opacity:1}
 .pop.hist-pop .hrow:hover .when,.pop.hist-pop .hrow:has(.hmore.on) .when{visibility:hidden}
-.pop.hist-pop .pinmk{display:inline-grid;vertical-align:-1px;margin-right:4px;color:var(--muted)}
+.pop.hist-pop .pinmk{display:inline-grid;vertical-align:-1px;margin-right:5px;color:var(--accent,var(--zhu))}
+.pop.hist-pop .hrow.pinned+.hrow:not(.pinned){margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}   /* Pin 的和其余的分开 */
+.pop.hist-pop .desc .udot{margin-right:6px;vertical-align:1px}
 .pop.hist-pop .pinmk svg{width:12px;height:12px}
 .pop.hist-pop .hdone{display:flex;align-items:center;gap:4px;width:100%;margin-top:4px;padding:6px 10px;font-size:12px;font-weight:500;color:var(--muted);border-top:1px solid var(--line);border-radius:0}
 .pop.hist-pop .hdone svg{width:12px;height:12px;transition:transform .15s}
@@ -15248,7 +15250,9 @@ function drawAppHistory(btn, rows, pp){
   appPinsLoad(rows);
   const row = c => {
     const a = c.agent ? agentOf(c.agent) : null;
-    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已 Pin">${APP_PIN}</span>` : ""}${esc(c.title || "新对话")}</div>${c.brief ? `<div class="desc">${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
+    // 和 Agent 页的会话列表一样（#626）：有新回答没看的才显示摘要，红点放在摘要那行；看过的只显示标题
+    const dot = !!c.attention && c.attention !== "ask" && !c.busy, sub = dot && !!c.brief;
+    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已 Pin">${APP_PIN_ON}</span>` : ""}${esc(c.title || "新对话")}${dot && !sub ? `<span class="udot after"></span>` : ""}</div>${sub ? `<div class="desc"><span class="udot"></span>${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
   };
   const html = !rows.length ? `<div class="none">还没有聊过</div>`
     : live.map(row).join("") + (done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成 ${done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "");

@@ -1082,7 +1082,11 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .from-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .from-row b{font:600 14px var(--song)}
 .from-row .tag{margin-left:2px}
-.av-hov{display:inline-flex;cursor:pointer;border-radius:8px}
+.av-hov{display:inline-flex;cursor:pointer;border-radius:7px;transition:transform .16s ease,box-shadow .16s ease}
+.av-hov:hover,.av-hov.on{transform:scale(1.1);box-shadow:0 0 0 3px color-mix(in srgb,var(--qing) 40%,transparent)}
+.av-hov:active{transform:scale(.96)}
+.av-hov:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--qing) 55%,transparent)}
+@media (prefers-reduced-motion:reduce){.av-hov{transition:none}.av-hov:hover,.av-hov.on{transform:none}}
 .av-card{position:fixed;z-index:30;width:320px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(29,34,43,.14);padding:6px}
 .av-card-h{display:flex;align-items:center;gap:8px;padding:6px 8px 9px;margin-bottom:4px;border-bottom:1px solid var(--line)}
 .av-task{display:block;padding:7px 8px;border-radius:8px;color:inherit;text-decoration:none}
@@ -6099,9 +6103,9 @@ function liveText(p){
   const said = p.said || [], last = said[said.length - 1];
   return p.text && !(last && last[1] === p.text) ? `<div class="answer cursor">${md(p.text)}</div>` : "";
 }
-// ---- 头像上停一下：这个 Agent 最近的任务（#298）。点一条跳过去；触屏上点头像打开 ----
+// ---- 点头像：这个 Agent 最近的任务（#298）。点一条跳过去；悬停只有动效（#831） ----
 const avHov = (a, html) => a && a.id && agentOf(a.id) ? `<span class="av-hov" data-agent="${esc(a.id)}" tabindex="0" role="button" aria-label="${esc(a.name)}最近的任务">${html}</span>` : html;
-let avTimer = 0, avHide = 0, avSeq = 0;
+let avSeq = 0;
 const avGot = {};                 // Agent → 上次取到的 {rows, total}：再停上去先显示它，取到新的再换（#307）
 function avCard(aid){
   const a = agentOf(aid), got = avGot[aid], cs = got ? got.rows : null;
@@ -6120,9 +6124,7 @@ function avOpen(el){
   avClose();
   const aid = el.dataset.agent; if (!agentOf(aid) || !document.contains(el)) return;
   const p = document.createElement("div"); p.className = "av-card"; p.innerHTML = avCard(aid); document.body.append(p);
-  avPlace(p, el);
-  p.onmouseenter = () => clearTimeout(avHide);
-  p.onmouseleave = avLater;
+  avPlace(p, el); el.classList.add("on");
   const seq = ++avSeq;
   const at = detail && detail.id && !detail.mention_of ? `&at=${encodeURIComponent(detail.id)}` : "";   // 当前群聊里它的子对话排第一（#409）
   api0(`/api/agent/recent?id=${encodeURIComponent(aid)}${at}`).catch(() => {     // 那台还是老版本：用手上的对话列表
@@ -6137,17 +6139,10 @@ function avOpen(el){
     if (f) p.querySelector("a")?.focus();
   });
 }
-function avClose(){ avSeq++; clearTimeout(avTimer); clearTimeout(avHide); document.querySelectorAll(".av-card").forEach(p => p.remove()); }
-function avLater(){ clearTimeout(avTimer); clearTimeout(avHide); avHide = setTimeout(avClose, 250); }
-document.addEventListener("mouseover", e => {
-  const el = e.target.closest?.(".av-hov");
-  if (!el || el.contains(e.relatedTarget)) return;
-  clearTimeout(avHide); clearTimeout(avTimer); avTimer = setTimeout(() => avOpen(el), 300);
-});
-document.addEventListener("mouseout", e => { const el = e.target.closest?.(".av-hov"); if (el && !el.contains(e.relatedTarget)) avLater(); });
+function avClose(){ avSeq++; document.querySelectorAll(".av-card").forEach(p => p.remove()); document.querySelectorAll(".av-hov.on").forEach(x => x.classList.remove("on")); }
 document.addEventListener("click", e => {
   const el = e.target.closest?.(".av-hov");
-  if (el) { clearTimeout(avTimer); document.querySelector(".av-card") ? avClose() : avOpen(el); return; }
+  if (el) { document.querySelector(".av-card") ? avClose() : avOpen(el); return; }
   if (!e.target.closest?.(".av-card")) avClose();
 });
 document.addEventListener("keydown", e => {

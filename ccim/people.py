@@ -33,9 +33,14 @@ def me(acct):
     return acct or OWNER
 
 
+def _view(pf):
+    """只读的对话状态（#821）：有不复制的就用它。"""
+    return (getattr(pf, "chats_view", None) or pf.chats)()
+
+
 def root(pf, cid, chats=None):
     """@ 子对话、侧边对话跟着它们的主对话。"""
-    chats = pf.chats() if chats is None else chats
+    chats = _view(pf) if chats is None else chats
     for _ in range(3):
         m = chats.get(cid) or {}
         up = m.get("mention_of") or m.get("side_of")
@@ -52,9 +57,9 @@ def creator(pf, cid):
 
 def people(pf, cid, chats=None):
     """被拉进来的人（不含建群的人），含还没同意的。"""
-    chats = pf.chats() if chats is None else chats
+    chats = _view(pf) if chats is None else chats
     m = chats.get(root(pf, cid, chats)) or {}
-    return [p for p in m.get("people") or [] if isinstance(p, dict) and p.get("id")]
+    return [dict(p) for p in m.get("people") or [] if isinstance(p, dict) and p.get("id")]   # 读的是只读的那份，调用的人会改
 
 
 def humans(pf, cid):
@@ -110,7 +115,7 @@ def visible_map(pf):
     ver = getattr(pf.store, "ver", 0)
     if time.time() - _vis["at"] > 5 or _vis["ver"] != ver:
         out = {}
-        for cid, m in pf.chats().items():
+        for cid, m in _view(pf).items():
             ps = [p["id"] for p in m.get("people") or [] if isinstance(p, dict) and p.get("id")]
             if ps:
                 out[cid] = set(ps)

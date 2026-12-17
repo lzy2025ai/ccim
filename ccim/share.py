@@ -162,7 +162,7 @@ def owner_map(pf):
     ver = getattr(pf.store, "ver", 0)
     if time.time() - _map["at"] > 5 or _map["ver"] != ver:
         acc = {aid: of_agent(a) for aid, a in agents.all_agents().items()}
-        chats = pf.chats()
+        chats = (getattr(pf, "chats_view", None) or pf.chats)()     # 只读（#821）
         sched = pf.schedules.all() if getattr(pf, "schedules", None) else {}
 
         def own(cid, m, depth=0):

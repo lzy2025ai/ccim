@@ -188,14 +188,14 @@ class ChatPageTests(unittest.TestCase):
         server = pf.serve()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        state, parse, reads = registry.state_path(pf.home), registry._json, []
+        state, parse, reads = registry.state_path(pf.home), registry._state_copy, []
 
-        def count(path):
+        def count(path):              # 解析过的按文件版本缓存（#821）：这里数的是取了几份能改的副本
             if path == state:
                 reads.append(threading.get_ident())
             return parse(path)
 
-        with patch.object(registry, "_json", count):
+        with patch.object(registry, "_state_copy", count):
             code, _, _ = peers.local_request(pf, "POST", "/api/chat/seen", b'{"id":"w-001"}')
         self.assertEqual(code, 200)
         # 写之前权限检查和主循环各读一次；写完后请求线程再读一次，取改后的那一行（#789）
@@ -297,7 +297,7 @@ class ChatPageTests(unittest.TestCase):
         cid = "w-001"
         pf.channel.logs.append(cid, {"type": "file", "path": path})
         state = registry.state_path(pf.home)
-        parse = registry._json
+        parse = registry._state_copy
         reads = []
 
         def counted(p):
@@ -307,10 +307,10 @@ class ChatPageTests(unittest.TestCase):
 
         def get(url):
             reads.clear()
-            with patch.object(registry, "_json", counted):
+            with patch.object(registry, "_state_copy", counted):
                 status, _, data = peers.local_request(pf, "GET", url)
             self.assertEqual(status, 200)
-            self.assertEqual(len(reads), 1, url)
+            self.assertLessEqual(len(reads), 1, url)
             return data
 
         url = "/api/chat?id=" + cid

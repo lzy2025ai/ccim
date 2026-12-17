@@ -4,7 +4,7 @@
 ~/.ccim/projects/<key>/：这个项目的运行状态（pid、日志、各聊天的会话编号）
 App Secret 存进 macOS 钥匙串（服务名 ccim，账户名 app_id），不落盘。
 """
-import contextlib, fcntl, hashlib, json, os, subprocess, tempfile, threading, time
+import contextlib, fcntl, hashlib, json, marshal, os, subprocess, tempfile, threading, time
 
 HOME = os.path.expanduser("~/.ccim")
 ACP_BASES = ("kimi", "agy", "hermes", "pi", "openclaw")   # 走 ACP 的（acp.py，#703）
@@ -215,14 +215,75 @@ def state_path(path):
     return os.path.join(pdir(path), "state.json")
 
 
+# ---------- 状态文件按版本缓存（#821） ----------
+# 对话上千个时 state.json 有八九百 KB，整份解析一次约 20 毫秒，主循环和请求线程一小时要读上千次。
+# 解析好的按文件版本（修改时间、大小、inode）留在进程里：文件没变就不重新解析。
+# read_state 照旧给一份独立的副本（marshal 复制比解析 JSON 快一倍多），拿去改不影响别人；
+# peek_state 直接给缓存里那份，省掉复制，只给保证不改的地方用。
+
+_STATE = {}                                   # 文件路径 → (版本, 解析好的, marshal 编码)
+_STATE_LOCK = threading.Lock()
+
+
+def _stamp(st):
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+def _state_entry(path):
+    """(版本, 解析好的, 编码)；读不了、解析不了抛 OSError / ValueError。版本按打开的那个文件取，换文件的瞬间也对得上。"""
+    with open(path, "rb") as f:
+        stamp = _stamp(os.fstat(f.fileno()))
+        hit = _STATE.get(path)
+        if hit and hit[0] == stamp:
+            if hit[1] is None:                # 刚写的：要只读的那份时再展开
+                hit = (stamp, marshal.loads(hit[2]), hit[2])
+                with _STATE_LOCK:
+                    if _STATE.get(path) and _STATE[path][0] == stamp:
+                        _STATE[path] = hit
+            return hit
+        raw = f.read()
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("state is not an object")
+    entry = (stamp, data, marshal.dumps(data))
+    with _STATE_LOCK:
+        _STATE[path] = entry
+    return entry
+
+
+def _state_copy(path):
+    return marshal.loads(_state_blob(path))
+
+
+def _state_blob(path):
+    """只要编码时不展开只读的那份。"""
+    with open(path, "rb") as f:
+        stamp = _stamp(os.fstat(f.fileno()))
+    hit = _STATE.get(path)
+    if hit and hit[0] == stamp:
+        return hit[2]
+    return _state_entry(path)[2]
+
+
 def read_state(path):
-    return _load(state_path(path))
+    """状态文件的一份副本，可以随便改。在 snapshot() 里同一次请求共用一份。"""
+    try:
+        return load_file(state_path(path), _state_copy)
+    except (OSError, ValueError):
+        return {}
+
+
+def peek_state(path):
+    """状态文件缓存里的那份，不复制：只读，绝不能改（改了会带给之后所有读的人，直到文件再被写）。"""
+    try:
+        return _state_entry(state_path(path))[1]
+    except (OSError, ValueError):
+        return {}
 
 
 def write_state(path, **changes):
     try:
-        with open(state_path(path), encoding="utf-8") as f:
-            s = json.load(f)
+        s = marshal.loads(_state_blob(state_path(path)))   # 文件没变就用缓存当底稿，不重新解析
     except (OSError, ValueError):
         s = {}
     s.update(changes)
@@ -231,7 +292,13 @@ def write_state(path, **changes):
     fd, tmp = tempfile.mkstemp(dir=pdir(path), prefix=".state.", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(data)
-    os.replace(tmp, state_path(path))
+        f.flush()
+        stamp = _stamp(os.fstat(f.fileno()))
+    dest = state_path(path)
+    blob = marshal.dumps(s)                   # s 会还给调用的人接着改：缓存里放另一份
+    os.replace(tmp, dest)
+    with _STATE_LOCK:
+        _STATE[dest] = (stamp, None, blob)
     return s
 
 

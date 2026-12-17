@@ -1082,10 +1082,10 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .from-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .from-row b{font:600 14px var(--song)}
 .from-row .tag{margin-left:2px}
-.av-hov{display:inline-flex;cursor:pointer;border-radius:7px;transition:transform .16s ease,box-shadow .16s ease}
-.av-hov:hover,.av-hov.on{transform:scale(1.1);box-shadow:0 0 0 3px color-mix(in srgb,var(--qing) 40%,transparent)}
+.av-hov{display:inline-flex;cursor:pointer;border-radius:7px;transition:transform .16s ease}
+.av-hov:hover,.av-hov.on,.av-hov:focus-visible{transform:scale(1.1)}
 .av-hov:active{transform:scale(.96)}
-.av-hov:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--qing) 55%,transparent)}
+.av-hov:focus-visible{outline:none}
 @media (prefers-reduced-motion:reduce){.av-hov{transition:none}.av-hov:hover,.av-hov.on{transform:none}}
 .av-card{position:fixed;z-index:30;width:320px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(29,34,43,.14);padding:6px}
 .av-card-h{display:flex;align-items:center;gap:8px;padding:6px 8px 9px;margin-bottom:4px;border-bottom:1px solid var(--line)}

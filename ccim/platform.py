@@ -2803,8 +2803,9 @@ class Platform:
             v["ws_root"] = os.path.realpath(self.chat_dir(cid))
         except Problem:
             v["ws_root"] = None
-        v["sub_progress"] = {r["chat"]: self.channel.progress_of[r["chat"]] for r in v["log"]
-                             if r.get("type") == "mention" and r.get("chat") in self.channel.progress_of}
+        far = self.mentions.far_progress           # 别的电脑上的成员：取结果时带回来的进度（#833）
+        v["sub_progress"] = {r["chat"]: self.channel.progress_of.get(r["chat"]) or far[r["chat"]] for r in v["log"]
+                             if r.get("type") == "mention" and (r.get("chat") in self.channel.progress_of or r.get("chat") in far)}
         m = self.meta(cid)
         if m.get("origin"):
             from . import history
@@ -3816,7 +3817,9 @@ class Platform:
                 for x in rows if x["type"] == "app"]
         sent = [{k: x[k] for k in ("type", "at", "path", "name", "size", "title", "items", "text") if k in x}
                 for x in rows if x["type"] != "app"]
-        return dict(r or {"done": False}, apps=apps, sent=sent)
+        # 还在做：带上这一轮的进度，那边群里能看到它在做哪一步（#833）
+        live = None if r is not None or not cid else self.channel.progress_of.get(cid)
+        return dict(r or {"done": False}, apps=apps, sent=sent, **({"progress": live} if live else {}))
 
     def run(self, coro, timeout=30):
         track = perf.current()

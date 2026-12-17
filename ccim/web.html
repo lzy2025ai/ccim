@@ -5569,8 +5569,15 @@ function onEvent(ev){
       deskDrawSoon();
     }
     if (detail && ev.type === "progress" && detail.log.some(r => r.type === "mention" && r.chat === ev.chat)){
+      // 做完了：回答要等收尾（找改了哪些文件）之后才到群里，进度先留着，等那条 @ 不再是排队中时再清（#833）
       detail.sub_progress = detail.sub_progress || {};
-      if (ev.state === "working") detail.sub_progress[ev.chat] = ev; else delete detail.sub_progress[ev.chat];
+      if (ev.state === "working" || detail.log.some(r => r.type === "mention" && r.chat === ev.chat && r.state === "queued")) detail.sub_progress[ev.chat] = ev;
+      else delete detail.sub_progress[ev.chat];
+      drawThread();
+    }
+    if (detail && ev.type === "far_progress" && ev.chat === detail.id){   // 别的电脑上的成员（#833）
+      detail.sub_progress = detail.sub_progress || {};
+      if (ev.progress) detail.sub_progress[ev.sub] = ev.progress; else delete detail.sub_progress[ev.sub];
       drawThread();
     }
     if (detail && ev.chat === detail.id){
@@ -5598,6 +5605,10 @@ function onEvent(ev){
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
         if (ev.type === "answer" || ev.type === "user") detail.ending = null;
+        if (ev.type === "mention" && rec.state && rec.state !== "queued" && detail.sub_progress) {   // 成员这一轮的回答到了：留着的进度清掉
+          const m = detail.log.find(r => r.type === "mention" && r.id === ev.id);
+          if (m && m.chat) delete detail.sub_progress[m.chat];
+        }
         if (own >= 0) { keepLocal(detail.log[own], rec); detail.log[own] = rec; }
         else if (i >= 0) detail.log[i] = ev.type === "card" ? rec : {...detail.log[i], ...rec, at: detail.log[i].at}; else detail.log.push(rec);
         const wk = EMBED_DESK && ev.type === "work" && i >= 0 && $("#thread")?.querySelector(`.msg[data-wk="${CSS.escape(ev.id)}"]`);
@@ -7645,9 +7656,10 @@ function slashKey(e){
 }
 function liveOfMention(r){
   if (r.state !== "queued") return null;
-  const p = (detail.sub_progress || {})[r.chat]; if (!p) return null;
   const first = detail.log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
-  return first && first.id === r.id ? p : null;
+  if (!first || first.id !== r.id) return null;
+  // 轮到它了、进度还没到（开会话、别的电脑上的还没取回来）：先显示思考中，和单聊一样（#833）
+  return (detail.sub_progress || {})[r.chat] || (r.limit ? null : {steps: [], text: "", guess: true});
 }
 function mentionActs(i, r, live){
   if (live || r.state === "queued") return `<div class="msg-acts" style="opacity:1"><button onclick="stopMention(${q(r.id)})">停下</button></div>`;
@@ -13384,9 +13396,9 @@ function liveOf(r){
 function stateLabel(r, live){
   if (live) return `<span class="status busy"><i></i>干活中</span>`;
   if (r.type === "mention" && r.state === "queued" && r.limit) return `<span class="status"><i></i>${esc(r.limit.text)}</span>`;   // 额度用完，在等刷新（#563）
-  if (r.type === "mention" && r.state === "queued" && detail && detail.log) {     // 只有前面真有它没做完的活才算排队；轮到它了、进度还没到时是准备中
+  if (r.type === "mention" && r.state === "queued" && detail && detail.log) {     // 只有前面真有它没做完的活才算排队
     const first = detail.log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
-    if (!first || first.id === r.id) return `<span class="status busy"><i></i>准备中</span>`;
+    if (!first || first.id === r.id) return `<span class="status busy"><i></i>干活中</span>`;
   }
   return {done: `<span class="status on"><i></i>完成${r.elapsed ? `，用时 ${fmtSec(r.elapsed)}` : ""}</span>`,
           queued: `<span class="status"><i></i>排队中，前面的做完就开始</span>`,

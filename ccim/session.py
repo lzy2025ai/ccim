@@ -201,6 +201,8 @@ class Turn:
     def __init__(self):
         self.start = time.monotonic()
         self.ready = None                     # Claude 连上的时刻
+        self.sent = None                      # 消息发给 Claude 的时刻
+        self.first = None                     # 收到第一条输出（流式文字或回答）的时刻
         self.unseen = []                      # 插进来、Claude 可能还没看到的消息 [(内容, reply_to)]
         self.on_end = []                      # 这一轮结束时要做的事（收掉补充卡片上的按钮）
         self.drain = None                     # /stop 时还有 Claude 没看到的补充：None / "wait" 等它开新一轮 / "cut" 已经再打断一次
@@ -267,6 +269,7 @@ class Chat:
     agent = "claude"
     plain_error = False                       # 出错的话已经写全了（谁报的错），不再加「出错了：」（ACP 底座，#703）
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
+    SNAP_BG = True                            # 这一轮开始前的快照放后台拍，工具调用前（_pre_tool）再等它（#835）；没有这个钩子的底座要关掉
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
         self.b, self.chat_id, self.chat_type = bridge, chat_id, chat_type
@@ -289,6 +292,8 @@ class Chat:
         self.inbox = None                     # Claude 发来的消息，连上后由 _pump 一直读进来，空闲时也读
         self.pump = None
         self.turn = None
+        self.snapping = None                  # 这一轮开始前正在拍的快照（后台任务，#835）
+        self.snap_s = None                    # 拍快照用了几秒；没拍是 None
         self.stopping = False
         self.reconnect = False
         self.as_fence = None                  # 这一轮按谁的权限跑（#419，见 Speaker）；换了人就断开重新接上
@@ -824,15 +829,19 @@ class Chat:
         if not own and not self.b.saved(self.chat_id).get("title"):
             self.b.save(self.chat_id, title=short(str(prompt), 30))   # 第一句话当标题，ccim web 里区分各个话题
         pub = asyncio.create_task(self._publish())
+        self.turn_t0, self.snap_s = time.monotonic(), None
         begin = getattr(self.b.channel, "turn_begin", None)
         if begin:                             # 网页：开始前给工作目录拍快照，答完能对比、撤销这一轮的改动（#617）
-            try:
-                await begin(self.chat_id)
-            except Exception:
-                log.warning("这一轮开始前拍快照出错", exc_info=True)
+            if self.SNAP_BG:                  # 不挡着发消息：大仓库要 1～2 秒；改文件只能靠工具，工具调用前再等它（#835）
+                self.snapping = asyncio.create_task(self._snap_begin(begin))
+            else:
+                await self._snap_begin(begin)
         try:
             await self._turn_inner(prompt, reply_to)
         finally:
+            s, self.snapping = self.snapping, None
+            if s and not s.done():            # 出错退出、没走到收尾：不要了，这一轮按没有快照算
+                s.cancel()
             pub.cancel()
             self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[])
             try:
@@ -845,11 +854,45 @@ class Chat:
             for fn in (self.turn.on_end if self.turn else []):
                 fn()
 
+    async def _snap_begin(self, begin):
+        t0 = time.monotonic()
+        try:
+            await begin(self.chat_id)
+        except Exception:
+            log.warning("这一轮开始前拍快照出错", exc_info=True)
+        self.snap_s = time.monotonic() - t0
+
+    async def _snap_ready(self):
+        """等这一轮开始前的快照拍完（#835）。拍快照自己有超时、出错不抛；等的这一方被取消也不连带取消快照。"""
+        s = getattr(self, "snapping", None)
+        if s and not s.done():
+            try:
+                await asyncio.shield(s)
+            except asyncio.CancelledError:
+                if s.cancelled():             # 快照被取消了（这一轮已经出错退出），不影响调用方
+                    return
+                raise
+
+    def _log_times(self, t, cold):
+        """每轮记一行各段耗时（#835）：看冷启动占多少轮、快照挡没挡着发消息。"""
+        t0 = getattr(self, "turn_t0", None) or t.start
+        parts = []
+        if cold and t.ready:
+            parts.append(f"启动会话 {t.ready - t.start:.1f} 秒")
+        if self.snap_s is not None:
+            parts.append(f"拍快照 {self.snap_s:.1f} 秒" + ("（后台）" if self.SNAP_BG else ""))
+        if t.sent:
+            parts.append(f"发出前 {t.sent - t0:.1f} 秒")
+            if t.first:
+                parts.append(f"发出到第一条输出 {t.first - t.sent:.1f} 秒")
+        log.info("[%s] 这一轮耗时：%s", self.chat_id[-6:], "，".join(parts) or "无")
+
     async def _turn_inner(self, prompt, reply_to):
         t = self.turn = Turn()
         ticker = asyncio.create_task(self._tick(t, reply_to))
         watcher = asyncio.create_task(self._watch(t))
         result, error = None, None
+        cold = self.client is None
         try:
             await self._connect()
             t.ready = time.monotonic()
@@ -857,6 +900,7 @@ class Chat:
             if not self.stopping:
                 if not own:
                     await self.client.query(prompt)
+                t.sent = time.monotonic()
                 grace = False                 # 这一轮已结束、正在等 Claude 处理来得太晚的补充
                 stray = False                 # 收到的「一轮结束」不是这一轮的，接着等
                 while True:
@@ -874,6 +918,8 @@ class Chat:
                         break
                     if not isinstance(m, RateLimitEvent):
                         t.last = time.monotonic()
+                    if t.first is None and isinstance(m, (StreamEvent, AssistantMessage)):
+                        t.first = time.monotonic()
                     if stray and not isinstance(m, RateLimitEvent):
                         stray = False
                     if isinstance(m, SystemMessage) and m.subtype == "api_retry":
@@ -980,6 +1026,8 @@ class Chat:
             ticker.cancel()
             watcher.cancel()
         self.tail = t.uuid if self.client else None
+        await self._snap_ready()              # 没调工具就结束、/stop、出错：收尾要比对快照，得等它拍完（#835）
+        self._log_times(t, cold)
         await self._finish(t, result, error, reply_to)
         await self._context()
 
@@ -1195,6 +1243,7 @@ class Chat:
 
     async def _pre_tool(self, data, tool_use_id, ctx):
         """先过 ccim 自己的拦截（_pre_bash），再看用户放行了没有：全部放行、这一轮都允许、卡片上允许过的这一条（#396）。"""
+        await self._snap_ready()              # 这一轮开始前的快照还在拍：等拍完再让工具改文件；子 Agent 的工具也走这里（#835）
         name, inp = (data or {}).get("tool_name"), (data or {}).get("tool_input") or {}
         if name == "Bash":
             r = await self._pre_bash(data, tool_use_id, ctx)

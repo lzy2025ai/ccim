@@ -159,6 +159,7 @@ def describe(item):
 class CodexChat(Chat):
     agent = "codex"
     SID_KEY = "codex_session_id"
+    SNAP_BG = False                           # 没有工具调用前的钩子，快照拍完再开工（#835）
 
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         super().__init__(bridge, chat_id, chat_type, fork_from)

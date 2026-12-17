@@ -112,6 +112,14 @@ async def _resume(bridge, chat, arg, say):
         await say(f"已接上「{_title(hits[0])}」，之前的内容都在，接着说就行。原来那边的对话不受影响。")
 
 
+NAMES = {"/help", "/new", "/clear", "/resume", "/restart", "/usage", "/stop", "/skip", "/跳过", "/status", "/model", "/effort"}
+
+
+def ours(text):
+    """是 handle 自己处理的命令（#823）：网页平台据此不在前面拼说明，免得命令不在开头、被当成普通消息交给 Agent。"""
+    return (text or "").partition(" ")[0].lower() in NAMES
+
+
 async def handle(bridge, chat, text, reply_to, sender=None, say=None):
     """处理了就返回 True；不认识的命令返回 False，交给 Claude。
     say：回复写到哪；群里 @ 成员发的命令（#794）把回复收回群里，不发到成员自己的对话。"""

@@ -1816,36 +1816,38 @@ class Platform:
         q = QUEUE.match((text or "")[head:])   # 前面还要拼别的内容，所以 /queue 在这里认出来
         if q:
             text = text[:head] + text[head + q.end():]
-        if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
-            from . import groups
-            text = (groups.note_prefix(self, cid, groups.MAIN) + self.mentions.unseen(cid) + self.schedules.unseen(cid)
-                    + self._doc_edits(cid) + text) if text else text
-        if text and self.held.get(cid):       # 交回来但没自动处理的（#586）
-            text = self.held_note(cid) + text
-        if m.get("mention_of") and text:       # 群成员的子对话里直接说的：外层对话里还在 Word 开着的文档也要说（#515）
-            text = self.doc_word_note(cid) + text
-        if m.get("mention_of") and text:       # 群成员的子对话里用户直接说的（#409）：群里看不到，让它知道这部分只有它有
-            of = self.chats().get(m["mention_of"]) or {}
-            where = f"群聊「{of.get('title') or m.get('title') or ''}」" if of.get("title") or m.get("title") else "群聊"
-            text = f"[用户在你于{where}的子会话里直接跟你说的，群里其他人看不到这段]\n{text}"
-        if m.get("side_of") and text:          # 侧边对话：带上主对话的新进展
-            text = self._side_ctx(cid, m) + text
-        elif text and not m.get("side_at"):   # 主对话（含群成员的子对话，#503）：带上侧边对话、分叉动过的文件、跑过的命令（#476、#507）
-            text = self._side_news(cid) + text
-        if m.get("fork_note") and text and not m.get("side_of"):   # 分叉出来的第一轮（#507）：只带这一次
-            text = self._fork_note(cid, m) + text
-        if refs and text:                     # 用户指了以前的对话：告诉它在哪读，不用自己搜
-            from .search import short
-            text = "（用户指了你以前的这些对话，和这次说的有关，用 open_chat 读，不用再搜：" + \
-                "；".join(f"「{r['title']}」id={short(r['id'])}" for r in refs) + "）\n\n" + text
-        if ctx and m.get("helper") and text:      # 助手要知道用户在页面上正看着什么（不记进对话记录）
-            text = f"（{str(ctx)[:300]}）\n{text}"
-        elif isinstance(ctx, dict) and isinstance(ctx.get("ws_file"), str) and text and self.ws_in(cid, ctx["ws_file"]):
-            text = f"（我正在工作区里看这个文件：{ctx['ws_file']}）\n{text}"     # 工作区（#206）
-        if hidden and text:
-            text = f"{text}\n\n{hidden}"
-        if crowd and text and len(people.humans(self, cid)) >= 2:   # 多人群聊：说明群里有谁、这句是谁说的，带上没 @ 它时大家说的
-            text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
+        from . import commands
+        if not (commands.ours(text) and not files and not q):   # ccim 的命令（#823）：原样交过去，前面拼了说明就认不出了；说明留到下一句
+            if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
+                from . import groups
+                text = (groups.note_prefix(self, cid, groups.MAIN) + self.mentions.unseen(cid) + self.schedules.unseen(cid)
+                        + self._doc_edits(cid) + text) if text else text
+            if text and self.held.get(cid):       # 交回来但没自动处理的（#586）
+                text = self.held_note(cid) + text
+            if m.get("mention_of") and text:       # 群成员的子对话里直接说的：外层对话里还在 Word 开着的文档也要说（#515）
+                text = self.doc_word_note(cid) + text
+            if m.get("mention_of") and text:       # 群成员的子对话里用户直接说的（#409）：群里看不到，让它知道这部分只有它有
+                of = self.chats().get(m["mention_of"]) or {}
+                where = f"群聊「{of.get('title') or m.get('title') or ''}」" if of.get("title") or m.get("title") else "群聊"
+                text = f"[用户在你于{where}的子会话里直接跟你说的，群里其他人看不到这段]\n{text}"
+            if m.get("side_of") and text:          # 侧边对话：带上主对话的新进展
+                text = self._side_ctx(cid, m) + text
+            elif text and not m.get("side_at"):   # 主对话（含群成员的子对话，#503）：带上侧边对话、分叉动过的文件、跑过的命令（#476、#507）
+                text = self._side_news(cid) + text
+            if m.get("fork_note") and text and not m.get("side_of"):   # 分叉出来的第一轮（#507）：只带这一次
+                text = self._fork_note(cid, m) + text
+            if refs and text:                     # 用户指了以前的对话：告诉它在哪读，不用自己搜
+                from .search import short
+                text = "（用户指了你以前的这些对话，和这次说的有关，用 open_chat 读，不用再搜：" + \
+                    "；".join(f"「{r['title']}」id={short(r['id'])}" for r in refs) + "）\n\n" + text
+            if ctx and m.get("helper") and text:      # 助手要知道用户在页面上正看着什么（不记进对话记录）
+                text = f"（{str(ctx)[:300]}）\n{text}"
+            elif isinstance(ctx, dict) and isinstance(ctx.get("ws_file"), str) and text and self.ws_in(cid, ctx["ws_file"]):
+                text = f"（我正在工作区里看这个文件：{ctx['ws_file']}）\n{text}"     # 工作区（#206）
+            if hidden and text:
+                text = f"{text}\n\n{hidden}"
+            if crowd and text and len(people.humans(self, cid)) >= 2:   # 多人群聊：说明群里有谁、这句是谁说的，带上没 @ 它时大家说的
+                text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
                        files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q),
                        speaker={"fence": people.fence_for(self, cid, who or people.OWNER)} if crowd else None)

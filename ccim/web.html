@@ -4219,6 +4219,10 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 /* ---- 共享 Skill（#612，对着视觉稿）：两列卡片，右边 Skill 助手是浮在底色上的白色面板 ---- */
 .skcard{border-radius:22px;padding:18px 20px 14px;gap:0}
 .skcard .top{align-items:center;gap:12px}
+.skwho{display:flex;flex:none;margin-left:auto}   /* 只给哪几个 Agent 用（#843）：叠着的头像 */
+.skwho>*{margin-left:-5px;box-shadow:0 0 0 2px var(--panel)} .skwho>:first-child{margin-left:0}
+.skwho .seal{width:24px;height:24px;min-width:0;border-radius:8px;font-size:10px;line-height:1.05;padding:0}
+.skwho i{font-style:normal;font-size:11px;color:var(--muted);align-self:center;margin-left:4px;box-shadow:none}
 .skkey{width:42px;height:42px;border-radius:12px;background:#F6F4F0;border:1px solid #DDD8CF;border-bottom-width:3px;display:grid;place-items:center;font:800 16px/1 var(--mono);color:var(--ink);flex:none}
 .skcard .nm{font:800 17px/1.3 var(--sans);letter-spacing:-.01em;margin:0;padding-right:0}
 .skcard .role{font-size:13.5px;line-height:1.6;color:#4a4740;margin:11px 0 12px;min-height:43px}
@@ -9924,7 +9928,7 @@ async function renderSkills(){
   if (current.view !== "skills" || current.id) return;
   const fresh = skFresh; skFresh = [];
   const body = list.length ? `<div class="cgrid">${list.map(s => `<a class="ccard skcard ${s.disabled ? "off" : ""} ${fresh.includes(s.name) ? "fresh" : ""}" href="#/skills/${encodeURIComponent(s.name)}">
-      <div class="top">${skillKey(s.name)}<div class="t"><div class="nm">${esc(s.name)}</div></div>${s.disabled ? `<span class="tag">已停用</span>` : ""}</div>
+      <div class="top">${skillKey(s.name)}<div class="t"><div class="nm">${esc(s.name)}</div></div>${s.disabled ? `<span class="tag">已停用</span>` : (s.agents || []).length ? `<span class="skwho" title="只给 ${esc(skScopeNames(s))} 用" aria-label="只给 ${esc(skScopeNames(s))} 用">${s.agents.slice(0, 3).map(id => agentOf(id) ? seal(agentOf(id), "sm", false) : "").join("")}${s.agents.length > 3 ? `<i>+${s.agents.length - 3}</i>` : ""}</span>` : ""}</div>
       <div class="role">${esc(s.desc || "")}</div>
       <div class="foot"><span class="grow sksrc" title="${esc(skillSrc(s))}">${skillSrcIcon(s)}<span>${esc(skillSrc(s))}</span></span><span class="when">${when(stamp(s.updated))}</span></div></a>`).join("")}
       <button class="ccard add" onclick="installSkill()">${ICON.plus}安装 Skill</button></div>`
@@ -9954,9 +9958,10 @@ async function openSkill(name){
       <a class="sk-back" href="#/skills">${ICON.left}Skill 列表</a>
       <div class="sk-title"><div class="grow"><h2>${esc(s.name)}${s.disabled ? `<span class="tag">已停用</span>` : ""}</h2>
           <div class="sk-desc" title="${esc(s.desc || "")}">${esc(s.desc || "")}</div>
-          <div class="skmeta">${esc(skillSrc(s))} · ${when(stamp(s.updated))} 更新 · ${bytes(s.size)}${offFor.length ? ` · ${offFor.map(a => esc(a.name)).join("、")} 没挂它` : ""}</div>
+          <div class="skmeta">${esc(skillSrc(s))} · ${when(stamp(s.updated))} 更新 · ${bytes(s.size)}${(s.agents || []).length ? ` · 只给 ${esc(skScopeNames(s))} 用` : ""}${offFor.length ? ` · ${offFor.map(a => esc(a.name)).join("、")} 没挂它` : ""}</div>
           <div class="sk-market" id="sk-mk"></div></div>
         <div class="sk-acts">${s.shared ? "" : `${(s.source || {}).type === "github" || skFromMachine(s) ? `<button class="btn" onclick="updateSkill(${q(name)})">更新</button>` : ""}
+          <button class="btn" onclick="skScopeMenu(event,${q(name)})" aria-haspopup="menu">给谁用${ICON.down}</button>
           <button class="btn" onclick="toggleSkill(${q(name)},${s.disabled ? "true" : "false"})">${s.disabled ? "启用" : "停用"}</button>
           <button class="btn danger" onclick="deleteSkill(${q(name)})">删除</button>`}</div></div></div>
     <div class="sk-body"><nav class="sk-tree" id="sk-tree" aria-label="文件"></nav><section class="sk-view" id="sk-view"></section></div></div>`;
@@ -10129,6 +10134,22 @@ function codeView(text, ext){
   const lines = hlCode(text, ext).split("\n");
   return `<pre class="sk-code"><code>${lines.map((l, i) => `<span class="ln">${i + 1}</span>${l}`).join("\n")}</code></pre>`;
 }
+// 平台 Skill 只给哪几个 Agent 用（#843）：不选就是所有 Agent
+const skScopeNames = s => (s.agents || []).map(id => (agentOf(id) || {}).name || id).join("、");
+const skForAgent = (s, id) => !(s.agents || []).length || s.agents.includes(id);
+function skScopeMenu(e, name){
+  const s = SKV && SKV.name === name ? SKV.s : null; if (!s) return;
+  const cur = new Set(s.agents || []);
+  const set = ids => { closePop(); setSkillScope(name, ids); };
+  const pp = pop(e, `<button data-all="1"><span><div>所有 Agent</div></span>${cur.size ? "" : `<span class="ck">✓</span>`}</button><div class="sec">只给这些 Agent</div>`
+    + (S.agents || []).map(a => `<button data-a="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div></span>${cur.has(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
+  pp.querySelector("[data-all]").onclick = () => set([]);
+  pp.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { const id = b.dataset.a; cur.has(id) ? cur.delete(id) : cur.add(id); set([...cur]); });
+}
+async function setSkillScope(name, ids){
+  await act(() => skApi("/api/skills/agents", {name, agents: ids}), ids.length ? `只给 ${ids.map(id => (agentOf(id) || {}).name || id).join("、")} 用` : "所有 Agent 都能用");
+  skillsCache = null; openSkill(name);
+}
 async function toggleSkill(name, on){
   await act(() => skApi("/api/skills/toggle", {name, on}), on ? "已启用" : "已停用");
   skillsCache = null; openSkill(name);
@@ -10216,12 +10237,12 @@ function skillDone(names){
 }
 function agentSkills(a){
   if (!skillsCache) { skillList().then(() => { if (current.view === "agents" && current.id === a.id && current.sub === "settings") renderAgent(a.id); }).catch(() => {}); return "…"; }
-  const on = skillsCache.filter(s => !s.disabled && !(a.skills_off || []).includes(s.name));
+  const on = skillsCache.filter(s => !s.disabled && skForAgent(s, a.id) && !(a.skills_off || []).includes(s.name));
   return on.length ? esc(on.map(s => s.name).join("、")) : "没有";
 }
 function skillRows(){   // Agent 设置里：挂哪些平台 Skill
   if (!skillsCache) { skillList().then(() => { if (document.querySelector("#f-skills")) redrawForm(); }).catch(() => {}); return `<div id="f-skills" class="muted">…</div>`; }
-  const on = skillsCache.filter(s => !s.disabled);
+  const on = skillsCache.filter(s => !s.disabled && skForAgent(s, current.id));
   if (!on.length) return `<div id="f-skills" class="help" style="margin:0">还没有装平台 Skill，在左边「Skill」里安装。</div>`;
   const off = new Set(fd.skills_off || []);
   return `<div id="f-skills" class="skpick">${on.map(s => `<button class="skchip ${off.has(s.name) ? "" : "on"}" role="checkbox" aria-checked="${!off.has(s.name)}" title="${esc(s.desc || "")}"

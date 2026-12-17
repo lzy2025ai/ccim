@@ -458,8 +458,11 @@ def local_list():
 
 # ----- 装、改、删 -----
 
-def _put(src, source, name=None):
-    """把 src 目录装成名字为 name 的 Skill（已有就换掉）。"""
+KEEP = object()
+
+
+def _put(src, source, name=None, agents=KEEP):
+    """把 src 目录装成名字为 name 的 Skill（已有就换掉）。agents：只给哪几个 Agent 用（#843），不传就照原来的。"""
     with open(os.path.join(src, "SKILL.md"), encoding="utf-8", errors="replace") as f:
         fm = _front(f.read())
     name = name or (fm.get("name") if NAME.fullmatch(fm.get("name") or "") else None) or os.path.basename(src.rstrip("/"))
@@ -478,6 +481,9 @@ def _put(src, source, name=None):
         os.replace(tmp, dest)
         meta = {"name": name, "desc": fm.get("description", ""), "source": source, "updated": time.time(),
                 "installed": old.get("installed") or time.time(), "disabled": old.get("disabled", False), "size": _size(dest)}
+        scope = old.get("agents") if agents is KEEP else _agent_ids(agents)
+        if scope:
+            meta["agents"] = scope
         _write(_meta_path(name), json.dumps(meta, ensure_ascii=False))
         t = _tombs()
         if name in t:
@@ -636,7 +642,7 @@ def _copy_plain(src, dest):
             shutil.copyfile(fp, os.path.join(out, f))
 
 
-def import_path(d, machine_name="", machine_id=""):
+def import_path(d, machine_name="", machine_id="", agents=KEEP):
     """把这台电脑上任意位置的一个 Skill 文件夹装成平台 Skill（#276，Agent 共享自己的 Skill，不管它是哪个底座装的）。
     来源记电脑和路径，Skill 页「更新」回这台电脑按路径重新导入。"""
     name = _skill_name(d)
@@ -645,7 +651,7 @@ def import_path(d, machine_name="", machine_id=""):
         _copy_plain(d, dst)
         if not os.path.isfile(os.path.join(dst, "SKILL.md")):
             raise Problem("SKILL.md 不能是软链。")
-        return [_put(dst, {"type": "local", "machine": machine_name, "mid": machine_id, "path": d}, name=name)]
+        return [_put(dst, {"type": "local", "machine": machine_name, "mid": machine_id, "path": d}, name=name, agents=agents)]
 
 
 def update(name, me=None):
@@ -674,6 +680,30 @@ def update(name, me=None):
     return {"name": name}
 
 
+def _agent_ids(ids):
+    return sorted({str(x) for x in ids or [] if isinstance(x, str) and x})
+
+
+def for_agent(m, agent):
+    """这个平台 Skill 挂不挂给这个 Agent（#843）：没设 agents 的给所有 Agent，设了的只给里面的；临时对话（没有 Agent）只挂全平台的。"""
+    scope = m.get("agents")
+    return not scope or bool(agent and agent.get("id") in scope)
+
+
+def set_agents(name, ids):
+    """只给哪几个 Agent 用（#843）；空的就是全平台都用。"""
+    with LOCK:
+        m = _read_meta(_check(name))
+        if not m:
+            raise Problem("找不到这个 Skill。")
+        m.pop("agents", None)
+        if _agent_ids(ids):
+            m["agents"] = _agent_ids(ids)
+        m["updated"] = time.time()
+        _write(_meta_path(name), json.dumps(m, ensure_ascii=False))
+    return m
+
+
 def set_disabled(name, off):
     with LOCK:
         m = _read_meta(_check(name))
@@ -700,16 +730,22 @@ def delete(name):
 
 # ----- 挂到会话 -----
 
+def usable(agent, off=None):
+    """当前这一份里这个 Agent 能用的平台 Skill：没停用、它没去掉、给它用的。"""
+    off = set((agent or {}).get("skills_off") or []) if off is None else off
+    return [m for m in listing() if not m.get("disabled") and m["name"] not in off and for_agent(m, agent)]
+
+
 def plugin_for(agent=None):
     """给这个 Agent 的会话用的本地插件目录（只放没停用、它没去掉的 Skill）；一个都没有返回 None。"""
     off = set((agent or {}).get("skills_off") or [])
     tok = SPACE.set(None)
     try:
-        dirs = {m["name"]: _lib(m["name"]) for m in listing() if not m.get("disabled") and m["name"] not in off}
+        dirs = {m["name"]: _lib(m["name"]) for m in usable(agent, off)}
         acct = (agent or {}).get("account")
         if acct:                              # 共享电脑上访客的 Agent（#154）：再加上它自己装的，同名的用它自己的
             SPACE.set(acct)
-            dirs.update({m["name"]: _lib(m["name"]) for m in listing() if not m.get("disabled") and m["name"] not in off})
+            dirs.update({m["name"]: _lib(m["name"]) for m in usable(agent, off)})
     finally:
         SPACE.reset(tok)
     names = sorted(dirs)

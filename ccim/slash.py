@@ -156,10 +156,10 @@ def listing(cwd="", agent=None, guest=None):
     off = set((agent or {}).get("skills_off") or [])
     tok = skills.SPACE.set(None)
     try:
-        mine = [m for m in skills.listing() if not m.get("disabled") and m["name"] not in off]
+        mine = skills.usable(agent, off)
         if guest:
             skills.SPACE.set(guest)
-            mine += [m for m in skills.listing() if not m.get("disabled") and m["name"] not in off]
+            mine += skills.usable(agent, off)
     finally:
         skills.SPACE.reset(tok)
     for m in mine:

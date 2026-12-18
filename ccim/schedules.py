@@ -13,9 +13,9 @@ deliver 里有 feishu / weixin 的，做完用这个 Agent 接的机器人私聊
 动态里回复那次结果交给那次运行的会话答；那个对话的会话下次开口时带上它没看过的结果和动态里的问答（unseen）。session=same 是接着那个对话的上下文跑。
 quiet：提示里让它没有值得说的就只回 QUIET，这种回答网页不记（WebChannel.send_text），对话里那条任务也去掉，也不发飞书、微信。
 """
-import asyncio, datetime as dt, logging, os, time, uuid
+import asyncio, datetime as dt, logging, os, re, time, uuid
 
-from . import agents, registry
+from . import agents, notewrite, registry
 
 log = logging.getLogger("ccim.schedules")
 
@@ -34,6 +34,11 @@ QUIET_NOTE = (f"\n\n（这是定时任务到点自动发来的，用户这时不
 PROJECT_WAIT = 4 * 3600                      # 项目任务最多等这么久
 SEEN_LIMIT = 1500                            # 带给原对话会话的每次结果最多这么多字
 SEEN_MAX = 3                                 # 最多带最近几次
+RUN_TIMEOUT = 2 * 3600                       # 交给 Agent、每次新开会话的运行最多等这么久（#847）
+SETTLE_GAP, SETTLE_POLL = 3, 5               # 等后台任务：停下后再看一眼的间隔、轮询间隔（秒）
+RUN_RECORDS = 100                            # 每个任务留最近这么多次的运行记录（#847）
+NOTE_PROMPT = ("\n\n（这次的结果会写进用户的笔记。整件事做完后，最后一条回答的第一行写「标题：」加一句话标题，"
+               "后面接正文；中途的「等一下」「在等后台任务」之类的话不要用这个格式。不要自己去改笔记文件。）")
 RUN_KEEP = 60                                # 每个任务最多留这么多次运行的会话（收藏的另算），也不超过动态的天数
 # 新开会话跑时，从原对话带过去的设置：同一个 Agent、工作目录、知识库、模型和权限
 FRESH_KEYS = ("agent", "cwd", "temp", "account", "kbs", "app", "app_note", "model", "effort", "perm", "perm_once")
@@ -119,6 +124,8 @@ class Schedules:
         self.running = {}                     # 运行编号 → 正在跑的 asyncio 任务
         self.loop_task = None
         self._summaries = {}                  # 只留计算摘要用的字段，不缓存回答全文
+        self.ver = 0                          # 任务和运行有变化就加 1，应用用它判断要不要重新拉列表（#847）
+        self.boot = uuid.uuid4().hex[:6]
 
     # ----- 存取（主循环里） -----
 
@@ -137,7 +144,11 @@ class Schedules:
     def _log(self, sid):
         return f"schedule-{sid}"
 
+    def version(self):
+        return f"{self.boot}-{self.ver}"
+
     def _emit(self, sid):
+        self.ver += 1
         self.pf.channel.events.publish({"type": "schedule", "schedule": sid})
 
     def _clean(self, f):
@@ -198,6 +209,16 @@ class Schedules:
                "deliver": [d for d in f.get("deliver") or [] if d in ("feishu", "weixin")],
                "session": "same" if f.get("session") == "same" else "new", "quiet": bool(f.get("quiet")),
                "every": min(max(int(f.get("every") or 60), EVERY[0]), EVERY[1])}
+        try:                                  # 应用建的：结果写进笔记（#847）。没传就不动（网页的编辑表单不带这几项），传 null 是去掉
+            if "dest" in f:
+                out["dest"] = notewrite.clean_dest(f["dest"]) if f["dest"] else None
+            if "origin" in f:
+                out["origin"] = notewrite.clean_origin(f["origin"]) if f["origin"] else None
+        except ValueError as e:
+            raise Problem(str(e))
+        if "app" in f:
+            app = f["app"]
+            out["app"] = app if isinstance(app, str) and re.fullmatch(r"[\w.-]{1,40}", app) else None
         if isinstance(f.get("account"), str) and f["account"]:   # 共享电脑上访客建的（#154，share.check 定）
             out["account"] = f["account"]
         if freq == "weekly" and not out["days"]:
@@ -215,9 +236,13 @@ class Schedules:
         if f["freq"] == "once" and not nxt:
             raise Problem("这个时间已经过了。")
         data = self.all()
+        if sid and sid not in data:
+            raise Problem("找不到这个定时任务。")
+        if {**(data.get(sid) or {}), **f}.get("dest"):
+            if f["target"]["kind"] != "agent":
+                raise Problem("写进笔记的定时任务要交给一个 Agent。")
+            f["session"] = "new"
         if sid:
-            if sid not in data:
-                raise Problem("找不到这个定时任务。")
             data[sid].update(f, next_run=nxt if data[sid].get("on", True) else None)
         else:
             sid = "s" + uuid.uuid4().hex[:8]
@@ -580,7 +605,7 @@ class Schedules:
         upd = {"type": "run", "id": rid}
         prompt = f"[定时任务「{s['name']}」] {s['prompt']}" + (QUIET_NOTE if s.get("quiet") and s["target"]["kind"] != "project" else "")
         if s["target"]["kind"] != "project":
-            prompt += FEED_NOTE
+            prompt += NOTE_PROMPT if s.get("dest") else FEED_NOTE
         try:
             if s["target"]["kind"] == "chat":
                 upd.update(await self._run_chat(s["target"]["id"], s, prompt, sid, chapter=_chaptered(s),
@@ -596,11 +621,55 @@ class Schedules:
             upd.update(state="error", text=str(e))
         if upd.get("state") == "done" and is_quiet(upd.get("text")):
             upd.update(state="quiet", text="")
+        if s.get("dest") and upd.get("state") == "done":
+            self._write_note(s, upd)
         upd["done_at"] = time.time()
         self.pf.channel.logs.append(self._log(sid), upd)
+        self._trim(sid)
         self._emit(sid)
         if upd.get("state") == "done" and s.get("deliver"):
             await self._deliver(s, upd.get("text") or "")
+
+    def _write_note(self, s, upd):
+        """结果写进笔记（#847）：从「标题：」那行起才算结果，没有就不写、记为没拿到结果。"""
+        body = notewrite.result_of(upd.get("text") or "")
+        if body is None:
+            upd.update(state="error", text="没拿到结果", wrote=None, write_error="没拿到结果")
+            return
+        name = (agents.get(s["target"]["id"]) or {}).get("name") or "Agent"
+        try:
+            w = notewrite.write(s["dest"], name, body, s["name"])
+        except (notewrite.WriteError, OSError) as e:
+            log.warning("定时任务 %s 的结果没写进笔记：%s", s.get("name"), e)
+            upd.update(state="error", wrote=None,
+                       write_error=str(e) if isinstance(e, notewrite.WriteError) else "写文件出错：" + (e.strerror or str(e)))
+            return
+        upd["wrote"] = {"path": w["path"], "block": w["block"]}
+        if w.get("note"):
+            upd["write_note"] = w["note"]
+
+    def _trim(self, sid):
+        """运行记录只留最近 RUN_RECORDS 次（#847）。"""
+        logs, key = self.pf.channel.logs, self._log(sid)
+        rows = logs.read(key)
+        runs = [r["id"] for r in rows if r.get("type") == "run"]
+        if len(runs) <= RUN_RECORDS:
+            return
+        old = set(runs[:-RUN_RECORDS])
+        logs._rewrite(key, [r for r in rows if not (r.get("type") == "run" and r.get("id") in old)])
+
+    async def _settled(self, cid, start, deadline):
+        """这一轮结束了，后台任务也做完了才算（#847）：Agent 停下来等后台时说的话不算结果。到时间返回 False。"""
+        ch = self.pf.channel
+        while time.time() < deadline:
+            m = self.pf.chats().get(cid) or {}
+            if not m.get("busy") and not ch.bg_of.get(cid):
+                await asyncio.sleep(SETTLE_GAP)   # 后台任务做完到 Claude 自己开下一轮之间有一点空档
+                m = self.pf.chats().get(cid) or {}
+                if not m.get("busy") and not ch.bg_of.get(cid):
+                    return True
+            await asyncio.sleep(SETTLE_POLL)
+        return False
 
     async def _run_agent(self, sid, rid, s, prompt):
         from .session import Task
@@ -623,12 +692,21 @@ class Schedules:
         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "user", "text": prompt, "files": []}))
         task = Task(prompt)
         chat.submit(task)
-        state, answer = await task.future
+        deadline = start + RUN_TIMEOUT
+        try:
+            state, answer = await asyncio.wait_for(asyncio.shield(task.future), RUN_TIMEOUT)
+        except asyncio.TimeoutError:
+            return {"state": "error", "text": "超时：2 小时还没做完", "chat": cid, "elapsed": round(time.time() - start, 1)}
         state = {"ok": "done"}.get(state, state)
+        if state == "done" and s.get("dest"):     # 写进笔记的：等后台任务也做完，用最后一条回答（#847）
+            if not await self._settled(cid, start, deadline):
+                return {"state": "error", "text": "超时：2 小时还没做完", "chat": cid, "elapsed": round(time.time() - start, 1)}
+            answer = ""
         last = next((r for r in reversed(self.pf.channel.logs.read(cid))
                      if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
         return {"state": state, "text": answer or last.get("text") or "", "steps": last.get("steps") or [],
-                "elapsed": last.get("elapsed") or round(time.time() - start, 1), "chat": cid}
+                "elapsed": round(time.time() - start, 1) if s.get("dest") else last.get("elapsed") or round(time.time() - start, 1),
+                "chat": cid}
 
     def _failing(self, sid, rid):
         runs = [r for r in self.pf.channel.logs.read(self._log(sid)) if r.get("type") == "run" and r["id"] != rid]

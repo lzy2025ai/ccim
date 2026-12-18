@@ -45,6 +45,10 @@ def clean_dest(d):
         if not isinstance(fmt, str) or ".." in fmt:
             raise ValueError("日记的日期格式不对。")
         out["daily"] = {"folder": _rel(day.get("folder") or "", "日记文件夹不对。"), "format": fmt}
+        if day.get("template"):               # 日记模板：新建当天日记时用
+            t = _rel(day["template"], "日记模板的路径不对。")
+            if t:
+                out["daily"]["template"] = t if t.endswith(".md") else t + ".md"
         return out
     path = _rel(d.get("path"), "写入位置的路径不对。")
     if not path:
@@ -76,9 +80,9 @@ def clean_origin(o):
 
 
 def day_name(fmt, when):
-    """按 Obsidian（moment）的日期格式出文件名：认 YYYY YY MM M DD D，[ ] 里的原样保留。"""
+    """按 Obsidian（moment）的日期格式出文件名：认 YYYY YY MM M DD D HH mm ss，[ ] 里的原样保留。"""
     out, i = [], 0
-    toks = (("YYYY", "%Y"), ("YY", "%y"), ("MM", "%m"), ("DD", "%d"))
+    toks = (("YYYY", "%Y"), ("YY", "%y"), ("MM", "%m"), ("DD", "%d"), ("HH", "%H"), ("mm", "%M"), ("ss", "%S"))
     while i < len(fmt):
         if fmt[i] == "[":
             j = fmt.find("]", i)
@@ -241,6 +245,19 @@ def _inside(vault, rel):
     return p
 
 
+def fill_template(text, title, fmt, now):
+    """Obsidian 核心「模板」插件的变量：{{date}}（用日记的格式）、{{time}}（HH:mm）、{{title}}、{{date:格式}}、{{time:格式}}。
+    别的（Templater 的 <% %> 等）原样留着。"""
+    def sub(m):
+        name, f = m.group(1).lower(), m.group(2)
+        if name == "title":
+            return title
+        if f is not None:
+            return day_name(f.strip(), now)
+        return day_name(fmt if name == "date" else "HH:mm", now)
+    return re.sub(r"\{\{\s*(date|time|title)\s*(?::([^}]*))?\}\}", sub, text, flags=re.I)
+
+
 def _safe_name(s):
     s = re.sub(r'[\\/:*?"<>|#^\[\]\n\r\t]', " ", s or "")
     return " ".join(s.split())[:40] or "定时任务"
@@ -282,7 +299,14 @@ def write(dest, agent, body, task, now=None):
         else:
             rel = dest["path"]
         path = _inside(dest["vault"], rel)
-        doc = _read(path) or ""
+        doc, note = _read(path), None
+        if doc is None and kind == "daily" and d.get("template"):     # 新建当天日记：按日记模板建
+            tpl = _read(_inside(dest["vault"], d["template"]))
+            if tpl is None:
+                note = "找不到日记模板，建了空白日记"
+            else:
+                doc = fill_template(tpl, os.path.basename(rel)[:-3], d["format"], now)
+        doc = doc or ""
         sep = "" if not doc.strip() or doc.endswith("\n\n") else "\n" if doc.endswith("\n") else "\n\n"
         _save(path, (doc if doc.strip() else "") + sep + piece)
-        return {"path": rel, "block": rid, "note": None}
+        return {"path": rel, "block": rid, "note": note}

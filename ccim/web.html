@@ -6286,7 +6286,7 @@ function recHtml(r, i, src = "log"){
   if (r.type === "user"){
     const from = r.from_chat && (chatById(r.from_chat) || (detail.group && detail.group.id === r.from_chat ? detail.group : null));
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
-    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.text || r.to || r.at_people ? `<div class="bubble">${r.to ? chipsOf(r.to) + " " : ""}${peopleChips(r.at_people)}${userText(r.text)}</div>` : ""}
+    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.kb_on && r.kb_on.length ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">基于：${esc(r.kb_on.join("、"))}</div>` : ""}${r.text || r.to || r.at_people ? `<div class="bubble">${r.to ? chipsOf(r.to) + " " : ""}${peopleChips(r.at_people)}${userText(r.text)}</div>` : ""}
       ${userFiles(r)}
       ${r.text ? msgActs(src, i, r) : timeActs(r)}</div></div>${r.to && src === "log" ? mentionGroup(r.id) : ""}`;
   }
@@ -10477,7 +10477,14 @@ function drawKbRow(){
   const el = $("#kbrow"); if (!el || !detail) return;
   const ks = kbEnabled() ? detail.kbs || [] : [];
   if (ks.length && !kbCache) { kbLibs().then(drawKbRow).catch(() => {}); return; }
-  el.innerHTML = ks.map(k => `<span class="kbm">${ICON.kb}${esc(kbName(k))}<button aria-label="取下" onclick="unmountKb(${q(k)})">${ICON.x}</button></span>`).join("");
+  el.innerHTML = ks.map(k => `<span class="kbm">${ICON.kb}${esc(kbName(k))}<button aria-label="取下" onclick="unmountKb(${q(k)})">${ICON.x}</button></span>`).join("")
+    + (detail.kb_dirs || []).map(k => `<span class="kbm" title="${esc(k.path)}">${ICON.kb}${esc(k.label)}${Number.isInteger(k.count) ? ` · ${k.count} 篇` : ""}<button aria-label="取下" onclick="unmountKbDir(${q(k.path)})">${ICON.x}</button></span>`).join("");
+}
+async function unmountKbDir(path){        // 取下应用挂的文件夹知识库（#851），告诉应用
+  const id = detail.id;
+  const v = await act(() => api("/api/chat/kb_dir", {id, path, remove: true}));
+  if (detail && detail.id === id) { detail.kb_dirs = v.kb_dirs; drawKbRow(); }
+  appSay("kb_removed", {chat: id, path});
 }
 async function unmountKb(k){
   const v = await act(() => api("/api/chat/kbs", {id: detail.id, kbs: (detail.kbs || []).filter(x => x !== k)}));
@@ -14856,7 +14863,7 @@ async function appRelogin(){              // 服务器上：应用的连接令�
 }
 // 打开时：等应用的 init，服务器上先换登录，再核对这个应用连接过、嵌它的就是连接时的那个来源（#616）
 async function appHello(){
-  appSay("ready", {version: 2});
+  appSay("ready", {version: 2, caps: ["kb"]});      // caps：应用可以发 kb（#851）
   if (!APP.init) await new Promise(ok => { APP.waiters.push(ok); setTimeout(ok, 1500); });
   const c = appCfg();
   if (!c.app) return appGuide("bad");
@@ -14990,6 +14997,14 @@ function appInsert(m, tries = 0){         // 应用交来的一段文字（当�
   const label = String(m.label || "").trim();
   if (m.as === "text") { pocketFill(($("#input").value ? $("#input").value + "\n" : "") + text); return; }
   addQuote(label ? `${label}\n${text}` : text);
+}
+async function appKb(m, tries = 0){       // 应用把一个文件夹挂到当前对话上当知识库（#851），同一个 path 再发就更新
+  const path = String(m.path || "").trim(); if (!path) return;
+  if (!detail) { if (tries < 20) setTimeout(() => appKb(m, tries + 1), 300); return; }
+  const id = detail.id;
+  const v = await act(() => api("/api/chat/kb_dir", {id, path, label: m.label, prompt: m.prompt,
+    count: Number.isInteger(m.count) ? m.count : undefined}));
+  if (detail && detail.id === id) { detail.kb_dirs = v.kb_dirs; drawKbRow(); }
 }
 function appTurnDone(){                   // 一轮做完：告诉应用这一轮改了哪些文件（回答记录里的 changed）
   const id = detail && detail.id; if (!id) return;
@@ -15143,6 +15158,7 @@ function appMsg(m, from){
     else if (m.type === "tools") { APP.tools = Array.isArray(m.tools) ? m.tools : []; appRegister(); }
     else if (m.type === "result") appResult(m);
     else if (m.type === "insert") appInsert(m);
+    else if (m.type === "kb") appKb(m);
     else if (m.type === "theme") { appTheme(m.theme, m.bg); if (m.style || m.vars) appStyle(m.style, m.vars); }
     else if (m.type === "new") { if (booted) appNew(); }
     else if (m.type === "open" && m.chat) { if (booted) appShow(String(m.chat)); }

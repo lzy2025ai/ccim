@@ -1032,6 +1032,7 @@ class Platform:
         if self.dev:
             threading.Thread(target=self._dev_loop, daemon=True).start()
         channel.kbs_of = lambda cid: (self.chats().get(cid) or {}).get("kbs") or []   # 挂在对话上的知识库（#27）
+        channel.kb_dirs_of = self.kb_dirs_of                                           # 挂在对话上的文件夹（#851）
         from . import board                   # 任务面板（#48）：每轮回答完更新一句话进度
         def on_answer(cid):
             self._doc_agent_vers(cid)
@@ -1274,6 +1275,63 @@ class Platform:
         except Problem:
             pass
         return {"kbs": ids}
+
+    def set_kb_dir(self, cid, path, label=None, count=None, prompt=None, remove=False):
+        """把工作目录里的一个文件夹挂到对话上当知识库（#851，应用发来的）：同一个 path 再挂就更新，remove 取下。
+        不受知识库总开关（#477）影响。挂上、取下后下一条消息起生效。"""
+        chats = self.chats()
+        if cid not in chats:
+            raise Problem("找不到这个对话。")
+        if not isinstance(path, str) or not path.strip():
+            raise Problem("选一个文件夹。")
+        root = self._ws_root(cid)
+        try:
+            full = workspace.resolve(root, path)
+        except workspace.Problem:
+            raise Problem("这个文件夹不在对话的工作目录里。")
+        rel = os.path.relpath(full, os.path.realpath(root)).replace(os.sep, "/")
+        rel = "" if rel == "." else rel
+        cur = [x for x in chats[cid].get("kb_dirs") or [] if isinstance(x, dict) and x.get("path") != rel]
+        if not remove:
+            if not os.path.isdir(full):
+                raise Problem("找不到这个文件夹。")
+            name = " ".join(str(label or "").split())[:40] or os.path.basename(full) or "知识库"
+            item = {"path": rel, "label": name, "prompt": str(prompt or "")[:4000]}
+            if isinstance(count, int) and count >= 0:
+                item["count"] = count
+            old = [x.get("path") for x in chats[cid].get("kb_dirs") or [] if isinstance(x, dict)]
+            cur.insert(old.index(rel) if rel in old else len(cur), item)     # 更新的留在原来的位置
+            if len(cur) > 8:
+                raise Problem("一个对话最多挂 8 个知识库。")
+        if cur:
+            chats[cid]["kb_dirs"] = cur
+        else:
+            chats[cid].pop("kb_dirs", None)
+        self.store.write(chats)
+        try:
+            self._bridge(cid).chat(cid, "p2p").reconnect = True     # 下一条消息开始带上
+        except Problem:
+            pass
+        return {"kb_dirs": cur}
+
+    def kb_dirs_of(self, cid):
+        """挂在对话上、还在的文件夹：[(名字, 绝对路径, 应用写的说明)]。"""
+        m = self.chats().get(cid) or {}
+        if not m.get("kb_dirs"):
+            return []
+        try:
+            root = self._ws_root(cid)
+        except Problem:
+            return []
+        out = []
+        for x in m["kb_dirs"]:
+            try:
+                full = workspace.resolve(root, x.get("path") or "")
+            except (workspace.Problem, OSError, TypeError):
+                continue
+            if os.path.isdir(full):
+                out.append((x.get("label") or os.path.basename(full), full, x.get("prompt") or ""))
+        return out
 
     def set_kb_on(self, on):
         """知识库开关（#477），每台电脑各存一份。挂了知识库、正开着的对话下一条消息起重连，按新开关带不带知识库。"""
@@ -1709,7 +1767,7 @@ class Platform:
         if m.get("title") and m["title"] != (chats.get(of) or {}).get("title"):   # 子对话的标题默认就是群聊的
             rec["title"] = m["title"]
         rec["split_from"] = of
-        for k in ("cwd", "kbs", "members", "note", "note_at", "note_seen", "mention_seen"):
+        for k in ("cwd", "kbs", "kb_dirs", "members", "note", "note_at", "note_seen", "mention_seen"):
             if m.get(k):
                 rec[k] = m[k]
         if isinstance(m.get("ctx_upto"), dict):   # 子对话自己当过群聊（老版本）：各人看到哪
@@ -1813,6 +1871,9 @@ class Platform:
                 self.store.write(chats)
         mid = logged or "u-" + uuid.uuid4().hex[:10]
         shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
+        kdirs = self.kb_dirs_of(cid)          # 挂着的文件夹知识库（#851）：气泡上标「基于」
+        if kdirs and not logged:
+            mark = {**(mark or {}), "kb_on": [n for n, _, _ in kdirs]}
         if not logged:
             self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": mid, "text": text, "files": shown,
                                                                    **({"refs": refs} if refs else {}), **(mark or {}),
@@ -1861,6 +1922,9 @@ class Platform:
                 text = f"（我正在工作区里看这个文件：{ctx['ws_file']}）\n{text}"     # 工作区（#206）
             if hidden and text:
                 text = f"{text}\n\n{hidden}"
+            if kdirs and text and b.entry.get("agent"):   # Claude 以外的底座没有放说明的地方：拼在每条消息前面（#851）
+                from .session import kb_dir_note
+                text = kb_dir_note(kdirs).strip() + "\n\n" + text
             if crowd and text and len(people.humans(self, cid)) >= 2:   # 多人群聊：说明群里有谁、这句是谁说的，带上没 @ 它时大家说的
                 text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
@@ -2160,7 +2224,7 @@ class Platform:
             rec.update(fork_from=fork, fork_at=at)
         if t and not t.get("dir"):            # 没选目录的临时对话：用原来那个临时目录（会话记录按目录存）
             rec["temp"]["scratch"] = t.get("scratch") or cid
-        for k in ("cwd", "kbs"):
+        for k in ("cwd", "kbs", "kb_dirs"):
             if m.get(k):
                 rec[k] = m[k]
         self.store.write(chats)
@@ -2755,7 +2819,7 @@ class Platform:
                 "listed": listed(cid, m), "company": m.get("company"), "staff": m.get("staff"), "pocket": bool(m.get("pocket")), "review": bool(m.get("review")), "review_span": board_mod.span(m),
                 "origin_source": m.get("source"),
                 "parent": m.get("parent") or ("x:" + m["origin"] if m.get("origin") and not self._linked(m) else None),
-                **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kbs": m.get("kbs") or [],
+                **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kbs": m.get("kbs") or [], "kb_dirs": m.get("kb_dirs") or [],
                 **self._board_marks(cid, m, summ), "issue": self._issue(cid, m, summ),
                 "brief": m.get("brief"), "doing": ((self.channel.progress_of.get(cid) or {}).get("steps") or [None])[-1],
                 "since": int(self.channel.turn_t0[cid]) if m.get("busy") and cid in self.channel.turn_t0 else None,   # 任务面板显示这一轮跑了多久（#659）
@@ -4299,6 +4363,7 @@ def _handler(pf):
                 "/api/chat/join": lambda: pf.run(pf.set_people(b("id"), people.me(acct), join=bool(b("accept")))),
                 "/api/chat/dismiss": lambda: pf.call(pf.dismiss, b("id")),
                 "/api/chat/kbs": lambda: pf.call(pf.set_kbs, b("id"), b("kbs")),
+                "/api/chat/kb_dir": lambda: pf.call(pf.set_kb_dir, b("id"), b("path"), b("label"), b("count"), b("prompt"), bool(b("remove"))),
                 "/api/voice/prepare": lambda: voice.ENGINE.prepare(),
                 "/api/voice/polish": lambda: pf.run(voice.polish(str(b("text") or ""), str(b("context") or ""), bool(b("light"))), 120),
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),

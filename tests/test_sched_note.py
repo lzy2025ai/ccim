@@ -84,6 +84,32 @@ class PlacementTests(unittest.TestCase):
             with self.assertRaises(notewrite.WriteError):
                 notewrite.write({"kind": "below", "vault": v, "path": "没有.md", "block": "t-ab12"}, "写手", "标题：x", "x", now)
 
+    def test_daily_template(self):
+        with tempfile.TemporaryDirectory() as v:
+            now = dt.datetime(2026, 12, 18, 8, 5)
+            os.makedirs(os.path.join(v, "000-日记", "模板"))
+            with open(os.path.join(v, "000-日记", "模板", "日记模板.md"), "w", encoding="utf-8") as f:
+                f.write("# {{title}}\n日期 {{date}} {{time}} · {{date:YYYY年M月D日}} {{ time:HH时 }}\n<% tp.date.now() %>\n## 记录\n")
+            dest = notewrite.clean_dest({"kind": "daily", "vault": v,
+                                         "daily": {"folder": "000-日记", "format": "YYYY-MM-DD", "template": "000-日记/模板/日记模板"}})
+            self.assertEqual(dest["daily"]["template"], "000-日记/模板/日记模板.md")
+            w = notewrite.write(dest, "写手", "标题：早报", "早报", now)
+            self.assertIsNone(w["note"])
+            with open(os.path.join(v, w["path"]), encoding="utf-8") as f:
+                text = f.read()
+            self.assertEqual(text, "# 2026-12-18\n日期 2026-12-18 08:05 · 2026年12月18日 08时\n<% tp.date.now() %>\n## 记录\n\n"
+                                   f"> [!agent|写手|new]- 早报\n\n^{w['block']}\n")
+            w2 = notewrite.write(dest, "写手", "标题：午报", "午报", now)     # 已经有了：照旧追加，不再套模板
+            with open(os.path.join(v, w2["path"]), encoding="utf-8") as f:
+                self.assertEqual(f.read().count("# 2026-12-18"), 1)
+            gone = dict(dest, daily=dict(dest["daily"], template="没有的模板.md"))
+            w3 = notewrite.write(gone, "写手", "标题：x", "x", now + dt.timedelta(days=1))
+            self.assertEqual(w3["note"], "找不到日记模板，建了空白日记")
+            with open(os.path.join(v, w3["path"]), encoding="utf-8") as f:
+                self.assertTrue(f.read().startswith("> [!agent|写手|new]- x"))
+            with self.assertRaises(ValueError):
+                notewrite.clean_dest({"kind": "daily", "vault": v, "daily": {"format": "YYYY-MM-DD", "template": "../外面.md"}})
+
 
 class FakeChat:
     """先停下来说一句「等后台」（后台任务还在），过一会儿后台做完，再交出带「标题：」的结果。"""

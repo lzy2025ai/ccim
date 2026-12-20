@@ -5756,7 +5756,7 @@ function onEvent(ev){
       } else if (!STATUS_EVENTS.has(ev.type)) {   // 状态推送混进记录会让之后的下标和后台对不上，分叉就找不到那条（#288）
         detail.last_active = stamp(Date.now() / 1000);   // 打开后收发的消息也算聊过，不然「N 小时没聊了」一直按打开时的算（#732）
         if (ev.type === "mention" && rec.ctx && rec.agent) { detail.member_ctx = {...detail.member_ctx, [rec.agent]: rec.ctx}; redrawGroup(); }
-        const i = ["card", "mention", "secret", "edit", "work"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;
+        const i = ["card", "mention", "secret", "edit", "work", "user"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;   // 用户消息也按编号认：打开对话时已经取到、推送晚到的不再追加一遍（#856）
         const own = ev.type === "user" ? detail.log.findIndex(r => r.sending && r.text === (ev.text || "")) : -1;
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活

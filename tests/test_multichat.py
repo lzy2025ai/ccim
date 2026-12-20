@@ -146,6 +146,21 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await multichat.send(self.pf, dict(id="other", text="跨对话", targets=[{"sub": sub}]))
 
+    async def test_temp_agent_in_agent_chat(self):
+        chats = self.pf.chats()
+        chats["g"] = {"type": "p2p", "agent": "writer", "members": ["writer2"], "cwd": str(Path(self.pf.home, "proj"))}
+        self.pf.store.write(chats)
+        with patch.object(self.pf._bridge("g").chat("g", "p2p"), "submit", return_value=0) as main:
+            out = await multichat.send(self.pf, dict(id="g", text="你怎么看", targets=[SONNET], call=True, temporary=True))
+            await asyncio.gather(*self.pf.background)
+            main.assert_called_once()                     # 群主也答
+        temp = self.pf.meta(out["chats"][0])["temp"]
+        self.assertEqual((temp["model"], temp["dir"]), ("sonnet", str(Path(self.pf.home, "proj"))))
+        self.assertIn("你怎么看", self.calls[-1][1])
+        for targets in ([SONNET, WRITER], [WRITER]):   # 不和其他 Agent 混着问
+            with self.assertRaises(ValueError):
+                await multichat.send(self.pf, dict(id="g", text="拒绝", targets=targets, temporary=True))
+
     async def test_partial_failure(self):
         def submit(chat, task):
             task.finish({"opus": "error", "sonnet": "stopped"}.get(chat.b.entry["model"], "ok"), "结果")

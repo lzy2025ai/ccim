@@ -47,7 +47,7 @@ def _original_answer(rows, q):
             return r
 
 
-def _new_sub(chats, cid, target, title, now):
+def _new_sub(chats, cid, target, title, now, folder=None):
     sub = f"m-{cid}-multi-{uuid.uuid4().hex[:12]}"
     data = {"type": "p2p", "mention_of": cid, "multi": target, "created": now, "last_active": now,
             "title": "多模型 · " + title[:32], "title_set": True}
@@ -55,7 +55,8 @@ def _new_sub(chats, cid, target, title, now):
         data["agent"] = target["agent"]
         data["cwd"] = os.path.join(registry.HOME, "scratch", sub)
     else:
-        data["temp"] = {"base": target["base"], "model": target.get("model"), "effort": target.get("effort")}
+        data["temp"] = {"base": target["base"], "model": target.get("model"), "effort": target.get("effort"),
+                        **({"dir": folder} if folder else {})}   # Agent 对话里的临时 Agent：在它的项目目录里看材料
     chats[sub] = data
     return sub
 
@@ -71,10 +72,13 @@ async def send(pf, body, account=None):
     if account or not isinstance(cid, str) or share.chat_owner(pf, cid):
         raise ValueError("请在自己的电脑上使用多模型对话。")
     m = pf.meta(cid)
-    if not m.get("temp") or m["temp"].get("app") or any(m.get(k) for k in (
-            "agent", "account", "people", "members", "mention_of", "side_of", "helper", "company", "staff", "pocket", "schedule", "app")):
+    own = m.get("agent")                      # Agent 的对话（含它的群聊）也能拉临时 Agent（#855）
+    if (own and not agents.get(own)) or (not own and (not m.get("temp") or m["temp"].get("app") or m.get("members"))) or any(m.get(k) for k in (
+            "account", "people", "mention_of", "side_of", "helper", "company", "staff", "pocket", "schedule", "app")):
         raise ValueError("多模型对话只在普通临时对话中使用。")
     targets = body.get("targets")
+    if own and any(isinstance(t, dict) and t.get("agent") for t in targets or []):
+        raise ValueError("临时 Agent 不能和其他 Agent 一起问。")
     call_main = bool(body.get("call")) and not append
     if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS - call_main:
         raise ValueError(f"每次请选择 1–{MAX_TARGETS} 位回答者。")
@@ -98,7 +102,7 @@ async def send(pf, body, account=None):
                 raise ValueError("请等原回答结束后再追加。")
             # 兼容旧记录：原回答仍留在原处，第一次追问时只补这一问一答。
             t = _target(user.get("asked_model") or pf._effective(m, m))
-            sub = _new_sub(chats, cid, t, text, now)
+            sub = _new_sub(chats, cid, t, text, now, folder=pf.chat_view(cid).get("dir") if own else None)
             chats[sub]["seed_question"] = mid
             original = {"target": t, "chat": sub, "at": answer["at"]}
     else:
@@ -129,7 +133,7 @@ async def send(pf, body, account=None):
             child["last_active"] = now
         else:
             t = _target(raw)
-            sub = _new_sub(chats, cid, t, text, now)
+            sub = _new_sub(chats, cid, t, text, now, folder=pf.chat_view(cid).get("dir") if own else None)
         if _key(t) in keys:
             raise ValueError("同一个回答者不用选两次。")
         keys.add(_key(t))

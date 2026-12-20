@@ -4145,6 +4145,7 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 html.ws-dark .gmem .sub .gm-cfg,html.pk-dark .gmem .sub .gm-cfg{background:var(--raise,var(--line))}
 html.ws-dark .gmem .sub .gm-cfg button:hover,html.pk-dark .gmem .sub .gm-cfg button:hover{background:var(--hover,var(--line-strong))}
 .owner{font-size:11px;font-weight:700;padding:0 7px;line-height:18px;border-radius:6px;background:var(--yellow);color:var(--ink);flex:none}
+html.ws-dark .owner,html.pk-dark .owner{color:#211C0E}   /* 黄底上字一直用深色，深色主题下才看得清 */
 .gmem .danger-link{font-size:12px;font-weight:700;color:var(--bad);text-decoration:none;border-radius:999px;padding:3px 10px;opacity:0;transition:opacity .15s}
 .gmem:hover .danger-link,.gmem .danger-link:focus-visible{opacity:1}
 .gmem .danger-link:hover{background:#FFE3DD}
@@ -6820,7 +6821,7 @@ function groupPanel(c){
     const pick = cfg && !noModel(cfg.base) && !notCreator()
       ? `<span class="gm-cfg" title="${esc(BASE[x.base || "claude"] || "")}">${baseLogo(x.base || "claude")}<button onclick="memPick(event,${q(who)},'model')">${esc(modelName(cfg.model))}${ICON.down}</button><i></i><button onclick="memPick(event,${q(who)},'effort')">${esc(cfg.effort || "默认")}${ICON.down}</button></span>` : "";
     const st = x.busy ? `<span class="dlive"><i></i>干活中</span>` : memRing(main ? c.ctx : (c.member_ctx || {})[aid]);   // 干活时上下文还在变，只显示干活中
-    return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span> ${main ? `<span class="owner">主 Agent</span>` : whereTag(aid, home)}${st ? `<span class="gm-st">${st}</span>` : ""}</span>
+    return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span> ${main ? `<span class="owner">群主</span>` : whereTag(aid, home, true)}${st ? `<span class="gm-st">${st}</span>` : ""}</span>
       <span class="sub">${pick || baseName(x.base || "claude")}</span></span>
       ${main || notCreator() ? "" : `<button class="link danger-link" onclick="removeMember(${q(aid)})">移出</button>`}</div>`; };
   const boss = !notCreator();
@@ -6896,7 +6897,7 @@ function chanTags(c, a){   // 这个 Agent 接了微信、飞书（#463）：网
 }
 function drawChat(){
   const c = detail, a = c.agent ? agentOf(c.agent) : null;
-  const host = (c.members || []).length ? "主持：" : "";   // 群聊：不 @ 人时由谁回复（#359）
+  const host = (c.members || []).length ? "群主：" : "";   // 群聊：不 @ 人时由谁回复（#359）
   const co = c.company && opc();         // 公司大群（#470）：头部是公司，不是临时对话
   const st = c.staff && opcM(c.staff);   // 员工的窗口：头部是他的岗位、向谁汇报
   $("#main").innerHTML = `
@@ -7957,7 +7958,7 @@ function chatAt(e){
   const host = (group && !inCo || mmAllowed() && joined) ? mainRecipient() : null;
   if (!list.length && !host && !temps.length) return toast("还没有建好的 Agent，先去 Agent 页建一个");
   const members = host ? [host,...list] : list;
-  const hostRow = host ? `<button data-m="${esc(host.id)}">${own ? seal(host,"sm",false) : chatIcon(detail, "sm")}<span><div>${esc(host.name)}</div><div class="desc">${baseName(host.base || "claude")}，${own ? "群主" : "当前对话"}</div></span>${inl.includes(host.id) ? '<span class="ck">✓</span>' : ""}</button>` : "";
+  const hostRow = host ? `<button data-m="${esc(host.id)}">${own ? seal(host,"sm",false) : chatIcon(detail, "sm")}<span><div>${esc(host.name)}</div><div class="desc">${baseName(host.base || "claude")}，${own && group ? "群主" : "当前对话"}</div></span>${inl.includes(host.id) ? '<span class="ck">✓</span>' : ""}</button>` : "";
   const all = group && members.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${members.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
@@ -7982,7 +7983,7 @@ function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 
 // 开头打 / ：列出能用的命令（#82），再是 Claude Code 自带的命令（#663），下面一组是这个对话能用的 Skill（#381）
 const TEMP_CMD = "/agent";
 function tempArgs(text){
-  return text.split(/\s/, 1)[0] === TEMP_CMD ? text.slice(TEMP_CMD.length).trim() : null;
+  return text.split(/\s/, 1)[0].toLowerCase() === TEMP_CMD ? text.slice(TEMP_CMD.length).trim() : null;
 }
 const SLASH = [
   [TEMP_CMD, "创建临时 Agent", "模型和问题（可选）", "", true],
@@ -8102,7 +8103,7 @@ const mmChoices = new Map(), mmPending = new Set();
 const mmKey = () => detail ? detail.id : "new:" + draft.machine;
 const mmMachine = () => (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
 const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
-  detail.temp && !detail.agent && !detail.readonly && !detail.mention_of && !detail.side_of && !detail.invite &&
+  (detail.temp || detail.agent) && !detail.readonly && !detail.mention_of && !detail.side_of && !detail.invite &&   // Agent 的对话也能拉临时 Agent（#855）
   !detail.people_view && !detail.app && !detail.company && !detail.schedule && !detail.pocket && !detail.helper :
   current.view === "chats" && current.id === "new");
 const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
@@ -8186,7 +8187,7 @@ function tempParse(text,opts,defaults){
 }
 function tempCard(text=""){
   closePop();
-  if(!mmAllowed()) return toast("请在普通临时对话里创建临时 Agent");
+  if(!mmAllowed()) return toast("这个对话里不能创建临时 Agent");
   const key=mmKey(), machine=mmMachine();
   const bases=basesOf(machine).filter(b=>b!=="codex" || (S.machine_info?.[machine]?.codex??S.codex));
   // 先按底座分开。只有自然语言匹配和添加下一位时才需要跨底座搜索。
@@ -8321,7 +8322,8 @@ function mmModel(base){
 }
 async function mmSend(text,files){
   const inline=inlineTargets(), key=mmKey(), machine=mmMachine(), picked=inline.length?inline:mmCurrent(), src=detail;
-  const targets=picked.filter(t=>t.agent!=="__main__"), call=targets.length!==picked.length;
+  const mainId=detail?.agent || "__main__", targets=picked.filter(t=>t.agent!==mainId), call=targets.length!==picked.length;
+  if (detail?.agent && targets.some(t=>t.agent)) return toast("临时 Agent 不能和其他 Agent 一起问");
   if (mmPending.has(key)) return;
   if (targets.some(t=>t.agent && (agentOf(t.agent)?.machine||S.me)!==machine)) return toast("临时 Agent 只能和同一台电脑上的 Agent 一起提问");
   if (!mmAllowed()) return toast("临时 Agent 仅在本机的临时对话可用");
@@ -14396,9 +14398,9 @@ function quickAgent(opts){
     await opts.done(r.id, name);
   };
 }
-function whereTag(aid, home){   // 不在项目那台电脑上的 Agent：标上在哪
+function whereTag(aid, home, short){   // 不在项目那台电脑上的 Agent：标上在哪；short：成员面板里只写电脑名
   const a = agentOf(aid), m = a && a.machine && a.machine !== home ? machineOf(a.machine) : null;
-  return m ? `<span class="where" title="在 ${esc(m.name)} 上">在 ${esc(m.name)} 上</span>` : "";
+  return m ? `<span class="where" title="在 ${esc(m.name)} 上">${short ? esc(m.name) : `在 ${esc(m.name)} 上`}</span>` : "";
 }
 function newProject(m0){
   const picked = new Set();

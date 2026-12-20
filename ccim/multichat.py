@@ -1,0 +1,175 @@
+"""临时对话：同一条消息独立问多个模型或 Agent，用各自的子会话追问。"""
+import asyncio
+import os
+import re
+import uuid
+
+from . import agents, registry, share
+
+MAX_TARGETS = 6
+
+
+def _target(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("请重新选择回答者。")
+    aid = raw.get("agent")
+    if aid:
+        a = agents.get(aid) if isinstance(aid, str) else None
+        if not a or a.get("account") or a.get("staff"):
+            raise ValueError("请选当前电脑上可用的 Agent。")
+        return {"agent": aid, "name": a["name"], "base": a.get("base") or "claude", "model": a.get("model")}
+    base, model = raw.get("base"), raw.get("model") or ""
+    if base not in registry.BASES or not isinstance(model, str) or (model and not re.fullmatch(r"[\w.\[\]-]{1,128}", model)):
+        raise ValueError("请重新选择底座和模型。")
+    from .web import EFFORTS, CODEX_EFFORTS
+    effort = raw.get("effort") or None
+    if effort and effort not in {"claude": EFFORTS, "codex": CODEX_EFFORTS}.get(base, ()):
+        raise ValueError("该底座不支持这个思考等级。")
+    return {"base": base, "model": model or None, **({"effort": effort} if effort else {})}
+
+
+def _key(t):
+    return t.get("agent") or (t["base"], t.get("model"), t.get("effort"))
+
+
+def _question(rows, mid):
+    q = next((r for r in rows if r.get("type") == "user" and r.get("id") == mid), None)
+    if not q or any(q.get(k) for k in ("by", "from_chat", "sched", "dispatch", "to", "quiet")):
+        raise ValueError("请在自己的问题上点「再问其他模型」。")
+    return q
+
+
+def _original_answer(rows, q):
+    for r in rows[rows.index(q) + 1:]:
+        if r["type"] == "user" and not (r.get("by") or r.get("to") or r.get("multi")):
+            break
+        if r["type"] == "answer" and not r.get("run_chat"):
+            return r
+
+
+def _new_sub(chats, cid, target, title, now, folder=None):
+    sub = f"m-{cid}-multi-{uuid.uuid4().hex[:12]}"
+    data = {"type": "p2p", "mention_of": cid, "multi": target, "created": now, "last_active": now,
+            "title": "多模型 · " + title[:32], "title_set": True}
+    if target.get("agent"):
+        data["agent"] = target["agent"]
+        data["cwd"] = os.path.join(registry.HOME, "scratch", sub)
+    else:
+        data["temp"] = {"base": target["base"], "model": target.get("model"), "effort": target.get("effort"),
+                        **({"dir": folder} if folder else {})}   # Agent 对话里的临时 Agent：在它的项目目录里看材料
+    chats[sub] = data
+    return sub
+
+
+def _files_note(files):
+    return "".join(f"\n（附件：{f['path']}）" for f in files)
+
+
+async def send(pf, body, account=None):
+    """append 指向已发的问题；追问只接受本临时对话产生的 sub。"""
+    from .platform import check_message, title_text
+    cid, append = body.get("id"), body.get("append")
+    if account or not isinstance(cid, str) or share.chat_owner(pf, cid):
+        raise ValueError("请在自己的电脑上使用多模型对话。")
+    m = pf.meta(cid)
+    own = m.get("agent")                      # Agent 的对话（含它的群聊）也能拉临时 Agent（#855）
+    if (own and not agents.get(own)) or (not own and (not m.get("temp") or m["temp"].get("app") or m.get("members"))) or any(m.get(k) for k in (
+            "account", "people", "mention_of", "side_of", "helper", "company", "staff", "pocket", "schedule", "app")):
+        raise ValueError("多模型对话只在普通临时对话中使用。")
+    targets = body.get("targets")
+    if own and any(isinstance(t, dict) and t.get("agent") for t in targets or []):
+        raise ValueError("临时 Agent 不能和其他 Agent 一起问。")
+    call_main = bool(body.get("call")) and not append
+    if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS - call_main:
+        raise ValueError(f"每次请选择 1–{MAX_TARGETS} 位回答者。")
+    log, chats, mentions = pf.channel.logs, pf.chats(), pf.mentions
+    now = registry.now()
+    if append and not isinstance(append, str):
+        raise ValueError("请重新选择原问题。")
+    mid = append or "u-" + uuid.uuid4().hex[:12]
+    original = None
+    existing = []
+    if append:
+        rows = log.read(cid)
+        user = _question(rows, mid)
+        text, files = mentions.public_question({"text": user.get("text")}), user.get("files") or []
+        check_message(pf, text, [dict(f, key=f["path"]) for f in files])
+        existing = [r for r in rows if r.get("multi") and r["type"] == "mention" and r.get("msg") == mid]
+        original = next((r["original"] for r in existing if r.get("original")), None)
+        if not user.get("multi") and not original:
+            answer = _original_answer(rows, user)
+            if not answer:
+                raise ValueError("请等原回答结束后再追加。")
+            # 兼容旧记录：原回答仍留在原处，第一次追问时只补这一问一答。
+            t = _target(user.get("asked_model") or pf._effective(m, m))
+            sub = _new_sub(chats, cid, t, text, now, folder=pf.chat_view(cid).get("dir") if own else None)
+            chats[sub]["seed_question"] = mid
+            original = {"target": t, "chat": sub, "at": answer["at"]}
+    else:
+        text, raw_files = (body.get("text") or "").strip(), body.get("files") or []
+        check_message(pf, text, raw_files)
+        files = [{"name": f["name"], "path": os.path.realpath(f["key"]), "size": f.get("size")} for f in raw_files]
+    keys = {_key(r["target"]) for r in existing}
+    if original:
+        keys.add(_key(original["target"]))
+    if len(existing) + bool(original) + len(targets) > MAX_TARGETS:
+        raise ValueError(f"同一题最多 {MAX_TARGETS} 位回答者。")
+    jobs = []
+    for raw in targets:
+        sub = raw.get("sub") if isinstance(raw, dict) else None
+        seed = ""
+        if sub:
+            child = chats.get(sub) if isinstance(sub, str) else None
+            if append or not child or child.get("mention_of") != cid or not child.get("multi"):
+                raise ValueError("找不到这份回答，请重新选择。")
+            t = _target(child["multi"])
+            if child.get("seed_question"):
+                rows = log.read(cid)
+                q = _question(rows, child.pop("seed_question"))
+                a = _original_answer(rows, q)
+                if not a:
+                    raise ValueError("找不到原回答。")
+                seed = f"你此前收到的问题：{q.get('text') or ''}{_files_note(q.get('files') or [])}\n你此前的回答：{a.get('text') or ''}\n本次追问：\n"
+            child["last_active"] = now
+        else:
+            t = _target(raw)
+            sub = _new_sub(chats, cid, t, text, now, folder=pf.chat_view(cid).get("dir") if own else None)
+        if _key(t) in keys:
+            raise ValueError("同一个回答者不用选两次。")
+        keys.add(_key(t))
+        jobs.append((t, sub, seed))
+    if not append and len(jobs) == 1 and not call_main and not targets[0].get("sub") and not body.get("temporary"):
+        raise ValueError("请至少选两位，或使用普通对话。")
+    if re.match(r"^/worktree(?:\s|$)", text):
+        raise ValueError("请给项目中的已有 Agent 使用 /worktree。")
+    history = log.read(cid) if not append else []
+    chats[cid]["last_active"] = now
+    if not m.get("title"):
+        chats[cid]["title"] = title_text(text)[:30] or "多模型对话"
+    pf.store.write(chats)
+    if not append:
+        user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": files, "multi": True,
+                                **({"call": True} if call_main else {})})
+        pf.channel._emit(cid, user)
+    names = [v.get("name") or v.get("model") or v["base"] for v, _, _ in jobs]
+    for i, (t, sub, seed) in enumerate(jobs):
+        who = t.get("agent") or sub[len(f"m-{cid}-"):]
+        rid = f"{mid}:{who}"
+        others = (["当前对话的助手"] if call_main else []) + names[:i] + names[i + 1:]
+        also = "（本题也交给了" + "、".join(others) + "，各自独立回答。）" if others else ""
+        before = "" if append or seed else mentions.shared(cid, chats[sub].get("seen_upto", 0), sub, rows=history)
+        prompt = (before + also + "【独立回答】链接、视频或附件无法读取时，说明实际读到了什么。"
+                  "不要查看其他对话或让别人代答，不改原文件。\n\n" + seed + text + _files_note(files))
+        mentions.running.add(rid)
+        mentions.where[rid] = (cid, who, sub)
+        rec = {"type": "mention", "multi": True, "target": t, "id": rid, "msg": mid,
+               "agent": who, "chat": sub, "state": "queued"}
+        if original and not existing and i == 0:
+            rec["original"] = original
+        pf.channel._emit(cid, log.append(cid, rec))
+        task = asyncio.create_task(mentions._run(cid, rid, sub, prompt, user["at"], text, files=files))
+        pf.background.add(task)
+        task.add_done_callback(pf.background.discard)
+    if call_main:
+        mentions.call_main(cid, mid, text, raw_files, names)
+    return {"id": mid, "chats": [sub for _, sub, _ in jobs]}

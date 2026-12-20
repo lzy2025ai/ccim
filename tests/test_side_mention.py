@@ -198,7 +198,7 @@ class SideMentionTests(unittest.TestCase):
         self.assertIn("配图好了", pf.mentions.unseen(main))                    # 主 Agent 下次能看到成员的汇报
 
     def test_agent_list_shows_member_sub_chats(self):
-        """Agent 页的列表（#409）：只是成员的群聊列它的子对话，标题用群名、标 member；侧边对话里被 @ 的也列，标侧边对话。"""
+        """单聊过才列成员子对话，侧边对话的显示方式不变。"""
         from ccim.platform import _agent_chats
         pf = self.pf
         main = self.group()
@@ -208,6 +208,8 @@ class SideMentionTests(unittest.TestCase):
         chats = pf.chats()
         chats[main]["title"] = "改过名的群"
         pf.store.write(chats)
+        self.assertNotIn(sub, [r["id"] for r in _agent_chats(pf, self.member)])
+        pf.channel.logs.append(sub, {"type": "user", "text": "单独聊"})
         rows = {r["id"]: r for r in _agent_chats(pf, self.member)}
         self.assertNotIn(main, rows)
         self.assertTrue(rows[sub]["member"])

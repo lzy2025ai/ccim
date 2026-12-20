@@ -165,7 +165,7 @@ class Bridge:
             return
         # 话题里的消息：回复都进话题；话题第一次开口时从主对话分一个分支出来，记得之前聊过什么
         addr = address(inc.chat_id, inc.thread_id)
-        reply_to = inc.message_id if inc.chat_type == "group" or inc.thread_id else None
+        reply_to = inc.message_id if inc.chat_type == "group" or inc.thread_id or inc.reply_in_group else None
         sid_key = self.chat_class().SID_KEY        # Claude Code 和 Codex 的会话编号分开记
         new_topic = bool(inc.thread_id) and addr not in self.chats and not self.saved(addr).get(sid_key)
         main = self.chats.get(inc.chat_id)

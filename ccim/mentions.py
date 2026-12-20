@@ -3,7 +3,7 @@
 每个被 @ 的 Agent 在这个对话里有自己的网页对话 m-<对话>-<Agent>（meta 里 mention_of，不进对话列表），
 再被 @ 时接着它自己的会话，只补上它上次之后对话里新增的内容。
 对话记录里：用户消息带 to；每个 Agent 一条 mention（id = <消息>:<Agent>，同一个 id 后来的覆盖前面的）。
-之后不带 @ 接着聊时，原来的助手还没看过的回答拼在消息前面交给它（mention_seen 记到哪了）。
+群里共享用户的问题和附件。回答只带索引，引用只给当次收件人。
 对话有工作目录时被 @ 的 Agent 在这个目录里干活，没有就在它自己的工作区。
 群聊（#15）也走这里：被 @ 的不在群里就顺手拉进来；在别的电脑上的 Agent 交给那台电脑开子对话（/api/peer/task），
 各人上次看到哪（ctx_upto）记在主对话的 meta 里，本机、别的电脑一样。
@@ -62,6 +62,74 @@ class Mentions:
     def sub(cid, aid):
         return f"m-{cid}-{aid}"
 
+    def _active(self, cid, aid):
+        chats = self.pf.chats_view() if hasattr(self.pf, "chats_view") else self.pf.chats()
+        sub = ((chats.get(cid) or {}).get("work_members") or {}).get(aid)
+        if sub and (chats.get(sub) or {}).get("mention_of") == cid and chats[sub].get("agent") == aid:
+            return sub
+        return self.sub(cid, aid)
+
+    async def workspaces(self, cid, members, root, force=False, *, main=False):
+        """同一 Git 目录并行工作时，从同一个已提交版本开副本。后续追问继续用原副本。"""
+        from . import projects, share
+        from .platform import Problem
+        if share.chat_owner(self.pf, cid):
+            if force:
+                raise Problem("请在自己的项目里使用 /worktree。")
+            return {}
+        dirs = [root or (agents.get(a) or {}).get("dir") for a in members]
+        # 群主沿用原会话的目录，和它共用目录的成员仍需各自的副本。
+        roots = [os.path.realpath(d) for d in dirs if d]
+        if main and root:
+            roots.append(os.path.realpath(root))
+        if not roots or (not force and len(set(roots)) == len(roots)):
+            if force:
+                raise Problem("请先选择 Git 项目目录。")
+            return {}
+        if force and (len(set(roots)) != 1 or not all(dirs)):
+            raise Problem("请为 /worktree 选择同一个 Git 项目目录。")
+        tid = "task-" + uuid.uuid4().hex[:10]
+        result = {}
+        try:
+            for d in dict.fromkeys(roots):
+                if not force and roots.count(d) < 2:
+                    continue
+                git = await asyncio.to_thread(projects.is_git, d)
+                if force and not git:
+                    raise Problem("所选目录不是 Git 项目，未派发任务。")
+                version = await asyncio.to_thread(projects._git, d, "rev-parse", "HEAD") if git else None
+                for a, path in zip(members, dirs):
+                    if not path or os.path.realpath(path) != d:
+                        continue
+                    prev = self.pf.chats().get(self._active(cid, a)) or {}
+                    if not force and prev.get("work_root") == d and os.path.isdir(prev.get("cwd") or ""):
+                        continue
+                    sub = f"m-{cid}-{tid}-{a}"
+                    data = {"mention_of": cid, "type": "p2p", "agent": a, "work_root": d, "created": registry.now()}
+                    if git:
+                        wt, branch, cwd = await asyncio.to_thread(self.pf.projects._worktree,
+                            {"dir": d, "id": "mentions"}, tid, a, version.stdout.strip())
+                        data.update(cwd=cwd, worktree=wt, work_branch=branch)
+                    else:
+                        data["cwd"] = os.path.join(registry.HOME, "scratch", sub)
+                    result[a] = (sub, data)
+        except (Exception, asyncio.CancelledError):
+            for _, data in result.values():
+                if data.get("worktree"):
+                    await asyncio.to_thread(self.pf.projects._drop_tree, data["work_root"], data["worktree"], data["work_branch"])
+            raise
+        return result
+
+    def far_agent(self, aid):
+        """别的电脑上的 Agent：上次汇总时它的信息（名字、底座、模型……），没有返回 None。"""
+        for mid, s in list(self.pf.peers.cache.items()):
+            if "|" in mid:
+                continue
+            for x in s.get("agents") or []:
+                if x.get("id") == aid:
+                    return x
+        return None
+
     def _agent_name(self, aid):
         a = agents.get(aid)
         if a:
@@ -91,17 +159,123 @@ class Mentions:
         e = self.pf._effective(m, m)
         return f"对话原本的助手（{registry.base_name(e['base'])}" + (f" · {e['model']}" if e.get("model") else "") + "）"
 
+    @staticmethod
+    def public_question(r):
+        # 网页引用可能在开头，也可能夹在多段批注中。转发时只保留用户自己写的部分。
+        text = "\n".join(l for l in (r.get("text") or "").splitlines() if not l.lstrip().startswith(">")).strip()
+        files = [f["path"] for f in r.get("files") or [] if f.get("path")]
+        return "\n".join(([text] if text else []) + [f"（用户附件：{path}）" for path in files])
+
+    @staticmethod
+    def _reply_key(r):
+        return r.get("id") or "answer-" + str(r.get("at"))
+
+    def _reply_name(self, m, r):
+        t = r.get("target") or {}
+        name = t.get("name") or t.get("model") or self._name(m, r)
+        return name + (" · " + t["effort"] if t.get("effort") else "")
+
+    def read_reply(self, sub, key):
+        """只查当前所在对话的已完成回答。不能用传入的编号换群，也不返回用户原话和引用。"""
+        m = self.pf.meta(sub)
+        if m.get("mention_machine") or m.get("side_of") or m.get("side_at") or not key:
+            return None
+        cid = m.get("mention_of") or sub
+        rows = self.pf.channel.logs.read(cid)
+        for i, r in enumerate(rows):
+            if r.get("type") not in ("answer", "mention") or r.get("by") or r.get("state", "done") != "done":
+                continue
+            if key == self._reply_key(r) and r.get("text"):
+                files = self._turn_files(rows, i)
+                sent = "\n\n这一轮发的文件（图片可以直接读取查看）：\n" + "\n".join(f"- {f['name']}：{f['path']}" for f in files) if files else ""
+                return self._reply_name(self.pf.meta(cid), r) + "（仅作参考）\n" + r["text"] + sent
+        return None
+
+    @staticmethod
+    def _turn_files(rows, i):
+        """成员这一轮发到群里的文件（记录带 sub），到它下一轮为止；和网页里画进回答卡片的是同一批。"""
+        sub, out = rows[i].get("chat"), []
+        if rows[i].get("type") != "mention" or not sub:
+            return out
+        for x in rows[i + 1:]:
+            if x.get("type") == "mention" and x.get("chat") == sub:
+                break
+            if x.get("type") == "file" and x.get("sub") == sub and x.get("path"):
+                out.append(x)
+        return out
+
+    def shared(self, cid, since, aid=None, *, main=False, exclude=None, rows=None):
+        """普通群聊和临时对话。只补发用户问题，其他人的回答给出可按需读取的索引。"""
+        m = self.pf.meta(cid)
+        lines = []
+        if rows is None:
+            rows = self.pf.channel.logs.read(cid)
+        # 自己写成「你」；别人和自己同名（都是 opus · medium 这种）时加「另一位」，免得把别人的回答当成自己的
+        own = self._reply_name(m, {"type": "mention", "target": (self.pf.chats_view().get(aid) or {}).get("multi") or {}, "agent": aid}) if aid else None
+
+        def label(r, mine=False):
+            if mine:
+                return "你"
+            n = self._reply_name(m, r)
+            return n + "（另一位）" if n == own else n
+
+        to = {}   # 每条用户消息交给了谁：用户原话里不带 @ 的名字，单独写出来
+        for r in rows:
+            if r.get("by"):
+                continue
+            mine = aid and (r.get("agent") == aid or r.get("chat") == aid)
+            if r.get("type") == "mention" and not r.get("report"):
+                for q in [r.get("msg")] + list(r.get("joined") or []):
+                    to.setdefault(q, []).append(label(r, mine))
+            elif r.get("type") == "answer" and r.get("reply_to"):
+                to.setdefault(r["reply_to"], []).append(label(r, main))
+        for r in rows:
+            if r.get("by") or r.get("from_chat") or r.get("dispatch") or r.get("sched"):
+                continue
+            kind = r.get("type")
+            if (r.get("done_at") or r.get("at") or 0) <= since:
+                continue
+            if kind == "user":
+                if (exclude and r.get("id") == exclude) or (main and (r.get("call") or not (r.get("to") or r.get("multi")))):
+                    continue
+                if r.get("quiet") and main:
+                    continue
+                text = self.public_question(r)
+                if text:
+                    who = (r.get("person") or {}).get("name") or "用户"
+                    names = list(dict.fromkeys(to.get(r.get("id")) or []))
+                    lines.append(f"{who} → {'、'.join(names)}：{text}" if names else f"{who}：{text}")
+            elif kind in ("answer", "mention") and not (main and kind == "answer"):
+                if aid and (r.get("agent") == aid or r.get("chat") == aid):
+                    continue
+                if r.get("state", "done") == "done" and r.get("text"):
+                    if main and r.get("report"):   # 主动交付给主对话的结果
+                        lines.append(self._reply_name(m, r) + " 交付：" + r["text"][:SEEN_LIMIT])
+                    else:
+                        lines.append(f"〔{label(r)} 已回答，编号 {self._reply_key(r)}〕")
+                elif r.get("state") == "queued":
+                    lines.append(f"〔{label(r)} 正在处理〕")
+        if not lines:
+            return ""
+        body = "\n\n".join(lines)[-CONTEXT_LIMIT:]
+        return ("（群聊记录，仅作背景。「→」后面是这条消息交给了谁，交给你的写成「你」，其他名字都是别的成员，"
+                "和你同名的标了「另一位」；你自己的回答不在这里列出。默认独立回答。只有用户明确要求看某份回复、评审它或接着它的成果工作时，"
+                "才用 read_group_reply 读取对应编号；「你怎么看」只针对原问题。没有此工具时请用户引用。"
+                "不要从其他会话搜集回复。）\n" + body + "\n\n")
+
     def _context(self, cid, since, aid=None):
-        """对话里 since 之后的内容，整理成文字。aid 自己说过的（被 @ 时的回答、它 @ 别人的话）已经在它的会话里，不再带。"""
+        """侧边对话沿用查看主对话进展的语义，不带出引用。"""
         m = self.pf.meta(cid)
         lines = []
         for r in self.pf.channel.logs.read(cid):
             if r.get("at", 0) <= since or not (r.get("text") or "").strip():
                 continue
+            if r.get("multi"):
+                continue
             if aid and (r.get("by") == aid or (r.get("type") == "mention" and r.get("agent") == aid)):
                 continue
             if r.get("type") == "user":
-                lines.append(f"{(r.get('person') or {}).get('name') or self._who(cid, r.get('by'))}：{r['text']}")
+                lines.append(f"{(r.get('person') or {}).get('name') or self._who(cid, r.get('by'))}：{self.public_question(r)}")
             elif r.get("type") == "answer" or (r.get("type") == "mention" and r.get("state") == "done"):
                 lines.append(f"{self._name(m, r)}：{r['text']}")
             elif r.get("type") == "chatlog":
@@ -110,7 +284,7 @@ class Mentions:
         return text[-CONTEXT_LIMIT:] if len(text) > CONTEXT_LIMIT else text
 
     def _ensure(self, cid, aid, cwd, title, side=False):
-        sub = self.sub(cid, aid)
+        sub = self._active(cid, aid)
         self.pf.store.deleted.discard(sub)
         chats = self.pf.chats()
         if sub not in chats:
@@ -120,7 +294,7 @@ class Mentions:
             self.pf.store.write(chats)
         return sub
 
-    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None):
+    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False):
         """在主循环里调。by：是对话里的助手自己 @ 的（ask_agent 工具），不是用户。
         depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。"""
         from . import groups
@@ -151,13 +325,37 @@ class Mentions:
         plain = text[:head] + text[head + q.end():] if q else text
         mid = "u-" + uuid.uuid4().hex[:10]
         shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
+        force = not by and re.match(r"^/worktree(?:\s+|$)", plain[head:], re.I)
+        local = [a for a in to if home[a] == me]
+        if force:
+            if side or person or len(local) != len(to):
+                raise Problem("/worktree 只支持本机的普通对话。")
+            plain = plain[:head] + plain[head + force.end():]
+            if not plain.strip() and not files:
+                raise Problem("请在 /worktree 后写下任务。")
+        spaces = {}
+        if not (side or by or person) and (force or len(local) + call_main > 1):
+            spaces = await self.workspaces(cid, local, view.get("dir"), bool(force), main=call_main)
+            if spaces:
+                chats = self.pf.chats()
+                if cid not in chats:
+                    raise Problem("对话已删除。")
+                for a, (sub, data) in spaces.items():
+                    data["title"] = m.get("title") or plain[:30]
+                    chats[sub] = data
+                    chats[cid].setdefault("work_members", {})[a] = sub
+                self.pf.store.write(chats)
         # 之前的内容在记下这条消息之前取，不把它自己算进去
         upto = _upto(m)
-        ctx = {aid: self._context(cid, upto.get(aid) or _seen(self.pf.chats().get(self.sub(cid, aid))), aid)
-               for aid in to}
         log = self.pf.channel.logs
+        history = log.read(cid) if not side else []
+        ctx = {}
+        for aid in to:
+            seen = 0 if aid in spaces else upto.get(aid) or _seen(self.pf.chats().get(self._active(cid, aid)))
+            ctx[aid] = self._context(cid, seen, aid) if side else self.shared(cid, seen, aid, rows=history)
         user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, "to": to,
                                 **({"by": by} if by else {}), **({"person": person} if person else {}),   # 多人群聊里谁说的（#419）
+                                **({"call": True} if call_main else {}),
                                 **({"quiet": True} if quiet else {}), **(mark or {})})   # mark：动态里 @ 的（#537）
         self.pf.channel._emit(cid, user)
         att = "".join(f"\n（附件：{f['key']}）" for f in files)
@@ -173,17 +371,22 @@ class Mentions:
         if cid in chats:                      # 各人看到哪了
             chats[cid]["ctx_upto"] = dict(_upto(chats[cid]), **{aid: user["at"] for aid in to})
             self.pf.store.write(chats)
-        if not (by or side or q or files or head) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
+        if not (by or side or q or files or head or call_main) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
             rid = await self._command(cid, to[0], mid, text, view.get("dir"), title, person)
             if rid:                           # 斜杠命令（#794）：按这个成员自己的对话执行，结果回到群里
                 return {"id": mid, "rids": [rid]}
         main = self._main_ctx(cid, m, to) if side else {}
         rids = []
         for aid in to:
-            sub = self.sub(cid, aid)
+            sub = self._active(cid, aid)
             also = [self._agent_name(a) for a in to if a != aid]   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
+            if call_main:
+                also.insert(0, self._agent_name(m["agent"]) if m.get("agent") else "当前对话的助手")
             also = (f"（这条同时 @ 了{'、'.join(also)}：话里给各人分了工的，只做点到你的那份；没分工的，各自完整回答）"
                     if also else "")
+            if also and not (side or by or person):
+                also += ("（若用户明确要求先后协作，上游完成后用 ask_agent 把成果和分工交给下游；"
+                         "下游收到成果后再执行。独立提问不要互相转交。）")
             if side:
                 prompt = main[aid] + (f"（侧边对话里之前的内容，每段开头写的是谁说的，都不是你；「对话原本的助手」也不是你；你自己说过的在你的记忆里）\n{ctx[aid]}\n\n"
                                       if ctx[aid] else "") + f"[用户在侧边对话里 @ 了你]{also} {text}{att}"
@@ -196,6 +399,13 @@ class Mentions:
                 if person:                    # 多人群聊（#419）：这一轮按 @ 它的人的权限跑
                     from .session import Speaker
                     prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]))
+            workspace = self.pf.chats().get(sub) or {}
+            branch = workspace.get("work_branch")
+            if workspace.get("work_root") and not person:
+                if branch:
+                    prompt = f"（已为你创建独立工作区，分支 {branch}。仅在当前副本中开发，保留改动，不合入原目录。）\n" + prompt
+                else:
+                    prompt = f"（并行任务。只从 {workspace['work_root']} 读取原材料，产出写在当前独立目录。）\n" + prompt
             if not (by or side or q) and home[aid] == me:
                 into = await self._inject(cid, aid, mid, prompt, text, user["at"], depth, shown)
                 if into:
@@ -208,6 +418,7 @@ class Mentions:
             remote = home[aid] != me
             self.pf.channel._emit(cid, log.append(cid, {"type": "mention", "id": rid, "msg": mid, "agent": aid,
                                                         "chat": sub, "state": "queued", **({"by": by} if by else {}),
+                                                        **({"work_branch": branch} if branch else {}),
                                                         **({"machine": home[aid]} if remote else {})}))
             if remote:                        # 在别的电脑上：交给那台电脑开子对话
                 t = asyncio.create_task(self._run_remote(cid, rid, sub, prompt, home[aid], aid, title, text, depth, bool(side)))
@@ -219,7 +430,15 @@ class Mentions:
             if by:
                 self.waiters[rid] = asyncio.get_running_loop().create_future()
                 self.asker[rid] = by
+        if call_main:
+            self.call_main(cid, mid, text if force else user["text"], files,
+                           [self._agent_name(a) for a in to], (person or {}).get("id"))
         return {"id": mid, "rids": rids}
+
+    def call_main(self, cid, mid, text, files, names, who=None):
+        # 复用主会话和同一条用户消息，成员各自的任务已提交，互不等待。
+        note = f"（这条同时 @ 了{'、'.join(names)}，有分工时只做自己的部分，没分工时各自独立回答。）"
+        self.pf.bg(self.pf.send(cid, text, files, who=who, call=True, logged=mid, hidden=note))
 
     async def _command(self, cid, aid, mid, text, cwd, title, person):
         """@ 一个成员发的是它认识的斜杠命令：在它的对话上执行，回复记成这条 @ 的回答；不认识的返回 None，照常交给它。"""
@@ -248,7 +467,7 @@ class Mentions:
     async def _inject(self, cid, aid, mid, prompt, text, upto, depth, files=()):
         """成员正在做这个对话交给它的活：这条补充进它这一轮（#304），回答合在那一条里。
         补上了返回那条 mention 的 id；它没在做（或刚好做完）返回 None，照常排队。"""
-        sub = self.sub(cid, aid)
+        sub = self._active(cid, aid)
         c = self._chat(sub)
         rid = next((r for r, (s, t) in self.tasks.items() if s == sub and c and c.current and c.current[0] is t), None)
         if not rid:
@@ -338,7 +557,7 @@ class Mentions:
     def report(self, cid, aid, prompt, extra):
         """侧边对话里被 @ 的 Agent 派出去的活做完了（#290）：把结果作为新的一轮交回它在侧边对话里的会话，
         由它自己在侧边栏里汇报（记录是一条 mention，report 标着，前面没有用户消息）。extra 合进这条记录（附上的文件）。在主循环里调。"""
-        sub = self.sub(cid, aid)
+        sub = self._active(cid, aid)
         if cid not in self.pf.chats() or sub not in self.pf.chats():
             return
         rid = f"r-{uuid.uuid4().hex[:10]}:{aid}"
@@ -351,12 +570,50 @@ class Mentions:
         self.pf.background.add(t)
         t.add_done_callback(self.pf.background.discard)
 
+    def member_subs(self, cid):
+        """本机上这个群聊里各成员的子会话（不含侧边对话里被 @ 的）。"""
+        chats = self.pf.chats()
+        owner = (chats.get(cid) or {}).get("agent")
+        return [s for s, x in chats.items() if x.get("mention_of") == cid and not x.get("side_at")
+                and x.get("agent") and x.get("agent") != owner]
+
+    def _perm_chat(self, cid):
+        try:
+            c = self.pf._bridge(cid).chat(cid, "p2p")
+        except Exception:                     # Agent 删掉了、对话不在了：不管它
+            return None
+        return c if c is not None and getattr(c, "agent", "") == "claude" and c.perm_ok() else None
+
+    async def sync_perm(self, cid, sub):
+        """群聊的权限管所有成员（#855）：子会话的权限跟群聊一致。Codex 等没有这个开关的成员不变。"""
+        g = self.pf.chats().get(cid)
+        if g is None:
+            return
+        c = self._perm_chat(sub)
+        if c is None:
+            return
+        perm = g.get("perm") if g.get("perm") in ("ask", "free") else None
+        once = g.get("perm_once") is not False
+        if c.perm != perm or c.perm_once != once:
+            await c.set_perm(perm=perm, once=once)
+
+    async def _round_end(self, cid, rid):
+        """群聊权限选了「这一轮做完切回自动」：只 @ 了成员、群主没开口时，这一轮最后一个做完的成员把群聊切回自动。"""
+        g = self.pf.chats().get(cid) or {}
+        if not g.get("perm") or g.get("perm_once") is False or g.get("busy"):
+            return
+        if any(c == cid and r != rid and r in self.running for r, (c, _, _) in self.where.items()):
+            return
+        c = self._perm_chat(cid)
+        if c is not None:
+            await c.set_perm(perm=None)
+
     def member_ctx(self, cid, m):
         """群里各成员的上下文占用（#183）：答完带回来的记在主对话 meta 的 member_ctx，没记过的看本机子对话。"""
         if not m.get("members"):
             return {}
         chats, got = self.pf.chats(), m.get("member_ctx") or {}
-        out = {aid: got.get(aid) or (chats.get(self.sub(cid, aid)) or {}).get("ctx")
+        out = {aid: got.get(aid) or (chats.get(self._active(cid, aid)) or {}).get("ctx")
                for aid in m.get("members") or [] if aid != m.get("agent")}
         return {k: v for k, v in out.items() if v}
 
@@ -423,6 +680,7 @@ class Mentions:
                     self.pf.store.write(chats)
                 b = self.pf._bridge(sub)
                 chat = b.chat(sub, "p2p")
+                await self.sync_perm(cid, sub)    # 按群聊当前的权限跑（#855）
                 # 它的对话里只显示用户说的那句，带过去的之前的内容不重复显示
                 self.pf.channel._emit(sub, self.pf.channel.logs.append(sub, {"type": "user", "text": text, "files": list(files), "from_chat": cid,
                                                                           **({"from_by": by} if by else {})}))
@@ -436,12 +694,17 @@ class Mentions:
             self.tasks[rid] = (sub, task)
             state, answer = await task.future
             state = {"ok": "done"}.get(state, state)
+            await self._round_end(cid, rid)
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
                          if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
-            upd.update(state=state, text=answer or last.get("text") or "", agent=sub[len(f"m-{cid}-"):],
-                       ctx=(self.pf.chats().get(sub) or {}).get("ctx"),
+            meta = self.pf.chats().get(sub) or {}
+            upd.update(state=state, text=answer or last.get("text") or "", agent=meta.get("agent") or sub[len(f"m-{cid}-"):],
+                       ctx=meta.get("ctx"),
                        **_join(self._before(cid, rid), {"steps": last.get("steps") or [], "said": last.get("said"),
                                                         "elapsed": last.get("elapsed")}))
+            if meta.get("multi"):
+                upd.update(ctx=None, multi=True,
+                           elapsed=upd["elapsed"] or round(time.time() - start, 1))
         except Exception as e:
             upd.update(state="error", text=str(e))
         finally:
@@ -467,7 +730,9 @@ class Mentions:
             token, deadline = None, time.time() + 12 * 3600
             while token is None and rid in self.running:   # 那台电脑离线就等它上线
                 try:
+                    one = ((self.pf.chats().get(cid) or {}).get("member_set") or {}).get(aid) or {}
                     status, r = await call("/api/peer/task", {"chat": sub, "agent": aid, "prompt": prompt, "title": title,
+                                                              "cfg": {"model": one.get("model"), "effort": one.get("effort")},
                                                               "kind": "mention", "of": cid, "of_machine": self.pf.peers.me["id"],
                                                               "shown": text, "depth": depth,
                                                               **({"side": True} if side else {})})
@@ -554,25 +819,25 @@ class Mentions:
             hit = await self.stop(rid) or hit
         return hit
 
-    def unseen(self, cid):
-        """原来的助手还没看过的 @ 回答，拼成一段放在下一条消息前面。看过就记下。"""
-        chats = self.pf.chats()
-        m = chats.get(cid) or {}
+    def unseen(self, cid, exclude=None):
+        """主助手只接收新问题与回复索引；侧边对话保留原来的协作语义。"""
+        m = self.pf.meta(cid)
         seen = m.get("mention_seen", 0)
-        m_ = self.pf.meta(cid)
-        rows = [r for r in self.pf.channel.logs.read(cid)
-                if r.get("type") == "mention" and r.get("state") == "done" and r.get("text") and r.get("done_at", 0) > seen
-                and not r.get("by")]           # 它自己 @ 的，回答已经交给它了
-        if not rows:
-            return ""
-        if cid in chats:
-            chats[cid]["mention_seen"] = time.time()
-            self.pf.store.write(chats)
-        parts = []
-        for r in rows:
-            t = r["text"]
-            parts.append(f"【{self._name(m_, r)}】\n{t[:SEEN_LIMIT]}{'…' if len(t) > SEEN_LIMIT else ''}")
-        return "（刚才在这个对话里 @ 了其他 Agent，它们的回答如下，供参考）\n\n" + "\n\n".join(parts) + "\n\n——\n\n"
+        now = time.time()
+        rows = self.pf.channel.logs.read(cid)
+        if m.get("side_of"):
+            parts = ["【" + self._name(m, r) + "】\n" + r["text"][:SEEN_LIMIT] for r in rows
+                     if r.get("type") == "mention" and not r.get("by") and r.get("state") == "done"
+                     and r.get("text") and r.get("done_at", 0) > seen]
+            text = "\n\n".join(parts) + "\n\n" if parts else ""
+        else:
+            text = self.shared(cid, seen, main=True, exclude=exclude, rows=rows)
+        if text:
+            chats = self.pf.chats()
+            if cid in chats:
+                chats[cid]["mention_seen"] = now
+                self.pf.store.write(chats)
+        return text
 
     def lost(self, log):
         for r in log:                         # 平台重启过：没做完的标出来

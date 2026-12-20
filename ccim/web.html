@@ -1283,6 +1283,43 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .acts-row{display:flex;gap:12px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .compare .col{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.bid{container-type:inline-size}
+.bid-head,.bid-actions,.bid-member,.bid-tabs{display:flex;align-items:center;gap:9px}
+.bid-head{justify-content:space-between;margin-bottom:10px;font-size:14px}
+.bid-head span,.bid-info,.bid-member small{color:var(--ink-2);font-size:13px;line-height:1.6}
+#bid-task{margin:10px 0 4px;min-height:90px}
+.bid-list{margin:14px 0 8px;border-block:1px solid var(--line);padding:5px 0}
+.bid-member{min-height:44px;font-size:14px;cursor:pointer}
+.bid-member b{flex:1;overflow-wrap:anywhere}
+.bid-member input{accent-color:var(--ink);width:18px;height:18px;flex:none}
+.bid-member:has(:disabled){opacity:.65}
+.bid-tabs{padding:4px;border-radius:14px;background:var(--paper);margin-bottom:10px;gap:3px}
+.bid-tabs button{flex:1;min-width:0;min-height:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:11px;color:var(--ink-2)}
+.bid-tabs button[aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:650}
+.bid-cols{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.bid-col{display:flex;flex-direction:column;min-width:0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow-wrap:anywhere}
+.bid-col.chosen{border-color:var(--ok)}
+.bid-col .from-row{flex-wrap:wrap}
+.bid-actions{flex-wrap:wrap;margin-top:auto;padding-top:14px}
+.bid-actions .btn{min-height:40px;text-decoration:none}
+.bid-col .msg{padding:0;margin:10px 0}
+.bid-col .answer{min-width:0}
+.bid-col .answer pre{max-width:100%;overflow:auto}
+.bid-col .from-row b{overflow-wrap:anywhere;min-width:0}
+.bid-col.chosen{box-shadow:inset 0 0 0 1px var(--ok)}
+.bid-member input:focus-visible,.bid-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.bid-head small{font:12px var(--mono);margin-left:8px;color:var(--ink-2)}
+.bid-actions [aria-pressed=true]{color:var(--ok)}
+@container (width < 530px){.bid-col:not(.active){display:none}}
+@container (width >= 530px){
+  .bid-cols.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bid-tabs:has(+ .n2){display:none}
+}
+@container (530px <= width < 800px){.bid-cols.n3 .bid-col:not(.active){display:none}}
+@container (width >= 800px){
+  .bid-tabs{display:none}
+  .bid-cols.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 .mg-view{display:flex;justify-content:flex-end;margin-bottom:6px}
 .mg-one + .mg-one{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .compare .col.chosen{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
@@ -5606,7 +5643,7 @@ function onEvent(ev){
         detail.ctx = ev.ctx; drawCtxRing(detail); redrawGroup();
       } else if (!STATUS_EVENTS.has(ev.type)) {   // 状态推送混进记录会让之后的下标和后台对不上，分叉就找不到那条（#288）
         detail.last_active = stamp(Date.now() / 1000);   // 打开后收发的消息也算聊过，不然「N 小时没聊了」一直按打开时的算（#732）
-        if (ev.type === "mention" && rec.ctx && rec.agent) { detail.member_ctx = {...detail.member_ctx, [rec.agent]: rec.ctx}; redrawGroup(); }
+        if (ev.type === "mention" && !rec.compare && rec.ctx && rec.agent) { detail.member_ctx = {...detail.member_ctx, [rec.agent]: rec.ctx}; redrawGroup(); }
         const i = ["card", "mention", "secret", "edit", "work"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;
         const own = ev.type === "user" ? detail.log.findIndex(r => r.sending && r.text === (ev.text || "")) : -1;
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
@@ -6396,8 +6433,15 @@ setInterval(() => { for (const el of document.querySelectorAll("[data-bg]")) el.
 function threadOrder(log, from){
   if (EMBED_DESK) return deskOrder(log, from);
   const order = []; let at = 0;
+  const bidFiles = new Set(), bidQuestions = new Set();
   for (let i = from; i < log.length; i++){
     const r = log[i];
+    if (r.type === "user" && r.compare) bidQuestions.add(r.id);
+    if (r.type === "mention" && r.compare && bidQuestions.has(r.msg)) bidFiles.add(r.chat);
+  }
+  for (let i = from; i < log.length; i++){
+    const r = log[i];
+    if (r.type === "file" && r.sub && bidFiles.has(r.sub)) continue; // 比稿的文件跟着各自的回答
     // 助手自己在这一轮里 @ 的人（ask_agent）和它们的回答：排在这一轮的回答前面
     if (r.by && (r.type === "user" || r.type === "mention")) { order.push(i); at = order.length; }
     else if (r.type === "user" && r.to && r.to.length || r.type === "mention" || r.type === "work") order.push(i);   // 成员新开对话去做的卡片（#359）跟着它的回答排
@@ -6773,6 +6817,7 @@ function drawChat(){
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>` : `
           <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
+          ${canCompare(c) ? `<button class="chip" onclick="compareDialog()" title="同一任务，分别完成">独立比稿</button>` : ""}
           <button class="chip" id="chip-model" onclick="chatModel(event)"></button>
           <button class="chip" id="chip-effort" onclick="chatEffort(event)"></button>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>
@@ -7461,6 +7506,7 @@ function stickyAt(){
     if (r.type !== "user" || r.by || r.from_chat || r.sched || r.dispatch) continue;   // 只看自己在输入框发的
     const w = pv && (r.person || pv.creator);
     if (w && w.id !== pv.me) continue;                                              // 多人群聊里别人说的不算
+    if (r.compare) return [];
     return (r.to || []).filter(a => a !== detail.agent && agentOf(a));
   }
   return [];
@@ -7548,7 +7594,7 @@ function chatAt(e){
   const all = group && list.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${list.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
-  const pp = pop(e, humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
+  const pp = pop(e, humans + (canCompare(detail) ? `<button onclick="compareDialog()">独立比稿</button>` : "") + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
     `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${chatRcpt.includes(a.id) || inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
   const dropAt = () => { const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; } };
   pp.querySelectorAll("[data-main]").forEach(b => b.onclick = () => { chatCall = !chatCall; dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
@@ -7688,11 +7734,115 @@ function mentionOne(r, i){
   return `${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
       ${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${mentionActs(i, r, live)}`;
 }
+// 群聊比稿只管这一题。不沿用成员会话，不改变普通 @ 的收件人或群成员。
+function canCompare(c){
+  return c && !S.guest && !c.readonly && !c.company && !c.staff && !c.side_of && !c.mention_of &&
+    c.members?.length && !notCreator() && !c.people_view?.people?.length;
+}
+function compareDialog(){
+  closePop();
+  if (!canCompare(detail)) return;
+  if (pendingFiles.some(f => !f.key)) return toast("等附件上传完成再开始");
+  if (chatRefs.length) return toast("比稿不带历史对话，请将要用的内容引用到输入框");
+  const id = detail.id, machine = ownerOf(id) || ctxMachine || S.me, input = $("#input").value;
+  const members = [detail.agent,...detail.members].map(agentOf).filter(Boolean);
+  const local = members.filter(a => (a.machine || S.me) === machine);
+  const selected = [...new Set([...chatRcpt, ...atInline(input)])].filter(id => local.some(a => a.id === id));
+  if (selected.length < 2 && detail.agent && !selected.includes(detail.agent)) selected.unshift(detail.agent);
+  const files = pendingFiles.map(({key,name,size}) => ({key,name,size})), qs = quoteList().slice();
+  const rows = members.map(a => {
+    const here = local.includes(a), checked = selected.length < 2 ? local.indexOf(a) < 2 : selected.includes(a.id);
+    return `<label class="bid-member">${seal(a,"sm",false)}<b>${esc(a.name)}</b>
+      <small>${!here ? "其他电脑" : a.id === detail.agent ? "主持人" : a.name === BASE[a.base] ? "" : esc(BASE[a.base || "claude"])}</small>
+      <input type="checkbox" value="${esc(a.id)}" ${!here ? "disabled" : checked ? "checked" : ""}></label>`;
+  }).join("");
+  dialog("独立比稿", `<label for="bid-task"><b>同一份任务，各自完成</b></label>
+    <textarea class="textarea" rows="3" id="bid-task" placeholder="写下要交付什么、怎么判断好坏"></textarea>
+    <div class="bid-info">只带上面这段话${files.length ? "和 " + files.length + " 个附件副本" : ""}，不带群聊历史。</div>
+    <div class="bid-list">${rows}</div>
+    <label class="bid-member"><input id="bid-code" type="checkbox">从群目录的 Git 版本开始</label>
+    <div class="bid-info" id="bid-scope"></div>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="bid-go"></button>`);
+  const task = $("#bid-task"), code = $("#bid-code"), go = $("#bid-go"), modal = go.closest(".scrim");
+  task.value = withQuotes(qs, input.trim().replace(/[@＠]$/, ""));
+  const chosen = () => [...modal.querySelectorAll(".bid-list input:checked")].map(x => x.value);
+  const update = () => {
+    const n = chosen().length;
+    go.disabled = n < 2 || n > 3 || !task.value.trim();
+    go.textContent = local.length < 2 ? "需两位同机成员" : n < 2 || n > 3 ? "请选择 2–3 位" : `发给 ${n} 位`;
+    $("#bid-scope").textContent = code.checked ? "每人一份当前提交的副本，不含未提交改动。不会自动合并。" : "每人新开对话，在各自的空目录里完成。";
+  };
+  modal.oninput = update; update(); if (!task.value) task.focus();
+  go.onclick = async () => {
+    const to = chosen(), text = task.value.trim();
+    const controls = modal.querySelectorAll("input:enabled,textarea:enabled,button:enabled");
+    controls.forEach(el => el.disabled = true);
+    modal.oninput = null; go.textContent = "正在准备…";
+    let result;
+    try {
+      result = await act(() => api("/api/chat/compare", {id, text, files, to, code:code.checked}, machine));
+    } catch {
+      if (!modal.isConnected) return;
+      controls.forEach(el => el.disabled = false);
+      modal.oninput = update; update(); return;
+    }
+    if (detail?.id !== id || !modal.isConnected) return;
+    modal.remove();
+    if ($("#input")?.value === input) {
+      $("#input").value = ""; saveDraft(); chatRcpt = []; chatCall = false; drawChatRcpt();
+      quotes.list = []; drawQuotes(); pendingFiles = pendingFiles.filter(f => !files.some(x => x.key === f.key)); saveFiles(); drawPending();
+    }
+    if (!detail.log.some(r => r.type === "user" && r.id === result.id)) reloadChat(true);
+  };
+}
+const bidTabs = new Map();
+function bidSwitch(btn, mid, rid){
+  bidTabs.set(mid, rid);
+  const box = btn.closest(".bid");
+  box.querySelectorAll("[data-bid]").forEach(el => el.setAttribute("aria-pressed", el.dataset.bid === rid));
+  box.querySelectorAll(".bid-col").forEach(el => el.classList.toggle("active", el.dataset.rid === rid));
+}
+async function bidAction(btn, mid, rid, retry){
+  const id = detail.id;
+  btn.disabled = true;
+  try {
+    const r = await act(() => retry ? api("/api/chat/compare", {id, retry:rid}) : api("/api/chat/compare/prefer", {id, rid}));
+    if (detail?.id !== id) return;
+    if (retry) return reloadChat(true);
+    (detail.compare_picks ||= {})[mid] = r.pick;
+    toast(r.pick ? "已标为首选，文件未改动" : "已取消首选");
+    drawThread();
+  } finally { btn.disabled = false; }
+}
+function bidGroup(mid, rs){
+  const pick = detail.compare_picks?.[mid], selected = bidTabs.get(mid) || pick;
+  const tab = rs.some(([r]) => r.id === selected) ? selected : rs[0][0].id;
+  const rev = detail.log.find(r => r.type === "user" && r.id === mid)?.revision;
+  const done = rs.filter(([r]) => r.state === "done").length;
+  const name = r => esc(agentOf(r.agent)?.name || "已删除的 Agent");
+  const tabs = rs.map(([r]) => `<button data-bid="${esc(r.id)}" aria-pressed="${tab === r.id}" onclick="bidSwitch(this,${q(mid)},${q(r.id)})">
+    ${name(r)}${pick === r.id ? " ★" : r.state === "queued" ? " …" : r.state === "done" ? "" : " !"}</button>`).join("");
+  const cols = rs.map(([r,i]) => {
+    const live = liveOfMention(r), chosen = pick === r.id, ref = `${q(mid)},${q(r.id)}`;
+    const act = r.state === "queued" ? `<button class="btn sm" onclick="stopMention(${q(r.id)})">停下</button>`
+      : r.state === "done" ? `<button class="btn sm" aria-pressed="${chosen}" onclick="bidAction(this,${ref},false)">${chosen ? "★ 已选为首选" : "选为首选"}</button>`
+      : `<button class="btn sm" onclick="bidAction(this,${ref},true)">单独重试</button>`;
+    return `<section class="bid-col${r.id === tab ? " active" : ""}${chosen ? " chosen" : ""}" data-rid="${esc(r.id)}">
+      <div class="from-row">${seal(agentOf(r.agent) || {name:"?"},"sm",false)}<b>${name(r)}</b>${stateLabel(r,live)}</div>
+      ${fpScope(r,replyBody(r,live))}
+      ${detail.log.map((f,k) => f.type === "file" && f.sub === r.chat ? recHtml(f,k) : "").join("")}
+      <div class="bid-actions">${canCompare(detail) ? act : ""}<a class="btn sm" href="#/chats/${encodeURIComponent(r.chat)}" onclick="ctxMachine=${q(ctxMachine || S.me)}">单独聊</a>
+        ${r.text ? `<button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div></section>`;
+  }).join("");
+  return `<div class="msg wide bid"><div class="bid-head"><b>独立比稿${rev ? `<small>${esc(rev.slice(0,7))}</small>` : ""}</b><span>${done} / ${rs.length} 已完成</span></div>
+    <div class="bid-tabs" role="group" aria-label="切换稿件">${tabs}</div><div class="bid-cols n${rs.length}">${cols}</div></div>`;
+}
 function mentionGroup(mid){
   // 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
   const under = r => (r.joined || []).filter(x => detail.log.some(u => u.type === "user" && u.id === x)).pop() || r.msg;
   const rs = detail.log.map((r, i) => [r, i]).filter(([r]) => r.type === "mention" && !r.report && under(r) === mid);
   if (!rs.length) return "";
+  if (rs[0][0].compare) return bidGroup(mid, rs);
   const one = ([r, i]) => mentionOne(r, i);
   if (rs.length === 1) return `<div class="msg">${one(rs[0])}</div>`;
   // 几个人的回答（#331）：默认上下排，宽屏上可以切成并排对比，记住每组的选择；挂件、手机上一直上下排

@@ -1442,6 +1442,8 @@ class Chat:
             ok, text = await admin.run(chat, command, (args.get("reason") or "").strip() or "需要管理员权限")
             return {"content": [{"type": "text", "text": text}], **({} if ok else {"is_error": True})}
 
+        if chat.b.entry.get("compare"):      # 各自独立交付，这个子对话不用搜群记录或向其他成员派活
+            return [send_file]
         tools = [send_file, send_chatlog]
         pf = getattr(chat.b.channel, "platform", None)
         if _is_desk(chat):                    # 总台（#543）：只管看全局、找对话、派活

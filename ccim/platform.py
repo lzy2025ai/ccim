@@ -30,6 +30,7 @@ from . import opc
 from . import space as space_mod
 from . import vault
 from . import turnsnap
+from . import comparisons
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
@@ -1624,6 +1625,8 @@ class Platform:
         elif m.get("side_at"):
             entry.update(side=True, side_at=True, role=(entry.get("role") or "") + SIDE_AT_ROLE +
                          (SIDE_AT_FAR if m.get("remote_project") else SIDE_AT_WORK))
+        if m.get("compare"):
+            entry.update(compare=True)
         entry.update(owner_open_id=OWNER, channel="web")
         b = self.bridges.get(key)
         if not b or b.path != path:
@@ -2748,6 +2751,7 @@ class Platform:
                 if m.get("split_from") else None,
                 "dispatched_from": {"id": m["dispatched_from"], "title": (self.chats().get(m["dispatched_from"]) or {}).get("title") or "另一个对话"}
                 if m.get("dispatched_from") else None,
+                **({"compare_picks": m["compare_picks"]} if m.get("compare_picks") else {}),
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
                 else "群聊" if m.get("mention_of") else "待办" if m.get("todo_of") else m["source"] if self._linked(m)
@@ -4350,6 +4354,9 @@ def _handler(pf):
                     b("chat"), b("by"), b("to") or [], b("text"), int(b("depth") or 0)))),
                 "/api/peer/ask_result": lambda: owner_peer(self.headers, lambda: pf.call(pf.peer_ask_result, str(b("rid") or ""))),
                 "/api/agent/pin": lambda: (agents.update(b("id"), pinned=bool(b("on"))), {})[1],
+                "/api/chat/compare": lambda: pf.run(comparisons.start(
+                    pf, b("id"), (b("text") or "").strip(), b("to"), b("files") or [], b("code"), acct, b("retry")), timeout=180),
+                "/api/chat/compare/prefer": lambda: pf.call(comparisons.prefer, pf, b("id"), b("rid"), acct),
                 "/api/chat/mention": lambda: mention(pf, b("id"), b("text") or "", b("to") or [], b("files") or [], acct,
                                                      b("at") or []),
                 "/api/chat/mention/stop": lambda: {"stopped": pf.run(pf.mentions.stop(b("rid") or ""))},

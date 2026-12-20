@@ -369,7 +369,7 @@ class Mentions:
     def _settle(self, cid, upd):
         self.asker.pop(upd["id"], None)
         chats = self.pf.chats()
-        if upd.get("ctx") and upd.get("agent") and cid in chats:
+        if upd.get("ctx") and upd.get("agent") and cid in chats and not upd.get("compare"):
             chats[cid].setdefault("member_ctx", {})[upd["agent"]] = upd["ctx"]
             self.pf.store.write(chats)
         if cid in self.pf.chats():
@@ -418,9 +418,12 @@ class Mentions:
             state = {"ok": "done"}.get(state, state)
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
                          if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
+            meta = self.pf.chats().get(sub) or {}
             upd.update(state=state, text=answer or last.get("text") or "", steps=last.get("steps") or [],
-                       said=last.get("said"), elapsed=last.get("elapsed"), agent=sub[len(f"m-{cid}-"):],
-                       ctx=(self.pf.chats().get(sub) or {}).get("ctx"))
+                       said=last.get("said"), elapsed=last.get("elapsed"), agent=meta.get("agent") or sub[len(f"m-{cid}-"):],
+                       ctx=meta.get("ctx"))
+            if meta.get("compare"):
+                upd["compare"] = True
         except Exception as e:
             upd.update(state="error", text=str(e))
         finally:

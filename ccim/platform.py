@@ -424,6 +424,8 @@ class WebChannel(Channel):
         if done:
             rec = {"type": "answer", "text": markdown or "", "steps": done["steps"], "state": done["state"],
                    "elapsed": done["elapsed"]}
+            if reply_to:
+                rec["reply_to"] = reply_to
             if len(done.get("said") or []) > 1 or done.get("said") and done["said"][0][0] < len(done["steps"]):
                 rec["said"] = done["said"]       # 中间说过的话（#203）；只有最后那句回答就不用记
             if done.get("fork"):
@@ -1872,6 +1874,7 @@ class Platform:
                 text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
                        files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q),
+                       reply_in_group=bool(call and logged),
                        speaker={"fence": people.fence_for(self, cid, who or people.OWNER)} if crowd else None)
         await b.on_message(inc)
 
@@ -2750,6 +2753,7 @@ class Platform:
         return {"id": cid, "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
                 "agent_name": a["name"] if a else None, "temp": bool(not m.get("agent")),
                 "dir": m.get("cwd") or (a.get("dir") if a else t.get("dir")), "busy": bool(m.get("busy")),
+                **({"member_hidden": True} if m.get("mention_of") and not _listed_member(self, cid, m, summ) else {}),
                 "mention_of": m.get("mention_of"), "side_of": m.get("side_of"), "side_at": bool(m.get("side_at")), "group": self._group_of(m),
                 "split_from": {"id": m["split_from"], "title": (self.chats().get(m["split_from"]) or {}).get("title") or "群聊"}
                 if m.get("split_from") else None,
@@ -3001,7 +3005,8 @@ class Platform:
     def _chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
         """/api/chats：「对话」列表里 before 之后（更早）的一页、已归档的一页、按标题和摘要搜；全部群聊；
         app：这个应用开过的对话（临时对话和 Agent 的都算，#616 应用里的「历史」）。{rows, next}，next 是下一页从哪开始。"""
-        tops = self._tops(share.chat_filter(self, acct))
+        ok = share.chat_filter(self, acct)
+        tops = self._tops(ok)
         if app:
             aid = _app_of({"id": app, "name": app})
             aid = aid and aid["id"]
@@ -3021,6 +3026,19 @@ class Platform:
         if q:
             words = q.lower().split()
             hit = [t for t in tops if all(w in self._text(t) for w in words)]
+            # 只在搜索时补成员子会话，不混进分页和任务计数。沿用对话可见范围。
+            chats, settings = self.chats(), self.ViewSettings()
+            for cid, m in chats.items():
+                aid, of = m.get("agent"), m.get("mention_of")
+                if not of or not aid or m.get("side_at") or not ok(cid, aid):
+                    continue
+                info = settings.agent(aid) or {}
+                fields = [m.get("title"), m.get("brief"), (chats.get(of) or {}).get("title"), info.get("name"),
+                          board_mod.summary(self.channel.logs, cid).get("last_user")]
+                haystack = " ".join(filter(None, fields)).lower()
+                if all(w in haystack for w in words):
+                    hit.append((m.get("last_active") or "", cid, m, None))
+            hit.sort(key=lambda t: (t[0], t[1]), reverse=True)
             return {"rows": [self._row(t) for t in hit[:CHAT_PAGE]], "next": None}
         at = _uncursor(before) if before else None
         sel = [t for t in tops if self._archived(t) == bool(archived) and (at is None or (t[0], t[1]) < at)]
@@ -4769,17 +4787,18 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
     who = people.me(acct)
     crowd = cid in people.visible_map(pf)
     person = pf.call(people.label, pf, cid, who) if crowd else None
-    main = m.get("agent") in to and crowd     # 多人群聊（#419）：同时 @ 了这个对话的 Agent，它也接着回答
-    others = [a for a in to if a != m.get("agent")]
-    if m.get("agent") in to and not others:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
-        return send(pf, cid, text, files, acct=acct, call=main, at=at)
+    from . import groups
+    owner = m.get("agent") or (groups.MAIN if "temp" in m else None)
+    main = bool(owner and owner in to)
+    others = [a for a in to if a != owner]
+    if main and not others:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
+        return send(pf, cid, text, files, acct=acct, call=crowd, at=at)
     quiet = crowd and not main and pf.call(people.quiet, pf, cid)    # 主 Agent 没被 @：下次轮到它时带上这句
-    out = dict(pf.run(pf.mentions.send(cid, (text or "").strip(), others if crowd else to, files, person=person, quiet=quiet)),
+    out = dict(pf.run(pf.mentions.send(cid, (text or "").strip(), others, files, person=person,
+                                      quiet=quiet, call_main=main)),
                chat=cid)
     if crowd:
         pf.call(people.ping, pf, cid, at)
-    if main and out.get("id"):
-        pf.bg(pf.send(cid, (text or "").strip(), files, who=who, call=True, logged=out["id"]))
     return out
 
 
@@ -4832,9 +4851,15 @@ def agent_view(pf, aid, detail=False, activity=None, *, settings=None):
     return view
 
 
+def _listed_member(pf, cid, m, summ=None):
+    if summ is None:
+        summ = board_mod.summary(pf.channel.logs, cid)
+    return m.get("side_at") or summ.get("ever_direct")
+
+
 def _agent_chats(pf, aid):
     """Agent 页左边列表里它的网页对话。它当群主的群聊就是它自己的对话；只是成员的（含别的电脑上的群、侧边对话里被 @ 的）
-    列它在里面的子对话（#409，取代 #359 的列群聊本身），标题用群名（自己改过名的用自己的），带 member。"""
+    单聊过才列它在里面的子对话，标题用群名（自己改过名的用自己的），带 member。"""
     rows, chats = [], pf.chats()
     for cid, c in chats.items():
         if c.get("agent") != aid:
@@ -4843,6 +4868,8 @@ def _agent_chats(pf, aid):
                 rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面
             continue
         if pf._blank_app(("", cid, c, None)) or c.get("bg_task"):
+            continue
+        if c.get("mention_of") and not _listed_member(pf, cid, c):
             continue
         v = pf.chat_view(cid)
         if c.get("mention_of"):               # 子对话自己改过名的用自己的名字（#409 第二轮），没改过的用群名
@@ -4862,7 +4889,8 @@ def agent_recent(pf, aid, acct=None, n=5, at=None):
         if m.get("archived") or not ok(cid, m.get("agent")):
             continue
         if m.get("agent") == aid and m.get("mention_of"):
-            picks.append((m.get("last_active") or "", cid, m["mention_of"]))
+            if m["mention_of"] == at or _listed_member(pf, cid, m):
+                picks.append((m.get("last_active") or "", cid, m["mention_of"]))
         elif board_mod.top_level(m, cid) and m.get("agent") == aid:
             picks.append((m.get("last_active") or "", cid, None))
     ext = [r for r in pf.external_chats(aid) if ok(r["id"], aid) and not r.get("archived")]

@@ -75,7 +75,8 @@ async def send(pf, body, account=None):
             "agent", "account", "people", "members", "mention_of", "side_of", "helper", "company", "staff", "pocket", "schedule", "app")):
         raise ValueError("多模型对话只在普通临时对话中使用。")
     targets = body.get("targets")
-    if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS:
+    call_main = bool(body.get("call")) and not append
+    if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS - call_main:
         raise ValueError(f"每次请选择 1–{MAX_TARGETS} 位回答者。")
     log, chats, mentions = pf.channel.logs, pf.chats(), pf.mentions
     now = registry.now()
@@ -133,7 +134,7 @@ async def send(pf, body, account=None):
             raise ValueError("同一个回答者不用选两次。")
         keys.add(_key(t))
         jobs.append((t, sub, seed))
-    if not append and len(jobs) == 1 and not targets[0].get("sub") and not body.get("temporary"):
+    if not append and len(jobs) == 1 and not call_main and not targets[0].get("sub") and not body.get("temporary"):
         raise ValueError("请至少选两位，或使用普通对话。")
     if re.match(r"^/worktree(?:\s|$)", text):
         raise ValueError("请给项目中的已有 Agent 使用 /worktree。")
@@ -143,12 +144,14 @@ async def send(pf, body, account=None):
         chats[cid]["title"] = title_text(text)[:30] or "多模型对话"
     pf.store.write(chats)
     if not append:
-        user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": files, "multi": True})
+        user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": files, "multi": True,
+                                **({"call": True} if call_main else {})})
         pf.channel._emit(cid, user)
+    names = [v.get("name") or v.get("model") or v["base"] for v, _, _ in jobs]
     for i, (t, sub, seed) in enumerate(jobs):
         who = t.get("agent") or sub[len(f"m-{cid}-"):]
         rid = f"{mid}:{who}"
-        others = [v.get("name") or v.get("model") or v["base"] for v, other, _ in jobs if other != sub]
+        others = (["当前对话的助手"] if call_main else []) + names[:i] + names[i + 1:]
         also = "（本题也交给了" + "、".join(others) + "，各自独立回答。）" if others else ""
         before = "" if append or seed else mentions.shared(cid, chats[sub].get("seen_upto", 0), sub, rows=history)
         prompt = (before + also + "【独立回答】链接、视频或附件无法读取时，说明实际读到了什么。"
@@ -163,4 +166,6 @@ async def send(pf, body, account=None):
         task = asyncio.create_task(mentions._run(cid, rid, sub, prompt, user["at"], text, files=files))
         pf.background.add(task)
         task.add_done_callback(pf.background.discard)
+    if call_main:
+        mentions.call_main(cid, mid, text, raw_files, names)
     return {"id": mid, "chats": [sub for _, sub, _ in jobs]}

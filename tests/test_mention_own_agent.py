@@ -11,7 +11,7 @@ class MentionOwnAgentTests(unittest.TestCase):
         calls = []
         pf = SimpleNamespace(meta=lambda cid: {"agent": "aib"}, call=lambda f, *a, **k: f(*a, **k),
                              run=lambda coro: calls.append(("mention", coro)) or {"id": "r1"},
-                             mentions=SimpleNamespace(send=lambda cid, text, to, files, **k: ("send", to)))
+                             mentions=SimpleNamespace(send=lambda cid, text, to, files, **k: ("send", to, k["call_main"])))
         with mock.patch.object(platform, "check_message"), \
              mock.patch.object(platform, "diary_of", return_value=None), \
              mock.patch.object(platform, "todo_of", return_value=None), \
@@ -27,9 +27,11 @@ class MentionOwnAgentTests(unittest.TestCase):
         self.assertEqual(calls[0][0], "send")
         self.assertFalse(calls[0][1]["call"])
 
-    def test_other_agents_still_mentioned(self):
+    def test_call_main_alongside_members(self):
         out, calls = self._run(["aib", "cai"])
-        self.assertEqual(calls[0], ("mention", ("send", ["aib", "cai"])))
+        self.assertEqual(calls[0], ("mention", ("send", ["cai"], True)))
+        _, calls = self._run(["cai"])
+        self.assertEqual(calls[0], ("mention", ("send", ["cai"], False)))
 
 
 if __name__ == "__main__":

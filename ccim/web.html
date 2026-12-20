@@ -1264,7 +1264,7 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .at{display:inline-flex;align-items:center;gap:3px;color:var(--qing);background:var(--qing-soft);border-radius:6px;padding:0 6px;font-size:13px;white-space:nowrap}
 .at button{color:var(--qing);font-size:11px;opacity:.7}
 .at.to,.at.av{gap:5px;padding:2px 6px 2px 3px;vertical-align:middle}
-.at .seal{width:18px;height:18px;border-radius:5px;font-size:8px;padding:1px}
+.at :is(.seal,.chaticon){width:18px;height:18px;border-radius:5px;font-size:8px;padding:1px}
 .bubble .at{background:#fff}
 .meta-r{display:flex;gap:8px;justify-content:flex-end;align-items:center;font-size:12px;color:var(--faint);margin-top:4px}
 .quote{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--muted);border-left:3px solid var(--line-strong);padding:4px 10px;margin-bottom:6px;background:var(--paper);border-radius:0 8px 8px 0}
@@ -1364,6 +1364,8 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-col .blogo{width:18px;height:18px}
 .mm-col{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .mm-group>.mm-col{border:1px solid var(--line);border-radius:16px;padding:16px}
+.mg-view+.compare .from-row{flex-wrap:wrap}
+.mg-view+.compare .from-row .btag:has(.blogo){font-size:0;gap:0}
 .mm-col .from-row{flex-wrap:wrap;margin:0 0 10px}
 .mm-acts{margin-top:auto;padding-top:14px;gap:15px;flex-wrap:wrap}
 .mm-acts .msg-acts{margin:0;flex-wrap:wrap}
@@ -2924,6 +2926,8 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .pop button,.pop a{border-radius:10px}
 .pop button:hover,.pop a:hover,.pop.slash button.on{background:#F4F2EE}
 html.ws-dark .pop.slash button:is(.on,:hover){background:var(--sunk)}
+html.ws-dark .pop.at-menu button:is(:hover,:has(>.ck)){background:var(--sunk)}
+html.ws-dark .pop.at-menu button .ck{background-color:var(--line-strong)}
 /* 下拉菜单的选项（#612）：字号、字重和全站一致，选项名 14 粗、说明 12.5 灰；当前项浅灰底 + 黑色圆底勾 */
 .pop button,.pop a{padding:9px 12px;font-size:14px;color:var(--ink);gap:10px;font-weight:650}   /* 只有一行字的菜单项和带说明的标题同一字重（#656，#665 的加粗也并到这里） */
 .pop.slash .src{font-weight:500}
@@ -2999,7 +3003,7 @@ html.ws-dark .pop.slash button:is(.on,:hover){background:var(--sunk)}
 .box:focus-within{background:#F4F2EE;border-color:transparent;box-shadow:0 0 0 1.5px #E2DED6}
 .box .rcpt{padding:12px 16px 0}
 .box :is(.rcpt,.at-editor) .at{background:#fff;color:var(--ink);border-radius:999px;padding:2px 9px 2px 3px;font-weight:700;box-shadow:0 1px 0 #E3DFD7}
-.box :is(.rcpt,.at-editor) .at .seal{border-radius:50%;width:22px;height:22px}
+.box :is(.rcpt,.at-editor) .at :is(.seal,.chaticon){border-radius:50%;width:22px;height:22px}
 .box textarea{padding:14px 18px 6px;font-size:15px}
 .box textarea#input{min-height:100px}
 #quotes:not(:empty)~.ta-wrap textarea#input{min-height:52px}   /* 有引用时引用区已经占了高度，输入区回到两行 */
@@ -5735,6 +5739,10 @@ function onEvent(ev){
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
         if (ev.type === "answer" || ev.type === "user") detail.ending = null;
+        if (detail.member_hidden && detail.agent && ev.type==="user" && !rec.from_chat && !rec.by && !rec.sched && !rec.feed_run){
+          detail.member_hidden=false;
+          fetchAgentSide(detail.agent,true);
+        }
         if (ev.type === "mention" && rec.state && rec.state !== "queued" && detail.sub_progress) {   // 成员这一轮的回答到了：留着的进度清掉
           const m = detail.log.find(r => r.type === "mention" && r.id === ev.id);
           if (m && m.chat) delete detail.sub_progress[m.chat];
@@ -6096,6 +6104,10 @@ const isToday = ts => { if (!ts) return false; const d = new Date(ts.replace(" "
 function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层，再往下的排在同一层
   if (bgRun(c)) c = {...c, attention: null};   // 后台任务还在跑：先回的那句不算新回答，跑完答出来再提醒（#666）
   const a = c.agent ? agentOf(c.agent) : null;
+  if (!inAgent && c.mention_of && c.group) {
+    const name=c.agent_name || "群成员";
+    c = {...c, title:c.title===c.group.title ? name : name+" · "+c.title};
+  }
   const today = isToday(c.last_active) ? "today" : "";     // 今天聊过的：标题实一些，时间用主色（#52）
   if (inAgent) {                            // Agent 页里：不要印章，链接留在 Agent 页
     const href = `#/agents/${encodeURIComponent(inAgent)}/${encodeURIComponent(c.id)}`;
@@ -6107,7 +6119,8 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
   }
   // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
   const by = !a && !working(c) && c.last_by ? agentOf(c.last_by) : null;
-  const sub = c.stall ? `<span class="wtext stuck">${stallText(c.stall)}</span>`
+  const sub = c.mention_of && c.group ? `<span>来自「${esc(c.group.title)}」</span>`
+    : c.stall ? `<span class="wtext stuck">${stallText(c.stall)}</span>`
     : working(c) ? `<span class="wtext">${esc(crewIds(c).length ? crewText(c) : "在干活")}</span>`
     : (c.bg || []).length ? `<span class="wtext">后台 ${c.bg.length} 个任务在跑</span>`
     : c.limit ? `<span class="working">${esc(c.limit.text)}</span>` : `<span>${esc(c.brief || c.agent_name || "临时对话")}</span>`;
@@ -6121,7 +6134,7 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
 }
 const joinedOf = c => c.people_role === "in" || c.people_role === "invited";
 function renderChatList(){
-  const rows = chatFilter ? searchRows().filter(c => !c.agent || joinedOf(c))     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
+  const rows = chatFilter ? searchRows().filter(c => !c.agent || joinedOf(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
     : allChats().filter(c => (!c.agent || joinedOf(c)) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）
   $("#list").innerHTML = `
     <div class="list-head"><h1>对话</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/chats/new" style="text-decoration:none">${ICON.plus}新对话</a></div>
@@ -6180,14 +6193,14 @@ async function openChat(id){
     document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === "agents"));
     if (agentSide && agentSide.id === detail.agent && !agentSide.chats.some(c => c.id === id)) {   // 刚分叉、刚开的：先插进列表，再整份重取
       const row = chatById(id);
-      if (row) agentSide.chats.unshift(row);
+      if (row && !detail.member_hidden) agentSide.chats.unshift(row);
       fetchAgentSide(detail.agent);
     }
     renderList();
   }
   else if (current.view === "agents" && current.sub === id && agentSide && agentSide.id === current.id && !agentSide.chats.some(c => c.id === id)) {
     const row = chatById(id);             // 刚分叉、刚开的（#504 直接跳到 Agent 页）：先插进列表，再整份重取
-    if (row && row.agent === current.id) { agentSide.chats.unshift(row); fetchAgentSide(current.id); }
+    if (row && !detail.member_hidden && row.agent === current.id) { agentSide.chats.unshift(row); fetchAgentSide(current.id); }
     renderList();   // 不在列表里的：有了对话详情才知道选中哪一行（#371）
   }   // 不在列表里的：有了对话详情才知道选中哪一行（#371）
   const rk = id + "|" + (current.view === "agents" ? current.id : "");   // 同一个群从不同 Agent 的列表打开，默认发给谁不一样（#359）
@@ -6394,6 +6407,15 @@ function userFiles(r){
       : `<span class="file">${ICON.file}${esc(f.name)}</span>`;
   }).join("")}</div>` : "";
 }
+function answerHtml(r,i,src,header=fromRow()){
+  return `${header}${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
+}
+function userRecipients(r){
+  const host = r.call && (r.to || r.multi) ? atChip(detail.agent || "__main__")+" " : "";
+  const others = r.to ? chipsOf(r.to)+" " : r.call && r.multi ?
+    mmRows(r.id).map(({t})=>atChip(t.agent || "",null,{target:t})+" ").join("") : "";
+  return host + others + peopleChips(r.at_people);
+}
 function recHtml(r, i, src = "log"){
   if (r.type === "user" && r.by){           // 对话里的助手自己 @ 的人；assistant：没选 Agent 的对话里的（#179）
     const a = r.by === "assistant" ? null : agentOf(r.by) || {name: "已删除的 Agent", base: "claude"};
@@ -6403,13 +6425,13 @@ function recHtml(r, i, src = "log"){
   if (r.type === "user" && PV() && !r.from_chat && !r.sched){   // 多人群聊（#419）：别人说的放左边、写上名字
     const w = r.person || PV().creator;
     if (w && w.id !== PV().me) return `<div class="msg"><div class="from-row">${personAv(w.name)}<b>${esc(w.name)}</b></div>
-      ${r.text || r.to || r.at_people ? `<div class="bubble">${r.to ? chipsOf(r.to) + " " : ""}${peopleChips(r.at_people)}${userText(r.text)}</div>` : ""}
+      ${r.text || r.to || r.at_people ? `<div class="bubble">${userRecipients(r)}${userText(r.text)}</div>` : ""}
       ${userFiles(r)}${timeActs(r)}</div>${r.to && src === "log" ? mentionGroup(r.id) : ""}`;
   }
   if (r.type === "user"){
     const from = r.from_chat && (chatById(r.from_chat) || (detail.group && detail.group.id === r.from_chat ? detail.group : null));
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
-    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.text || r.to || r.at_people ? `<div class="bubble">${r.to ? chipsOf(r.to) + " " : ""}${peopleChips(r.at_people)}${userText(r.text)}</div>` : ""}
+    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.text || r.to || r.at_people ? `<div class="bubble">${userRecipients(r)}${userText(r.text)}</div>` : ""}
       ${userFiles(r)}
       ${r.text ? msgActs(src, i, r) : timeActs(r)}</div></div>${src !== "log" ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
   }
@@ -6418,10 +6440,7 @@ function recHtml(r, i, src = "log"){
   if (r.type === "work") return r.desk ? deskCard(r) : workCard(r, "msg", ctxMachine || S.me);
   if (r.type === "choices") return choicesHtml(r, i);
   if (r.type === "secret") return secretHtml(r);
-  if (r.type === "answer"){
-    const stopped = r.state === "stopped";
-    return `<div class="msg">${fromRow()}${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (stopped ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}</div>`;
-  }
+  if (r.type === "answer") return `<div class="msg">${answerHtml(r,i,src)}</div>`;
   if (r.type === "card"){
     const live = r.buttons && r.buttons.length && (!r.color || r.color === "orange");   // 处理过的卡片：记录合并后按钮还在，看颜色
     if (!live) return `<div class="msg"><div class="card-done">${esc(r.title || r.note || "")}</div></div>`;
@@ -6519,18 +6538,21 @@ setInterval(() => { for (const el of document.querySelectorAll("[data-bg]")) el.
 function threadOrder(log, from){
   if (EMBED_DESK) return deskOrder(log, from);
   const order = []; let at = 0;
-  const originals = new Set(), visible = new Set();
+  const originals = new Set(), visible = new Set(), grouped = new Set();
   for (let i=from; i<log.length; i++){
     const r = log[i];
     if (r.type==="user" && r.id) visible.add(r.id);
     if (r.multi && r.original && visible.has(r.msg)) originals.add(r.original.at);
+    if (r.type==="mention" && !r.report) grouped.add(mentionUnder(r, log));
   }
   for (let i = from; i < log.length; i++){
     const r = log[i];
     if (r.type==="answer" && originals.has(r.at)) continue;
+    // 主回答在对应题目里一起画。分页没加载到问题或成员记录时仍显示原回答。
+    if (r.type==="answer" && r.reply_to && visible.has(r.reply_to) && grouped.delete(r.reply_to)) continue;
     // 助手自己在这一轮里 @ 的人（ask_agent）和它们的回答：排在这一轮的回答前面
     if (r.by && (r.type === "user" || r.type === "mention")) { order.push(i); at = order.length; }
-    else if (r.type === "user" && (r.multi || r.to && r.to.length) || r.type === "mention" || r.type === "work") order.push(i);   // 成员新开对话去做的卡片（#359）跟着它的回答排
+    else if (r.type === "user" && !r.call && (r.multi || r.to && r.to.length) || r.type === "mention" || r.type === "work") order.push(i);   // 成员新开对话去做的卡片（#359）跟着它的回答排
     else if (r.sub || r.type === "diary" || r.type === "todo") order.push(i);   // 被 @ 的 Agent 发的文件、用户记的日记和待办：按时间放在原位（#380）
     else if (r.type === "user" || r.type === "report") { order.push(i); at = order.length; }   // 交回的结果（#586）后面跟着处理它的回答
     else order.splice(at++, 0, i);
@@ -6725,7 +6747,7 @@ async function toSplit(r, src){          // 在群成员的子对话里开口：
 const PV = () => (detail && detail.people_view) || null;
 const notCreator = () => !!detail && (detail.people_role === "in" || detail.people_role === "invited");
 const humansIn = p => p ? [p.creator, ...(p.people || []).filter(x => x.state === "in")] : [];
-let chatPeople = [], chatCall = false;   // 输入框里 @ 了群里哪些人、@ 了这个对话本来的 Agent（多人群里它要 @ 才回答）
+let chatPeople = [];   // 输入框里 @ 了群里哪些人
 function personAv(name){
   return `<span class="seal sm one" style="--c:#8A8F87" aria-hidden="true"><span>${esc([...(name || "?")][0])}</span></span>`;
 }
@@ -7151,21 +7173,23 @@ async function sendChat(){
   if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
   quotes.list = []; drawQuotes();
-  const selected=detail.readonly ? [] : atInline(), recipients=selected.length ? selected : chatRcpt;
+  const selected=detail.readonly ? [] : atInline(), mainId=detail.agent || "__main__";
+  const onlyMain=selected.length===1 && selected[0]===mainId;
+  const recipients=onlyMain ? [] : selected.length ? selected : chatRcpt;
   if (recipients.length && chatRefs.length) { back(); return toast("引用的对话只能交给它自己，@ 别人时先去掉引用"); }
   if (recipients.length && !detail.readonly){       // @ 了其他 Agent：交给它们答
-    const to = chatCall && detail.agent ? [detail.agent, ...recipients] : recipients, src = detail, at = chatPeople, kept=pendingFiles;
-    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = []; chatPeople = []; chatCall = false; drawPending(); drawChatRcpt(); drawComposerState();
+    const to = recipients, src = detail, at = chatPeople, kept=pendingFiles;
+    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = []; chatPeople = []; drawPending(); drawChatRcpt(); drawComposerState();
     try {
       const r = await act(() => api("/api/chat/mention", {id: src.id, text: v, files, to, ...(at.length ? {at} : {})}));
       if (detail?.id!==src.id) return;
       if (!atInline().length) {
-        chatRcpt=to.length===1 && to[0]!==src.agent ? to.slice() : [];
+        chatRcpt=to.length===1 && to[0]!==mainId ? to.slice() : [];
         drawChatRcpt();
       }
       if (r.queued) toast(`「${r.machine}」现在离线，上线后自动发出`);
       else if (await toSplit(r, src)) {}
-      else if (detail.agent && to.some(a => !(detail.members || []).includes(a))) { toast("已拉进群聊"); reloadChat(); }
+      else if (detail.agent && to.some(a => a!==mainId && !(detail.members || []).includes(a))) { toast("已拉进群聊"); reloadChat(); }
     }
     catch { if (detail?.id===src.id) { back(); chatRcpt=selected.length?[]:to; pendingFiles=kept; saveFiles(); drawPending(); drawChatRcpt(); } }
     return;
@@ -7196,7 +7220,7 @@ async function sendChat(){
     } finally { starting = false; }
     return;
   }
-  const refs = chatRefs, at = chatPeople, call = chatCall; chatRefs = []; chatPeople = []; chatCall = false; drawChatRcpt();
+  const refs = chatRefs, at = chatPeople, call = onlyMain; chatRefs = []; chatPeople = []; drawChatRcpt();
   const quiet = ((PV() || {}).quiet || detail.company) && !call;   // 多人群聊里没 @ Agent（#419）、公司大群里没 @ 人（#454）：只记下，Agent 不回答
   const mine = {type: "user", text: v, files: files.map(f => ({name: f.name, url: f.url})), refs, sending: true, at: Date.now() / 1000,
                 ...(PV() ? {person: {id: PV().me}} : {}), ...(at.length ? {at_people: at} : {})};
@@ -7209,7 +7233,7 @@ async function sendChat(){
   const wsFile = wsCtxFile(), ctx = chatCtx || (wsFile ? {ws_file: wsFile} : null);
   chatCtx = null;
   try { r = await act(() => api("/api/chat/send", {id: src.id, text: v, files, refs: refs.map(x => x.id), ...(at.length ? {at} : {}), ...(call ? {call: true} : {}), ...(ctx ? {ctx} : {})})); }
-  catch { detail.log = detail.log.filter(x => x !== mine); detail.busy = false; detail.progress = null; back(); chatRefs = refs; chatPeople = at; chatCall = call; drawChatRcpt(); drawThread(); drawComposerState(); return; }
+  catch { detail.log = detail.log.filter(x => x !== mine); detail.busy = false; detail.progress = null; back(); chatRefs = refs; chatPeople = at; drawChatRcpt(); drawThread(); drawComposerState(); return; }
   if (r.queued) {                         // 那台电脑离线：先存着，上线后发出
     detail.busy = false; detail.progress = null; drawThread(); drawComposerState();
     toast(`「${r.machine}」现在离线，上线后自动发出`);
@@ -7625,8 +7649,6 @@ function drawChatRcpt(){
   el.innerHTML = mmRecipients() || chatRcpt.map(r => r === to
       ? `<span class="at to">发给${seal(agentOf(r), "sm", false)}${esc(agentOf(r).name)}<button aria-label="去掉" onclick="atDrop(${q(r)})">${ICON.x}</button></span>`
       : atChip(r, `atDrop(${q(r)})`)).join("")
-    + (chatCall ? (() => { const a = detail && detail.agent ? agentOf(detail.agent) : null;
-        return `<span class="at av">${a ? seal(a, "sm", false) : ""}${esc(a ? a.name : BASE[(detail || {}).base || "claude"])}<button aria-label="去掉" onclick="chatCall=false;drawChatRcpt()">${ICON.x}</button></span>`; })() : "")
     + chatPeople.map(h => `<span class="at av">${personAv(personName(h))}${esc(personName(h))}<button aria-label="去掉" onclick="chatPeople=chatPeople.filter(x=>x!==${q(h)});drawChatRcpt()">${ICON.x}</button></span>`).join("")
     + chatRefs.map(r => `<span class="at">#${esc(r.title)}<button aria-label="去掉" onclick="chatRefs=chatRefs.filter(x=>x.id!==${q(r.id)});drawChatRcpt()">${ICON.x}</button></span>`).join("");
   if (detail && current.id !== "new") drawComposerState();   // 输入框里的提示跟着默认发给谁变
@@ -7860,7 +7882,7 @@ function insertAt(items){
   const i=$("#input"); setupAt(i); syncAt(i);
   const end=i.selectionEnd, caret=i.selectionStart;
   const start=caret-(/[@＠]$/.test(i.value.slice(0,caret))?1:0);
-  let txt=start && !/\s/.test(i.value[start-1])?" ":"";
+  let txt=items.length && start && !/\s/.test(i.value[start-1])?" ":"";
   const more=[];
   for(const a of items){
     const label="@"+a.name;
@@ -7868,7 +7890,7 @@ function insertAt(items){
     txt+=label+" ";
   }
   editAtRange(i,start,end,txt,more);
-  chatRcpt=[]; chatCall=false; mmChoices.set(mmKey(),[]);
+  chatRcpt=[]; mmChoices.set(mmKey(),[]);
   if (!detail) draftText=i.value;
   saveDraft(); drawChatRcpt(); atFocus(i);
 }
@@ -7887,6 +7909,10 @@ function atBody(i){
 function atRestore(i,tags){
   i.atValue=i.value; i.atTags=tags; saveDraft(); paintAt(i);
 }
+function mainRecipient(){
+  const c=detail || draft;
+  return c.agent ? agentOf(c.agent) || {id:c.agent,name:c.agent_name || "群主",base:c.base} : {id:"__main__", name:c.model ? modelName(c.model) : BASE[c.base || "claude"], base:c.base};
+}
 function chatAt(e){
   const own = detail && detail.agent, here = (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
   const ms = (detail && detail.members) || [], pv = PV();
@@ -7895,26 +7921,27 @@ function chatAt(e){
   const folks = crowded ? humansIn(pv).filter(h => h.id !== pv.me) : [];
   const list = atList(), inl = atInline();
   const temps = mmAllowed() ? tempAgents() : [];
-  if (!list.length && !crowded && !temps.length) return toast(mmAllowed() ? `还没有 Agent，可以用 ${TEMP_CMD} 创建` : "还没有建好的 Agent，先去 Agent 页建一个");
-  const mainA = own ? agentOf(own) : null, mainName = mainA ? mainA.name : BASE[(detail && detail.base) || "claude"];   // 新对话页还没有 detail
-  const callMain = crowded ? `<button data-main="1">${mainA ? seal(mainA, "sm", false) : iconOf(detail, null, "sm")}<span><div>${esc(mainName)}</div></span>${chatCall ? `<span class="ck">✓</span>` : ""}</button>` : "";
-  const inCo = !!(detail && detail.company && opc());   // 公司大群（#470）：@ 的是员工，写岗位
-  const all = group && list.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${list.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
+  const inCo = !!(detail && detail.company && opc());
+  const host = (group && !inCo || mmAllowed()) ? mainRecipient() : null;
+  if (!list.length && !host && !temps.length) return toast("还没有建好的 Agent，先去 Agent 页建一个");
+  const members = host ? [host,...list] : list;
+  const hostRow = host ? `<button data-m="${esc(host.id)}">${own ? seal(host,"sm",false) : chatIcon(detail, "sm")}<span><div>${esc(host.name)}</div><div class="desc">${baseName(host.base || "claude")}，${own ? "群主" : "当前对话"}</div></span>${inl.includes(host.id) ? '<span class="ck">✓</span>' : ""}</button>` : "";
+  const all = group && members.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${members.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
-  const pp = pop(e, tempMenu(temps) + humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
-    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
+  const pp = pop(e, humans + (members.length ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + hostRow + tempMenu(temps) + list.map(a =>
+    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") + all);
+  pp.classList.add("at-menu");
   const dropAt = () => { const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; } };
-  pp.querySelectorAll("[data-main]").forEach(b => b.onclick = () => { chatCall = !chatCall; dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
   pp.querySelectorAll("[data-h]").forEach(b => b.onclick = () => {
     const h = b.dataset.h;
     chatPeople = chatPeople.includes(h) ? chatPeople.filter(x => x !== h) : [...chatPeople, h];
     dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus();
   });
-  pp.querySelectorAll("[data-all]").forEach(b => b.onclick=()=>insertAt(list.filter(a=>!inl.includes(a.id))));
+  pp.querySelectorAll("[data-all]").forEach(b => b.onclick=()=>insertAt(members.filter(a=>!inl.includes(a.id))));
   pp.querySelectorAll("[data-m]").forEach(b => b.onclick=()=>{
-    const a=list.find(a=>a.id===b.dataset.m);
-    if (a) insertAt([a]);
+    const a=members.find(a=>a.id===b.dataset.m);
+    if (a) insertAt(inl.includes(a.id) ? [] : [a]);
   });
 }
 function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 / 命令列表一样从输入框左边展开（#163）
@@ -8230,7 +8257,7 @@ function mmCurrent(){
   if (!mmAllowed()) return [];
   if (mmChoices.has(mmKey())) return mmChoices.get(mmKey());
   const last = detail?.log?.findLast(r => r.type === "user" && !r.by && !r.sched);
-  const lastTargets=last?.multi ? mmRows(last.id).map(x => x.t) : [];
+  const lastTargets=last?.multi && !last.call ? mmRows(last.id).map(x => x.t) : [];
   return lastTargets.length===1 ? lastTargets : [];
 }
 function mmSet(list){
@@ -8240,7 +8267,9 @@ function mmSet(list){
 }
 function mmFollow(mid, sub){
   const rows = mmRows(mid);
-  insertAt(rows.filter(x => !sub || x.t.sub===sub).map(x=>tempItem(x.t)));
+  const items=rows.filter(x => !sub || x.t.sub===sub).map(x=>tempItem(x.t));
+  if (!sub && detail.log.some(r=>r.id===mid && r.call)) items.unshift(mainRecipient());
+  insertAt(items);
 }
 function mmRecipients(){
   const sel = mmCurrent();
@@ -8259,21 +8288,22 @@ function mmModel(base){
   return (info.global || S.global)[base === "claude" ? "model" : "codex_model"] || ((info.defaults || S.defaults)[base] || [])[0] || "";
 }
 async function mmSend(text,files){
-  const inline=inlineTargets(), key=mmKey(), machine=mmMachine(), targets=inline.length?inline:mmCurrent(), src=detail;
+  const inline=inlineTargets(), key=mmKey(), machine=mmMachine(), picked=inline.length?inline:mmCurrent(), src=detail;
+  const targets=picked.filter(t=>t.agent!=="__main__"), call=targets.length!==picked.length;
   if (mmPending.has(key)) return;
   if (targets.some(t=>t.agent && (agentOf(t.agent)?.machine||S.me)!==machine)) return toast("临时 Agent 只能和同一台电脑上的 Agent 一起提问");
   if (!mmAllowed()) return toast("临时 Agent 仅在本机的临时对话可用");
-  if (targets.length>6) return toast("同一题最多 6 位");
+  if (picked.length>6) return toast("同一题最多 6 位");
   if (/^\/worktree(?:\s|$)/.test(text)) return toast("请给项目中的已有 Agent 使用 /worktree");
   if (chatRefs.length || (src ? src.kbs : draft.base==="claude" && draft.kbs)?.length) return toast("多模型只带问题和附件，请先取下知识库或引用的对话");
   mmPending.add(key);
   const input = $("#input").value;
   try {
     const id = src?.id || (await act(() => api("/api/chat/new",{temp:{base:draft.base,model:draft.model,effort:draft.effort}},machine))).id;
-    const res = await act(() => api("/api/chat/multi",{id,text,files,targets,temporary:true},machine));
+    const res = await act(() => api("/api/chat/multi",{id,text,files,targets,call,temporary:true},machine));
     if (mmKey() !== key) return;
     const next = targets.map((t,i) => ({...t,sub:res.chats[i]}));
-    mmChoices.set(id,next.length===1?next:[]);
+    mmChoices.set(id,!call && next.length===1?next:[]);
     if ($("#input").value === input){
       $("#input").value = ""; pendingFiles = []; saveFiles(); drawPending();
       if (!src) { draftText = ""; localStorage.removeItem(DRAFT+"new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input")); }
@@ -8288,6 +8318,15 @@ async function mmSend(text,files){
     }
   } finally { mmPending.delete(key); }
 }
+function includeMain(answers, mid, follow){
+  const i=detail.log.findIndex(r=>r.type==="answer" && r.reply_to===mid);
+  if (i<0) return;
+  const r=detail.log[i], a=mainRecipient();
+  const avatar=detail.agent ? avHov(a,seal(a,"sm",false)) : baseLogo(detail.base);
+  const header=`<div class="from-row">${avatar}<b>${esc(a.name)}</b>${detail.agent ? baseTag(detail.base,ctxMachine,false) : ""}${stateLabel(r)}</div>`;
+  const button=follow ? `<div class="mm-acts"><button class="btn sm" onclick="insertAt([mainRecipient()])">单独追问</button></div>` : "";
+  answers.unshift(`<i class="anc" id="rec-${i}"></i>${chapPill(r,i)}${answerHtml(r,i,"log",header)}${button}`);
+}
 function mmGroup(mid){
   const rows = mmRows(mid);
   if (!rows.length) return "";
@@ -8298,28 +8337,34 @@ function mmGroup(mid){
     return `<section class="mm-col">
       <div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))}
-      <div class="mm-acts">${control}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div>
+      <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div>
     </section>`;
   });
-  const foot = mmAllowed() && rows.length>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${rows.length}</button></div>` : "";
+  includeMain(answers, mid, mmAllowed());
+  const count = rows.length + Number(detail.log.some(r=>r.id===mid && r.call));
+  const foot = mmAllowed() && count>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${count}</button></div>` : "";
   return answerGroup(mid, answers, foot, true);
 }
+// 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
+function mentionUnder(r, log){
+  return (r.joined || []).filter(x => log.some(u => u.type === "user" && u.id === x)).pop() || r.msg;
+}
 function mentionGroup(mid){
-  // 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
-  const under = r => (r.joined || []).filter(x => detail.log.some(u => u.type === "user" && u.id === x)).pop() || r.msg;
-  const rs = detail.log.map((r, i) => [r, i]).filter(([r]) => r.type === "mention" && !r.report && under(r) === mid);
+  const rs = detail.log.map((r, i) => [r, i]).filter(([r]) => r.type === "mention" && !r.report && mentionUnder(r, detail.log) === mid);
   if (!rs.length) return "";
-  const follow = rs.length>1 && !EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
+  const ids = rs.map(([r])=>r.agent);
+  if (detail.log.some(r=>r.id===mid && r.call)) ids.unshift(detail.agent || "__main__");
+  const follow = ids.length>1 && !EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
   const answers = rs.map(([r,i]) => mentionOne(r,i) + (follow ?
     `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">单独追问</button></div>` : ""));
-  const ids = follow ? rs.map(([r])=>q(r.agent)).join(",") : "";
-  const foot = follow ? `<div class="mm-foot"><button onclick="insertAt([${ids}].map(agentOf).filter(Boolean))">再问这 ${rs.length} 位</button></div>` : "";
+  includeMain(answers, mid, follow);
+  const foot = follow ? `<div class="mm-foot"><button onclick="insertAt([${ids.map(id=>id==="__main__" ? "mainRecipient()" : `agentOf(${q(id)})`).join(",")}].filter(Boolean))">再问这 ${ids.length} 位</button></div>` : "";
   return answerGroup(mid, answers, foot);
 }
 function answerGroup(mid, answers, foot="", multi=false){
   const attrs = multi ? ` id="mm-${esc(mid)}" data-mid="${esc(mid)}"` : "";
   const cls = multi ? " mm-group" : "";
-  if (answers.length===1) return `<div class="msg${multi ? " wide" : ""}${cls}"${attrs}>${answers[0]}</div>`;
+  if (answers.length===1) return `<div class="msg${multi ? " wide" : ""}${cls}"${attrs}>${answers[0]}${foot}</div>`;
   // 几个人的回答（#331）：默认上下排，宽屏上可以切成并排对比，记住每组的选择；挂件、手机上一直上下排
   const side = !EMBED && !narrow() && sideBySide().includes(mid);
   const sw = EMBED || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,${q(mid)},false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,${q(mid)},true)">并排</button></span></div>`;
@@ -8982,7 +9027,7 @@ async function startTemp0(v, files){
   if (args !== null) return tempCard(args);
   if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
-  const selected=atInline(), to=selected.length ? selected : chatRcpt;
+  const selected=atInline(), to=selected.length===1 && selected[0]==="__main__" ? [] : selected.length ? selected : chatRcpt;
   if (isReview(v) && to.length > 1) return toast("复盘交给一个 Agent 就好");
   if (isReview(v) && to.length) return startReviewWith(to[0], v, files);   // 选了 Agent：就是和它的对话（#364）
   const m = draft.machine || S.me;
@@ -11513,7 +11558,7 @@ function renderAgentSide(){
   // 打开的对话不在列表里（#371，刚开的、项目里的）：先插在列表里
   const d = current.sub && !ids.has(current.sub) && detail && detail.id === current.sub ? detail : null;
   agentSide.on = current.sub;
-  if (d && !d.side_of) rows.unshift({...d, log: undefined});
+  if (d && !d.side_of && !d.member_hidden) rows.unshift({...d, log: undefined});
   const ch = (a.channels || []).map(c => c.kind === "weixin" ? "微信" : "飞书");
   $("#list").innerHTML = `
     <div class="list-head">${backLink()}<button class="fold" style="margin-left:auto" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button></div>
@@ -14055,12 +14100,13 @@ async function openProject(id, keepInput = true){
 function chipsOf(ids){ return ids.map(id => atChip(id)).join(" "); }
 // @ 某个 Agent 的标记：头像 + 名字（#361）；x 是去掉它的 onclick
 function atChip(id, x, inline){
-  const a = agentOf(id);
+  const main = id==="__main__";
+  const a = main ? mainRecipient() : agentOf(id);
   const del = x ? `<button aria-label="去掉" onclick="${x}">${ICON.x}</button>` : "";
   const temp=inline?.target && !inline.target.agent ? inline.target : null;
   if (!a && !temp) return `<span class="at">@${esc(id ? "已删除的 Agent" : "")}${del}</span>`;
   const name=esc(temp ? mmName(temp) : a.name);
-  return `<span class="at av">${temp ? mmAvatar(temp) : seal(a, "sm", false)}${inline ? `<span class="at-label">${name}</span>` : name}${del}</span>`;
+  return `<span class="at av">${main ? chatIcon(detail,"sm") : temp ? mmAvatar(temp) : seal(a, "sm", false)}${inline ? `<span class="at-label">${name}</span>` : name}${del}</span>`;
 }
 function liveOf(r){
   // 排队中的回答：它所在的对话正在干活、而且它是那个对话里最早没做完的一件，就是正在做的这件

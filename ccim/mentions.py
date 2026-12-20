@@ -69,7 +69,7 @@ class Mentions:
             return sub
         return self.sub(cid, aid)
 
-    async def workspaces(self, cid, members, root, force=False):
+    async def workspaces(self, cid, members, root, force=False, *, main=False):
         """同一 Git 目录并行工作时，从同一个已提交版本开副本。后续追问继续用原副本。"""
         from . import projects, share
         from .platform import Problem
@@ -78,12 +78,15 @@ class Mentions:
                 raise Problem("请在自己的项目里使用 /worktree。")
             return {}
         dirs = [root or (agents.get(a) or {}).get("dir") for a in members]
+        # 群主沿用原会话的目录，和它共用目录的成员仍需各自的副本。
         roots = [os.path.realpath(d) for d in dirs if d]
+        if main and root:
+            roots.append(os.path.realpath(root))
         if not roots or (not force and len(set(roots)) == len(roots)):
             if force:
                 raise Problem("请先选择 Git 项目目录。")
             return {}
-        if force and (len(set(roots)) != 1 or len(roots) != len(dirs)):
+        if force and (len(set(roots)) != 1 or not all(dirs)):
             raise Problem("请为 /worktree 选择同一个 Git 项目目录。")
         tid = "task-" + uuid.uuid4().hex[:10]
         result = {}
@@ -188,7 +191,7 @@ class Mentions:
             if (r.get("done_at") or r.get("at") or 0) <= since:
                 continue
             if kind == "user":
-                if (exclude and r.get("id") == exclude) or (main and not (r.get("to") or r.get("multi"))):
+                if (exclude and r.get("id") == exclude) or (main and (r.get("call") or not (r.get("to") or r.get("multi")))):
                     continue
                 if r.get("quiet") and main:
                     continue
@@ -244,7 +247,7 @@ class Mentions:
             self.pf.store.write(chats)
         return sub
 
-    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None):
+    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False):
         """在主循环里调。by：是对话里的助手自己 @ 的（ask_agent 工具），不是用户。
         depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。"""
         from . import groups
@@ -284,8 +287,8 @@ class Mentions:
             if not plain.strip() and not files:
                 raise Problem("请在 /worktree 后写下任务。")
         spaces = {}
-        if not (side or by or person) and (force or len(local) > 1):
-            spaces = await self.workspaces(cid, local, view.get("dir"), bool(force))
+        if not (side or by or person) and (force or len(local) + call_main > 1):
+            spaces = await self.workspaces(cid, local, view.get("dir"), bool(force), main=call_main)
             if spaces:
                 chats = self.pf.chats()
                 if cid not in chats:
@@ -305,6 +308,7 @@ class Mentions:
             ctx[aid] = self._context(cid, seen, aid) if side else self.shared(cid, seen, aid, rows=history)
         user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, "to": to,
                                 **({"by": by} if by else {}), **({"person": person} if person else {}),   # 多人群聊里谁说的（#419）
+                                **({"call": True} if call_main else {}),
                                 **({"quiet": True} if quiet else {}), **(mark or {})})   # mark：动态里 @ 的（#537）
         self.pf.channel._emit(cid, user)
         att = "".join(f"\n（附件：{f['key']}）" for f in files)
@@ -320,7 +324,7 @@ class Mentions:
         if cid in chats:                      # 各人看到哪了
             chats[cid]["ctx_upto"] = dict(_upto(chats[cid]), **{aid: user["at"] for aid in to})
             self.pf.store.write(chats)
-        if not (by or side or q or files or head) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
+        if not (by or side or q or files or head or call_main) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
             rid = await self._command(cid, to[0], mid, text, view.get("dir"), title, person)
             if rid:                           # 斜杠命令（#794）：按这个成员自己的对话执行，结果回到群里
                 return {"id": mid, "rids": [rid]}
@@ -329,6 +333,8 @@ class Mentions:
         for aid in to:
             sub = self._active(cid, aid)
             also = [self._agent_name(a) for a in to if a != aid]   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
+            if call_main:
+                also.insert(0, self._agent_name(m["agent"]) if m.get("agent") else "当前对话的助手")
             also = (f"（这条同时 @ 了{'、'.join(also)}：话里给各人分了工的，只做点到你的那份；没分工的，各自完整回答）"
                     if also else "")
             if also and not (side or by or person):
@@ -377,7 +383,15 @@ class Mentions:
             if by:
                 self.waiters[rid] = asyncio.get_running_loop().create_future()
                 self.asker[rid] = by
+        if call_main:
+            self.call_main(cid, mid, text if force else user["text"], files,
+                           [self._agent_name(a) for a in to], (person or {}).get("id"))
         return {"id": mid, "rids": rids}
+
+    def call_main(self, cid, mid, text, files, names, who=None):
+        # 复用主会话和同一条用户消息，成员各自的任务已提交，互不等待。
+        note = f"（这条同时 @ 了{'、'.join(names)}，有分工时只做自己的部分，没分工时各自独立回答。）"
+        self.pf.bg(self.pf.send(cid, text, files, who=who, call=True, logged=mid, hidden=note))
 
     async def _command(self, cid, aid, mid, text, cwd, title, person):
         """@ 一个成员发的是它认识的斜杠命令：在它的对话上执行，回复记成这条 @ 的回答；不认识的返回 None，照常交给它。"""

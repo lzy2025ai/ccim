@@ -44,6 +44,22 @@ assert.equal(atBody(i),"@同名 原文");
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
 
+    def test_main_reply_order_and_paging(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        code = (html[html.index("function threadOrder("):html.index("function followBottom(")]
+                + html[html.index("function mentionUnder("):html.index("function mentionGroup(")])
+        script = r"""
+const assert = require("node:assert/strict");
+const EMBED_DESK=false;
+const log=[{type:"user", id:"u", to:["member"], call:true},
+           {type:"mention", msg:"u"}, {type:"answer", reply_to:"u"}];
+assert.deepEqual(threadOrder(log,0).order,[0,1]);
+assert.ok(threadOrder(log,1).order.includes(2));
+assert.deepEqual(threadOrder([log[0],log[2]],0).order,[0,1]);
+assert.deepEqual(threadOrder([log[0],log[1],{type:"answer"}],0).order,[0,2,1]);
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
     def test_answer_layout(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
         code = html[html.index("function answerGroup("):html.index("async function stopMention(")]

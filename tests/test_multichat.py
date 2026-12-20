@@ -41,6 +41,47 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*self.pf.background)
         return out
 
+    async def test_owner_and_member_share_one_question(self):
+        for owner in ("editor", "__main__"):
+            with self.subTest(owner=owner):
+                agents.all_agents.return_value["editor"] = {"name": "编辑", **SONNET}
+                if owner == "editor":
+                    chats = self.pf.chats()
+                    chats[owner] = {"type": "p2p", "agent": owner, "members": ["writer"]}
+                    self.pf.store.write(chats)
+                cid = owner if owner == "editor" else "t"
+                bridge = self.pf._bridge(cid)
+                with patch.object(bridge.chat(cid, "p2p"), "submit", return_value=0) as main:
+                    out = await asyncio.to_thread(platform.mention, self.pf, cid, "各写一个标题", [owner, "writer", owner], [])
+                    await asyncio.gather(*self.pf.background)
+                    main.assert_called_once()
+                    prompt, reply_to, message_id = main.call_args.args
+                    self.assertEqual((reply_to, message_id), (out["id"], out["id"]))
+                    self.assertEqual(prompt.count("各写一个标题"), 1)
+                    self.assertNotIn("答案", prompt)
+                    self.assertIn("作者", prompt)
+                rows = self.log.read(cid)
+                self.assertEqual([r["type"] for r in rows], ["user", "mention"])
+                self.assertTrue(rows[0]["call"])
+                self.assertEqual(rows[0]["to"], ["writer"])
+                self.assertNotIn("各写一个标题", self.pf.mentions.unseen(cid))
+                self.assertEqual(self.pf.meta(rows[1]["chat"])["agent"], "writer")
+                self.assertTrue(self.pf.chat_view(rows[1]["chat"])["member_hidden"])
+                await self.pf.channel.progress(cid, {"state":"done", "steps":[], "elapsed":1})
+                await self.pf.channel.send_text(cid, "主回答", reply_to=reply_to)
+                self.assertEqual(self.log.read(cid)[-1]["reply_to"], out["id"])
+
+    async def test_current_model_and_temporary_agent(self):
+        from unittest.mock import AsyncMock
+        with patch.object(self.pf._bridge("t"), "on_message", new_callable=AsyncMock) as main:
+            out = await self.send([SONNET, WRITER], text="同一个问题", call=True)
+            main.assert_awaited_once()
+            self.assertEqual(main.await_args.args[0].message_id, out["id"])
+        self.assertEqual(len(self.calls), 2)
+        self.assertTrue(self.log.read("t")[0]["call"])
+        self.assertIn("当前对话的助手", self.calls[0][1])
+        self.assertTrue(self.pf.chat_view(out["chats"][1])["member_hidden"])
+
     async def test_independent_and_follow(self):
         out = await self.send([OPUS, SONNET, WRITER], text="https://example.org/video")
         subs = out["chats"]

@@ -152,6 +152,8 @@ def _summarize(rows):
             s["sids"].append(sid)
         if t == "user":
             s["direct"] = not r.get("from_chat")     # 群成员的子对话：最近一轮是用户在子对话里直接说的（#409、#417）
+            if s["direct"] and not any(r.get(k) for k in ("by", "sched", "dispatch", "feed_run", "relay")):
+                s["ever_direct"] = True   # 成员列表看是否单聊过；任务面板仍只看最近一轮
         if t == "user" and r.get("feed_run"):     # 在动态里回复的（#520）：不算你在对话里说话，它的回答也不算要你看的
             s["sched_last"] = s["feed_last"] = True
             continue

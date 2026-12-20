@@ -4407,7 +4407,9 @@ def _handler(pf):
                 "/api/dev/try": lambda: pf._dev().try_(str(b("what") or "main")),
                 "/api/dev/check": lambda: pf._dev().check(b("prs") or []),
                 "/api/perf": lambda: (perf.web(b("items"), b("machine")), uselog.record(b("uses"), b("machine"))) and {},   # 功能使用跟着一起报（#533）
-                "/api/dev/ship": lambda: pf._dev().ship(b("prs") or [], b("caller")),
+                "/api/dev/ship": lambda: pf._dev().ship(b("prs") or [], b("caller"), b("auto")),
+                "/api/dev/revert": lambda: pf._dev().revert(str(b("key") or "")),        # 撤回已上线的需求（#862）
+                "/api/dev/dismiss": lambda: pf._dev().dismiss(str(b("key") or "")),      # 关掉顶部的推送
                 "/api/dev/update": lambda: pf._dev().update(),
                 "/api/pick": lambda: {"path": console.pick_folder()},
                 "/api/reveal": lambda: console.reveal(b("path")),
@@ -4946,7 +4948,7 @@ def state(pf, acct=None):
     with part("activity"):
         activity = pf.store.activity()
     with part("ccim"):
-        version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge()} if pf.dev else {}))
+        version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices()} if pf.dev else {}))
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
     with part("projects"):

@@ -5,7 +5,7 @@
 每条能点回提需求的对话：对话 meta 的 issues（session._post_bash 在 Agent 建、重开 issue，开 PR 时记下）。
 GitHub 上的数据用 gh 取，后台每 2 分钟刷新一次放在内存里，网页读缓存；合并、升级是后台任务，进度推送 type=dev。
 """
-import json, logging, os, re, subprocess, threading, time
+import json, logging, os, re, subprocess, sys, threading, time
 
 from . import registry, runtime
 
@@ -16,6 +16,13 @@ QUEUE_TICK = 10                               # 排队等重启（#672）：隔�
 QUEUE_REMIND = 2 * 3600                       # 排了这么久还没重启，在飞书提醒一次
 DEPLOY_GIVEUP = 30 * 60                       # 上线后服务器还没换上这一版（#701）：等这么久再提醒
 DEPLOY_TICK = 60                              # 隔多久问一次服务器的版本
+# Agent 自己上线（#862，ccim ship --auto）：小改动、不碰要人把关的部分、不改界面、带着测试的才放行
+AUTO_LINES = 300                              # 改动的代码行数（加的 + 删的，测试和文档不算）上限
+AUTO_RISKY = ("ccim/session.py", "ccim/codex.py", "ccim/acp.py", "ccim/bridge.py", "ccim/runtime.py", "ccim/upgrade.py",
+              "ccim/daemon.py", "ccim/devpanel.py", "ccim/onboard.py", "ccim/join.sh", "ccim/peers.py", "ccim/hubserver.py",
+              "ccim/share.py", "ccim/remote.py", "ccim/admin.py", "ccim/approval.py", "ccim/toolsock.py", "ccim/registry.py",
+              "pyproject.toml", "deploy/", ".github/", "hooks/", ".claude-plugin/")
+NOTE_KEEP = 86400                             # 推送（#862）：已上线、撤回了的留一天
 
 
 def enabled():
@@ -290,12 +297,94 @@ def _tell_owner(text, caller=None, pf=None):
     return False
 
 
+def auto_scope(head, cwd=None):
+    """能不能由 Agent 自己上线（#862）：看这个分支相对 main 改了什么。返回 {problems, tests, lines}；
+    problems 为空才行，tests 是要跑的测试模块（PR 里新加、改过的）。"""
+    main = cwd or runtime._repo()
+    base = _run(["git", "-C", main, "merge-base", "origin/main", head], timeout=30).stdout.strip()
+    r = _run(["git", "-C", main, "diff", "--numstat", "--no-renames", "-z", base, head], timeout=60) if base else None
+    if not r or r.returncode != 0:
+        return {"problems": ["比不出这个分支改了什么"], "tests": [], "lines": 0}
+    files, lines = [], 0
+    for ent in r.stdout.split("\0"):
+        parts = ent.split("\t", 2)
+        if len(parts) != 3:
+            continue
+        a, d, f = parts
+        files.append(f)
+        if not (f.startswith(("tests/", "docs/")) or f.endswith(".md")):
+            lines += (int(a) if a.isdigit() else 0) + (int(d) if d.isdigit() else 0)
+    problems = []
+    risky = [f for f in files if f.startswith(AUTO_RISKY)]
+    if risky:
+        problems.append("改到了要人把关的部分：" + "、".join(risky))
+    ui = [f for f in files if f.endswith(".html") or f.startswith("ccim/static/")]
+    if ui:
+        problems.append("改了界面（" + "、".join(ui) + "），截图给用户看过再上线")
+    if lines > AUTO_LINES:
+        problems.append(f"改了 {lines} 行代码，超过 {AUTO_LINES} 行")
+    tests = sorted({f[:-3].replace("/", ".") for f in files
+                    if f.startswith("tests/") and os.path.basename(f).startswith("test_") and f.endswith(".py")})
+    if not tests:
+        problems.append("没有新加或改过的测试")
+    return {"problems": problems, "tests": tests, "lines": lines}
+
+
+def run_tests(it, tests):
+    """在 PR 最新的那次提交上跑这些测试（#862）。本机工作目录正好在那次提交上就用它，否则临时取出一份。返回 (通过没有, 输出最后几行)。"""
+    main = runtime._repo()
+    wt = dict((b, x) for x, b in runtime.worktrees()[1:]).get(it["branch"])
+    tmp = None
+    if not wt or _run(["git", "-C", wt, "rev-parse", "HEAD"], timeout=10).stdout.strip() != it["head"]:
+        tmp = os.path.join(registry.HOME, "worktrees", f"auto-{it['pr']}")
+        _run(["git", "-C", main, "worktree", "remove", "--force", tmp], timeout=60)
+        r = _run(["git", "-C", main, "worktree", "add", "-q", "--detach", tmp, it["head"]], timeout=120)
+        if r.returncode != 0:
+            return False, "没法取出这个分支：" + (r.stderr or "").strip()[-200:]
+        wt = tmp
+    try:
+        mods = [m for m in tests if os.path.exists(os.path.join(wt, m.replace(".", "/") + ".py"))]
+        if not mods:
+            return False, "PR 里的测试文件都删掉了，没有可跑的测试"
+        py = os.path.join(main, ".venv", "bin", "python")
+        py = py if os.path.exists(py) else sys.executable
+        r = _run([py, "-m", "unittest", *mods], timeout=900, cwd=wt, env=dict(os.environ, PYTHONPATH=wt))
+        return r.returncode == 0, "\n".join(((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-15:])
+    finally:
+        if tmp:
+            _run(["git", "-C", main, "worktree", "remove", "--force", tmp], timeout=60)
+
+
+def _notes_file():
+    return os.path.join(runtime._stable(), "notices.json")
+
+
+def load_notes():
+    """网页顶部的推送（#862）：{seen: 见过的 PR, items: [...]}。还没有这个文件返回 None。"""
+    try:
+        with open(_notes_file(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _save_notes(d):
+    os.makedirs(runtime._stable(), exist_ok=True)
+    f = _notes_file()
+    with open(f + ".tmp", "w", encoding="utf-8") as fp:
+        json.dump(d, fp, ensure_ascii=False)
+    os.replace(f + ".tmp", f)
+
+
 def _num(text):
     m = re.search(r"#(\d+)", text or "")
     return int(m.group(1)) if m else None
 
 
 class Dev:
+    nlock = threading.Lock()                  # 推送（#862）：刷新和上线两个线程都会改
+
     def __init__(self, pf):
         self.pf = pf
         self.cache, self.at, self.lock = None, 0, threading.Lock()
@@ -366,6 +455,10 @@ class Dev:
                            "trying": bool(trying and trying.get("branch") == p["headRefName"]),
                            "checks": _checks(p.get("statusCheckRollup")), "behind": p.get("mergeStateStatus") == "BEHIND",
                            "draft": p.get("isDraft"), "updated": p.get("updatedAt"), "chat": links.get(n)})
+        try:
+            self._note_review(review)
+        except Exception:
+            log.warning("记等验收的推送出错", exc_info=True)
         merged = []
         if cur:
             for line in log_out.splitlines():
@@ -432,6 +525,91 @@ class Dev:
                 if r == repo and (n not in out or at < out[n]["at"]):
                     out[n] = {"id": cid, "title": m.get("title") or "", "agent": m.get("agent"), "at": at}
         return out
+
+    # ----- 网页顶部的推送（#862）-----
+
+    def _edit_notes(self, fn):
+        """改推送：fn(d) 改 d，返回 True 才存。存了就推一下网页。"""
+        with self.nlock:
+            d = load_notes() or {"seen": [], "items": []}
+            if not fn(d):
+                return
+            _save_notes(d)
+        self._publish()
+
+    def _note(self, key, **kw):
+        """按需求（issue，没有就按 PR）记一条：同一个需求从等验收、准备上线到已上线一直是这一条，变了就重新显示。"""
+        def go(d):
+            old = next((x for x in d["items"] if x["key"] == key), None)
+            it = dict(old or {}, key=key, at=time.time(), hide=False, **kw)
+            d["items"] = [x for x in d["items"] if x["key"] != key] + [it]
+            d["items"] = d["items"][-50:]
+            return True
+        self._edit_notes(go)
+
+    def _note_review(self, review):
+        """新开的 PR：推一条「做完了，等你验收」。头一回（还没有记录）只记下现有的，不推；PR 关了、合了，这条也去掉。"""
+        def go(d):
+            if not d.get("seen") and not d.get("items") and load_notes() is None:
+                d["seen"] = [p["pr"] for p in review]
+                return True
+            seen, live, changed = set(d.get("seen") or []), {p["pr"] for p in review}, False
+            for p in review:
+                if p["pr"] in seen or p.get("draft"):
+                    continue
+                seen.add(p["pr"])
+                key = str(p["issue"]) if p.get("issue") else f"pr{p['pr']}"
+                old = next((x for x in d["items"] if x["key"] == key), None)
+                if old and old["state"] in ("ship", "reverting") and old.get("wait"):
+                    continue
+                d["items"] = [x for x in d["items"] if x["key"] != key] + [
+                    {"key": key, "state": "review", "issue": p.get("issue"), "pr": p["pr"], "title": p["title"], "url": p["url"],
+                     "chat": p.get("chat"), "at": time.time(), "hide": False}]
+                changed = True
+            gone = [x for x in d["items"] if x["state"] == "review" and x["pr"] not in live]
+            if gone:
+                d["items"] = [x for x in d["items"] if x not in gone]
+                changed = True
+            if seen != set(d.get("seen") or []):
+                d["seen"] = sorted(seen)[-300:]
+                changed = True
+            return changed
+        self._edit_notes(go)
+
+    def notices(self):
+        """网页顶部显示的推送：没关掉的，已上线、撤回了的只留一天；新的在前，最多 5 条。"""
+        d = load_notes() or {}
+        now = time.time()
+        out = [x for x in d.get("items") or [] if not x.get("hide")
+               and not (x["state"] in ("ship", "revert", "failed") and not x.get("wait") and now - x.get("at", 0) > NOTE_KEEP)]
+        return [{k: x.get(k) for k in ("key", "state", "wait", "issue", "pr", "title", "url", "chat", "at", "auto", "error")}
+                for x in sorted(out, key=lambda x: -x.get("at", 0))[:5]]
+
+    def dismiss(self, key):
+        def go(d):
+            hit = [x for x in d["items"] if x["key"] == key and not x.get("hide")]
+            for x in hit:
+                x["hide"] = True
+            return bool(hit)
+        self._edit_notes(go)
+        return {"ok": True}
+
+    def _live_tick(self):
+        """准备上线、撤回的那几条：这个进程跑的代码已经包含（或者不用重启就用上了）就改成已上线。"""
+        d = load_notes()
+        waiting = [x for x in (d or {}).get("items") or [] if x.get("wait") and x.get("sha")]
+        if not waiting or load_queue() or not self.started:
+            return
+        done = [x["key"] for x in waiting
+                if runtime._git("merge-base", "--is-ancestor", x["sha"], self.started).returncode == 0
+                or not runtime.needs_restart(self.started, x["sha"], live=True)]
+        if done:
+            def go(d):
+                for x in d["items"]:
+                    if x["key"] in done:
+                        x.update(wait=False, at=time.time(), hide=False)
+                return True
+            self._edit_notes(go)
 
     # ----- 做 -----
 
@@ -524,7 +702,7 @@ class Dev:
         return {"items": items, "merged": [n for n, x in info.items() if x.get("state") == "MERGED"],
                 "pending": bool((getattr(self, "cache", None) or {}).get("restart"))}   # 之前合进去、还没用上的要重启
 
-    def ship(self, prs, caller=None):
+    def ship(self, prs, caller=None, auto=False):
         """上线（#156 第二轮、#207）：先检查，有合不了的就不开始；逐个合并，中途某个合不上就跳过它和叠在它后面的，
         其余接着合（#207 第二轮），有合进去的最后更新一次。
         caller：在对话里运行 ccim ship 时发起的那个对话（#282），重启好了在那里说明各进程的版本。"""
@@ -533,7 +711,71 @@ class Dev:
         prs = [int(n) for n in prs or []]
         if not prs:
             raise ValueError("先选要上线的需求。")
-        return self._start("ship", lambda: self._ship(prs), prs=prs, names=[names.get(n, f"#{n}") for n in prs])
+        if auto and len(prs) != 1:
+            raise ValueError("Agent 自己上线一次只上一个。")
+        return self._start("ship", lambda: self._ship(prs, auto=bool(auto)), prs=prs, names=[names.get(n, f"#{n}") for n in prs])
+
+    def revert(self, key):
+        """撤回已上线的需求（#862）：把它的 PR 的改动反过来，开一个撤回的 PR，照上线的流程合并、更新这台 Mac。"""
+        it = next((x for x in (load_notes() or {}).get("items") or [] if x["key"] == key and x["state"] in ("ship", "failed")), None)
+        if not it or not it.get("pr"):
+            raise ValueError("找不到这次上线。")
+        tag = f"#{it['issue'] or it['pr']}"
+        return self._start("revert", lambda: self._revert(it), prs=[it["pr"]], names=[tag])
+
+    def _revert(self, note):
+        repo, main, pr = _repo(), runtime._repo(), note["pr"]
+        tag = f"#{note['issue'] or pr}"
+        self._note(note["key"], state="reverting", wait=True, error=None)
+        try:
+            self._step(f"撤回 {tag}")
+            r = _gh(repo, ["pr", "view", str(pr), "--json", "state,mergeCommit"])
+            info = json.loads(r.stdout or "{}") if r.returncode == 0 else {}
+            sha = (info.get("mergeCommit") or {}).get("oid")
+            if info.get("state") != "MERGED" or not sha:
+                raise RuntimeError("这个需求的 PR 没有合并，不用撤回")
+            branch, tmp = f"revert-{pr}", os.path.join(registry.HOME, "worktrees", f"revert-{pr}")
+            title = f"撤回：{note.get('title') or ''} {tag}".replace("  ", " ")
+            _run(["git", "-C", main, "fetch", "-q", "origin", "main"], timeout=120)
+            _run(["git", "-C", main, "worktree", "remove", "--force", tmp], timeout=60)
+            r = _run(["git", "-C", main, "worktree", "add", "-q", "--detach", tmp, "origin/main"], timeout=120)
+            if r.returncode != 0:
+                raise RuntimeError("没法取出最新的代码：" + (r.stderr or "").strip()[-200:])
+            try:
+                r = _run(["git", "-C", tmp, "revert", "--no-edit", sha], timeout=120)
+                if r.returncode != 0:
+                    _run(["git", "-C", tmp, "revert", "--abort"], timeout=30)
+                    raise RuntimeError("后来上线的改动用到了它，没法自动撤回，回到提这个需求的对话让 Agent 处理")
+                _run(["git", "-C", tmp, "commit", "-q", "--amend", "-m", title], timeout=30)
+                head = _run(["git", "-C", tmp, "rev-parse", "HEAD"], timeout=10).stdout.strip()
+                r = _run(["git", "-C", tmp, "push", "-q", "-f", "origin", f"HEAD:refs/heads/{branch}"], timeout=120)
+                if r.returncode != 0:
+                    raise RuntimeError("推送失败：" + (r.stderr or "").strip()[-200:])
+            finally:
+                _run(["git", "-C", main, "worktree", "remove", "--force", tmp], timeout=60)
+            r = _gh(repo, ["pr", "create", "--base", "main", "--head", branch, "--title", title,
+                           "--body", f"撤回 #{pr} 的改动。"], timeout=120)
+            m = re.search(r"/pull/(\d+)", r.stdout or "")
+            if not m:
+                raise RuntimeError("开撤回的 PR 没成功：" + (r.stderr or r.stdout).strip()[-200:])
+            self._merge({"pr": int(m.group(1)), "branch": branch, "head": head, "after": []}, f"撤回 {tag}")
+            if note.get("issue"):             # 需求回到没做完：issue 重新打开
+                _gh(repo, ["issue", "reopen", str(note["issue"]), "-c", f"上线后撤回了（#{m.group(1)}）。"])
+        except Exception as e:
+            self._note(note["key"], state="failed", wait=False, error=str(e))
+            raise
+        try:
+            self._watch_deploy([f"撤回 {tag}"])
+        except Exception:
+            log.warning("记下要盯的服务器版本出错", exc_info=True)
+        self._note(note["key"], state="revert", wait=True, sha=runtime._git("rev-parse", "origin/main").stdout.strip())
+        quiet = self._enqueue([f"撤回 {tag}"])
+        if quiet:
+            self._live_tick()
+        if quiet is None:
+            self.job["queued"] = True
+            return f"已撤回 {tag}，这台 Mac 等手头的对话做完再重启生效"
+        return f"已撤回 {tag}"
 
     def update(self):
         """已经合并了（比如 Agent 在对话里合的）、这台 Mac 还没用上：只做更新。排着队等重启的（#672）就是「立即重启」：
@@ -596,6 +838,10 @@ class Dev:
                 self._deploy_tick()
             except Exception:
                 log.warning("看服务器版本出错", exc_info=True)
+        try:
+            self._live_tick()
+        except Exception:
+            log.warning("看上线推送出错", exc_info=True)
         q = load_queue()
         if not q or (self.job and self.job.get("state") == "running"):
             return
@@ -674,14 +920,19 @@ class Dev:
                 f"这台 Mac 正在试用 {trying.get('label')}，换回 main 时用上。" if trying else "这台 Mac 已更新。"))
         return "这台 Mac 已更新，不用重启" if quiet else ""
 
-    def _ship(self, prs):
+    def _ship(self, prs, auto=False):
         self._step("检查能不能合并")
         c = self.check(prs)
+        if auto:                              # Agent 自己上线的（#862）：再看一遍范围，测试由 ccim ship --auto 跑过
+            for it in c["items"]:
+                pb = auto_scope(it["head"])["problems"]
+                if pb:
+                    raise RuntimeError("不能直接上线：" + "；".join(pb))
         bad = [it for it in c["items"] if it["problem"]]
         if bad:                               # 网页上线前已经问过；这里是兜底，一个都不动
             raise RuntimeError("没有开始上线：" + "；".join(f"#{it['issue'] or it['pr']} {it['problem']}" for it in bad))
         # 检查时是逐个和 main 比的，前面的合进去后，后面的才可能冲突：跳过它和叠在它后面的，其余接着合
-        done, missed, heads, failed, n = [], [], {}, set(), len(c["items"])
+        done, missed, heads, failed, n, merged = [], [], {}, set(), len(c["items"]), []
         self.job.update(done=done, missed=missed)
         for i, it in enumerate(c["items"]):
             tag = f"#{it['issue'] or it['pr']}"
@@ -700,13 +951,25 @@ class Dev:
                 continue
             done.append(tag)
             heads[it["pr"]] = it["head"]
+            merged.append(it)
         if not done:
             raise RuntimeError("一个都没合上")
         try:
             self._watch_deploy(done)
         except Exception:
             log.warning("记下要盯的服务器版本出错", exc_info=True)
+        sha = runtime._git("rev-parse", "origin/main").stdout.strip()
+        try:
+            links = self._links(_repo())
+        except Exception:
+            links = {}
+        for it in merged:                     # 推送：准备上线，重启好了 _live_tick 改成已上线
+            self._note(str(it["issue"]) if it["issue"] else f"pr{it['pr']}", state="ship", wait=True, sha=sha, auto=auto,
+                       issue=it["issue"], pr=it["pr"], title=it["title"], url=f"https://github.com/{_repo()}/pull/{it['pr']}",
+                       chat=links.get(it["issue"]), error=None)
         quiet = self._enqueue(done)
+        if quiet:
+            self._live_tick()
         if quiet is None:
             self.job["queued"] = True
             return "、".join(done) + " 已上线，这台 Mac 等手头的对话做完再重启生效"

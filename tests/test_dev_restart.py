@@ -35,6 +35,19 @@ class NeedsRestartTests(unittest.TestCase):
         git(self.d, "commit", "-qm", "c")
         return git(self.d, "rev-parse", "HEAD")
 
+    def test_trial_members(self):
+        git(self.d, "branch", "-M", "main")
+        git(self.d, "branch", "issue-4-already", self.base)
+        git(self.d, "checkout", "-qb", "trial-1-2-3-4")
+        self.commit({"ccim/a.py": "2"})
+        git(self.d, "branch", "issue-1-first")
+        git(self.d, "branch", "issue-9-other")
+        git(self.d, "update-ref", "refs/remotes/origin/issue-2-second", "HEAD")
+        git(self.d, "checkout", "-qb", "issue-3-missing")
+        self.commit({"ccim/a.py": "3"})
+        self.assertEqual(devpanel._trial_members("trial-1-2-3-4"), {"issue-1-first", "issue-2-second"})
+        self.assertFalse(devpanel._trial_members("issue-1-first"))
+
     def test_docs_only(self):
         c = self.commit({"CLAUDE.md": "x", "docs/模块/会话.md": "x", "skills/s/SKILL.md": "x", ".github/w.yml": "x"})
         self.assertFalse(runtime.needs_restart(self.base, c))
@@ -79,6 +92,15 @@ class UpdateTests(unittest.TestCase):
 
     def test_dev_restart(self):
         self.assertEqual(self.run_update(False, True), (False, False, True))
+
+    def test_trial_restart(self):
+        d = devpanel.Dev.__new__(devpanel.Dev)
+        with patch.object(runtime, "trying", return_value={"branch": "trial-1-2"}), \
+                patch.object(devpanel, "_trial_members", return_value={"issue-1-a", "issue-2-b"}), \
+                patch.object(devpanel, "_run") as run:
+            for code, output, restart in [(0, "refs/heads/issue-2-b", False), (1, "", False), (0, "", True)]:
+                run.return_value = subprocess.CompletedProcess([], code, output, "")
+                self.assertEqual(d._dev_restart("main"), restart)
 
     def test_trying_switches_back(self):
         self.assertEqual(self.run_update(False, False, trying={"branch": "x", "src": "/w"}), (False, False, True))

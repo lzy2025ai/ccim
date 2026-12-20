@@ -2202,6 +2202,10 @@ body.sd-dragging iframe{pointer-events:none}
 .work-card .t span{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .work-card>svg{width:14px;height:14px;color:var(--muted);flex:none}
 .work-out{margin-top:10px}
+.sub-out{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.sub-out>.msg{max-width:100%;margin:0;padding:0}
+.sub-out .sentimg{max-width:100%;max-height:240px;margin:0}
+.sub-out .msg-acts{display:none}   /* 回答卡片里有这一份的状态和用时，图片下不再各写一个时间 */
 .msg>.work-card{max-width:480px}
 .work-out .sentimg{max-width:100%}
 .docpane{position:fixed;top:0;right:0;bottom:0;width:var(--doc-w);background:var(--panel);border-left:1px solid var(--line);box-shadow:-10px 0 34px rgba(29,34,43,.12);z-index:15;display:flex;flex-direction:column}
@@ -6547,6 +6551,22 @@ function bgHtml(){
 setInterval(() => { for (const el of document.querySelectorAll("[data-bg]")) el.textContent = bgAge(+el.dataset.bg); }, 30000);
 // 群里 @ 别的 Agent 的消息（带 to）连同它们的回答自成一组；主 Agent 回完的内容挪回它回的那条消息下面，
 // 不夹在之后 @ 的消息和回答中间（#129）。liveAt 是主 Agent 干活进度该插的位置
+// 被 @ 的成员、多模型回答者这一轮发的文件、应用、聊天记录（记录里有 sub）：放进它自己那份回答里，
+// 几份回答一起显示时才分得清是谁发的。到它下一轮的回答为止。
+function subOut(log, i){
+  const r = log[i], out = [];
+  if (!r || r.type !== "mention" || r.report || !r.chat) return out;
+  for (let j = i + 1; j < log.length; j++){
+    const x = log[j];
+    if (x.type === "mention" && x.chat === r.chat) break;
+    if (x.sub === r.chat && (x.type === "file" || x.type === "app" || x.type === "chatlog")) out.push(j);
+  }
+  return out;
+}
+function subOutHtml(i){
+  const js = subOut(detail.log, i);
+  return js.length ? `<div class="work-out sub-out">${js.map(j => recHtml(detail.log[j], j)).join("")}</div>` : "";
+}
 function threadOrder(log, from){
   if (EMBED_DESK) return deskOrder(log, from);
   const order = []; let at = 0;
@@ -6557,8 +6577,14 @@ function threadOrder(log, from){
     if (r.multi && r.original && visible.has(r.msg)) originals.add(r.original.at);
     if (r.type==="mention" && !r.report) grouped.add(mentionUnder(r, log));
   }
+  const owned = new Set();   // 成员这一轮发的文件画在它自己的回答里（subOut），不再单独排
   for (let i = from; i < log.length; i++){
     const r = log[i];
+    if (r.type==="mention" && visible.has(r.multi ? r.msg : mentionUnder(r, log))) for (const j of subOut(log, i)) owned.add(j);
+  }
+  for (let i = from; i < log.length; i++){
+    const r = log[i];
+    if (owned.has(i)) continue;
     if (r.type==="answer" && originals.has(r.at)) continue;
     // 主回答在对应题目里一起画。分页没加载到问题或成员记录时仍显示原回答。
     if (r.type==="answer" && r.reply_to && visible.has(r.reply_to) && grouped.delete(r.reply_to)) continue;
@@ -8097,7 +8123,7 @@ function mentionOne(r, i){
   const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"}, live = liveOfMention(r);
   const files = r.state === "queued" ? "" : workFiles(r.files, r.files_chat || r.chat);   // 派出去的活做完了，它回来汇报时附上的
   return `${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
-      ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${mentionActs(i, r, live)}`;
+      ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${subOutHtml(i)}${mentionActs(i, r, live)}`;
 }
 // 临时对话多选（#855）。有 sub 是接着那一份问；新选的回答者只收到本次问题。
 const mmChoices = new Map(), mmPending = new Set();
@@ -8371,7 +8397,7 @@ function mmGroup(mid){
       : `<button class="btn sm" onclick="mmFollow(${link})">单独追问</button>`;
     return `<section class="mm-col">
       <div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
-      ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))}
+      ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}
       <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div>
     </section>`;
   });

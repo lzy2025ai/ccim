@@ -46,7 +46,7 @@ assert.equal(atBody(i),"@同名 原文");
 
     def test_main_reply_order_and_paging(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
-        code = (html[html.index("function threadOrder("):html.index("function followBottom(")]
+        code = (html[html.index("function subOut("):html.index("function followBottom(")]
                 + html[html.index("function mentionUnder("):html.index("function mentionGroup(")])
         script = r"""
 const assert = require("node:assert/strict");
@@ -57,6 +57,17 @@ assert.deepEqual(threadOrder(log,0).order,[0,1]);
 assert.ok(threadOrder(log,1).order.includes(2));
 assert.deepEqual(threadOrder([log[0],log[2]],0).order,[0,1]);
 assert.deepEqual(threadOrder([log[0],log[1],{type:"answer"}],0).order,[0,2,1]);
+// 成员这一轮发的图片画在它自己的回答里，不单独排；下一轮的归下一轮，回答不在本页时照旧单独显示
+const m=[{type:"user", id:"q", multi:true},
+         {type:"mention", multi:true, msg:"q", chat:"s1"}, {type:"mention", multi:true, msg:"q", chat:"s2"},
+         {type:"file", sub:"s1"}, {type:"file", sub:"s2"}, {type:"card", sub:"s1"},
+         {type:"user", id:"q2", multi:true}, {type:"mention", multi:true, msg:"q2", chat:"s1"}, {type:"file", sub:"s1"}];
+assert.deepEqual(subOut(m,1),[3]);
+assert.deepEqual(subOut(m,2),[4]);
+assert.deepEqual(subOut(m,7),[8]);
+assert.deepEqual(threadOrder(m,0).order,[0,1,2,5,6,7]);
+assert.deepEqual(threadOrder(m,3).order,[3,4,5,6,7]);
+assert.deepEqual(subOut([{type:"mention", report:true, chat:"s1"},{type:"file", sub:"s1"}],0),[]);
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
 

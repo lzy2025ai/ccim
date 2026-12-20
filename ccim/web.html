@@ -4134,7 +4134,8 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .gmem .sub .ctx-mini{margin-left:0}
 .gmem .title .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .gmem .title>:not(.nm,.where){flex:none}
-.gmem .title .where{flex:0 10 auto;min-width:3.5em;overflow:hidden;text-overflow:ellipsis}   /* 名字优先，在哪台电脑上的标签先缩 */
+.gmem .title .where{flex:0 10 auto;min-width:3.5em;overflow:hidden;text-overflow:ellipsis;margin-left:auto}   /* 电脑名和状态一起靠右；名字优先，电脑名先缩 */
+.gmem .title .where~.gm-st{margin-left:0}
 .gmem .title .gm-st{margin-left:auto;padding-left:6px;display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--muted);flex:none}
 .gmem .sub .gm-cfg{display:inline-flex;align-items:center;height:24px;margin-top:3px;padding-left:7px;border-radius:8px;background:#F4F2EE}
 .gmem .sub .gm-cfg .blogo{width:13px;height:13px;margin-right:1px}

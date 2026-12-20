@@ -652,10 +652,11 @@ class Mentions:
         if state == "stopped" or cid not in self.pf.chats():   # 群里点了停止：不再接着说
             return
         from .session import _outcome
+        # 回答要写在这里：群里那条回答记着 by=它，_context 当成它自己的（等着的时候是作为工具结果交给它的），不会带
         if state == "done":
             note = "回答了你的问题"
-            back = (f"[你之前在群里用 ask_agent 问了{name}，它在群里回答了（回答在上面的内容里），现在交给你接着在群里回应。"
-                    f"这一轮不能再问别人，要说的直接写在回答里]")
+            back = (f"[你之前在群里用 ask_agent 问了{name}，它在群里回答了，回答如下。现在交给你接着在群里回应；"
+                    f"这一轮不能再问别人，要说的直接写在回答里]\n\n{_outcome(name, state, answer)}")
         else:
             note = "没能回答你的问题"
             back = f"[你之前在群里用 ask_agent 问了{name}，它没有回答完，跟群里说一声]\n\n{_outcome(name, state, answer)}"

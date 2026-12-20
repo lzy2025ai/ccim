@@ -68,6 +68,7 @@ class HandbackTests(Base):
         sub, prompt, depth = self.runs[-1]
         self.assertEqual((sub, depth), (self.a, 2))
         self.assertIn("你之前在群里用 ask_agent 问了乙", prompt)
+        self.assertIn("我是 Anthropic 训练的", prompt)  # 群里那条回答带着 by=它，上文里不会有，要写在这里
         self.assertNotIn(mentions.AT_HINT, prompt)
         self.assertEqual(self.m.waiters, {})  # 交回的那一轮没人等它的回答
 

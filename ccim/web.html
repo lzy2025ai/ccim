@@ -33,6 +33,8 @@ button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 :focus-visible{outline:2px solid var(--qing);outline-offset:2px;border-radius:4px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 窗口不在前台、页面看不见时，一直循环的动画停下（#859）：不然浏览器在后台也每秒重画好几次 */
+html.still .topbar.on::after,html.still .nbadge .ring,html.still .ants,html.still .spin,html.still .cursor::after,html.still #pocket-fab.busy .dot::after,html.still .ws-writing,html.still .minispin,html.still .bring i,html.still .dlive i,html.still .ast.busy i{animation-play-state:paused!important}
 
 /* ---------- 骨架 ---------- */
 .app{display:grid;grid-template-columns:76px var(--list-w,350px) 1fr;height:100vh;overflow:hidden;position:relative;--rail-w:76px}
@@ -482,8 +484,8 @@ a.sp-src:hover span.t{text-decoration:underline}
 .nbadge .ring{position:absolute;inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px);overflow:visible;pointer-events:none}
 .nbadge .ring rect{x:.75px;y:.75px;width:calc(100% - 1.5px);height:calc(100% - 1.5px);rx:10.25px;ry:10.25px;fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:3 2.5}
 /* 虚线不滚动，整个圈淡入淡出：滚动的虚线每帧在主线程重画，一个就占约 10% CPU；透明度交给显卡（#493） */
-.nbadge .ring{animation:fade 1.4s ease-in-out infinite;will-change:opacity}
-.nbadge.stuck .ring{animation:breathe 1.6s ease-in-out infinite}
+.nbadge .ring{animation:fade 1.4s steps(4) infinite;will-change:opacity}
+.nbadge.stuck .ring{animation:breathe 1.6s steps(4) infinite}
 .nbadge.work .ring{inset:0;width:100%;height:100%}
 .nbadge.work .ring rect{rx:7.25px;ry:7.25px}
 .nbadge.stuck .ring rect{stroke:var(--stuck);stroke-dasharray:none;stroke-width:1.8}
@@ -537,8 +539,8 @@ a.sp-src:hover span.t{text-decoration:underline}
 .brow.work,.item.work{position:relative;border-color:transparent}
 .ants{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .ants rect{x:.75px;y:.75px;width:calc(100% - 1.5px);height:calc(100% - 1.5px);rx:12px;ry:12px;fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:6 5}
-.ants{animation:fade 1.4s ease-in-out infinite;will-change:opacity}   /* 同上（#493） */
-.stall .ants{animation:breathe 1.6s ease-in-out infinite}
+.ants{animation:fade 1.4s steps(4) infinite;will-change:opacity}   /* 同上（#493） */
+.stall .ants{animation:breathe 1.6s steps(4) infinite}
 .item.work .ants rect{rx:10px;ry:10px;stroke-width:1.2;stroke-dasharray:5 4}
 @media (prefers-reduced-motion:reduce){.ants,.stall .ants{animation:none}}
 .stall .ants rect{stroke:var(--stuck);stroke-dasharray:none}
@@ -1119,8 +1121,8 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .steps.bg li .t{color:var(--faint)}
 .answer.said{margin-bottom:12px}
 .steps li code{font:12px var(--mono);color:var(--ink-2)}
-.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--huang);animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--huang);animation:spin .8s steps(8) infinite}
+@keyframes spin{to{transform:rotate(360deg)}}   /* 一直循环的动画都用 steps()：每秒只换几次画面，浏览器不用每秒重画 60 次（#859） */
 .cursor::after{content:"";display:inline-block;width:7px;height:15px;background:var(--ink-2);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
 .approve{border:1px solid #E6D7AE;background:#FBF7EA;border-radius:10px;padding:12px 14px;margin:4px 0 12px}
@@ -1180,7 +1182,7 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .bar .voice ~ .send{margin-left:4px}
 .bar .voice ~ .ctx-ring[hidden]{display:none}
 .voice-rec{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;background:#F7E1DC;color:var(--zhu);font-size:12.5px;font-variant-numeric:tabular-nums}
-.voice-rec i{width:8px;height:8px;border-radius:50%;background:var(--zhu);animation:voicePulse 1.2s ease-in-out infinite}
+.voice-rec i{width:8px;height:8px;border-radius:50%;background:var(--zhu);animation:voicePulse 1.2s steps(4) infinite}
 .voice-rec:hover{filter:brightness(.97)}
 @keyframes voicePulse{50%{opacity:.35}}
 .voice-rec .wave{display:inline-flex;align-items:center;gap:2px;height:16px}
@@ -1691,7 +1693,7 @@ html.ws-dark .blogo.mono,html.pk-dark .blogo.mono{filter:invert(1)}
 #pocket-fab svg{width:24px;height:24px}
 #pocket-fab .dot{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2.5px var(--paper);display:none}
 #pocket-fab.busy .dot{display:block;background:var(--huang)}
-#pocket-fab.busy .dot::after{content:"";position:absolute;inset:-2.5px;border-radius:50%;box-shadow:0 0 0 1px var(--huang);opacity:0;animation:pkring 1.8s ease-out infinite}
+#pocket-fab.busy .dot::after{content:"";position:absolute;inset:-2.5px;border-radius:50%;box-shadow:0 0 0 1px var(--huang);opacity:0;animation:pkring 1.8s steps(12) infinite}
 #pocket-fab.new .dot{display:block;background:var(--zhu)}
 #pocket-fab.on{opacity:0;transform:scale(.85);pointer-events:none}
 @keyframes pkring{0%{opacity:.5;transform:scale(1)}100%{opacity:0;transform:scale(1.6)}}
@@ -2606,7 +2608,7 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .ws-flag{font-size:10.5px;line-height:16px;padding:0 5px;border-radius:4px;flex:none;white-space:nowrap}
 .ws-flag.new{background:#E3F1E7;color:#2E6E45}
 .ws-flag.mod{background:#F6ECDD;color:var(--zhe)}
-.ws-writing{width:7px;height:7px;border-radius:50%;background:var(--huang);flex:none;margin-right:6px;animation:ws-pulse 1s ease-in-out infinite}
+.ws-writing{width:7px;height:7px;border-radius:50%;background:var(--huang);flex:none;margin-right:6px;animation:ws-pulse 1s steps(3) infinite}
 @keyframes ws-pulse{50%{opacity:.25;transform:scale(.7)}}
 .ws-drop{margin:10px 8px 0;padding:12px;border:1.5px dashed var(--line-strong);border-radius:8px;text-align:center;font-size:12px;color:var(--faint)}
 .ws-tree.dragover .ws-drop{border-color:var(--qing);color:var(--qing);background:var(--qing-soft)}
@@ -2882,12 +2884,12 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 .iring>.seal,.iring>.chaticon{position:relative;z-index:1;width:40px;height:40px;border-radius:13px;box-shadow:0 0 0 2.5px var(--rowbg,var(--panel))}
 .item.stall .bring i{background:var(--stuck);animation:none}
 .wtext{color:var(--muted)} .wtext.stuck{color:var(--stuck-ink);font-weight:600}
-.minispin{flex:none;width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s linear infinite;will-change:transform;margin:0 2px}
+.minispin{flex:none;width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s steps(12) infinite;will-change:transform;margin:0 2px}
 .minispin.stuck{border-color:var(--stuck);animation:none}
 .askpill{flex:none;font-size:12px;font-weight:600;line-height:18px;padding:1px 9px;border-radius:999px;background:#FFE3DD;color:#C2331A;margin:0 2px;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.minispin{animation:none}}
 .item .working{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:7px;padding:0 8px 0 7px;gap:6px;line-height:20px;font-size:12px}
-.item .working .spin{width:7px;height:7px;border:0;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
+.item .working .spin{width:7px;height:7px;border:0;border-radius:50%;background:var(--ink);animation:livedot 1.4s steps(4) infinite}
 .item .working.stuck{background:var(--stuck-soft);color:var(--stuck-ink)}
 @keyframes livedot{50%{opacity:.25}}
 .lstats{display:flex;gap:24px;align-items:flex-end;padding:2px 18px 14px;text-decoration:none;color:inherit}
@@ -3103,7 +3105,7 @@ html.ws-dark .pop.at-menu button .ck{background-color:var(--line-strong)}
 .brow.work .bico .seal,.brow.work .bico .chaticon{position:relative;z-index:1;width:40px;height:40px;border-radius:13px;box-shadow:0 0 0 2.5px var(--panel)}
 .bring{position:absolute;left:-4.5px;top:-4.5px;width:49px;height:49px;border-radius:17px;overflow:hidden;isolation:isolate}
 .bring i{position:absolute;left:-50%;top:-50%;width:200%;height:200%;background:conic-gradient(var(--yellow) 0 22%,transparent 22% 100%);
-  animation:spin 2.4s linear infinite;will-change:transform}
+  animation:spin 2.4s steps(16) infinite;will-change:transform}
 .brow.work.stall .bring i{background:var(--stuck);animation:none}
 .brow.work .btitle{font-size:15px;font-weight:800}
 .brow.work .bprog{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;min-width:0;color:var(--muted)}
@@ -3553,7 +3555,7 @@ html.ws-dark .pop.at-menu button .ck{background-color:var(--line-strong)}
 .dside{font-weight:700;color:var(--ink)}
 /* 进行中（#659）：和任务面板「正在干活」一样用转动的黄弧，不用黄底标签 */
 .dlive{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px;font-weight:700;color:var(--ink-2);line-height:18px}
-.dlive i{width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s linear infinite;will-change:transform}
+.dlive i{width:13px;height:13px;border-radius:50%;border:2.5px solid var(--track);border-top-color:var(--yellow);border-right-color:var(--yellow);animation:spin 1.6s steps(12) infinite;will-change:transform}
 .dlive.wait i{width:7px;height:7px;border:0;background:var(--zhu);animation:none;margin:0 1px}
 .dlive.fin{color:var(--muted)} .dlive.fin svg{width:13px;height:13px;color:var(--ok)}
 @media (prefers-reduced-motion:reduce){.dlive i{animation:none}}
@@ -4351,7 +4353,7 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 .ast.idle{color:var(--faint)} .ast.idle i{width:6px;height:6px;border-radius:50%;background:#CFCAC0}
 .ast.off{color:var(--muted)} .ast.off i{width:6px;height:6px;border-radius:50%;background:#B9B3A8}
 .ast.busy{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:999px;padding:1px 11px 1px 9px;line-height:20px;font-size:12px}
-.ast.busy i{width:7px;height:7px;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
+.ast.busy i{width:7px;height:7px;border-radius:50%;background:var(--ink);animation:livedot 1.4s steps(4) infinite}
 .ast.wait{background:#FFE3DD;color:#C2331A;font-weight:700;border-radius:999px;padding:1px 11px;line-height:20px;font-size:12px}
 .acard.off .role,.acard.off .nm{opacity:.6}
 @media (prefers-reduced-motion:reduce){.ast.busy i{animation:none}}
@@ -4734,6 +4736,15 @@ function perfFlush(){
                       body: JSON.stringify({items, uses, machine: S.me}), keepalive: true}).catch(() => {});
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) perfFlush(); });   // 切走、关掉前先报
+// 窗口不在前台、页面看不见时停掉循环动画（#859）。嵌着的页面（侧边对话、右下角助理等）跟外层窗口走：焦点在里外哪层都算在前台
+function syncStill(){
+  let on; try { on = top.document.hasFocus(); } catch { on = document.hasFocus(); }
+  document.documentElement.classList.toggle("still", document.hidden || !on);
+}
+for (const w of new Set([window, (() => { try { return top.document && top; } catch { return window; } })()])) {
+  w.addEventListener("focus", syncStill); w.addEventListener("blur", () => setTimeout(syncStill));   // 焦点挪进嵌着的页面时外层先 blur，等它落定再看
+}
+document.addEventListener("visibilitychange", syncStill); syncStill();
 // 功能使用（#533）：打开了哪个页面、点了哪些关键操作，跟性能数据一起报回去，开发页「功能使用」里看哪些常用、哪些基本没用。
 // 有哪些、叫什么都在 USE_NAMES；新加页面或值得统计的按钮时在这里加一项，再在那个地方 useMark
 const USEQ = [];

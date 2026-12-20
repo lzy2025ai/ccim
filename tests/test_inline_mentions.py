@@ -73,3 +73,17 @@ for (const render of [mentionGroup, mmGroup]){
 assert.doesNotMatch(answerGroup("x",["one"]),/mg-view|compare/);
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
+    def test_temp_command(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        code = html[html.index("const TEMP_CMD ="):html.index("const SKILLS =")]
+        script = r"""
+const assert = require("node:assert/strict");
+assert.ok(SLASH.some(([name, , , , fresh]) => name === "/temp" && fresh));
+assert.equal(tempArgs("/temp"), "");
+assert.equal(tempArgs("/temp  Opus high"), "Opus high");
+assert.equal(tempArgs("/temp\n问题"), "问题");
+for (const text of ["/template", "/temp/file", "提到 /temp", "/worktree"])
+  assert.equal(tempArgs(text), null);
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)

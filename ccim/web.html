@@ -2923,6 +2923,7 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .pop{border-radius:16px;border-color:var(--line);box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06);padding:6px}
 .pop button,.pop a{border-radius:10px}
 .pop button:hover,.pop a:hover,.pop.slash button.on{background:#F4F2EE}
+html.ws-dark .pop.slash button:is(.on,:hover){background:var(--sunk)}
 /* 下拉菜单的选项（#612）：字号、字重和全站一致，选项名 14 粗、说明 12.5 灰；当前项浅灰底 + 黑色圆底勾 */
 .pop button,.pop a{padding:9px 12px;font-size:14px;color:var(--ink);gap:10px;font-weight:650}   /* 只有一行字的菜单项和带说明的标题同一字重（#656，#665 的加粗也并到这里） */
 .pop.slash .src{font-weight:500}
@@ -7145,7 +7146,8 @@ async function sendChat(){
     if (!await sendDiary(src.id, typed, qs, undefined, !src.readonly && diaryShown(), files)) { back(); pendingFiles = kept; saveFiles(); drawPending(); drawComposerState(); }
     return;
   }
-  if (/^\/临时(?:\s|$)/.test(typed)) return tempCard(typed.slice(3).trim());
+  const args = tempArgs(typed);
+  if (args !== null) return tempCard(args);
   if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
   quotes.list = []; drawQuotes();
@@ -7893,7 +7895,7 @@ function chatAt(e){
   const folks = crowded ? humansIn(pv).filter(h => h.id !== pv.me) : [];
   const list = atList(), inl = atInline();
   const temps = mmAllowed() ? tempAgents() : [];
-  if (!list.length && !crowded && !temps.length) return toast(mmAllowed() ? "还没有 Agent，可以用 /临时 创建" : "还没有建好的 Agent，先去 Agent 页建一个");
+  if (!list.length && !crowded && !temps.length) return toast(mmAllowed() ? `还没有 Agent，可以用 ${TEMP_CMD} 创建` : "还没有建好的 Agent，先去 Agent 页建一个");
   const mainA = own ? agentOf(own) : null, mainName = mainA ? mainA.name : BASE[(detail && detail.base) || "claude"];   // 新对话页还没有 detail
   const callMain = crowded ? `<button data-main="1">${mainA ? seal(mainA, "sm", false) : iconOf(detail, null, "sm")}<span><div>${esc(mainName)}</div></span>${chatCall ? `<span class="ck">✓</span>` : ""}</button>` : "";
   const inCo = !!(detail && detail.company && opc());   // 公司大群（#470）：@ 的是员工，写岗位
@@ -7919,8 +7921,12 @@ function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 
   if (e.data === "@" || e.data === "＠") setTimeout(() => chatAt({currentTarget: $("#box"), stopPropagation(){}}), 0);
 }
 // 开头打 / ：列出能用的命令（#82），再是 Claude Code 自带的命令（#663），下面一组是这个对话能用的 Skill（#381）
+const TEMP_CMD = "/temp";
+function tempArgs(text){
+  return text.split(/\s/, 1)[0] === TEMP_CMD ? text.slice(TEMP_CMD.length).trim() : null;
+}
 const SLASH = [
-  ["/临时", "创建临时 Agent，指定模型和思考等级", "模型和问题", "", true],
+  [TEMP_CMD, "创建临时 Agent", "模型和问题（可选）", "", true],
   ["/worktree", "在独立 Git 工作区中开发", "任务", "", true],
   ["/queue", "排在后面，手头这件做完再处理", "内容"],
   ["/diary", "记一笔日记，不打断手头的事", "内容", "", true],
@@ -7958,7 +7964,7 @@ function slashTyped(again){
   const old = document.querySelector(".pop.slash:not(.ref)");
   const w = m ? m[1].toLowerCase() : "", c = slashCtx();
   const rank = n => (n.startsWith(w) ? 0 : 1);
-  const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (k!=="/临时" || mmAllowed()) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
+  const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (k!==TEMP_CMD || mmAllowed()) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
     .sort((x, y) => rank(x[0].slice(1)) - rank(y[0].slice(1))) : [];
   const own = new Set(cmds.map(x => x[0]));
   const cc = m && detail ? slashSkills("builtin").filter(x => x.name.includes(w) && !own.has("/" + x.name))
@@ -8162,7 +8168,7 @@ function tempCard(text=""){
     if(text && !prompt && !pendingFiles.length) return toast("请填写问题");
     const ts=rows.map(t=>tempAgents().find(x=>mmId(x)===mmId(t))||t);
     closeDialog();
-    if(/^\/临时(?:\s|$)/.test(i.value.trim())){i.value=prompt||"";i.setSelectionRange(0,0)}
+    if (tempArgs(i.value.trim()) !== null){i.value=prompt||"";i.setSelectionRange(0,0)}
     insertAt(ts.map(tempItem));
     if (text) await (detail?sendChat():startTemp());
   };
@@ -8937,7 +8943,8 @@ async function startTemp0(v, files){
     $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input")); drawComposerState();
     return dialog("额度和用量", `<div class="answer">${md(r.text || "")}</div>`);
   }
-  if (/^\/临时(?:\s|$)/.test(typed)) return tempCard(typed.slice(3).trim());
+  const args = tempArgs(typed);
+  if (args !== null) return tempCard(args);
   if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
   const selected=atInline(), to=selected.length ? selected : chatRcpt;

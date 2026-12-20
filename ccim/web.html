@@ -7922,7 +7922,9 @@ function chatAt(e){
   const list = atList(), inl = atInline();
   const temps = mmAllowed() ? tempAgents() : [];
   const inCo = !!(detail && detail.company && opc());
-  const host = (group && !inCo || mmAllowed()) ? mainRecipient() : null;
+  // 临时对话：已经有别的回答者（这条里 @ 了别人，或之前拉过 Agent、临时 Agent）才列出当前助手，不然 @ 它就是 @ 自己
+  const joined = inl.some(id => id !== "__main__") || (detail?.log || []).some(r => r.type === "mention");
+  const host = (group && !inCo || mmAllowed() && joined) ? mainRecipient() : null;
   if (!list.length && !host && !temps.length) return toast("还没有建好的 Agent，先去 Agent 页建一个");
   const members = host ? [host,...list] : list;
   const hostRow = host ? `<button data-m="${esc(host.id)}">${own ? seal(host,"sm",false) : chatIcon(detail, "sm")}<span><div>${esc(host.name)}</div><div class="desc">${baseName(host.base || "claude")}，${own ? "群主" : "当前对话"}</div></span>${inl.includes(host.id) ? '<span class="ck">✓</span>' : ""}</button>` : "";

@@ -2074,6 +2074,36 @@ table.perf td.nm{max-width:320px;overflow:hidden;text-overflow:ellipsis}
 .kv dt{color:var(--muted)} .kv dd{margin:0}
 .working{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#7A6216;margin-top:2px}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;z-index:40}
+/* 网页顶部的推送（#862）：右上角一张卡，一个需求一行、细线隔开（同开发页的需求列表）。
+   每行两行字：编号标题 + 关掉；状态标签和在哪个对话里提的 + 操作按钮，几行之间左右都对齐 */
+.ntc-wrap{position:fixed;top:14px;right:20px;width:min(640px,calc(100vw - 24px));z-index:45;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:4px 6px;
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+  box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06);animation:ntc-in .18s ease-out}
+@keyframes ntc-in{from{opacity:0;transform:translateY(-6px)}}
+/* 三列：标题和在哪提的 | 状态胶囊和操作按钮 | 关掉。每行用同一套列（subgrid），胶囊、按钮、叉号各自上下对齐 */
+.ntc{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 92px auto;column-gap:12px;row-gap:6px;align-items:start;padding:11px 4px 11px 12px;position:relative}
+@supports (grid-template-columns:subgrid){.ntc{grid-template-columns:subgrid}}
+.ntc+.ntc::before{content:"";position:absolute;left:12px;right:10px;top:0;border-top:1px solid var(--line)}
+.ntc .tt{font-size:14px;font-weight:700;color:var(--ink);line-height:21px;min-width:0;overflow-wrap:anywhere}   /* 标题整句显示，放不下就折行 */
+.ntc .dv-st{justify-self:start}
+.ntc .s{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted);min-width:0;min-height:24px}
+.ntc .dv-st{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:0 10px;line-height:21px}
+.ntc .dv-st:has(.live){padding-left:8px}
+.ntc .dv-st .live{width:6px;height:6px;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
+.ntc .x{width:26px;height:26px;justify-self:end;margin:-2.5px -6px 0 0}   /* 叉号的右边和下面按钮的右边对齐 */
+.ntc .x svg{width:14px;height:14px}
+.ntc .go{grid-column:2/4;justify-self:end;padding:1px 12px;font-size:12.5px;line-height:19px}   /* 按钮靠右，右边和叉号对齐 */   /* 和状态标签差不多高，有按钮的行不会更高 */
+.ntc a.btn{text-decoration:none}
+.ntc .dv-where{display:flex;min-width:0} .ntc .dv-where .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ntc .dv-where .sf{flex:none}   /* 太长只截对话名，「里提的」留着 */
+.ntc .e{grid-column:1/3;font-size:12.5px;font-weight:500;color:var(--muted);line-height:1.45;white-space:normal}
+html.ws-dark .ntc .dv-st:not(.y):not(.r),html.pk-dark .ntc .dv-st:not(.y):not(.r){background:var(--sunk);color:var(--ink-2)}
+html.ws-dark .ntc-wrap,html.pk-dark .ntc-wrap{box-shadow:0 18px 44px -14px rgba(0,0,0,.6)}
+html.ws-dark .ntc .dv-st.y,html.pk-dark .ntc .dv-st.y{color:#1B1B1B} html.ws-dark .ntc .dv-st .live,html.pk-dark .ntc .dv-st .live{background:#1B1B1B}
+html.ws-dark .ntc .btn.primary,html.pk-dark .ntc .btn.primary{background:var(--qing);border-color:var(--qing);color:#fff}
+@media (max-width:640px){
+  .ntc-wrap{top:calc(8px + env(safe-area-inset-top));right:12px}
+  .ntc .tt{font-size:13.5px}
+}
 
 /* 文档预览（#34）：对话里发来的 Markdown、网页、Word、PDF 在右侧打开，能看能改 */
 .docfile{display:inline-flex;align-items:center;gap:10px;padding:9px 14px 9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);text-align:left;max-width:100%}
@@ -5239,6 +5269,7 @@ function afterState(){
     }
   }
   drawKbNav();
+  drawNotices();
   seeOpen(); renderList(); drawAttention();
   if (EMBED_APP) appBarDraw();            // 置顶标签上的「在干活」跟着整体状态变（#778）
   if (svOn() && SV.vault) {
@@ -12581,6 +12612,39 @@ function oldMachines(){   // 比服务器（最新）旧的电脑（开发版的
   return lt ? (S.machines || []).filter(m => { const v = verOf(m); return m.online !== false && v && v.kind === "release" && v.commit && v.commit !== lt; }) : [];
 }
 function devCount(){ const m = devMachine(); return m ? (verOf(machineOf(m)) || {}).dev || 0 : 0; }
+// 网页顶部的推送（#862）：开发版那台电脑记的，每个需求一条，样子同开发页的需求条；关掉、撤回都交给那台
+const NTC_TAG = {review: () => ["等你验收"], reverting: () => ["正在撤回", "y"], failed: () => ["撤回没成功", "r"],
+  ship: x => x.wait ? ["准备上线", "y"] : ["已上线"], revert: x => x.wait ? ["已撤回", "y"] : ["已撤回"]};
+let ntcGone = new Set();                  // 刚关掉的：那台电脑还没回话时先藏起来
+function drawNotices(){
+  if (EMBED) return;
+  const mid = devMachine(), all = mid ? (verOf(machineOf(mid)) || {}).notices || [] : [];
+  const xs = all.filter(x => !ntcGone.has(x.key + ":" + x.at)).slice(0, narrow() ? 2 : 3);   // 手机上最多两条，不挡太多
+  let box = $("#notices");
+  if (!xs.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement("div"); box.id = "notices"; box.className = "ntc-wrap"; box.setAttribute("role", "status"); document.body.append(box); }
+  box.innerHTML = xs.map(x => {
+    const id = q(x.key + ":" + x.at), num = x.issue || x.pr, c = x.chat && x.chat.id ? x.chat : null;
+    const [tag, tone] = (NTC_TAG[x.state] || (() => [""]))(x), going = tone === "y";
+    const where = c ? `<a class="dv-where" href="${boardHref(c)}" onclick="ctxMachine=${q(mid)}"><span class="nm">在「${esc(clip(((rowOf(c.id) || c).title || "对话").split(/\s*用户发来了/)[0], 24))}</span><span class="sf">」里提的</span></a>` : "";
+    const btn = x.state === "review" ? `<a class="btn sm primary go" href="#/settings/dev">去验收</a>`
+      : x.state === "ship" && !x.wait ? `<button class="btn sm go" onclick="noticeRevert(${q(x.key)},${q(num ? `#${num} ${x.title || ""}` : x.title || "")})">撤回</button>` : "";
+    const pill = `<span class="dv-st ${tone || ""}">${going ? `<i class="live"></i>` : ""}${esc(tag)}</span>`;
+    const err = x.state === "failed" && x.error ? `<span class="e">${esc(x.error)}</span>` : "";
+    return `<div class="ntc">
+        <div class="tt">${num && x.url ? `<a class="dv-n" href="${esc(x.url)}" target="_blank" rel="noopener">#${num}</a>` : ""}${esc(x.title || "")}</div>${pill}
+        <button class="icon-btn x" aria-label="关掉" onclick="noticeClose(${q(x.key)},${id})">${ICON.x}</button>
+        ${err || (where || btn ? `<div class="s">${where}</div>${btn}` : "")}</div>`;
+  }).join("");
+}
+async function noticeClose(key, id){
+  ntcGone.add(id); drawNotices();
+  try { await api("/api/dev/dismiss", {key}, devMachine()); } catch (e) { ntcGone.delete(id); drawNotices(); toast(e.message); }
+}
+async function noticeRevert(key, title){
+  if (!await confirmBox("撤回这个需求？", `${title} 的改动会撤掉，需求重新打开；手头的对话做完后生效。`, "撤回")) return;
+  await act(() => api("/api/dev/revert", {key}, devMachine()), "正在撤回");
+}
 let DEVP = null;
 async function renderDev(quiet){
   const mid = devMachine();
@@ -12614,7 +12678,7 @@ function drawDev(){
   const missed = (j.missed || []).length && fresh && !busy
     ? `<div class="upg-miss"><p class="upg err">${j.missed.length} 个没上线：</p><ul>${j.missed.map(m => `<li><b>${esc(m.tag)}</b> ${esc(m.why)}</li>`).join("")}</ul></div>` : "";
   const failed = j.state === "failed" && fresh, doneTags = (j.done || []).join("、");
-  const jobLine = (busy ? `<p class="upg busy"><span class="spin"></span>${j.kind === "ship" ? `正在上线 ${esc((j.names || []).join("、"))}` : `正在更新${mac}`}${j.step ? `：${esc(onMac(j.step))}` : ""}</p>`
+  const jobLine = (busy ? `<p class="upg busy"><span class="spin"></span>${j.kind === "ship" ? `正在上线 ${esc((j.names || []).join("、"))}` : j.kind === "revert" ? `正在撤回 ${esc((j.names || []).join("、"))}` : `正在更新${mac}`}${j.step ? `：${esc(onMac(j.step))}` : ""}</p>`
     : failed && j.missed ? (doneTags ? `<p class="upg ok">${esc(doneTags)} 已上线</p>` : "")
     : failed ? `<p class="upg err">${esc(onMac(j.error || "没成功"))}</p>`
     : updating ? `<p class="upg busy"><span class="spin"></span>${shipped ? `${esc(shipped)}。` : ""}正在更新${mac}：${esc(d.phase || "")}</p>`

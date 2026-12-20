@@ -636,8 +636,22 @@ def cmd_ship(args):
         raise SystemExit("有合不了的，一个都没动。处理好再运行（冲突：在它的工作目录里 rebase 到最新的 main、推上去）。")
     if not items:
         raise SystemExit("没有要上线的。")
+    if getattr(args, "auto", False):          # Agent 自己上线（#862）：范围、测试过了才合
+        from . import devpanel
+        if len(items) != 1:
+            raise SystemExit("--auto 一次只上一个需求。")
+        it = items[0]
+        sc = devpanel.auto_scope(it["head"])
+        if sc["problems"]:
+            raise SystemExit("不能直接上线，照旧等用户验收：\n" + "\n".join("- " + x for x in sc["problems"]))
+        print(f"改了 {sc['lines']} 行代码，跑测试：" + "、".join(sc["tests"]), flush=True)
+        ok, out = devpanel.run_tests(it, sc["tests"])
+        if not ok:
+            raise SystemExit("测试没通过，没有上线：\n" + out)
+        print("测试通过", flush=True)
     caller = {"process": os.environ.get("CCIM_PROCESS"), "chat": os.environ.get("CCIM_CHAT")}   # 在对话里运行的（#282）
-    _platform_api("/api/dev/ship", {"prs": [it["pr"] for it in items], "caller": caller if all(caller.values()) else None})
+    _platform_api("/api/dev/ship", {"prs": [it["pr"] for it in items], "caller": caller if all(caller.values()) else None,
+                                    "auto": bool(getattr(args, "auto", False))})
     print("开始上线：" + "、".join(f"#{it.get('issue') or it['pr']}" for it in items), flush=True)
     last, started = None, time.time()
     while True:
@@ -1269,6 +1283,8 @@ def parser():
     s.set_defaults(fn=cmd_promote)
     s = sub.add_parser("ship", help="开发 ccim 时用：上线需求（ccim ship PR编号…），和网页开发页的「上线」一样，合并后更新开发机")
     s.add_argument("prs", nargs="+", help="PR 编号，可以写几个")
+    s.add_argument("--auto", action="store_true",
+                   help="Agent 判断是小需求、自己上线：改动小、不碰要人把关的部分、不改界面、带测试且通过才合，否则照旧等验收")
     s.set_defaults(fn=cmd_ship)
     s = sub.add_parser("promote-run", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_promote_run)

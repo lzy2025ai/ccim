@@ -42,6 +42,7 @@ def merge(it, tag, heads):
 
 
 dev._merge, dev._enqueue = merge, lambda done: calls.append("UPDATE") or False   # 合完交给排队重启（#672）
+dev._note = dev._live_tick = lambda *a, **k: None                # 网页顶部的推送（#862）不写到本机
 assert dev._ship([901, 900]) == "#901 已上线", calls          # 901 合不上：跳过它，已合的 900 照常更新
 assert calls == [(900, {}), (901, {900: A}), "UPDATE"], calls
 assert [m["tag"] for m in dev.job["missed"]] == ["#902"] and "检查没通过" in dev.job["missed"][0]["why"], dev.job

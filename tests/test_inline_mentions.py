@@ -126,7 +126,8 @@ const esc = s => s, modelName = s => s;
 const agentOf = id => id==="writer" ? {name:"作者", avatar:"04-writer"} : null;
 for (const base of ["claude","codex"]) {
   const chip = atChip("temp:"+base,null,{target:{base,model:"Test",effort:"high"}});
-  assert.ok(chip.includes('/avatars/01-navigator.webp'));
+  assert.ok(chip.includes('src="data:image/svg+xml'));
+  assert.ok(!chip.includes('/avatars/'));
   assert.ok(chip.includes('Test · high'));
 }
 assert.ok(mmAvatar({agent:"writer"}).includes('/avatars/04-writer.webp'));

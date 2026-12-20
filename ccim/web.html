@@ -8048,8 +8048,28 @@ const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
   current.view === "chats" && current.id === "new");
 const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
 const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+t.effort:"");
-const tempRobot = {avatar:"01-navigator", seal:"临"};
-const mmAvatar = t => seal(t.agent ? agentOf(t.agent) || {seal:"?"} : tempRobot, "sm", false);
+const tempRobot = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="sky" x2=".4" y2="1"><stop stop-color="#56d5c0"/><stop offset="1" stop-color="#106368"/></linearGradient>
+    <radialGradient id="shell" cx=".38" cy=".28" r=".75"><stop stop-color="#fffef3"/><stop offset=".58" stop-color="#e7fff9"/><stop offset=".88" stop-color="#99c7c8"/><stop offset="1" stop-color="#4e858d"/></radialGradient>
+    <linearGradient id="glass" x2=".3" y2="1"><stop stop-color="#466777"/><stop offset=".5" stop-color="#142c40"/><stop offset="1" stop-color="#082130"/></linearGradient>
+    <radialGradient id="gold" cx=".35" cy=".23" r=".8"><stop stop-color="#ffec9c"/><stop offset=".7" stop-color="#ffb132"/><stop offset="1" stop-color="#ec7b16"/></radialGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h100v100H0z"/>
+  <path stroke="#164151" stroke-width="5" d="M45 23V10"/>
+  <circle fill="url(#gold)" cx="45" cy="10" r="7"/>
+  <ellipse fill="url(#shell)" cx="46" cy="101" rx="31" ry="28"/>
+  <rect fill="url(#glass)" x="3" y="38" width="87" height="28" rx="12"/>
+  <rect fill="url(#shell)" x="10" y="18" width="74" height="62" rx="29"/>
+  <rect fill="url(#glass)" x="18" y="32" width="58" height="37" rx="17"/>
+  <path stroke="#83ffef" stroke-width="9" stroke-linecap="round" d="M34 47v7m25-7v7"/>
+  <path stroke="#bafff3" stroke-width="3" stroke-linecap="round" fill="none" d="M42 57q5 5 10 0"/>
+  <circle cx="74" cy="74" r="21" fill="url(#gold)" stroke="#144452" stroke-width="3"/>
+  <path fill="#503321" d="M64 62h20c0 7-2 8-7 12 5 4 7 5 7 12H64c0-7 2-8 7-12-5-4-7-5-7-12"/>
+  <path fill="#fff9d9" d="M68 67h12l-6 6zm0 15 6-6 6 6z"/>
+</svg>`);
+const mmAvatar = t => t.agent ? seal(agentOf(t.agent) || {seal:"?"}, "sm", false)
+  : `<span class="seal sm one picture" aria-hidden="true"><img src="${tempRobot}" alt=""></span>`;
 // 临时 Agent 只跟当前对话走。已发送过的从记录还原，草稿里的跟随 @ 标签。
 function tempAgents(){
   const items=new Map();

@@ -87,6 +87,8 @@ class Mentions:
         for r in self.pf.channel.logs.read(cid):
             if r.get("at", 0) <= since or not (r.get("text") or "").strip():
                 continue
+            if r.get("multi"):
+                continue
             if aid and (r.get("by") == aid or (r.get("type") == "mention" and r.get("agent") == aid)):
                 continue
             if r.get("type") == "user":
@@ -418,9 +420,13 @@ class Mentions:
             state = {"ok": "done"}.get(state, state)
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
                          if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
+            meta = self.pf.chats().get(sub) or {}
             upd.update(state=state, text=answer or last.get("text") or "", steps=last.get("steps") or [],
                        said=last.get("said"), elapsed=last.get("elapsed"), agent=sub[len(f"m-{cid}-"):],
-                       ctx=(self.pf.chats().get(sub) or {}).get("ctx"))
+                       ctx=meta.get("ctx"))
+            if meta.get("multi"):
+                upd.update(agent=meta.get("agent") or upd["agent"], ctx=None, multi=True,
+                           elapsed=upd["elapsed"] or round(time.time() - start, 1))
         except Exception as e:
             upd.update(state="error", text=str(e))
         finally:
@@ -541,7 +547,7 @@ class Mentions:
         m_ = self.pf.meta(cid)
         rows = [r for r in self.pf.channel.logs.read(cid)
                 if r.get("type") == "mention" and r.get("state") == "done" and r.get("text") and r.get("done_at", 0) > seen
-                and not r.get("by")]           # 它自己 @ 的，回答已经交给它了
+                and not r.get("by") and not r.get("multi")]           # 它自己 @ 的，回答已经交给它了
         if not rows:
             return ""
         if cid in chats:

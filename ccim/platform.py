@@ -30,6 +30,7 @@ from . import opc
 from . import space as space_mod
 from . import vault
 from . import turnsnap
+from . import multichat
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
@@ -1624,6 +1625,8 @@ class Platform:
         elif m.get("side_at"):
             entry.update(side=True, side_at=True, role=(entry.get("role") or "") + SIDE_AT_ROLE +
                          (SIDE_AT_FAR if m.get("remote_project") else SIDE_AT_WORK))
+        if m.get("multi"):
+            entry["multi"] = True
         entry.update(owner_open_id=OWNER, channel="web")
         b = self.bridges.get(key)
         if not b or b.path != path:
@@ -1814,7 +1817,11 @@ class Platform:
         mid = logged or "u-" + uuid.uuid4().hex[:10]
         shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
         if not logged:
-            self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": mid, "text": text, "files": shown,
+            asked = {}
+            if m.get("temp") and not m.get("mention_of"):
+                settings = self._effective(m, m)
+                asked = {"asked_model": {k: settings.get(k) for k in ("base", "model")}}
+            self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, **asked,
                                                                    **({"refs": refs} if refs else {}), **(mark or {}),
                                                                    **({"person": person} if person else {}),
                                                                    **({"at_people": list(at)} if at else {}),
@@ -4350,6 +4357,7 @@ def _handler(pf):
                     b("chat"), b("by"), b("to") or [], b("text"), int(b("depth") or 0)))),
                 "/api/peer/ask_result": lambda: owner_peer(self.headers, lambda: pf.call(pf.peer_ask_result, str(b("rid") or ""))),
                 "/api/agent/pin": lambda: (agents.update(b("id"), pinned=bool(b("on"))), {})[1],
+                "/api/chat/multi": lambda: pf.run(multichat.send(pf, body, acct)),
                 "/api/chat/mention": lambda: mention(pf, b("id"), b("text") or "", b("to") or [], b("files") or [], acct,
                                                      b("at") or []),
                 "/api/chat/mention/stop": lambda: {"stopped": pf.run(pf.mentions.stop(b("rid") or ""))},

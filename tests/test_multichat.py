@@ -54,7 +54,9 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         rows = self.log.read("t")
         self.assertEqual([r["type"] for r in rows], ["user"] + ["mention"] * 3)
         self.assertTrue(all(r["state"] == "done" and "elapsed" in r for r in rows[1:]))
-        self.assertEqual(self.pf.mentions.unseen("t"), "")
+        shared = self.pf.mentions.unseen("t")
+        self.assertIn("example.org/video", shared)
+        self.assertNotIn("答案", shared)
         await self.send([{"sub": subs[1]}], text="细说")
         self.assertEqual(self.calls[-1][0].chat_id, subs[1])
         self.assertEqual([len(self.log.read(sub)) for sub in subs], [1, 2, 1])
@@ -111,3 +113,84 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
             await self.send([OPUS, SONNET, {"base": "codex", "model": "gpt-5.4"}], text="问题")
         self.assertEqual([r["state"] for r in self.log.read("t")[1:]], ["error", "stopped", "done"])
         self.assertFalse(self.pf.mentions.running)
+
+    async def mention(self, text, *to, files=()):
+        answer = await self.pf.mentions.send("t", text, list(to), files)
+        await asyncio.gather(*self.pf.background)
+        return answer
+
+    async def test_user_history_but_no_sibling_or_quoted_answer(self):
+        agents.all_agents.return_value.update(editor={"name": "编辑", **SONNET}, artist={"name": "画师", **OPUS})
+        path = Path(registry.pdir(self.pf.home), "uploads", "article.txt")
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text("内容")
+        first = await self.mention("看看文章", "writer", files=[dict(key=str(path), name=path.name)])
+        await self.mention("你怎么看", "editor")
+        prompt = self.calls[-1][1]
+        self.assertIn("看看文章", prompt)
+        self.assertIn(str(path), prompt)
+        self.assertIn(first["rids"][0], prompt)
+        self.assertNotIn("答案 ", prompt)
+        tool = next(t for t in self.calls[-1][0]._tool_list() if t.name == "read_group_reply")
+        result = await tool.handler({"id": first["rids"][0]})
+        self.assertIn("答案 ", result["content"][0]["text"])
+        self.assertIsNone(self.pf.mentions.read_reply("other", first["rids"][0]))
+        await self.mention("参考这段\n\n> 引用第一段\n> 引用第二段\n\n给出评论", "editor")
+        self.assertIn("引用第二段", self.calls[-1][1])
+        await self.mention("你呢", "artist")
+        for current in [self.calls[-1][1], self.pf.mentions.unseen("t")]:
+            self.assertNotIn("引用第一段", current)
+            self.assertNotIn("引用第二段", current)
+            self.assertNotIn("答案 ", current)
+            self.assertIn("给出评论", current)
+        self.assertFalse(self.pf.mentions.unseen("t"))
+
+    async def test_temporary_efforts(self):
+        out = await self.send([dict(OPUS, effort="medium"), dict(OPUS, effort="high")], text="分别回答")
+        self.assertEqual([self.pf.meta(cid)["temp"]["effort"] for cid in out["chats"]], ["medium","high"])
+        await self.send([dict(SONNET, effort="low")], text="你呢", temporary=True)
+        self.assertIn("分别回答", self.calls[-1][1])
+        self.assertNotIn("答案 ", self.calls[-1][1])
+        with self.assertRaises(ValueError):
+            await self.send([dict(OPUS, effort="no-such-level")], text="你呢", temporary=True)
+
+    async def test_parallel_git_and_follow(self):
+        import subprocess
+        repo = Path(self.pf.home, "repo")
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+        git("init", "-q")
+        (repo / "article").write_text("原文")
+        git("add", "article")
+        git("-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "initial")
+        agents.all_agents.return_value["editor"] = {"name": "编辑", **SONNET}
+        chats = self.pf.chats()
+        chats["t"]["temp"]["dir"] = str(repo)
+        self.pf.store.write(chats)
+        await self.mention("分别改一下", "writer", "editor")
+        paths = [Path(c.b.path) for c,_ in self.calls]
+        self.assertEqual(len(set(paths + [repo])), 3)
+        for path in paths:
+            self.assertEqual(git("-C", str(path), "rev-parse", "HEAD"), git("rev-parse", "HEAD"))
+        (paths[0] / "article").write_text("改了")
+        self.assertEqual((paths[1] / "article").read_text(), "原文")
+        self.assertEqual((repo / "article").read_text(), "原文")
+        await self.mention("接着改", "writer")
+        self.assertEqual(Path(self.calls[-1][0].b.path), paths[0])
+        await self.mention("/worktree 重新写", "writer")
+        self.assertNotIn(Path(self.calls[-1][0].b.path), paths)
+        self.assertNotIn("/worktree 重新写", self.calls[-1][1])
+
+    async def test_worktree_must_not_fall_back_to_working_directory(self):
+        with self.assertRaises(platform.Problem):
+            await self.mention("/worktree 各做一份", "writer")
+        self.assertFalse(self.calls)
+        self.assertEqual(self.log.read("t"), [])
+
+    async def test_quoted_reply_is_not_rebroadcast_on_append(self):
+        self.log.append("t", dict(type="user", id="u1", text="> 仅给作者看的段落\n\n如何改写？", asked_model=OPUS))
+        self.log.append("t", dict(type="answer", text="原答"))
+        await self.send([SONNET], append="u1")
+        self.assertNotIn("仅给作者看的段落", self.calls[-1][1])
+        self.assertIn("如何改写？", self.calls[-1][1])

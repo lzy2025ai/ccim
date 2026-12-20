@@ -246,7 +246,8 @@ def backlog(pf, cid):
     if cid in chats:
         chats[cid]["quiet_upto"] = rows[-1].get("at", time.time())
         pf.store.write(chats)
-    lines = [f"【{(r.get('person') or {}).get('name') or '用户'}】{(r.get('text') or '').strip()}" for r in rows]
+    from .mentions import Mentions
+    lines = [f"【{(r.get('person') or {}).get('name') or '用户'}】{Mentions.public_question(r)}" for r in rows]
     return "（群里在你上次回答之后的对话，没 @ 你，供参考）\n" + "\n".join(lines) + "\n\n——\n\n"
 
 

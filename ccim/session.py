@@ -1448,16 +1448,27 @@ class Chat:
             ok, text = await admin.run(chat, command, (args.get("reason") or "").strip() or "需要管理员权限")
             return {"content": [{"type": "text", "text": text}], **({} if ok else {"is_error": True})}
 
-        if chat.b.entry.get("multi"):   # 多模型各自回答，不用查其他对话或派活
-            return [send_file] + _skill_tools(chat, full=False, sync=False)
-        tools = [send_file, send_chatlog]
         pf = getattr(chat.b.channel, "platform", None)
+
+        @tool("read_group_reply", "用户要求读某份回答、点评或使用交付物时，读取本群记录中的回答编号。独立提问不要调用。",
+              {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]})
+        async def read_group_reply(args):
+            if not pf or chat.fenced() or chat._guest() or chat.b.entry.get("lent"):
+                return _err("请用户引用该条消息。")
+            text = pf.mentions.read_reply(chat.chat_id, args.get("id"))
+            return {"content": [{"type": "text", "text": text}]} if text else _err("这份回答不可用，请用户引用。")
+
+        if chat.b.entry.get("multi"):   # 多模型各自回答，不用查其他对话或派活
+            return [send_file, read_group_reply] + _skill_tools(chat, full=False, sync=False)
+        tools = [send_file, send_chatlog]
         if _is_desk(chat):                    # 总台（#543）：只管看全局、找对话、派活
             return [send_file] + _desk_tools(chat, pf) + ([] if chat._guest() else [_todo_tool(chat, pf)])
         side = chat.b.entry.get("side")      # 侧边对话（#196）：@ 人走输入框，不给 ask_agent；转交可以（#714）
         fenced = chat.fenced()               # 被拉进群的访客叫的这一轮（#419）：只留发文件，别的都是主人的
         if pf and chat.chat_id in pf.chats() and not chat.b.entry.get("helper") and not fenced:
             if not side:
+                if not chat._guest() and not chat.b.entry.get("lent"):
+                    tools.append(read_group_reply)
                 tools += _ask_agent(chat, pf)   # 平台上的对话：找别的 Agent 问话派活、给自己开新对话（#179）
             if _searchable(chat):
                 tools += _search_tools(chat, pf)   # 搜以前的对话：Agent 搜它参与过的（#180），助理搜所有助理对话（#294）
@@ -1780,7 +1791,7 @@ def _ask_agent(chat, pf):
         return {"content": [{"type": "text", "text": "\n".join(lines)}]}
 
     @tool("ask_agent", "找平台上的 Agent 问话或派活（名字用 platform_agents 列出的）。发给别的 Agent：在当前对话里替用户 @ 它，"
-          "用户看得到，它看得到这个对话之前的内容；发给你自己（to 写「自己」）：新开一个你自己的对话去做这件事，适合能独立做完的事。"
+          "用户看得到，其他 Agent 默认只看到用户问题和附件，需交接时在 text 写明成果和文件路径；发给你自己（to 写「自己」）：新开一个你自己的对话去做这件事，适合能独立做完的事。"
           "你是群聊里被 @ 的成员时，发给这个群的主 Agent 就是在群里 @ 它、把事交给它接着做：它会马上在群里处理，不等它的回答，"
           "所以 text 要写清楚来龙去脉和要它做什么。"
           "wait 为 true（默认）时等回答完把回答交给你（最多 20 分钟）；为 false 时发出去就返回，做完后结果作为一条新消息交给你。"

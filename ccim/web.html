@@ -1141,6 +1141,11 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 #box:has(.grip:hover),#box:has(.grip.on){border-top-color:var(--qing)}
 @media (hover:none){.grip{display:none}}
 .ta-wrap{position:relative}
+.at-mirror{position:absolute;top:0;left:0;overflow:hidden;white-space:pre-wrap;pointer-events:none;color:var(--ink);box-sizing:border-box}
+.at-mirror mark{color:var(--qing);background:color-mix(in srgb,var(--qing) 13%,transparent);border-radius:5px;box-shadow:0 0 0 2px color-mix(in srgb,var(--qing) 13%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#box #input.with-tags{position:relative;display:block;color:transparent!important;caret-color:var(--ink);background:transparent!important}
+#box #input.with-tags::selection{background:color-mix(in srgb,var(--qing) 30%,transparent)}
+
 .ta-wrap .icon-btn{position:absolute;top:6px;right:6px;width:26px;height:26px;background:var(--panel)}
 .ta-wrap .icon-btn svg{width:14px;height:14px}
 .ta-wrap.big textarea{padding-right:40px}
@@ -1285,6 +1290,16 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .compare .col{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
 /* 临时对话多模型 */
 .mm-menu{font-weight:650}
+.temp-rows{display:grid;gap:10px;max-height:38dvh;overflow:auto;margin:16px 0 12px}
+.temp-row{display:grid;grid-template-columns:20px minmax(0,1.4fr) minmax(0,1fr) 24px;align-items:center;gap:10px;padding:12px;background:var(--paper);border-radius:14px}
+.temp-row label,.temp-label{display:grid;gap:6px;color:var(--ink-2);font-size:12px}
+.temp-row select,.temp-label textarea{font:inherit;font-size:14px;min-width:0;width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 5px}
+.temp-row svg{width:18px;height:18px}
+.temp-row button:disabled{visibility:hidden}
+.temp-label{margin-top:14px}
+.temp-label textarea{resize:vertical;padding:10px;line-height:1.6}
+.temp-add{font-size:14px;padding:8px 0;color:var(--qing)}
+
 .mm-hint,.mm-line small,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
 .mm-switch,.mm-tabs{display:flex;gap:4px;padding:4px;background:var(--paper);border-radius:14px;margin:12px 0}
 .mm-switch button,.mm-tabs button{min-height:40px;flex:1;font-size:14px;color:var(--ink-2);border-radius:11px;padding:0 12px}
@@ -1299,7 +1314,7 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .mm-line:has(:disabled){opacity:.6}
 .mm-line input{accent-color:var(--ink);width:18px;height:18px;flex:none}
 .mm-line:focus-within,.mm-switch button:focus-visible,.mm-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
-.mm-active .bar .opts .chip{display:none!important}
+.mm-active .bar .opts .chip:not(#chip-at){display:none!important}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-who{font-size:13px;min-height:34px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
@@ -4403,6 +4418,16 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
   .app.sched-feed .fpost{background:#fff;border:0;border-radius:22px;margin:0 12px 12px;padding:16px}
   .app.sched-feed .feed-day{padding:10px 18px 8px}
 }
+/* 手机先露出 @，收件人标签直接在编辑位置。 */
+#box .opts #chip-at{order:-1}
+#box .at-mirror mark{background:#DAEEE7;color:#165A49;box-shadow:0 0 0 2px #DAEEE7}
+#box .at-mirror mark:nth-of-type(even){background:#DFE9F9;color:#264F83;box-shadow:0 0 0 2px #DFE9F9}
+#box:has(.with-tags) .opts .chip:not(#chip-at),#box:has(.rcpt .at) .opts .chip:not(#chip-at){display:none}
+html:is(.ws-dark,.pk-dark) #box{background:var(--sunk);box-shadow:0 0 0 1px var(--line-strong)}
+html:is(.ws-dark,.pk-dark) :is(#box .chip,#box .rcpt .at,#box .quote.in-box,.newchat .wchip){background:var(--panel);color:var(--ink);box-shadow:none;border-color:var(--line-strong)}
+html:is(.ws-dark,.pk-dark) :is(#box .send,.dialog:has(.temp-rows) .btn.primary,.msg.me .bubble){background:#35465C;color:#fff;border-color:#35465C}
+html:is(.ws-dark,.pk-dark) #box .at-mirror mark{background:#224F48;color:#A9E8D2;box-shadow:0 0 0 2px #224F48}
+html:is(.ws-dark,.pk-dark) #box .at-mirror mark:nth-of-type(even){background:#284366;color:#B3D5FF;box-shadow:0 0 0 2px #284366}
 </style>
 
 </head>
@@ -6858,7 +6883,7 @@ function drawChat(){
         <div class="bar"><div class="opts">${EMBED ? `
           <button class="icon-btn" aria-label="添加" title="添加" onclick="embedAdd(event)">${ICON.plus}</button>
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
-          ${c.readonly || (c.members || []).length ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
+          ${c.readonly ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
           ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button><button class="chip dir" id="chip-dir" hidden onclick="appDirPick()"></button>` : ""}
           <span class="mfx"><button class="chip" id="chip-model" onclick="chatModel(event)"></button><button class="chip" id="chip-effort" onclick="chatEffort(event)"></button></span>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>` : `
@@ -6867,7 +6892,7 @@ function drawChat(){
           <button class="chip" id="chip-model" onclick="chatModel(event)"></button>
           <button class="chip" id="chip-effort" onclick="chatEffort(event)"></button>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>
-          ${c.readonly || (c.members || []).length ? "" : `<button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button>`}
+          ${c.readonly ? "" : `<button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button>`}
           ${c.readonly || c.base !== "claude" || !kbEnabled() ? "" : `<button class="chip" onclick="pickKbs(event)">${ICON.kb}知识库${ICON.down}</button>`}`}</div>
           ${c.readonly ? "" : micBtn("input")}
           <button class="ctx-ring" id="ctx-ring" hidden onclick="ctxPop(event)"></button>
@@ -6895,6 +6920,7 @@ function drawChat(){
   if (prefill && !c.readonly) { input.value = prefill; prefill = ""; drawComposerState(); }
   useFiles("c:" + c.id);
   if (loadDraft("c:" + c.id)) drawComposerState();
+  if (!c.readonly) setupAt(input);
   input.focus();
 }
 function drawComposerState(){
@@ -7088,12 +7114,12 @@ function userText(t){
 let chatCtx = null;   // 这一条附带给助手的页面信息（不记进对话记录）：总台里点了候选对话（#543）
 async function sendChat(){
   useMark("act.send");
-  const typed = $("#input").value.trim(), files = pendingFiles.filter(f => f.key), qs = quoteList().slice(), v = withQuotes(qs, typed);
+  const entry=$("#input"), raw=entry.value, typed=atBody(entry), tags=entry.atTags?.slice()||[], files = pendingFiles.filter(f => f.key), qs = quoteList().slice(), v = withQuotes(qs, typed);
   if (pendingFiles.some(f => !f.key)) return toast("文件还在上传");
   if (!v && !files.length) return;
   if (detail.draft) { pkDraftSend = true; drawComposerState(); parent.sideRetry?.(); return; }   // 侧边对话还在建：建好就发（#490）
   closePop();
-  const back = () => { $("#input").value = typed; saveDraft(); if (detail) quotes = {id: detail.id, list: qs}; drawQuotes(); };
+  const back = () => { if ($("#input")!==entry) return; entry.value=raw; if (entry.atTags) atRestore(entry,tags); else saveDraft(); if (detail) quotes = {id: detail.id, list: qs}; drawQuotes(); };
   if (TODO.test(typed)) {
     $("#input").value = ""; saveDraft(); quotes.list = []; drawQuotes(); drawComposerState();
     if (!await sendTodo(withQuotes(qs, typed), detail)) back();
@@ -7105,20 +7131,27 @@ async function sendChat(){
     if (!await sendDiary(src.id, typed, qs, undefined, !src.readonly && diaryShown(), files)) { back(); pendingFiles = kept; saveFiles(); drawPending(); drawComposerState(); }
     return;
   }
-  if (mmCurrent().length) return mmSend(v,files);
+  if (/^\/临时(?:\s|$)/.test(typed)) return tempCard(typed.slice(3).trim());
+  if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
+  if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
   quotes.list = []; drawQuotes();
-  if (!detail.readonly) atInline(typed).forEach(a => { if (!chatRcpt.includes(a) && a !== detail.agent) chatRcpt.push(a); });
-  if (chatRcpt.length && chatRefs.length) { back(); return toast("引用的对话只能交给它自己，@ 别人时先去掉引用"); }
-  if (chatRcpt.length && !detail.readonly){       // @ 了其他 Agent：交给它们答
-    const to = chatCall && detail.agent ? [detail.agent, ...chatRcpt] : chatRcpt, src = detail, at = chatPeople;
-    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = to.filter(a => a !== src.agent); chatPeople = []; chatCall = false; drawPending(); drawChatRcpt(); drawComposerState();   // 这次 @ 的下次接着带
+  const selected=detail.readonly ? [] : atInline(), recipients=selected.length ? selected : chatRcpt;
+  if (recipients.length && chatRefs.length) { back(); return toast("引用的对话只能交给它自己，@ 别人时先去掉引用"); }
+  if (recipients.length && !detail.readonly){       // @ 了其他 Agent：交给它们答
+    const to = chatCall && detail.agent ? [detail.agent, ...recipients] : recipients, src = detail, at = chatPeople, kept=pendingFiles;
+    $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = []; chatPeople = []; chatCall = false; drawPending(); drawChatRcpt(); drawComposerState();
     try {
       const r = await act(() => api("/api/chat/mention", {id: src.id, text: v, files, to, ...(at.length ? {at} : {})}));
+      if (detail?.id!==src.id) return;
+      if (!atInline().length) {
+        chatRcpt=to.length===1 && to[0]!==src.agent ? to.slice() : [];
+        drawChatRcpt();
+      }
       if (r.queued) toast(`「${r.machine}」现在离线，上线后自动发出`);
       else if (await toSplit(r, src)) {}
       else if (detail.agent && to.some(a => !(detail.members || []).includes(a))) { toast("已拉进群聊"); reloadChat(); }
     }
-    catch { back(); chatRcpt = to; drawChatRcpt(); drawComposerState(); }
+    catch { if (detail?.id===src.id) { back(); chatRcpt=selected.length?[]:to; pendingFiles=kept; saveFiles(); drawPending(); drawChatRcpt(); } }
     return;
   }
   if (detail.readonly && starting) return;
@@ -7213,7 +7246,7 @@ async function cardAct(mid, value){ await act(() => api("/api/chat/action", {id:
 function chatModel(e){
   const c = detail;
   const cur = c.model_custom ? c.model : "";
-  pop(e, mmMenu() + `<div class="sec">模型</div>` + optList(modelOpts(c.base, "跟随默认", cur), cur, v => `setChat('model',${q(v)})`));
+  pop(e, `<div class="sec">模型</div>` + optList(modelOpts(c.base, "跟随默认", cur), cur, v => `setChat('model',${q(v)})`));
 }
 function chatEffort(e){
   const c = detail;
@@ -7534,6 +7567,7 @@ async function answerSecret(sid, run, form){
 const DRAFT = "ccim.draft.", draftKeys = {input: "", "skc-in": "skills"};
 function saveDraft(id = "input"){
   const el = $("#" + id), k = draftKeys[id]; if (!el || !k) return;
+  if (id==="input") saveAt(el,k);
   try { el.value.trim() ? localStorage.setItem(DRAFT + k, el.value) : localStorage.removeItem(DRAFT + k); } catch {}
 }
 function loadDraft(key, id = "input"){   // 换到 key 这个输入框；输入框是空的就填上记着的，返回填上的文字
@@ -7554,7 +7588,7 @@ function stickyAt(){
     if (r.type !== "user" || r.by || r.from_chat || r.sched || r.dispatch) continue;   // 只看自己在输入框发的
     const w = pv && (r.person || pv.creator);
     if (w && w.id !== pv.me) continue;                                              // 多人群聊里别人说的不算
-    return (r.to || []).filter(a => a !== detail.agent && agentOf(a));
+    return r.to?.length===1 && !r.call && r.to[0]!==detail.agent && agentOf(r.to[0]) ? [r.to[0]] : [];
   }
   return [];
 }
@@ -7619,22 +7653,124 @@ function atList(){   // 这个输入框能 @ 的 Agent
     : S.agents.filter(a => a.id !== own)   // 别的电脑上的也能 @（#776），同一台电脑上的排前面
       .sort((x, y) => ((x.machine || S.me) !== here) - ((y.machine || S.me) !== here));
 }
-function atInline(s){   // 第二个起的 @ 写在文字里（#743）：文字里出现了「@名字」的 Agent，长的名字先认
-  const out = []; let t = s || "";
-  for (const a of atList().slice().sort((x, y) => y.name.length - x.name.length)){
-    const ks = ["@" + a.name, "＠" + a.name];
-    if (ks.some(k => t.includes(k))) { out.push(a.id); ks.forEach(k => { t = t.split(k).join(" "); }); }
+// 保留原生 textarea 的输入法、粘贴、撤销和选区。只有从菜单选中的范围携带收件人 ID。
+function paintAt(i){
+  if (!i || !i.atTags) return;
+  const mirror = i.parentNode.querySelector(".at-mirror");
+  mirror.hidden = !i.atTags.length;
+  i.classList.toggle("with-tags", !!i.atTags.length);
+  if (mirror.hidden) return;
+  const css = getComputedStyle(i);
+  for (const k of ["font","lineHeight","letterSpacing","padding","wordSpacing","wordBreak","overflowWrap","textAlign","tabSize"]) mirror.style[k] = css[k];
+  mirror.style.width = i.clientWidth+"px";
+  mirror.style.height = i.clientHeight+"px";
+  let last = 0, html = "";
+  for (const t of i.atTags){
+    html += esc(i.value.slice(last,t.pos))+"<mark>"+esc(t.label)+"</mark>";
+    last = t.pos+t.label.length;
   }
-  return out;
+  mirror.innerHTML = html+esc(i.value.slice(last))+"\n";
+  mirror.scrollTop = i.scrollTop; mirror.scrollLeft = i.scrollLeft;
+}
+function syncAt(i){
+  if (!i?.atTags) return;
+  const a = i.atValue, b = i.value;
+  if (a!==b){
+    let left=0, right=0;
+    while (left<a.length && a[left]===b[left]) left++;
+    while (right<a.length-left && right<b.length-left && a[a.length-1-right]===b[b.length-1-right]) right++;
+    i.atTags = i.atTags.filter(t => {
+      if (t.pos+t.label.length<=left) return true;
+      if (t.pos<a.length-right) return false;
+      t.pos += b.length-a.length; return true;
+    });
+    i.atValue=b;
+  }
+  paintAt(i);
+}
+function saveAt(i,k){
+  if (!i.atTags) return;
+  syncAt(i);
+  try {
+    if (i.atTags.length) localStorage.setItem(DRAFT+k+".tags",JSON.stringify(i.atTags));
+    else localStorage.removeItem(DRAFT+k+".tags");
+  } catch {}
+}
+function setupAt(i){
+  if (!i || i.atTags || !$("#rcpt-chat")) return;
+  const mirror=document.createElement("div");
+  mirror.className="at-mirror"; mirror.setAttribute("aria-hidden","true");
+  i.before(mirror);
+  i.atTags=[]; i.atValue=i.value;
+  try {
+    const tags=JSON.parse(localStorage.getItem(DRAFT+draftKeys.input+".tags")||"[]");
+    i.atTags=tags.filter(t=>t.label && i.value.slice(t.pos,t.pos+t.label.length)===t.label);
+  } catch {}
+  if (i.atTags.length) { chatRcpt=[]; mmChoices.set(mmKey(),[]); drawChatRcpt(); }
+  paintAt(i);
+  i.addEventListener("scroll",()=>{mirror.scrollTop=i.scrollTop; mirror.scrollLeft=i.scrollLeft});
+  i.addEventListener("input",()=>syncAt(i),true);
+  i.addEventListener("beforeinput",e=>{
+    if (e.isComposing || !e.cancelable || !e.inputType.startsWith("delete")) return;
+    const a=i.selectionStart,b=i.selectionEnd;
+    const backward=a===b && e.inputType.endsWith("Backward");
+    const left=backward ? a-(i.value[a-1]===" "?2:1) : a;
+    const right=a===b && e.inputType.endsWith("Forward") ? b+1 : b;
+    const hits=i.atTags.filter(t=>t.pos<right && t.pos+t.label.length>left);
+    if (!hits.length) return;
+    e.preventDefault();
+    i.setRangeText("",Math.min(a,hits[0].pos),Math.max(b,hits.at(-1).pos+hits.at(-1).label.length),"end");
+    i.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  const ro=new ResizeObserver(()=>{if (i.isConnected) paintAt(i); else ro.disconnect()});
+  ro.observe(i);
+}
+function atInline(){
+  const i=$("#input"); syncAt(i);
+  return [...new Set((i?.atTags||[]).map(t=>t.id))];
+}
+function insertAt(items){
+  closePop();
+  const i=$("#input"); setupAt(i); syncAt(i);
+  const end=i.selectionEnd, caret=i.selectionStart;
+  const start=caret-(/[@＠]$/.test(i.value.slice(0,caret))?1:0);
+  let txt=start && !/\s/.test(i.value[start-1])?" ":"";
+  const more=[];
+  for(const a of items){
+    const label="@"+a.name;
+    more.push({pos:start+txt.length,id:a.id,label,...(a.virtual?{target:a.virtual}:{})});
+    txt+=label+" ";
+  }
+  i.setRangeText(txt,start,end,"end");
+  syncAt(i);
+  i.atTags=i.atTags.concat(more).sort((a,b)=>a.pos-b.pos);
+  chatRcpt=[]; chatCall=false; mmChoices.set(mmKey(),[]);
+  if (!detail) draftText=i.value;
+  saveDraft(); drawChatRcpt(); i.focus(); paintAt(i);
+}
+function atBody(i){
+  syncAt(i);
+  let s=i.value;
+  // 句首收件人已有独立标签。句中的名字保留，便于明确分工。
+  let offset=0;
+  for(const t of i.atTags||[]){
+    if (t.pos!==offset+s.length-s.trimStart().length || !s.trimStart().startsWith(t.label)) return i.value.trim();
+    offset=t.pos+t.label.length;
+    s=i.value.slice(offset);
+  }
+  return s.trim();
+}
+function atRestore(i,tags){
+  i.atValue=i.value; i.atTags=tags; saveDraft(); paintAt(i);
 }
 function chatAt(e){
-  if (mmCurrent().length) return mmPick();
+
   const own = detail && detail.agent, here = (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
   const ms = (detail && detail.members) || [], pv = PV();
   const crowded = humansIn(pv).length > 1;   // 多人群聊（#419）：主 Agent 也要 @ 才回答，群里的人也能 @
   const group = ms.length > 0 || crowded;
   const folks = crowded ? humansIn(pv).filter(h => h.id !== pv.me) : [];
-  const list = atList(), inl = atInline($("#input")?.value);
+  const list = atList(), inl = atInline();
   if (!list.length && !crowded && !mmAllowed()) return toast("还没有建好的 Agent，先去 Agent 页建一个");
   const mainA = own ? agentOf(own) : null, mainName = mainA ? mainA.name : BASE[(detail && detail.base) || "claude"];   // 新对话页还没有 detail
   const callMain = crowded ? `<button data-main="1">${mainA ? seal(mainA, "sm", false) : iconOf(detail, null, "sm")}<span><div>${esc(mainName)}</div></span>${chatCall ? `<span class="ck">✓</span>` : ""}</button>` : "";
@@ -7642,8 +7778,8 @@ function chatAt(e){
   const all = group && list.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${list.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
-  const pp = pop(e, mmMenu() + humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
-    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${chatRcpt.includes(a.id) || inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
+  const pp = pop(e, tempMenu() + humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
+    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
   const dropAt = () => { const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; } };
   pp.querySelectorAll("[data-main]").forEach(b => b.onclick = () => { chatCall = !chatCall; dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
   pp.querySelectorAll("[data-h]").forEach(b => b.onclick = () => {
@@ -7651,31 +7787,19 @@ function chatAt(e){
     chatPeople = chatPeople.includes(h) ? chatPeople.filter(x => x !== h) : [...chatPeople, h];
     dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus();
   });
-  pp.querySelectorAll("[data-all]").forEach(b => b.onclick = () => { chatRcpt = list.map(a => a.id); dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
-  pp.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
-    const m = b.dataset.m, i = $("#input");
-    if (i && chatRcpt.length && !chatRcpt.includes(m)){   // 已经 @ 了一个：第二个起直接写在打 @ 的位置（#743）
-      const at = i.selectionStart ?? i.value.length, typed = /[@＠]$/.test(i.value.slice(0, at)) ? 1 : 0;
-      const ins = "@" + agentOf(m).name + " ";
-      i.value = i.value.slice(0, at - typed) + ins + i.value.slice(at);
-      i.setSelectionRange(at - typed + ins.length, at - typed + ins.length);
-      draftText = i.value; saveDraft(); closePop(); i.focus();
-      return;
-    }
-    chatRcpt = chatRcpt.includes(m) ? chatRcpt.filter(x => x !== m) : [...chatRcpt, m];
-    const ck = b.querySelector(".ck"); if (ck) ck.remove(); else b.insertAdjacentHTML("beforeend", `<span class="ck">✓</span>`);
-    if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; }   // 打的 @ 换成上面的标签
-    drawChatRcpt();
-    closePop(); i?.focus();   // 选一个就关，要多个再打 @（#323）
+  pp.querySelectorAll("[data-all]").forEach(b => b.onclick=()=>insertAt(list.filter(a=>!inl.includes(a.id))));
+  pp.querySelectorAll("[data-m]").forEach(b => b.onclick=()=>{
+    const a=list.find(a=>a.id===b.dataset.m);
+    if (a) insertAt([a]);
   });
-  const done = () => { removeEventListener("click", done); $("#input")?.focus(); };
-  setTimeout(() => addEventListener("click", done, {once: true}), 0);
 }
 function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 / 命令列表一样从输入框左边展开（#163）
   if (e.data === "@" || e.data === "＠") setTimeout(() => chatAt({currentTarget: $("#box"), stopPropagation(){}}), 0);
 }
 // 开头打 / ：列出能用的命令（#82），再是 Claude Code 自带的命令（#663），下面一组是这个对话能用的 Skill（#381）
 const SLASH = [
+  ["/临时", "创建临时 Agent，指定模型和思考等级", "模型和问题", "", true],
+  ["/worktree", "在独立 Git 工作区中开发", "任务", "", true],
   ["/queue", "排在后面，手头这件做完再处理", "内容"],
   ["/diary", "记一笔日记，不打断手头的事", "内容", "", true],
   ["/todo", "加一条待办，排在第一个；说「放最后」就追加到最后", "内容"],
@@ -7712,7 +7836,7 @@ function slashTyped(again){
   const old = document.querySelector(".pop.slash:not(.ref)");
   const w = m ? m[1].toLowerCase() : "", c = slashCtx();
   const rank = n => (n.startsWith(w) ? 0 : 1);
-  const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
+  const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (k!=="/临时" || mmAllowed()) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
     .sort((x, y) => rank(x[0].slice(1)) - rank(y[0].slice(1))) : [];
   const own = new Set(cmds.map(x => x[0]));
   const cc = m && detail ? slashSkills("builtin").filter(x => x.name.includes(w) && !own.has("/" + x.name))
@@ -7784,7 +7908,7 @@ function mentionOne(r, i){
   const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"}, live = liveOfMention(r);
   const files = r.state === "queued" ? "" : workFiles(r.files, r.files_chat || r.chat);   // 派出去的活做完了，它回来汇报时附上的
   return `${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
-      ${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${mentionActs(i, r, live)}`;
+      ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${mentionActs(i, r, live)}`;
 }
 // 临时对话多选（#855）。有 sub 是接着那一份问；新选的回答者只收到本次问题。
 const mmChoices = new Map(), mmTabs = new Map(), mmPending = new Set();
@@ -7794,10 +7918,106 @@ const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
   detail.temp && !detail.agent && !detail.readonly && !detail.mention_of && !detail.side_of && !detail.invite &&
   !detail.people_view && !detail.app && !detail.company && !detail.schedule && !detail.pocket && !detail.helper :
   current.view === "chats" && current.id === "new");
-const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "");
-const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : t.model ? modelName(t.model) : BASE[t.base];
+const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
+const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+t.effort:"");
 const mmLogo = t => t.agent ? seal(agentOf(t.agent) || {seal:"?"},"sm",false) : baseLogo(t.base);
-const mmMenu = () => mmAllowed() ? `<button class="mm-menu" onclick="mmPick()">${ICON.plus}<span>多选模型与 Agent<div class="desc">同一个问题，分别回答</div></span></button>` : "";
+// 临时 Agent 只跟当前对话走。已发送过的从记录还原，草稿里的跟随 @ 标签。
+function tempAgents(){
+  const items=new Map();
+  for (const r of detail?.log || []){
+    if (r.type==="mention" && r.multi && r.target && !r.target.agent)
+      items.set(mmId(r.target),{...r.target,sub:r.chat});
+  }
+  return [...items.values()];
+}
+const tempItem=t=>({id:"temp:"+mmId(t),name:mmName(t),virtual:t});
+function tempMenu(){
+  if (!mmAllowed()) return "";
+  const ts=tempAgents();
+  return '<button class="mm-menu" onclick="tempCard()">'+ICON.plus+'<span>创建临时 Agent<div class="desc">选择模型和思考等级</div></span></button>'+
+    ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmLogo(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
+}
+function tempModels(){
+  const machine=mmMachine();
+  return basesOf(machine).filter(b=>EFFORTS[b] && (b!=="codex" || ((S.machine_info||{})[machine]?.codex??S.codex)))
+    .flatMap(base=>modelOpts(base,"",mmModel(base),machine).filter(x=>x[0]).map(([model,name])=>({base,model,name})));
+}
+function tempParse(text,opts){
+  const hits=[], lower=text.toLowerCase();
+  for(const t of opts){
+    for(const alias of new Set([t.name,t.model])){
+      if (!alias) continue;
+      let pos=0;
+      while((pos=lower.indexOf(alias.toLowerCase(),pos))!==-1){
+        const end=pos+alias.length;
+        if (!/[a-z0-9]/i.test(lower[pos-1]||"") && !/^[a-z0-9]|^\s*\d|^[-.]\d/i.test(lower.slice(end)))
+          hits.push({pos,end,t});
+        pos=end;
+      }
+    }
+  }
+  hits.sort((a,b)=>a.pos-b.pos || b.end-a.end);
+  const tokens=[];
+  for(const h of hits) if (!tokens.length || h.pos>=tokens.at(-1).end) tokens.push(h);
+  const found=[];
+  const aliases={极高:"xhigh",最高:"max",中等:"medium",中:"medium",高:"high",低:"low",最低:"minimal"};
+  for(const [i,h] of tokens.entries()){
+    const chunk=lower.slice(h.end,tokens[i+1]?.pos);
+    const level=chunk.match(/^\s*[（(·,，：:]?\s*(?:使用|用|思考(?:等级|深度)?)?\s*(xhigh|high|medium|minimal|low|max|极高|最高|中等|中|高|最低|低)/)?.[1];
+    const effort=aliases[level]||level||"";
+    if (!EFFORTS[h.t.base]?.includes(effort) && effort) return [];
+    found.push({base:h.t.base,model:h.t.model,effort});
+  }
+  const requested=text.match(/(?:opus|sonnet|haiku|gpt[-\d])/gi)||[];
+  if (requested.length>tokens.length || new Set(found.map(mmId)).size!==found.length || found.length>6) return [];
+  return found;
+}
+function tempCard(text=""){
+  closePop();
+  if(!mmAllowed()) return toast("请在普通临时对话里创建临时 Agent");
+  const key=mmKey(), opts=tempModels();
+  if(!opts.length) return toast("这台电脑还没有可选的模型");
+  const initial=opts.find(t=>t.base===(detail||draft).base && t.model===mmModel(t.base))||opts[0];
+  const parsed=tempParse(text,opts);
+  const rows=parsed.length?parsed:[{base:initial.base,model:initial.model,effort:""}];
+  dialog("临时 Agent",`<p class="mm-hint">${text&&!parsed.length?"未能匹配全部模型，请核对后选择。":"仅在当前对话可用。每位独立回答，可选同一模型的不同思考等级。"}</p>
+    <div class="temp-rows"></div><button class="link temp-add">＋ 再添加一位</button>
+    ${text?`<label class="temp-label">要发送的内容<textarea id="temp-text" rows="3">${esc(text)}</textarea></label>`:""}`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="temp-ok">${text?"确认并发送":"创建并 @"}</button>`);
+  const root=$(".temp-rows"), ok=$("#temp-ok"), add=$(".temp-add");
+  function render(){
+    root.innerHTML=rows.map((t,i)=>`<div class="temp-row">${baseLogo(t.base)}
+      <label>模型<select data-model="${i}">${opts.map((x,k)=>`<option value="${k}" ${x.base===t.base&&x.model===t.model?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <label>思考等级<select data-level="${i}">${effortOpts(t.base,"默认").map(([v,n])=>`<option value="${esc(v)}" ${v===t.effort?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
+      <button data-drop="${i}" aria-label="删除" ${rows.length===1?"disabled":""}>${ICON.x}</button></div>`).join("");
+    add.hidden=rows.length>=6;
+  }
+  root.onchange=e=>{
+    const d=e.target.dataset, v=e.target.value;
+    if (d.model!=null){ const {base,model}=opts[+v]; rows[+d.model]={base,model,effort:""};render(); }
+    if (d.level!=null) rows[+d.level].effort=v;
+  };
+  root.onclick=e=>{const b=e.target.closest("[data-drop]");if(b&&rows.length>1){rows.splice(+b.dataset.drop,1);render()}};
+  add.onclick=()=>{const t=opts.find(o=>!rows.some(x=>x.model===o.model))||initial;rows.push({base:t.base,model:t.model,effort:""});render()};
+  render();
+  ok.onclick=async()=>{
+    if(mmKey()!==key) return closeDialog();
+    if(new Set(rows.map(mmId)).size!==rows.length) return toast("请选择不同的模型或思考等级");
+    const i=$("#input"), prompt=$("#temp-text")?.value.trim();
+    if(text && !prompt && !pendingFiles.length) return toast("请填写问题");
+    const ts=rows.map(t=>tempAgents().find(x=>mmId(x)===mmId(t))||t);
+    closeDialog();
+    if(/^\/临时(?:\s|$)/.test(i.value.trim())){i.value=prompt||"";i.setSelectionRange(0,0)}
+    insertAt(ts.map(tempItem));
+    if (text) await (detail?sendChat():startTemp());
+  };
+}
+function inlineTargets(){
+  const i=$("#input");
+  syncAt(i);
+  if(!i?.atTags?.some(t=>t.target)) return [];
+  return [...new Map(i.atTags.map(t=>[t.id,t.target||{agent:t.id,name:agentOf(t.id)?.name}])).values()];
+}
 function mmRows(mid){
   const rows = [];
   detail.log.forEach((r,i) => {
@@ -7814,7 +8034,8 @@ function mmCurrent(){
   if (!mmAllowed()) return [];
   if (mmChoices.has(mmKey())) return mmChoices.get(mmKey());
   const last = detail?.log?.findLast(r => r.type === "user" && !r.by && !r.sched);
-  return last?.multi ? mmRows(last.id).map(x => x.t) : [];
+  const lastTargets=last?.multi ? mmRows(last.id).map(x => x.t) : [];
+  return lastTargets.length===1 ? lastTargets : [];
 }
 function mmSet(list){
   mmChoices.set(mmKey(),list);
@@ -7823,7 +8044,7 @@ function mmSet(list){
 }
 function mmFollow(mid, sub){
   const rows = mmRows(mid);
-  mmSet(rows.filter(x => !sub || x.t.sub === sub).map(x => x.t));
+  insertAt(rows.filter(x => !sub || x.t.sub===sub).map(x=>tempItem(x.t)));
 }
 function mmRecipients(){
   const sel = mmCurrent();
@@ -7831,7 +8052,7 @@ function mmRecipients(){
   if (!detail && $("#input")) $("#input").placeholder = sel.length ? "写下问题，或粘贴一个链接" : "想让它做什么？";
   if (!sel.length) return "";
   const follow = sel.every(t => t.sub);
-  return `<button class="mm-who" onclick="mmPick()"><b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
+  return `<button class="mm-who" onclick="chatAt(event)"><b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
     <button class="mm-reset" onclick="mmSet([])" aria-label="退出多选，恢复普通对话" title="恢复普通对话">${ICON.x}</button>`;
 }
 function mmModel(base){
@@ -7845,15 +8066,14 @@ function mmPick(append){
   closePop();
   if (!mmAllowed()) return;
   const machine = mmMachine(), key = mmKey(), cid = detail?.id;
-  const asked = append ? mmRows(append).map(x => x.t) : [];
-  if (append && !asked.length){
+  const asked = mmRows(append).map(x => x.t);
+  if (!asked.length){
     const u = detail.log.find(r => r.id === append);
     asked.push(u.asked_model || {base:detail.base,model:detail.model});
   }
   const locked = new Set(asked.map(mmId)), entries = [];
   const d = detail || draft;
-  const current = mmCurrent(), preset = current.length ? current.slice() : [{base:d.base,model:mmModel(d.base)},...chatRcpt.filter(id => (agentOf(id)?.machine || S.me) === machine && !agentOf(id)?.shared).map(agent => ({agent}))];
-  const selected = new Map((append ? [] : preset).map(t => [mmId(t),t]));
+  const selected = new Map();
   const row = (t,name,note) => {
     const k = mmId(t), n = entries.push(t)-1;
     return `<label class="mm-line">${mmLogo(t)}<span>${esc(name)}${note ? `<small>${esc(note)}</small>` : ""}</span>
@@ -7868,17 +8088,16 @@ function mmPick(append){
   }).join("");
   const agents = S.agents.filter(a => !a.shared && !a.staff && (a.machine || S.me) === machine)
     .map(a => row({agent:a.id,base:a.base,name:a.name},a.name,BASE[a.base || "claude"])).join("");
-  dialog(append ? "再问其他模型" : "多选模型与 Agent",
-    `<div class="mm-hint">${append ? "只发原问题和附件，不附上已有回答。" : "每位独立回答。新加入的只收到本次问题和附件。"} 同一题最多 6 位。</div>
+  dialog("再问其他模型",
+    `<div class="mm-hint">只发原问题和附件，不附上已有回答。 同一题最多 6 位。</div>
      <div class="mm-switch"><button aria-pressed="true">模型</button><button aria-pressed="false">我的 Agent</button></div>
      <div class="mm-options"><section>${models}</section><section hidden>${agents || '<p class="muted">这台电脑还没有可选的 Agent</p>'}</section></div>`,
      `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="mm-confirm"></button>`);
   const go = $("#mm-confirm"), modal = go.closest(".dialog"), tabs = modal.querySelectorAll(".mm-switch button");
   const update = () => {
-    const n = selected.size, singleFollow = n===1 && [...selected.values()][0].sub;
-    const min = append || singleFollow ? 1 : 2;
+    const n = selected.size, min = 1;
     go.disabled = n < min || n + locked.size > 6;
-    go.textContent = n + locked.size > 6 ? "同题最多 6 位" : n < min ? "再选一位" : (append ? "再问 " : "选好 ") + n + " 位";
+    go.textContent = n + locked.size > 6 ? "同题最多 6 位" : n < min ? "再选一位" : "再问 " + n + " 位";
     tabs.forEach((el,i) => {
       const count = [...selected.values()].filter(t => !!t.agent === !!i).length;
       el.textContent = (i ? "我的 Agent" : "模型") + (count ? " · "+count : "");
@@ -7891,7 +8110,7 @@ function mmPick(append){
   });
   modal.onchange = e => {
     const t = entries[+e.target.dataset.n], k = mmId(t);
-    if (e.target.checked) selected.set(k, current.find(x => mmId(x)===k) || t);
+    if (e.target.checked) selected.set(k, t);
     else selected.delete(k);
     update();
   };
@@ -7899,14 +8118,6 @@ function mmPick(append){
   go.onclick = async () => {
     if (mmKey() !== key) return closeDialog();
     const targets = [...selected.values()];
-    if (!append){
-      if (/[@＠]$/.test($("#input").value)){
-        $("#input").value = $("#input").value.slice(0,-1);
-        if (!detail) draftText = $("#input").value;
-        saveDraft();
-      }
-      closeDialog(); mmSet(targets); return;
-    }
     go.disabled = true;
     try {
       const res = await act(() => api("/api/chat/multi", {id:cid,append,targets}, machine));
@@ -7916,26 +8127,30 @@ function mmPick(append){
       await reloadChat(true);
       if (detail?.id !== cid) return;
       const last = detail.log.findLast(x => x.type === "user" && !x.by && !x.sched);
-      if (last?.id === append) mmFollow(append);
+      if (last?.id === append) mmSet([]);
       document.getElementById("mm-"+append)?.scrollIntoView({block:"nearest"});
     } catch { update(); }
   };
 }
 async function mmSend(text,files){
-  const key = mmKey(), machine = mmMachine(), targets = mmCurrent(), src = detail;
+  const inline=inlineTargets(), key=mmKey(), machine=mmMachine(), targets=inline.length?inline:mmCurrent(), src=detail;
   if (mmPending.has(key)) return;
+  if (targets.some(t=>t.agent && (agentOf(t.agent)?.machine||S.me)!==machine)) return toast("临时 Agent 只能和同一台电脑上的 Agent 一起提问");
+  if (!mmAllowed()) return toast("临时 Agent 仅在本机的临时对话可用");
+  if (targets.length>6) return toast("同一题最多 6 位");
+  if (/^\/worktree(?:\s|$)/.test(text)) return toast("请给项目中的已有 Agent 使用 /worktree");
   if (chatRefs.length || (src ? src.kbs : draft.base==="claude" && draft.kbs)?.length) return toast("多模型只带问题和附件，请先取下知识库或引用的对话");
   mmPending.add(key);
   const input = $("#input").value;
   try {
     const id = src?.id || (await act(() => api("/api/chat/new",{temp:{base:draft.base,model:draft.model,effort:draft.effort}},machine))).id;
-    const res = await act(() => api("/api/chat/multi",{id,text,files,targets},machine));
+    const res = await act(() => api("/api/chat/multi",{id,text,files,targets,temporary:true},machine));
     if (mmKey() !== key) return;
     const next = targets.map((t,i) => ({...t,sub:res.chats[i]}));
-    mmChoices.set(id,next);
+    mmChoices.set(id,next.length===1?next:[]);
     if ($("#input").value === input){
       $("#input").value = ""; pendingFiles = []; saveFiles(); drawPending();
-      if (!src) { draftText = ""; localStorage.removeItem(DRAFT+"new"); }
+      if (!src) { draftText = ""; localStorage.removeItem(DRAFT+"new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input")); }
       else { saveDraft(); quotes.list = []; drawQuotes(); }
     }
     if (!src){
@@ -7994,6 +8209,17 @@ function mentionGroup(mid){
   if (!rs.length) return "";
   const one = ([r, i]) => mentionOne(r, i);
   if (rs.length === 1) return `<div class="msg">${one(rs[0])}</div>`;
+  if (!EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent))){
+    const pos=Math.max(0,rs.findIndex(([r])=>r.chat===mmTabs.get(mid)));
+    const tabs=rs.map(([r],i)=>`<button aria-pressed="${pos===i}" onclick="mmTab(this,${i})">${seal(agentOf(r.agent),"sm",false)}<span>${esc(agentOf(r.agent).name)}</span>${r.state==="queued"?'<i class="spin"></i>':r.state==="done"?"":"!"}</button>`).join("");
+    const cols=rs.map((x,j)=>`<section class="mm-col ${pos===j?"active":""}" data-sub="${esc(x[0].chat)}">${one(x)}
+      <div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(x[0].agent)})])">单独追问</button></div></section>`).join("");
+    const ids=rs.map(([r])=>q(r.agent)).join(",");
+    return `<div class="msg wide mm-group" data-mid="${esc(mid)}">
+      <div class="mm-tabs" role="group" aria-label="切换回答">${tabs}</div>
+      <div class="mm-cols n${rs.length}">${cols}</div>
+      <div class="mm-foot"><button onclick="insertAt([${ids}].map(agentOf).filter(Boolean))">再问这 ${rs.length} 位</button></div></div>`;
+  }
   // 几个人的回答（#331）：默认上下排，宽屏上可以切成并排对比，记住每组的选择；挂件、手机上一直上下排
   const side = !EMBED && !narrow() && sideBySide().includes(mid);
   const sw = EMBED || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,${q(mid)},false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,${q(mid)},true)">并排</button></span></div>`;
@@ -8503,7 +8729,7 @@ function renderNewChat(){
         <div class="box" id="box">
           <div class="rcpt" id="rcpt-chat"></div>
           <div class="pending" id="pending"></div>
-          <textarea id="input" rows="3" placeholder="想让它做什么？" aria-label="输入消息"></textarea>
+          <div class="ta-wrap"><textarea id="input" rows="3" placeholder="想让它做什么？" aria-label="输入消息"></textarea></div>
           <div class="bar"><div class="opts">
             <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
@@ -8520,7 +8746,7 @@ function renderNewChat(){
       <div class="or">想和某个 Agent 聊？<button class="link" onclick="pickAgent(event)">选一个 Agent</button></div>
     </div>`;
   useFiles("new"); drawChatRcpt();
-  const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; i.focus();
+  const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); i.focus();
   i.addEventListener("input", e => { draftText = i.value; atTyped(e); slashTyped(); });
   i.addEventListener("keydown", ev => {
     if (slashKey(ev)) return;
@@ -8531,13 +8757,13 @@ function renderNewChat(){
 }
 function draftPick(e, k){
   const opts = k === "model" ? modelOpts(draft.base, "跟随默认", draft.model) : effortOpts(draft.base, "跟随默认");
-  pop(e, (k === "model" ? mmMenu() : "") + `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draft.${k}=${q(v)};closePop();renderNewChat()`));
+  pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draft.${k}=${q(v)};closePop();renderNewChat()`));
 }
 const BASE_DESC = {claude: "Anthropic 的编程 Agent", codex: "OpenAI 的编程 Agent", dsh: "DeepSeek 的编程 Agent",
   kimi: "月之暗面的编程 Agent", agy: "Google 的编程 Agent", hermes: "Nous Research 的开源 Agent", pi: "开源的极简编程 Agent", openclaw: "开源的个人 AI 助手"};
 function pickBase(e){
   const m = draft.machine || S.me, hasCodex = ((S.machine_info || {})[m] || {}).codex ?? S.codex;
-  const p = pop(e, mmMenu() + `<div class="sec">用哪个 Agent</div>` + basesOf(m).map(b => {
+  const p = pop(e, `<div class="sec">用哪个 Agent</div>` + basesOf(m).map(b => {
     const off = b === "codex" && !hasCodex;
     return `<button role="option" class="bopt" aria-selected="${draft.base === b}" ${off ? "disabled" : ""} onclick="draft.base='${b}';draft.model=draft.effort='';closePop();renderNewChat()">${baseLogo(b, "lg")}<span><div>${BASE[b]}</div><div class="desc">${off ? "这台电脑上还没装" : BASE_DESC[b]}</div></span>${off ? "" : baseLoginBtn(b, m)}${draft.base === b ? `<span class="ck">✓</span>` : ""}</button>`;
   }).join(""), true);
@@ -8627,7 +8853,7 @@ function pickAgent(e){
 let starting = false;
 async function startTemp(){
   if (starting) return;                  // 连点只建一个对话
-  const v = $("#input").value.trim(), files = pendingFiles.filter(f => f.key);
+  const v = atBody($("#input")), files = pendingFiles.filter(f => f.key);
   if (pendingFiles.some(f => !f.key)) return toast("文件还在上传");
   if (!v && !files.length) return $("#input").focus();
   starting = true;
@@ -8635,29 +8861,33 @@ async function startTemp(){
 }
 const isReview = v => /^\/review(\s|$)/.test(v);
 async function startTemp0(v, files){
+  const typed=v;
   const m0 = draft.machine || S.me;
   if (TODO.test(v)) {                    // 加待办（#746）：不用新建对话
-    if (await sendTodo(v, null)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); drawComposerState(); }
+    if (await sendTodo(v, null)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); drawComposerState(); }
     return;
   }
   if (DIARY.test(v)) {                   // 记日记、看额度：不用新建对话（#381）
-    if (await sendDiary("", v, [], m0, false, files)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); pendingFiles = []; saveFiles(); drawPending(); drawComposerState(); }
+    if (await sendDiary("", v, [], m0, false, files)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); pendingFiles = []; saveFiles(); drawPending(); drawComposerState(); }
     return;
   }
   if (/^\/usage\s*$/i.test(v) && !noModel(draft.base)) {
     const r = await act(() => api(`/api/usage?dir=${encodeURIComponent(draft.dir || "")}&base=${encodeURIComponent(draft.base || "")}`, undefined, m0));
-    $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); drawComposerState();
+    $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); drawComposerState();
     return dialog("额度和用量", `<div class="answer">${md(r.text || "")}</div>`);
   }
-  if (mmCurrent().length) return mmSend(v,files);
-  if (isReview(v) && chatRcpt.length > 1) return toast("复盘交给一个 Agent 就好");
-  if (isReview(v) && chatRcpt.length) return startReviewWith(chatRcpt[0], v, files);   // 选了 Agent：就是和它的对话（#364）
+  if (/^\/临时(?:\s|$)/.test(typed)) return tempCard(typed.slice(3).trim());
+  if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
+  if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
+  const selected=atInline(), to=selected.length ? selected : chatRcpt;
+  if (isReview(v) && to.length > 1) return toast("复盘交给一个 Agent 就好");
+  if (isReview(v) && to.length) return startReviewWith(to[0], v, files);   // 选了 Agent：就是和它的对话（#364）
   const m = draft.machine || S.me;
   const {id} = await act(() => api("/api/chat/new", {temp: {base: draft.base, model: draft.model, effort: draft.effort, dir: draft.dir}}, m));
   if (draft.base === "claude" && kbEnabled() && (draft.kbs || []).length) { await act(() => api("/api/chat/kbs", {id, kbs: draft.kbs}, m)); draft.kbs = []; }
-  const to = [...chatRcpt, ...atInline(v).filter(a => !chatRcpt.includes(a))]; closePop();
+  closePop();
   await act(() => to.length ? api("/api/chat/mention", {id, text: v, files, to}, m) : api("/api/chat/send", {id, text: v, files}, m));
-  pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
+  pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags");
   await loadState(); location.hash = `#/chats/${encodeURIComponent(id)}`;
 }
 async function startReviewWith(aid, v, files){
@@ -8665,12 +8895,12 @@ async function startReviewWith(aid, v, files){
   const {id} = await act(() => api("/api/chat/new", {agent: aid}, m));
   closePop();
   await act(() => api("/api/chat/send", {id, text: v, files}, m));
-  pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
+  pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags");
   await loadState(); location.hash = `#/agents/${encodeURIComponent(aid)}/${encodeURIComponent(id)}`;
 }
 async function startAgent(aid){
   const typed = current.view === "chats" && current.id === "new" && $("#input") ? $("#input").value.trim() : "";
-  if (isReview(typed)) { prefill = typed; draftText = ""; localStorage.removeItem(DRAFT + "new"); }   // 复盘要求带过去，在它的对话里发
+  if (isReview(typed)) { prefill = typed; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); }   // 复盘要求带过去，在它的对话里发
   const {id} = await act(() => api("/api/chat/new", {agent: aid}));
   await loadState();                     // 列表不清空，新对话先插到最上面，完整列表在后台刷新
   const row = chatById(id);

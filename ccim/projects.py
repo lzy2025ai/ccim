@@ -334,7 +334,7 @@ class Projects:
 
     # ----- 对比：分支和副本 -----
 
-    def _worktree(self, p, tid, aid):
+    def _worktree(self, p, tid, aid, start="HEAD"):
         """返回 (副本目录, 分支, Agent 在副本里的工作目录)。项目目录是仓库里的子目录时，Agent 在副本里对应的子目录干活。"""
         d = p["dir"]
         top = _git(d, "rev-parse", "--show-toplevel").stdout.strip()
@@ -342,7 +342,7 @@ class Projects:
         wt = os.path.join(registry.HOME, "worktrees", p["id"], f"{tid}-{aid}")
         os.makedirs(os.path.dirname(wt), exist_ok=True)
         try:
-            _git(d, "worktree", "add", "-b", branch, wt, "HEAD")
+            _git(d, "worktree", "add", "-b", branch, wt, start)
         except Problem as e:
             raise Problem(f"没能给它开一份副本：{e}")
         rel = os.path.relpath(os.path.realpath(d), os.path.realpath(top))

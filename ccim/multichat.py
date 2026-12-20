@@ -21,11 +21,15 @@ def _target(raw):
     base, model = raw.get("base"), raw.get("model") or ""
     if base not in registry.BASES or not isinstance(model, str) or (model and not re.fullmatch(r"[\w.\[\]-]{1,128}", model)):
         raise ValueError("请重新选择底座和模型。")
-    return {"base": base, "model": model or None}
+    from .web import EFFORTS, CODEX_EFFORTS
+    effort = raw.get("effort") or None
+    if effort and effort not in {"claude": EFFORTS, "codex": CODEX_EFFORTS}.get(base, ()):
+        raise ValueError("该底座不支持这个思考等级。")
+    return {"base": base, "model": model or None, **({"effort": effort} if effort else {})}
 
 
 def _key(t):
-    return t.get("agent") or (t["base"], t.get("model"))
+    return t.get("agent") or (t["base"], t.get("model"), t.get("effort"))
 
 
 def _question(rows, mid):
@@ -51,7 +55,7 @@ def _new_sub(chats, cid, target, title, now):
         data["agent"] = target["agent"]
         data["cwd"] = os.path.join(registry.HOME, "scratch", sub)
     else:
-        data["temp"] = {"base": target["base"], "model": target.get("model")}
+        data["temp"] = {"base": target["base"], "model": target.get("model"), "effort": target.get("effort")}
     chats[sub] = data
     return sub
 
@@ -83,7 +87,7 @@ async def send(pf, body, account=None):
     if append:
         rows = log.read(cid)
         user = _question(rows, mid)
-        text, files = user.get("text") or "", user.get("files") or []
+        text, files = mentions.public_question({"text": user.get("text")}), user.get("files") or []
         check_message(pf, text, [dict(f, key=f["path"]) for f in files])
         existing = [r for r in rows if r.get("multi") and r["type"] == "mention" and r.get("msg") == mid]
         original = next((r["original"] for r in existing if r.get("original")), None)
@@ -129,8 +133,11 @@ async def send(pf, body, account=None):
             raise ValueError("同一个回答者不用选两次。")
         keys.add(_key(t))
         jobs.append((t, sub, seed))
-    if not append and len(jobs) == 1 and not targets[0].get("sub"):
+    if not append and len(jobs) == 1 and not targets[0].get("sub") and not body.get("temporary"):
         raise ValueError("请至少选两位，或使用普通对话。")
+    if re.match(r"^/worktree(?:\s|$)", text):
+        raise ValueError("请给项目中的已有 Agent 使用 /worktree。")
+    history = log.read(cid) if not append else []
     chats[cid]["last_active"] = now
     if not m.get("title"):
         chats[cid]["title"] = title_text(text)[:30] or "多模型对话"
@@ -141,7 +148,10 @@ async def send(pf, body, account=None):
     for i, (t, sub, seed) in enumerate(jobs):
         who = t.get("agent") or sub[len(f"m-{cid}-"):]
         rid = f"{mid}:{who}"
-        prompt = ("【独立回答】请只给出你的阅读和判断。链接、视频或附件无法读取时，说明实际读到了什么。"
+        others = [v.get("name") or v.get("model") or v["base"] for v, other, _ in jobs if other != sub]
+        also = "（本题也交给了" + "、".join(others) + "，各自独立回答。）" if others else ""
+        before = "" if append or seed else mentions.shared(cid, chats[sub].get("seen_upto", 0), sub, rows=history)
+        prompt = (before + also + "【独立回答】链接、视频或附件无法读取时，说明实际读到了什么。"
                   "不要查看其他对话或让别人代答，不改原文件。\n\n" + seed + text + _files_note(files))
         mentions.running.add(rid)
         mentions.where[rid] = (cid, who, sub)

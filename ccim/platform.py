@@ -1842,7 +1842,7 @@ class Platform:
         if not (commands.ours(text) and not files and not q):   # ccim 的命令（#823）：原样交过去，前面拼了说明就认不出了；说明留到下一句
             if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
                 from . import groups
-                text = (groups.note_prefix(self, cid, groups.MAIN) + self.mentions.unseen(cid) + self.schedules.unseen(cid)
+                text = (groups.note_prefix(self, cid, groups.MAIN) + self.mentions.unseen(cid, exclude=logged) + self.schedules.unseen(cid)
                         + self._doc_edits(cid) + text) if text else text
             if text and self.held.get(cid):       # 交回来但没自动处理的（#586）
                 text = self.held_note(cid) + text

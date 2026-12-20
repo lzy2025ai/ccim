@@ -210,6 +210,15 @@ class Mentions:
         lines = []
         if rows is None:
             rows = self.pf.channel.logs.read(cid)
+        # 自己写成「你」；别人和自己同名（都是 opus · medium 这种）时加「另一位」，免得把别人的回答当成自己的
+        own = self._reply_name(m, {"type": "mention", "target": (self.pf.chats_view().get(aid) or {}).get("multi") or {}, "agent": aid}) if aid else None
+
+        def label(r, mine=False):
+            if mine:
+                return "你"
+            n = self._reply_name(m, r)
+            return n + "（另一位）" if n == own else n
+
         to = {}   # 每条用户消息交给了谁：用户原话里不带 @ 的名字，单独写出来
         for r in rows:
             if r.get("by"):
@@ -217,9 +226,9 @@ class Mentions:
             mine = aid and (r.get("agent") == aid or r.get("chat") == aid)
             if r.get("type") == "mention" and not r.get("report"):
                 for q in [r.get("msg")] + list(r.get("joined") or []):
-                    to.setdefault(q, []).append("你" if mine else self._reply_name(m, r))
+                    to.setdefault(q, []).append(label(r, mine))
             elif r.get("type") == "answer" and r.get("reply_to"):
-                to.setdefault(r["reply_to"], []).append(self._reply_name(m, r))
+                to.setdefault(r["reply_to"], []).append(label(r, main))
         for r in rows:
             if r.get("by") or r.get("from_chat") or r.get("dispatch") or r.get("sched"):
                 continue
@@ -243,13 +252,14 @@ class Mentions:
                     if main and r.get("report"):   # 主动交付给主对话的结果
                         lines.append(self._reply_name(m, r) + " 交付：" + r["text"][:SEEN_LIMIT])
                     else:
-                        lines.append(f"〔{self._reply_name(m, r)} 已回答，编号 {self._reply_key(r)}〕")
+                        lines.append(f"〔{label(r)} 已回答，编号 {self._reply_key(r)}〕")
                 elif r.get("state") == "queued":
-                    lines.append(f"〔{self._reply_name(m, r)} 正在处理〕")
+                    lines.append(f"〔{label(r)} 正在处理〕")
         if not lines:
             return ""
         body = "\n\n".join(lines)[-CONTEXT_LIMIT:]
-        return ("（群聊记录，仅作背景。默认独立回答。只有用户明确要求看某份回复、评审它或接着它的成果工作时，"
+        return ("（群聊记录，仅作背景。「→」后面是这条消息交给了谁，交给你的写成「你」，其他名字都是别的成员，"
+                "和你同名的标了「另一位」；你自己的回答不在这里列出。默认独立回答。只有用户明确要求看某份回复、评审它或接着它的成果工作时，"
                 "才用 read_group_reply 读取对应编号；「你怎么看」只针对原问题。没有此工具时请用户引用。"
                 "不要从其他会话搜集回复。）\n" + body + "\n\n")
 

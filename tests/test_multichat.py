@@ -181,9 +181,10 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         img = Path(registry.pdir(self.pf.home), "a.png")
         img.write_bytes(b"x")
         self.log.append("t", {"type": "file", "path": str(img), "name": "a.png", "sub": a["chat"]})
-        await self.send([{"base": "claude", "model": "haiku"}], text="评价上面两份 UI", temporary=True)
+        await self.send([OPUS], text="评价上面两份 UI", temporary=True)   # 和第一位同名
         prompt = self.calls[-1][1]
-        self.assertIn("用户 → opus、sonnet：出视觉稿", prompt)
+        self.assertIn("用户 → opus（另一位）、sonnet：出视觉稿", prompt)
+        self.assertIn(f"〔opus（另一位） 已回答，编号 {a['id']}〕", prompt)
         self.assertNotIn(str(img), prompt)
         self.assertIn("用户 → 你、sonnet：出视觉稿", self.pf.mentions.shared("t", 0, a["chat"]))
         tool = next(t for t in self.calls[-1][0]._tool_list() if t.name == "read_group_reply")
@@ -199,7 +200,7 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         first = await self.mention("看看文章", "writer", files=[dict(key=str(path), name=path.name)])
         await self.mention("你怎么看", "editor")
         prompt = self.calls[-1][1]
-        self.assertIn("看看文章", prompt)
+        self.assertIn("用户 → 作者：看看文章", prompt)
         self.assertIn(str(path), prompt)
         self.assertIn(first["rids"][0], prompt)
         self.assertNotIn("答案 ", prompt)

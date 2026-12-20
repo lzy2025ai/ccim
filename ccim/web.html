@@ -4132,13 +4132,17 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .gmem .sub{font-size:12px;margin-top:2px;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-weight:500}
 .gmem .sub>*{white-space:nowrap;flex:none}
 .gmem .sub .ctx-mini{margin-left:0}
-.gmem .sub .gm-st{display:inline-flex;align-items:center;gap:8px}
-.gmem .sub .gm-st:empty{display:none}
-.gmem .sub .gm-pick~.gm-st{flex-basis:100%}   /* 有模型那一行时，状态和上下文统一放第三行，各行对齐 */
-.gmem .sub .gm-pick{display:inline-flex;align-items:center;gap:1px;font:inherit;color:var(--muted);padding:1px 3px 1px 5px;margin:-1px -3px;border-radius:6px}
-.gmem .sub .gm-pick svg{width:12px;height:12px;opacity:.6}
-.gmem .sub .gm-pick:hover{background:#F4F2EE;color:var(--ink)}
-html.ws-dark .gmem .sub .gm-pick:hover,html.pk-dark .gmem .sub .gm-pick:hover{background:var(--raise,var(--line));color:var(--ink)}
+.gmem .title .nm{overflow:hidden;text-overflow:ellipsis;min-width:4em}
+.gmem .title>:not(.nm){flex:none}
+.gmem .title .gm-st{margin-left:auto;padding-left:6px;display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--muted);flex:none}
+.gmem .sub .gm-cfg{display:inline-flex;align-items:center;height:24px;margin-top:3px;padding-left:7px;border-radius:8px;background:#F4F2EE}
+.gmem .sub .gm-cfg .blogo{width:13px;height:13px;margin-right:1px}
+.gmem .sub .gm-cfg button{display:inline-flex;align-items:center;gap:1px;height:24px;padding:0 6px 0 5px;border-radius:8px;font:inherit;font-weight:600;color:var(--ink)}
+.gmem .sub .gm-cfg button svg{width:12px;height:12px;opacity:.5}
+.gmem .sub .gm-cfg button:hover{background:#E9E5DD}
+.gmem .sub .gm-cfg i{width:1px;height:12px;background:var(--line-strong)}
+html.ws-dark .gmem .sub .gm-cfg,html.pk-dark .gmem .sub .gm-cfg{background:var(--raise,var(--line))}
+html.ws-dark .gmem .sub .gm-cfg button:hover,html.pk-dark .gmem .sub .gm-cfg button:hover{background:var(--hover,var(--line-strong))}
 .owner{font-size:11px;font-weight:700;padding:0 7px;line-height:18px;border-radius:6px;background:var(--yellow);color:var(--ink);flex:none}
 .gmem .danger-link{font-size:12px;font-weight:700;color:var(--bad);text-decoration:none;border-radius:999px;padding:3px 10px;opacity:0;transition:opacity .15s}
 .gmem:hover .danger-link,.gmem .danger-link:focus-visible{opacity:1}
@@ -6814,9 +6818,10 @@ function groupPanel(c){
     // 各成员在这个群里用的模型、思考深度（#855）：点开改，只管这个群
     const cfg = main ? c : (c.member_cfg || {})[aid], who = main ? "" : aid;
     const pick = cfg && !noModel(cfg.base) && !notCreator()
-      ? `<button class="gm-pick" onclick="memPick(event,${q(who)},'model')">${esc(modelName(cfg.model))}${ICON.down}</button><button class="gm-pick" onclick="memPick(event,${q(who)},'effort')">${esc(cfg.effort || "默认")}${ICON.down}</button>` : "";
-    return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title">${esc(x.name)} ${main ? `<span class="owner">主 Agent</span>` : whereTag(aid, home)}</span>
-      <span class="sub">${pick ? `<span class="bname" title="${esc(BASE[x.base || "claude"] || "")}">${baseLogo(x.base || "claude")}</span>${pick}` : baseName(x.base || "claude")}<span class="gm-st">${x.busy ? `<span class="dlive"><i></i>干活中</span>` : ""}${memRing(main ? c.ctx : (c.member_ctx || {})[aid])}</span></span></span>
+      ? `<span class="gm-cfg" title="${esc(BASE[x.base || "claude"] || "")}">${baseLogo(x.base || "claude")}<button onclick="memPick(event,${q(who)},'model')">${esc(modelName(cfg.model))}${ICON.down}</button><i></i><button onclick="memPick(event,${q(who)},'effort')">${esc(cfg.effort || "默认")}${ICON.down}</button></span>` : "";
+    const st = x.busy ? `<span class="dlive"><i></i>干活中</span>` : memRing(main ? c.ctx : (c.member_ctx || {})[aid]);   // 干活时上下文还在变，只显示干活中
+    return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span> ${main ? `<span class="owner">主 Agent</span>` : whereTag(aid, home)}${st ? `<span class="gm-st">${st}</span>` : ""}</span>
+      <span class="sub">${pick || baseName(x.base || "claude")}</span></span>
       ${main || notCreator() ? "" : `<button class="link danger-link" onclick="removeMember(${q(aid)})">移出</button>`}</div>`; };
   const boss = !notCreator();
   const person = (p, tag) => `<div class="gmem">${personAv(p.name)}<span class="t"><span class="title">${esc(p.name)}${pv && p.id === pv.me ? "（我）" : ""} ${tag}</span></span>

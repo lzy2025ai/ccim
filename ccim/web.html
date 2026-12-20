@@ -2023,33 +2023,29 @@ table.perf td.nm{max-width:320px;overflow:hidden;text-overflow:ellipsis}
 .kv dt{color:var(--muted)} .kv dd{margin:0}
 .working{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#7A6216;margin-top:2px}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:9px;font-size:13px;z-index:40}
-/* 网页顶部的推送（#862）：和开发页的需求条一个样子——编号 + 标题，下面一行状态标签和在哪个对话里提的；浮着的卡片同菜单的圆角和阴影 */
-.ntc-wrap{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));z-index:45;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-.ntc{pointer-events:auto;display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 10px 12px 18px;
+/* 网页顶部的推送（#862）：右上角一张卡，一个需求一行、细线隔开（同开发页的需求列表）。
+   每行两行字：编号标题 + 关掉；状态标签和在哪个对话里提的 + 操作按钮，几行之间左右都对齐 */
+.ntc-wrap{position:fixed;top:14px;right:20px;width:min(440px,calc(100vw - 24px));z-index:45;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:4px 6px;
   box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06);animation:ntc-in .18s ease-out}
 @keyframes ntc-in{from{opacity:0;transform:translateY(-6px)}}
-.ntc .b{flex:1;min-width:0}
-.ntc .t{font-size:14.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ntc .s{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--muted);min-width:0}
+.ntc{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:6px;align-items:center;padding:11px 4px 11px 12px;position:relative}
+.ntc+.ntc::before{content:"";position:absolute;left:12px;right:10px;top:0;border-top:1px solid var(--line)}
+.ntc .t{font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ntc .s{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted);min-width:0}
 .ntc .dv-st{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:0 10px;line-height:21px}
 .ntc .dv-st:has(.live){padding-left:8px}
 .ntc .dv-st .live{width:6px;height:6px;border-radius:50%;background:var(--ink);animation:livedot 1.4s ease-in-out infinite}
-.ntc .e{font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.45}
-.ntc .acts{flex:none;display:flex;align-items:center;gap:6px}
-.ntc .acts .icon-btn svg{width:15px;height:15px}
-.ntc .acts a.btn{text-decoration:none}
+.ntc .x{width:26px;height:26px;justify-self:end;margin-right:-6px}   /* 叉号的右边和下面按钮的右边对齐 */
+.ntc .x svg{width:14px;height:14px}
+.ntc .go{justify-self:end;padding:1px 12px;font-size:12.5px;line-height:19px}   /* 和状态标签差不多高，有按钮的行不会更高 */
+.ntc a.btn{text-decoration:none}
+.ntc .e{grid-column:1/-1;font-size:12.5px;color:var(--muted);line-height:1.45}
 html.ws-dark .ntc .dv-st:not(.y):not(.r),html.pk-dark .ntc .dv-st:not(.y):not(.r){background:var(--sunk);color:var(--ink-2)}
-html.ws-dark .ntc,html.pk-dark .ntc{box-shadow:0 18px 44px -14px rgba(0,0,0,.6)}
+html.ws-dark .ntc-wrap,html.pk-dark .ntc-wrap{box-shadow:0 18px 44px -14px rgba(0,0,0,.6)}
 html.ws-dark .ntc .dv-st.y,html.pk-dark .ntc .dv-st.y{color:#1B1B1B} html.ws-dark .ntc .dv-st .live,html.pk-dark .ntc .dv-st .live{background:#1B1B1B}
 html.ws-dark .ntc .btn.primary,html.pk-dark .ntc .btn.primary{background:var(--qing);border-color:var(--qing);color:#fff}
 @media (max-width:640px){
-  .ntc-wrap{top:calc(8px + env(safe-area-inset-top))}
-  .ntc{flex-wrap:wrap;row-gap:10px;padding:12px 8px 10px 16px}
-  .ntc .b{flex-basis:100%;padding-right:30px}   /* 右上角留给关掉按钮 */
-  .ntc .acts{width:100%;justify-content:flex-end}
-  .ntc .acts .icon-btn{position:absolute;top:6px;right:6px}
-  .ntc{position:relative}
-  .ntc .acts:not(:has(.btn)){display:contents}
+  .ntc-wrap{top:calc(8px + env(safe-area-inset-top));right:12px}
 }
 
 /* 文档预览（#34）：对话里发来的 Markdown、网页、Word、PDF 在右侧打开，能看能改 */
@@ -12360,13 +12356,13 @@ function drawNotices(){
     const id = q(x.key + ":" + x.at), num = x.issue || x.pr, c = x.chat && x.chat.id ? x.chat : null;
     const [tag, tone] = (NTC_TAG[x.state] || (() => [""]))(x), going = tone === "y";
     const where = c ? `<a class="dv-where" href="${boardHref(c)}" onclick="ctxMachine=${q(mid)}">在「${esc(clip(((rowOf(c.id) || c).title || "对话").split(/\s*用户发来了/)[0], 24))}」里提的</a>` : "";
-    const btn = x.state === "review" ? `<a class="btn sm primary" href="#/settings/dev">去验收</a>`
-      : x.state === "ship" && !x.wait ? `<button class="btn sm" onclick="noticeRevert(${q(x.key)},${q(num ? `#${num} ${x.title || ""}` : x.title || "")})">撤回</button>` : "";
-    return `<div class="ntc"><div class="b">
+    const btn = x.state === "review" ? `<a class="btn sm primary go" href="#/settings/dev">去验收</a>`
+      : x.state === "ship" && !x.wait ? `<button class="btn sm go" onclick="noticeRevert(${q(x.key)},${q(num ? `#${num} ${x.title || ""}` : x.title || "")})">撤回</button>` : "<span></span>";
+    return `<div class="ntc">
         <div class="t">${num && x.url ? `<a class="dv-n" href="${esc(x.url)}" target="_blank" rel="noopener">#${num}</a>` : ""}${esc(x.title || "")}</div>
-        <div class="s"><span class="dv-st ${tone || ""}">${going ? `<i class="live"></i>` : ""}${esc(tag)}</span>${x.wait ? `<span class="dv-when">手头的对话做完后生效</span>` : where}</div>
-        ${x.state === "failed" && x.error ? `<div class="e">${esc(x.error)}</div>` : ""}</div>
-      <div class="acts">${btn}<button class="icon-btn" aria-label="关掉" onclick="noticeClose(${q(x.key)},${id})">${ICON.x}</button></div></div>`;
+        <button class="icon-btn x" aria-label="关掉" onclick="noticeClose(${q(x.key)},${id})">${ICON.x}</button>
+        <div class="s"><span class="dv-st ${tone || ""}">${going ? `<i class="live"></i>` : ""}${esc(tag)}</span>${where}</div>${btn}
+        ${x.state === "failed" && x.error ? `<div class="e">${esc(x.error)}</div>` : ""}</div>`;
   }).join("");
 }
 async function noticeClose(key, id){

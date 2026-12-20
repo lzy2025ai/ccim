@@ -1842,8 +1842,12 @@ def _ask_agent(chat, pf):
             else:
                 names[hit[0][0]] = hit[0][1]
         wait = args.get("wait") is not False
-        if m.get("mention_of"):               # 群聊里被 @ 的成员：要把结果当场交回群聊，所以一定等
+        outer = m.get("mention_of")
+        if outer:                             # 群聊里被 @ 的成员：要把结果当场交回群聊，所以一定等
             wait = True
+        # 例外（#867）：找同一个群里正忙的成员不等，不然两边同时在答、又互相问时会互相等到超时；它答完在群里交回来
+        busy = {a for a in names if outer and not far and pf.mentions.busy(outer, a)}
+        back = {}                             # future → 回答的成员；没等到的在群里交回（handback），不只进子对话
         jobs = []                             # (名字, future)，future 的结果是 (state, 回答)
         try:
             if boss:                          # 不等：主 Agent 可能正忙，或者在等别人
@@ -1852,18 +1856,21 @@ def _ask_agent(chat, pf):
             if names and far:
                 jobs += await _ask_far(pf, far, m["mention_of"], me, list(names), text, depth + 1)
             elif names:
-                outer = m.get("mention_of") or chat.chat_id   # 被 @ 的成员找人：在外层群聊里 @
-                r = await pf.mentions.send(outer, text, list(names), by=me or ASSISTANT, depth=depth + 1)
-                for rid in r["rids"]:
-                    f = pf.mentions.waiters[rid]
-                    jobs.append((names.get(rid.split(":", 1)[1], "另一个 Agent"), _mention_result(pf, rid, f)))
+                r = await pf.mentions.send(outer or chat.chat_id, text, list(names), by=me or ASSISTANT, depth=depth + 1)
+                for rid in r["rids"]:                     # 被 @ 的成员找人：在外层群聊里 @
+                    aid = rid.split(":", 1)[1]
+                    f = _mention_result(pf, rid, pf.mentions.waiters[rid])
+                    jobs.append((names.get(aid, "另一个 Agent"), f))
+                    if outer:
+                        back[f] = aid
             if self_too:
                 cid, task = pf.dispatch_self(chat.chat_id, text, depth + 1)
                 jobs.append(("你新开的对话", asyncio.ensure_future(task.future)))
         except Exception as e:
             return _err(str(e))
-        if wait and any(f for _, f in jobs):
-            await asyncio.wait([f for _, f in jobs if f], timeout=ASK_WAIT)
+        hold = [f for _, f in jobs if f and back.get(f) not in busy]
+        if wait and hold:
+            await asyncio.wait(hold, timeout=ASK_WAIT)
         parts, later = [], []
         for name, f in jobs:
             if f is None:
@@ -1871,12 +1878,20 @@ def _ask_agent(chat, pf):
                 continue
             if not f.done():
                 later.append((name, f))
-                parts.append(f"【{name}】{'还没做完' if wait else '已经发出去了'}，做完后结果会作为一条新消息交给你。")
+                if back.get(f) in busy:
+                    parts.append(f"【{name}】手头正忙（可能也在回答这个群里的问题），问题排在它这一轮后面，不等它。"
+                                 f"它在群里答完后会交给你，你再在群里接着回应；现在先把你这一轮的回答写完。")
+                else:
+                    parts.append(f"【{name}】{'还没做完' if wait else '已经发出去了'}，做完后"
+                                 f"{'会在群里交给你接着回应' if f in back else '结果会作为一条新消息交给你'}。")
                 continue
             state, answer = f.result()
             parts.append(_outcome(name, state, answer))
         for name, f in later:
-            f.add_done_callback(lambda f, name=name: _deliver_later(pf, chat.chat_id, name, f))
+            if f in back:                     # 群里的成员：在群里交回，回应也在群里
+                f.add_done_callback(lambda f, name=name: pf.mentions.handback(outer, me, back[f], name, f, depth + 2))
+            else:
+                f.add_done_callback(lambda f, name=name: _deliver_later(pf, chat.chat_id, name, f))
         return {"content": [{"type": "text", "text": "\n\n".join(parts)}]}
 
     return [platform_agents, ask_agent]

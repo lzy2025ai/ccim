@@ -294,9 +294,10 @@ class Mentions:
             self.pf.store.write(chats)
         return sub
 
-    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False):
+    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False, back=None):
         """在主循环里调。by：是对话里的助手自己 @ 的（ask_agent 工具），不是用户。
-        depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。"""
+        depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。
+        back：交回问题的回答（handback，#867），交给它的话换成这段，没人等它的回答。"""
         from . import groups
         m = self.pf.meta(cid)
         to = [a for a in dict.fromkeys(to or []) if a != m.get("agent")]
@@ -382,7 +383,8 @@ class Mentions:
             also = [self._agent_name(a) for a in to if a != aid]   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
             if call_main:
                 also.insert(0, self._agent_name(m["agent"]) if m.get("agent") else "当前对话的助手")
-            also = (f"（这条同时 @ 了{'、'.join(also)}：话里给各人分了工的，只做点到你的那份；没分工的，各自完整回答）"
+            also = (f"（这条同时 @ 了{'、'.join(also)}，你们是同时回答的，看不到彼此这一轮的回答：话里给各人分了工的，只做点到你的那份；"
+                    f"没分工的，各自完整回答。要问他们、要他们回答的，用 ask_agent 问，回答里写 @ 对方收不到）"
                     if also else "")
             if also and not (side or by or person):
                 also += ("（若用户明确要求先后协作，上游完成后用 ask_agent 把成果和分工交给下游；"
@@ -395,7 +397,7 @@ class Mentions:
                 prompt = groups.note_prefix(self.pf, cid, aid) + (people.note(self.pf, cid) if person else "") + \
                     (f"（下面是这个对话之前的内容，供参考。你是「{self._agent_name(aid)}」，每段开头写的是谁说的，都不是你；"
                      f"「对话原本的助手」是这个对话自己的会话，也不是你；你自己在这个对话里说过的在你的记忆里，没再列出来）\n{ctx[aid]}\n\n" if ctx[aid] else "") + \
-                    f"[{(person or {}).get('name') or self._who(cid, by)}在对话里 @ 了你]{also}{AT_HINT if by else ''} {text}{att}"
+                    (back or f"[{(person or {}).get('name') or self._who(cid, by)}在对话里 @ 了你]{also}{AT_HINT if by else ''} {text}{att}")
                 if person:                    # 多人群聊（#419）：这一轮按 @ 它的人的权限跑
                     from .session import Speaker
                     prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]))
@@ -427,7 +429,7 @@ class Mentions:
                 t = asyncio.create_task(self._run(cid, rid, sub, prompt, user["at"], text, depth, by=by, files=shown))
             self.pf.background.add(t)
             t.add_done_callback(self.pf.background.discard)
-            if by:
+            if by and not back:
                 self.waiters[rid] = asyncio.get_running_loop().create_future()
                 self.asker[rid] = by
         if call_main:
@@ -628,6 +630,36 @@ class Mentions:
                 steps = (self.pf.channel.progress_of.get(sub) or {}).get("steps") or [None]
                 out.append({"agent": aid, "doing": steps[-1]})
         return out
+
+    def busy(self, cid, aid):
+        """群 cid 里的成员 aid 手头有没有活（群里 @ 它的、排着的，或者有人在它的子对话里直接跟它聊）。"""
+        if any(r in self.running and w[0] == cid and w[1] == aid for r, w in list(self.where.items())):
+            return True
+        sub = self._active(cid, aid)
+        return any(getattr(b.chats.get(sub), "busy", False) for b in self.pf.bridges.values())
+
+    def handback(self, cid, aid, by, name, f, depth):
+        """群里的成员 aid 用 ask_agent 问了成员 by、没等（#867）：by 答完，在群里记成 by @ 它，交给它接着在群里说。
+        不走 Platform.deliver：那样只进它自己的子对话，群里看不到。f 的结果是 (state, 回答)。在主循环里调（future 的回调）。"""
+        if f.cancelled():
+            return
+        try:
+            state, answer = f.result()
+        except Exception as e:
+            state, answer = "error", str(e)
+        if state == "stopped" or cid not in self.pf.chats():   # 群里点了停止：不再接着说
+            return
+        from .session import _outcome
+        if state == "done":
+            note = "回答了你的问题"
+            back = (f"[你之前在群里用 ask_agent 问了{name}，它在群里回答了（回答在上面的内容里），现在交给你接着在群里回应。"
+                    f"这一轮不能再问别人，要说的直接写在回答里]")
+        else:
+            note = "没能回答你的问题"
+            back = f"[你之前在群里用 ask_agent 问了{name}，它没有回答完，跟群里说一声]\n\n{_outcome(name, state, answer)}"
+        t = asyncio.ensure_future(self.send(cid, note, [aid], by=by, depth=depth, back=back))
+        self.pf.background.add(t)
+        t.add_done_callback(self.pf.background.discard)
 
     def asked_by(self, sub, task):
         """子对话 sub 正在做的这一轮（task）是不是群里哪个 Agent 用 ask_agent 派来的：是就返回它的编号，

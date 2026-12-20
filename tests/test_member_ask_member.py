@@ -71,6 +71,13 @@ class HandbackTests(Base):
         self.assertNotIn(mentions.AT_HINT, prompt)
         self.assertEqual(self.m.waiters, {})  # 交回的那一轮没人等它的回答
 
+    async def test_context_has_answer_queued_before_since(self):
+        self.logs.append("w-g", {"type": "mention", "id": "u-1:bb", "agent": "bb", "state": "queued", "at": 100})
+        self.logs.append("w-g", {"type": "mention", "id": "u-1:bb", "agent": "bb", "state": "done", "text": "七言绝句",
+                                 "done_at": 300})
+        self.assertIn("七言绝句", self.m._context("w-g", 200, "aa"))   # 排队在 200 之前、答完在之后
+        self.assertNotIn("七言绝句", self.m._context("w-g", 300, "aa"))
+
     async def test_handback_failed_says_why(self):
         f = asyncio.get_running_loop().create_future()
         f.set_result(("error", "出错了"))

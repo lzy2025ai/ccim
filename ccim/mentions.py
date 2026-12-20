@@ -268,7 +268,9 @@ class Mentions:
         m = self.pf.meta(cid)
         lines = []
         for r in self.pf.channel.logs.read(cid):
-            if r.get("at", 0) <= since or not (r.get("text") or "").strip():
+            # @ 的回答在记录里沿用排上队的时间（同一个 id 合并），按答完的时间算：先排队、在 since 之后才答完的也要带（#867）
+            when = max(r.get("at", 0), r.get("done_at") or 0) if r.get("type") == "mention" else r.get("at", 0)
+            if when <= since or not (r.get("text") or "").strip():
                 continue
             if r.get("multi"):
                 continue

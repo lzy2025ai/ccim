@@ -523,6 +523,44 @@ class Mentions:
         self.pf.background.add(t)
         t.add_done_callback(self.pf.background.discard)
 
+    def member_subs(self, cid):
+        """本机上这个群聊里各成员的子会话（不含侧边对话里被 @ 的）。"""
+        chats = self.pf.chats()
+        owner = (chats.get(cid) or {}).get("agent")
+        return [s for s, x in chats.items() if x.get("mention_of") == cid and not x.get("side_at")
+                and x.get("agent") and x.get("agent") != owner]
+
+    def _perm_chat(self, cid):
+        try:
+            c = self.pf._bridge(cid).chat(cid, "p2p")
+        except Exception:                     # Agent 删掉了、对话不在了：不管它
+            return None
+        return c if c is not None and getattr(c, "agent", "") == "claude" and c.perm_ok() else None
+
+    async def sync_perm(self, cid, sub):
+        """群聊的权限管所有成员（#855）：子会话的权限跟群聊一致。Codex 等没有这个开关的成员不变。"""
+        g = self.pf.chats().get(cid)
+        if g is None:
+            return
+        c = self._perm_chat(sub)
+        if c is None:
+            return
+        perm = g.get("perm") if g.get("perm") in ("ask", "free") else None
+        once = g.get("perm_once") is not False
+        if c.perm != perm or c.perm_once != once:
+            await c.set_perm(perm=perm, once=once)
+
+    async def _round_end(self, cid, rid):
+        """群聊权限选了「这一轮做完切回自动」：只 @ 了成员、群主没开口时，这一轮最后一个做完的成员把群聊切回自动。"""
+        g = self.pf.chats().get(cid) or {}
+        if not g.get("perm") or g.get("perm_once") is False or g.get("busy"):
+            return
+        if any(c == cid and r != rid and r in self.running for r, (c, _, _) in self.where.items()):
+            return
+        c = self._perm_chat(cid)
+        if c is not None:
+            await c.set_perm(perm=None)
+
     def member_ctx(self, cid, m):
         """群里各成员的上下文占用（#183）：答完带回来的记在主对话 meta 的 member_ctx，没记过的看本机子对话。"""
         if not m.get("members"):
@@ -595,6 +633,7 @@ class Mentions:
                     self.pf.store.write(chats)
                 b = self.pf._bridge(sub)
                 chat = b.chat(sub, "p2p")
+                await self.sync_perm(cid, sub)    # 按群聊当前的权限跑（#855）
                 # 它的对话里只显示用户说的那句，带过去的之前的内容不重复显示
                 self.pf.channel._emit(sub, self.pf.channel.logs.append(sub, {"type": "user", "text": text, "files": list(files), "from_chat": cid,
                                                                           **({"from_by": by} if by else {})}))
@@ -608,6 +647,7 @@ class Mentions:
             self.tasks[rid] = (sub, task)
             state, answer = await task.future
             state = {"ok": "done"}.get(state, state)
+            await self._round_end(cid, rid)
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
                          if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
             meta = self.pf.chats().get(sub) or {}

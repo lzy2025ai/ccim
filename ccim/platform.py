@@ -2639,9 +2639,18 @@ class Platform:
             await self.channel.update_card(mid, card)
         return {"toast": toast}
 
-    async def set_chat(self, cid, key, value):
+    async def set_chat(self, cid, key, value, member=None):
         if key not in ("model", "effort", "perm", "perm_once", "turn_free"):
             raise Problem("只能改模型、思考深度和权限。")
+        if member:                            # 群成员在这个群里用的模型、思考深度：记在它的子会话上（#855）
+            if key not in ("model", "effort"):
+                raise Problem("权限在群聊里统一设置。")
+            m = self.meta(cid)
+            if member not in (m.get("members") or []) or member == m.get("agent") or not agents.get(member):
+                raise Problem("这个成员的设置不能在这里改。")
+            sub = self.mentions._ensure(cid, member, self.chat_view(cid).get("dir"), m.get("title") or "群聊")
+            await self.set_chat(sub, key, value)
+            return dict(self.chat_view(cid), member_cfg=self.member_cfg(cid))
         b = self._bridge(cid)
         c = b.chat(cid, "p2p")
         if key.startswith("perm") or key == "turn_free":     # 权限（#396）
@@ -2649,6 +2658,9 @@ class Platform:
                 raise Problem("这个对话不能改权限。")
             await c.set_perm(perm=value if key == "perm" else False, once=value if key == "perm_once" else None,
                              turn_free=bool(value) if key == "turn_free" else None)
+            if key != "turn_free":            # 群聊的权限管所有成员（#855）：本机的子会话跟着改，下一步就按新的来
+                for sub in self.mentions.member_subs(cid):
+                    await self.mentions.sync_perm(cid, sub)
         elif value:
             c.set(**{key: value})
         else:
@@ -2791,6 +2803,20 @@ class Platform:
         """接着终端、桌面端的对话聊，而且还在用原来那个会话（没退回、没因为接不上换成新会话）。"""
         return bool(m.get("continued_at") and m.get("origin") and m.get("session_id") == m["origin"])
 
+    def member_cfg(self, cid):
+        """群里本机各成员在这个群用的底座、模型、思考深度（#855）：没单独设置的跟随它自己 Agent 的设置。"""
+        m = self.meta(cid)
+        if not m.get("agent") or not m.get("members"):
+            return {}
+        chats, settings, out = self.chats(), self.ViewSettings(), {}
+        for aid in m["members"]:
+            if aid == m["agent"] or not agents.get(aid):
+                continue
+            sub = chats.get(self.mentions._active(cid, aid)) or {"agent": aid}
+            e = self._effective(sub, sub, settings=settings)
+            out[aid] = {k: e[k] for k in ("base", "model", "effort", "model_custom", "effort_custom")}
+        return out
+
     def chat_detail(self, cid):
         if cid.startswith("x:"):
             return self.external_detail(cid)
@@ -2802,6 +2828,7 @@ class Platform:
             if gone:
                 v["log"] = [dict(r, turn_reverted=True) if r.get("turn") in gone else r for r in v["log"]]
         v["chapters"] = self.meta(cid).get("chapters") or {}
+        v["member_cfg"] = self.member_cfg(cid)
         v["forks"] = self._forks_of(cid)
         for r in v["log"]:                    # 平台重启过：没处理的密码卡片作废
             if r.get("type") == "secret" and r.get("state") == "pending" and r["id"] not in self.channel.secrets:
@@ -4298,7 +4325,7 @@ def _handler(pf):
                 "/api/chat/stop": lambda: {"stopped": pf.run(pf.stop_chat(b("id")))},
                 "/api/chat/skip": lambda: {"skipped": pf.run(pf.skip_step(b("id")))},
                 "/api/chat/action": lambda: pf.run(pf.action(b("id"), b("mid"), b("value"))),
-                "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"))),
+                "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"), b("member"))),
                 # 带了 have（网页手上的对话编号）就连列表首页的变化一起回，网页不用再整份取（#789）
                 "/api/chat/delete": lambda: with_head(pf, acct, b("have"), pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
                                                       else pf.run(pf.delete_chat(b("id")))),

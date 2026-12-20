@@ -25,6 +25,23 @@ AUTO_RISKY = ("ccim/session.py", "ccim/codex.py", "ccim/acp.py", "ccim/bridge.py
 NOTE_KEEP = 86400                             # 推送（#862）：已上线、撤回了的留一天
 
 
+def _trial_members(branch):
+    """本地组合试用（#864）：既要在组合名称里，也要实际合进去了，不能只凭名字认。"""
+    m = re.fullmatch(r"trial-([0-9]+(?:-[0-9]+)+)(?:-[a-zA-Z].*)?", branch or "")
+    if not m:
+        return set()
+    ids = set(m[1].split("-"))
+    r = runtime._git("branch", "-a", "--merged", branch, "--no-merged", "main",
+                     "--format=%(refname:short)", "--list", "issue-*", "origin/issue-*")
+    out = set()
+    for name in r.stdout.splitlines():
+        name = name.removeprefix("origin/")
+        n = re.match(r"issue-(\d+)(?:-|$)", name)
+        if n and n[1] in ids:
+            out.add(name)
+    return out
+
+
 def enabled():
     return runtime.code_dir() is not None    # 跑稳定版顶上时也有开发页，照样能上线（#694）
 
@@ -446,13 +463,14 @@ class Dev:
             if m:
                 PR_ISSUE[(repo, int(m.group(2)))] = int(m.group(1))
         links = self._links(repo)
+        active = _trial_members(trying["branch"]) | {trying["branch"]} if trying else set()
         review = []
         for p in prs:
             issues = [i["number"] for i in p.get("closingIssuesReferences") or []] or [n for n in [_num(p["title"])] if n]
             n = issues[0] if issues else None
             review.append({"pr": p["number"], "url": p["url"], "issue": n, "title": runtime._change(p["title"]),
                            "branch": p["headRefName"], "local": p["headRefName"] in wts,
-                           "trying": bool(trying and trying.get("branch") == p["headRefName"]),
+                           "trying": p["headRefName"] in active,
                            "checks": _checks(p.get("statusCheckRollup")), "behind": p.get("mergeStateStatus") == "BEHIND",
                            "draft": p.get("isDraft"), "updated": p.get("updatedAt"), "chat": links.get(n)})
         try:
@@ -812,7 +830,13 @@ class Dev:
         正在试用还没合并的需求：它跑的是那个工作目录，main 的改动等换回来时再用上（#672）。"""
         t = runtime.trying()
         if t:
-            return not self._branch_open(t.get("branch"))
+            branch = t.get("branch")
+            members = _trial_members(branch)
+            if members:
+                # 组合只在本机，查它包含的需求。网络出错时保留试用，避免误清理。
+                r = _run(["git", "-C", runtime._repo(), "ls-remote", "--heads", "origin", *sorted(members)], timeout=30)
+                return r.returncode == 0 and not r.stdout.strip()
+            return not self._branch_open(branch)
         if not runtime._is_dev_install():     # 设成开发版、却跑着稳定版（没起来顶上的）：上线时换回开发版（#694）
             return True
         return bool(self.started) and runtime.needs_restart(self.started, new, live=True)

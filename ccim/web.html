@@ -6430,7 +6430,7 @@ function answerHtml(r,i,src,header=fromRow()){
 }
 function userRecipients(r){
   const host = r.call && (r.to || r.multi) ? atChip(detail.agent || "__main__")+" " : "";
-  const others = r.to ? chipsOf(r.to)+" " : r.call && r.multi ?
+  const others = r.to ? chipsOf(r.to)+" " : r.multi ?   // 只发给临时 Agent 的也写上发给了谁
     mmRows(r.id).map(({t})=>atChip(t.agent || "",null,{target:t})+" ").join("") : "";
   return host + others + peopleChips(r.at_people);
 }

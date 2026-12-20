@@ -1074,9 +1074,15 @@ class Chat:
                 if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
                     prompt.carried = True     # 派来的活不先报出错，等接着做完再交结果
                     self.parked.append(prompt)
-                if isinstance(prompt, Task) and getattr(prompt, "on_limit", None):
-                    try:                      # 群里 @ 它的那一轮：群里那条也写上几点继续，不然只看得到「准备中」
-                        prompt.on_limit(until)
+                # 群里 @ 它的那一轮：群里那条也写上几点继续，不然只看得到「准备中」；这一轮做过的步骤一起带过去，
+                # 等刷新时群里照样看得到。刷新后接着做又撞上的，在等的派活也再写一次
+                snap, told = self._snap(t, "error"), set()
+                for p in ([prompt] if isinstance(prompt, Task) else []) + self.parked:
+                    if id(p) in told or not getattr(p, "on_limit", None):
+                        continue
+                    told.add(id(p))
+                    try:
+                        p.on_limit(until, snap)
                     except Exception:
                         log.exception("[%s] 额度用完的提示没交到群里", self.chat_id[-6:])
             log.info("[%s] 额度用完，%s", self.chat_id[-6:], error)

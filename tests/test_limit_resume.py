@@ -91,9 +91,9 @@ class ChatParkTests(unittest.IsolatedAsyncioTestCase):
         c, saved = self.chat(FakeChannel())
         task = Task("去做")
         got = []
-        task.on_limit = got.append            # 群里 @ 它的那一轮：群里那条也要知道几点继续
+        task.on_limit = lambda until, snap: got.append(snap)   # 群里 @ 它的那一轮：群里那条也要知道几点继续，带上做过的步骤
         c.current = (task, None)
-        t = SimpleNamespace(steps=[], card_id=None, start=time.monotonic(), said=[], live="", text="", retry=None,
+        t = SimpleNamespace(steps=["读 a.py", "改 b.py"], card_id=None, start=time.monotonic(), said=[], live="", text="", retry=None,
                             writing={}, changed=[], created=[], uuid=None, prompt=None, stalled=lambda: None)
         with mock.patch("ccim.limits.until", lambda e: time.time() + 600):
             await c._finish(t, None, "You've hit your 5-hour limit · resets 1:20am (Asia/Shanghai)", None)
@@ -104,10 +104,25 @@ class ChatParkTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("until", saved["limit"])
         self.assertEqual(c.parked, [task])
         self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]["steps"], ["读 a.py", "改 b.py"])
         self.assertTrue(task.carried)
         self.assertFalse(task.future.done())
         c.unpark("ok", "做完了")                 # 接着做完的那一轮把结果交过去
         self.assertEqual(task.future.result(), ("ok", "做完了"))
+
+    async def test_resumed_turn_hits_limit_again(self):
+        """刷新后接着做的那一轮（RESUME，不是派来的活）又撞上：在等的派活也要再写一次几点继续，带上这一轮的步骤。"""
+        c, saved = self.chat(FakeChannel())
+        task, got = Task("去做"), []
+        task.on_limit = lambda until, snap: got.append(snap["steps"])
+        task.carried, c.parked = True, [task]
+        c.current = (Task(limits.RESUME), None)
+        t = SimpleNamespace(steps=["跑测试"], card_id=None, start=time.monotonic(), said=[], live="", text="", retry=None,
+                            writing={}, changed=[], created=[], uuid=None, prompt=None, stalled=lambda: None)
+        with mock.patch("ccim.limits.until", lambda e: time.time() + 600):
+            await c._finish(t, None, "You've hit your 5-hour limit · resets 1:20am (Asia/Shanghai)", None)
+        self.assertEqual(got, [["跑测试"]])
+        self.assertFalse(task.future.done())
 
     async def test_stop_clears_waiting(self):
         c, saved = self.chat(FakeChannel())
@@ -183,6 +198,45 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         self.pf.mentions.where["m1:dev"] = ("g", "dev", "w-b")
         self.pf.wake_limited(0)
         self.assertIsNone(self.logs.read("g")[-1]["limit"])
+
+
+class GroupStepsTests(unittest.TestCase):
+    """群里 @ 的成员额度用完：停下前的步骤记在群里那条上，接着做完时接在刷新后那一轮前面（#563 第四轮）。"""
+    def setUp(self):
+        from ccim.mentions import Mentions
+        self.dir = tempfile.TemporaryDirectory()
+        self.logs = Logs(self.dir.name)
+        self.emitted = []
+        pf = SimpleNamespace(channel=SimpleNamespace(logs=self.logs, _emit=lambda cid, rec: self.emitted.append(rec)),
+                             chats=lambda: {"g": {}})
+        self.m = Mentions(pf)
+        self.logs.append("g", {"type": "mention", "id": "r1", "chat": "m-g-dev", "state": "queued"})
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_limit_keeps_steps_across_hits(self):
+        self.m._limited("g", "r1", time.time() + 600, {"steps": ["a", "b"], "said": [[1, "先看看"]], "elapsed": 10})
+        r = self.logs.read("g")[-1]
+        self.assertEqual(r["steps"], ["a", "b"])
+        self.assertIn("后自动继续", r["limit"]["text"])
+        self.logs.append("g", {"type": "mention", "id": "r1", "limit": None})        # 刷新后接着做
+        self.m._limited("g", "r1", time.time() + 900, {"steps": ["c"], "said": [[0, "接着做"]], "elapsed": 5})
+        r = self.logs.read("g")[-1]
+        self.assertEqual(r["steps"], ["a", "b", "c"])
+        self.assertEqual(r["said"], [[1, "先看看"], [2, "接着做"]])
+        self.assertEqual(r["elapsed"], 15)
+        self.assertEqual(self.m._before("g", "r1")["steps"], ["a", "b", "c"])
+
+    def test_done_record_has_no_before(self):
+        self.logs.append("g", {"type": "mention", "id": "r1", "state": "done", "steps": ["x"]})
+        self.assertIsNone(self.m._before("g", "r1"))   # 做完的那条不算「之前的步骤」
+
+    def test_join(self):
+        from ccim.mentions import _join
+        self.assertEqual(_join(None, {"steps": ["x"], "said": None, "elapsed": 3}), {"steps": ["x"], "said": None, "elapsed": 3})
+        j = _join({"steps": ["a"], "said": None, "elapsed": 2}, {"steps": ["b", "c"], "said": [[2, "好了"]], "elapsed": None})
+        self.assertEqual(j, {"steps": ["a", "b", "c"], "said": [[3, "好了"]], "elapsed": 2})
 
 
 class DeskPanelTests(unittest.TestCase):

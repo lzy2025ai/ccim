@@ -32,6 +32,17 @@ def _seen(sub):
     return v if isinstance(v, (int, float)) else 0
 
 
+def _join(a, b):
+    """额度用完前后几轮的步骤接成一份（#563）：said 里记的是第几步之后说的，后一轮的要往后挪。"""
+    if not a:
+        return {"steps": list(b.get("steps") or []), "said": b.get("said"), "elapsed": b.get("elapsed")}
+    n = len(a.get("steps") or [])
+    said = [list(x) for x in a.get("said") or []] + [[x[0] + n, x[1]] for x in b.get("said") or []]
+    el = [x for x in (a.get("elapsed"), b.get("elapsed")) if x]
+    return {"steps": list(a.get("steps") or []) + list(b.get("steps") or []), "said": said or None,
+            "elapsed": round(sum(el), 1) if el else None}
+
+
 # 别的 Agent @ 它的（#576）：回答会自动交回去；回答里写「@名字」只是文字，网页上显示成普通文字，像是 @ 没成功
 AT_HINT = "（你的回答会自动交回给它，回答里不用 @ 它；要别的 Agent 接手用 ask_agent，回答里写的 @ 只是文字，对方收不到）"
 
@@ -384,12 +395,21 @@ class Mentions:
         elif f:
             self.waiters.pop(upd["id"], None)
 
-    def _limited(self, cid, rid, until):
-        """成员额度用完、在等刷新（#563）：群里那条写上几点继续。接着做完时 _settle 清掉。"""
+    def _limited(self, cid, rid, until, snap=None):
+        """成员额度用完、在等刷新（#563）：群里那条写上几点继续，带上停下前做过的步骤（刷新后接着做的那一轮只有后半截）。
+        接着做完时 _settle 清掉 limit，步骤接在前面。"""
         from . import limits
-        if cid in self.pf.chats():
-            self.pf.channel._emit(cid, self.pf.channel.logs.append(
-                cid, {"type": "mention", "id": rid, "limit": {"until": until, "text": limits.text(until)}}))
+        if cid not in self.pf.chats():
+            return
+        rec = {"type": "mention", "id": rid, "limit": {"until": until, "text": limits.text(until)}}
+        if snap:                              # 群里那条已经记着的（之前撞上过）在前，这一轮的接在后面；重启后也还在
+            rec.update(_join(self._before(cid, rid), snap))
+        self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, rec))
+
+    def _before(self, cid, rid):
+        """群里这条在等额度时记下的步骤（还没做完的才有）。"""
+        r = next((x for x in reversed(self.pf.channel.logs.read(cid)) if x.get("type") == "mention" and x.get("id") == rid), None)
+        return r if r and r.get("state") == "queued" and r.get("steps") else None
 
     async def _run(self, cid, rid, sub, prompt, upto, text, depth=0, extra=None, task=None, by=None, files=()):
         """task：已经交给它的（补充进去后被单独排成一轮的，#304；重启后接着做的，#825），只等结果。
@@ -414,16 +434,17 @@ class Mentions:
                 task.depth = depth
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 chat.submit(task)
-            task.on_limit = lambda until: self._limited(cid, rid, until)
+            task.on_limit = lambda until, snap=None: self._limited(cid, rid, until, snap)
             self.tasks[rid] = (sub, task)
             state, answer = await task.future
             state = {"ok": "done"}.get(state, state)
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
                          if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
             meta = self.pf.chats().get(sub) or {}
-            upd.update(state=state, text=answer or last.get("text") or "", steps=last.get("steps") or [],
-                       said=last.get("said"), elapsed=last.get("elapsed"), agent=sub[len(f"m-{cid}-"):],
-                       ctx=meta.get("ctx"))
+            upd.update(state=state, text=answer or last.get("text") or "", agent=sub[len(f"m-{cid}-"):],
+                       ctx=meta.get("ctx"),
+                       **_join(self._before(cid, rid), {"steps": last.get("steps") or [], "said": last.get("said"),
+                                                        "elapsed": last.get("elapsed")}))
             if meta.get("multi"):
                 upd.update(agent=meta.get("agent") or upd["agent"], ctx=None, multi=True,
                            elapsed=upd["elapsed"] or round(time.time() - start, 1))

@@ -7729,7 +7729,11 @@ function liveOfMention(r){
   const first = detail.log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
   if (!first || first.id !== r.id) return null;
   // 轮到它了、进度还没到（开会话、别的电脑上的还没取回来）：先显示思考中，和单聊一样（#833）
-  return (detail.sub_progress || {})[r.chat] || (r.limit ? null : {steps: [], text: "", guess: true});
+  if (r.limit) return null;              // 额度用完在等刷新（#563）：停下前的步骤已经记在这条上，不再当正在做
+  const p = (detail.sub_progress || {})[r.chat];
+  // 刷新后接着做、新的一轮进度还没到：留着的是撞上额度那一轮的最后进度（error），步骤已经在这条上，先显示思考中
+  if (p && p.state === "error" && r.steps && r.steps.length) return {steps: [], text: "", guess: true};
+  return p || {steps: [], text: "", guess: true};
 }
 function mentionActs(i, r, live){
   if (live || r.state === "queued") return `<div class="msg-acts" style="opacity:1"><button onclick="stopMention(${q(r.id)})">停下</button></div>`;
@@ -13694,7 +13698,10 @@ function replyBody(r, live){
   if (live){
     const last = live.steps[live.steps.length - 1];
     const head = `<span class="spin"></span>${live.retry ? `网络不稳，正在重试（第 ${live.retry} 次）` : last ? "正在" + esc(last) : "思考中"}`;
-    return flowHtml(live.steps, live.said, {head, open: true}) + stallBar(live, r.chat, r.machine || ctxMachine) + liveText(live);
+    // 额度刷新后接着做（#563）：停下前做过的步骤（群里这条记着的）接在前面
+    const pre = r.type === "mention" && r.steps || [], n = pre.length;
+    const steps = n ? pre.concat(live.steps) : live.steps, said = n ? (r.said || []).concat((live.said || []).map(x => [x[0] + n, x[1]])) : live.said;
+    return flowHtml(steps, said, {head, open: true}) + stallBar(live, r.chat, r.machine || ctxMachine) + liveText(live);
   }
   return flowHtml(r.steps, r.said, {final: r.text}) + (r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>` : "");
 }

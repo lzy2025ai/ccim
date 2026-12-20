@@ -1144,7 +1144,6 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 #box .at-editor{display:inline-block;width:100%;outline:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #box .at-editor .at{max-width:100%;margin-block:1px;line-height:1.6}
 #box .at-editor .at .at-label{overflow:hidden;text-overflow:ellipsis}
-#box .at-editor .at .blogo{width:22px;height:22px}
 .ta-wrap.big .at-editor{padding-right:40px!important}
 .ta-wrap .icon-btn{position:absolute;top:6px;right:6px;width:26px;height:26px;background:var(--panel)}
 .ta-wrap .icon-btn svg{width:14px;height:14px}
@@ -1358,6 +1357,7 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-who{font-size:13px;min-height:34px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
+.mm-who .seal{width:22px;height:22px;border-radius:50%}
 .mm-who span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mm-who svg,.mm-reset svg{width:15px;height:15px}
 .mm-reset{width:34px;height:34px;display:grid;place-items:center}
@@ -8048,7 +8048,8 @@ const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
   current.view === "chats" && current.id === "new");
 const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
 const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+t.effort:"");
-const mmLogo = t => t.agent ? seal(agentOf(t.agent) || {seal:"?"},"sm",false) : baseLogo(t.base);
+const tempRobot = {avatar:"01-navigator", seal:"临"};
+const mmAvatar = t => seal(t.agent ? agentOf(t.agent) || {seal:"?"} : tempRobot, "sm", false);
 // 临时 Agent 只跟当前对话走。已发送过的从记录还原，草稿里的跟随 @ 标签。
 function tempAgents(){
   const items=new Map();
@@ -8060,7 +8061,7 @@ function tempAgents(){
 }
 const tempItem=t=>({id:"temp:"+mmId(t),name:mmName(t),virtual:t});
 function tempMenu(ts){
-  return ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmLogo(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
+  return ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmAvatar(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
 }
 function tempParse(text,opts,defaults){
   const hits=[], lower=text.toLowerCase();
@@ -8227,7 +8228,7 @@ function mmRecipients(){
   if (!detail && $("#input")) $("#input").placeholder = sel.length ? "写下问题，或粘贴一个链接" : "想让它做什么？";
   if (!sel.length) return "";
   const follow = sel.every(t => t.sub);
-  return `<button class="mm-who" onclick="chatAt(event)"><b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
+  return `<button class="mm-who" onclick="chatAt(event)">${sel.length===1 && !sel[0].agent ? mmAvatar(sel[0]) : ""}<b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
     <button class="mm-reset" onclick="mmSet([])" aria-label="取消追问，恢复普通对话" title="恢复普通对话">${ICON.x}</button>`;
 }
 function mmModel(base){
@@ -8275,7 +8276,7 @@ function mmGroup(mid){
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
       : `<button class="btn sm" onclick="mmFollow(${link})">单独追问</button>`;
     return `<section class="mm-col">
-      <div class="from-row">${mmLogo(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
+      <div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))}
       <div class="mm-acts">${control}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div>
     </section>`;
@@ -14039,7 +14040,7 @@ function atChip(id, x, inline){
   const temp=inline?.target && !inline.target.agent ? inline.target : null;
   if (!a && !temp) return `<span class="at">@${esc(id ? "已删除的 Agent" : "")}${del}</span>`;
   const name=esc(temp ? mmName(temp) : a.name);
-  return `<span class="at av">${temp ? mmLogo(temp) : seal(a, "sm", false)}${inline ? `<span class="at-label">${name}</span>` : name}${del}</span>`;
+  return `<span class="at av">${temp ? mmAvatar(temp) : seal(a, "sm", false)}${inline ? `<span class="at-label">${name}</span>` : name}${del}</span>`;
 }
 function liveOf(r){
   // 排队中的回答：它所在的对话正在干活、而且它是那个对话里最早没做完的一件，就是正在做的这件

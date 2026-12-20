@@ -108,3 +108,27 @@ assert.equal(parse("Opus 和 Codex 有什么区别？").configOnly,false);
 assert.equal(parse("Codex，Codex"),null);
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
+    def test_temporary_agent_avatar(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+
+        def block(start, end):
+            i = html.index(start)
+            return html[i:html.index(end, i)]
+
+        code = (block("const COLORS =", "const BASE_LOGO =")
+                + block("function seal(", "// 触屏")
+                + block("const mmName =", "function tempAgents(")
+                + block("function atChip(", "function liveOf("))
+        script = r"""
+const assert = require("node:assert/strict");
+const esc = s => s, modelName = s => s;
+const agentOf = id => id==="writer" ? {name:"作者", avatar:"04-writer"} : null;
+for (const base of ["claude","codex"]) {
+  const chip = atChip("temp:"+base,null,{target:{base,model:"Test",effort:"high"}});
+  assert.ok(chip.includes('/avatars/01-navigator.webp'));
+  assert.ok(chip.includes('Test · high'));
+}
+assert.ok(mmAvatar({agent:"writer"}).includes('/avatars/04-writer.webp'));
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)

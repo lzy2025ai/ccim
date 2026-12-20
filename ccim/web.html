@@ -5823,7 +5823,7 @@ function route(){
   else if (current.view === "settings") current.id === "dev" ? renderDev() : current.id === "chats" ? renderChatSettings() : current.id === "apps" ? renderAppConns() : current.id === "accounts" && isOwner() ? renderAccounts() : current.id === "machines" && current.sub ? renderDevice(current.sub, current.tab)
     : current.id === "models" ? renderSettings() : current.id === "machines" || S.hub ? renderMachines() : renderSettings();
   else {
-    if (current.id === "new" && !(prev.view === "chats" && prev.id === "new")) chatRcpt = [];   // 对话里一直带着的 @（#327）只管那个对话，进新对话页不带过来（#497）
+    if (current.id === "new" && !(prev.view === "chats" && prev.id === "new")) { chatRcpt = []; atPicked = []; }   // 对话里一直带着的 @（#327）只管那个对话，进新对话页不带过来（#497）
     current.id === "new" ? renderNewChat() : current.id ? openChat(current.id) : renderChatEmpty();
   }
   drawPocket();
@@ -6032,7 +6032,7 @@ async function openChat(id){
   }
   if (!quiet) $("#main").innerHTML = `<div class="loading">…</div>`;
   const fresh = !detail || detail.id !== id;
-  if (fresh) { chatRcpt = []; chatRefs = []; }
+  if (fresh) { chatRcpt = []; chatRefs = []; atPicked = []; }
   if (DOC && DOC.chat !== id && !DOC.dirty) closeDoc(true);
   const dest = current;
   try {
@@ -7015,6 +7015,7 @@ async function sendChat(){
   }
   quotes.list = []; drawQuotes();
   if (!detail.readonly) atInline(typed).forEach(a => { if (!chatRcpt.includes(a) && a !== detail.agent) chatRcpt.push(a); });
+  atPicked = [];
   if (chatRcpt.length && chatRefs.length) { back(); return toast("引用的对话只能交给它自己，@ 别人时先去掉引用"); }
   if (chatRcpt.length && !detail.readonly){       // @ 了其他 Agent：交给它们答
     const to = chatCall && detail.agent ? [detail.agent, ...chatRcpt] : chatRcpt, src = detail, at = chatPeople;
@@ -7526,11 +7527,12 @@ function atList(){   // 这个输入框能 @ 的 Agent
     : S.agents.filter(a => a.id !== own)   // 别的电脑上的也能 @（#776），同一台电脑上的排前面
       .sort((x, y) => ((x.machine || S.me) !== here) - ((y.machine || S.me) !== here));
 }
-function atInline(s){   // 第二个起的 @ 写在文字里（#743）：文字里出现了「@名字」的 Agent，长的名字先认
+let atPicked = [];   // 从 @ 列表里选、插在文字里的 Agent（#743）；粘贴、手打的「@名字」只是文字，不算（#849）
+function atInline(s){   // 第二个起的 @ 写在文字里（#743）：文字里还留着「@名字」、又是从列表里选的 Agent，长的名字先认
   const out = []; let t = s || "";
   for (const a of atList().slice().sort((x, y) => y.name.length - x.name.length)){
     const ks = ["@" + a.name, "＠" + a.name];
-    if (ks.some(k => t.includes(k))) { out.push(a.id); ks.forEach(k => { t = t.split(k).join(" "); }); }
+    if (ks.some(k => t.includes(k))) { if (atPicked.includes(a.id)) out.push(a.id); ks.forEach(k => { t = t.split(k).join(" "); }); }
   }
   return out;
 }
@@ -7562,7 +7564,7 @@ function chatAt(e){
     const m = b.dataset.m, i = $("#input");
     if (i && chatRcpt.length && !chatRcpt.includes(m)){   // 已经 @ 了一个：第二个起直接写在打 @ 的位置（#743）
       const at = i.selectionStart ?? i.value.length, typed = /[@＠]$/.test(i.value.slice(0, at)) ? 1 : 0;
-      const ins = "@" + agentOf(m).name + " ";
+      const ins = "@" + agentOf(m).name + " "; if (!atPicked.includes(m)) atPicked.push(m);
       i.value = i.value.slice(0, at - typed) + ins + i.value.slice(at);
       i.setSelectionRange(at - typed + ins.length, at - typed + ins.length);
       draftText = i.value; saveDraft(); closePop(); i.focus();
@@ -8361,7 +8363,7 @@ async function startTemp0(v, files){
   if (draft.base === "claude" && kbEnabled() && (draft.kbs || []).length) { await act(() => api("/api/chat/kbs", {id, kbs: draft.kbs}, m)); draft.kbs = []; }
   const to = [...chatRcpt, ...atInline(v).filter(a => !chatRcpt.includes(a))]; closePop();
   await act(() => to.length ? api("/api/chat/mention", {id, text: v, files, to}, m) : api("/api/chat/send", {id, text: v, files}, m));
-  pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
+  pendingFiles = []; saveFiles(); chatRcpt = []; atPicked = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
   await loadState(); location.hash = `#/chats/${encodeURIComponent(id)}`;
 }
 async function startReviewWith(aid, v, files){
@@ -8369,7 +8371,7 @@ async function startReviewWith(aid, v, files){
   const {id} = await act(() => api("/api/chat/new", {agent: aid}, m));
   closePop();
   await act(() => api("/api/chat/send", {id, text: v, files}, m));
-  pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
+  pendingFiles = []; saveFiles(); chatRcpt = []; atPicked = []; draftText = ""; localStorage.removeItem(DRAFT + "new");
   await loadState(); location.hash = `#/agents/${encodeURIComponent(aid)}/${encodeURIComponent(id)}`;
 }
 async function startAgent(aid){
@@ -9049,7 +9051,7 @@ async function goReview(d){   // 去新对话页，输入框里填好 /review �
   try { await loadReviewViews(); t = reviewTpl(); } catch (e) { return toast(e.message); }
   const text = "/review " + (t ? t.prompt.replace(/\{date\}/g, d) : `复盘 ${d} 这一天。`);
   draftText = text; try { localStorage.setItem(DRAFT + "new", text); } catch {}
-  chatRcpt = []; draft.machine = S.me;
+  chatRcpt = []; atPicked = []; draft.machine = S.me;
   location.hash = "#/chats/new";
 }
 // 编辑模板：左边选哪个，右边改名字和提示词；自带的能改、能恢复默认，新加的能删

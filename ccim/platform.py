@@ -452,6 +452,10 @@ class WebChannel(Channel):
                 rec["changed"] = changed
         else:
             rec = {"type": "note", "text": markdown or ""}
+            group = self._note_group(chat_id)
+            if group:                         # 群成员这一轮之外的通知（#869）：用户在群里叫它做的事，结果也在群里说
+                self._emit(group, self.logs.append(group, dict(rec, sub=chat_id)))
+                return
         shown = self.shown_in(chat_id)
         if shown != chat_id:                  # 定时任务另开会话跑的（#632）：记在原对话里，标上是哪个会话答的
             rec.update(run_chat=chat_id, sched_name=(self.platform.chats().get(chat_id) or {}).get("title") or "")
@@ -562,6 +566,22 @@ class WebChannel(Channel):
             except OSError:
                 pass
         self._post(chat_id, rec)
+
+    def _note_group(self, chat_id):
+        """群成员的子对话在这一轮之外收到的通知（重启后报版本、被重启打断的提示，#869）：最近一轮是群里 @ 它的，
+        返回群聊编号，通知记到群聊里；用户单独和它聊的、它正在干活时这一轮里的提示，返回 None 照旧记在子对话。"""
+        pf = getattr(self, "platform", None)
+        if not pf:
+            return None
+        chats = pf.chats()
+        m = chats.get(chat_id) or {}
+        of = m.get("mention_of")
+        if not of or of not in chats or m.get("side_at"):
+            return None
+        c = pf.mentions._chat(chat_id)
+        if c and c.current:
+            return None
+        return None if board_mod.board_kind(self.logs, chat_id, m) == "direct" else of
 
     def group_turn(self, chat_id):
         """群成员的子对话正在做群里 @ 它的那一轮（#409）：返回群聊编号（在这台电脑上的话），不然 None。

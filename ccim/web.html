@@ -1289,7 +1289,6 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .compare .col{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
 /* 临时对话多模型 */
-.mm-menu{font-weight:650}
 .temp-rows{display:grid;gap:10px;max-height:38dvh;overflow:auto;margin:16px 0 12px}
 .temp-row{display:grid;grid-template-columns:20px minmax(0,1.4fr) minmax(0,1fr) 24px;align-items:center;gap:10px;padding:12px;background:var(--paper);border-radius:14px}
 .temp-row label,.temp-label{display:grid;gap:6px;color:var(--ink-2);font-size:12px}
@@ -1300,32 +1299,24 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .temp-label textarea{resize:vertical;padding:10px;line-height:1.6}
 .temp-add{font-size:14px;padding:8px 0;color:var(--qing)}
 
-.mm-hint,.mm-line small,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
-.mm-switch,.mm-tabs{display:flex;gap:4px;padding:4px;background:var(--paper);border-radius:14px;margin:12px 0}
-.mm-switch button,.mm-tabs button{min-height:40px;flex:1;font-size:14px;color:var(--ink-2);border-radius:11px;padding:0 12px}
-.mm-switch [aria-pressed=true],.mm-tabs [aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:650}
-.mm-options{max-height:min(46dvh,410px);overflow:auto;overscroll-behavior:contain}
-.mm-options h3{font-size:13px;color:var(--muted);margin:12px 0 4px}
-.mm-line,.mm-who,.mm-tabs button,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
-.mm-line{min-height:46px;padding:0 10px;border-radius:12px;cursor:pointer;font-size:14px;margin:2px 0}
-.mm-line>span:not(.seal){flex:1;overflow-wrap:anywhere}
-.mm-line small{margin-left:8px;font-size:12px}
-.mm-line:has(:checked){background:var(--paper)}
-.mm-line:has(:disabled){opacity:.6}
-.mm-line input{accent-color:var(--ink);width:18px;height:18px;flex:none}
-.mm-line:focus-within,.mm-switch button:focus-visible,.mm-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.mm-hint,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
+.mm-tabs{display:flex;gap:4px;padding:4px;background:var(--paper);border-radius:14px;margin:12px 0}
+.mm-tabs button{min-height:40px;flex:1;font-size:14px;color:var(--ink-2);border-radius:11px;padding:0 12px}
+.mm-tabs [aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:650}
+.mm-who,.mm-tabs button,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
+.mm-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 .mm-active .bar .opts .chip:not(#chip-at){display:none!important}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-who{font-size:13px;min-height:34px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
 .mm-who span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.mm-who svg,.mm-reset svg,.mm-foot svg{width:15px;height:15px}
+.mm-who svg,.mm-reset svg{width:15px;height:15px}
 .mm-reset{width:34px;height:34px;display:grid;place-items:center}
 .mm-group{container-type:inline-size}
 .mm-tabs{overflow:auto;scrollbar-width:none;margin-top:0}
 .mm-tabs button{flex:1 0 auto;justify-content:center;white-space:nowrap;max-width:85%}
 .mm-tabs button span:not(.seal){overflow:hidden;text-overflow:ellipsis}
-.mm-tabs .blogo,.mm-col .blogo,.mm-line .blogo{width:18px;height:18px}
+.mm-tabs .blogo,.mm-col .blogo{width:18px;height:18px}
 .mm-tabs button[aria-pressed=true] .blogo.mono{filter:invert(1)}
 .mm-cols{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .mm-col{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:16px;padding:16px;overflow-wrap:anywhere}
@@ -1333,8 +1324,6 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .mm-col:not(.active){display:none}
 .mm-acts{margin-top:auto;padding-top:14px;gap:15px;flex-wrap:wrap}
 .mm-acts .msg-acts{margin:0;flex-wrap:wrap}
-.newchat:has(.mm-active) .where-row [onclick^="pickDir"],.newchat:has(.mm-active) .where-row [onclick^="pickKbs"]{display:none}
-.newchat:has(.mm-active) .composer>.hint{display:none}
 .mm-acts button,.mm-foot button{min-height:36px;font-size:13px}
 .mm-foot{justify-content:space-between;flex-wrap:wrap;margin-top:6px}
 .mm-foot button{color:var(--ink-2);padding:0 5px;gap:4px}
@@ -4418,8 +4407,7 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
   .app.sched-feed .fpost{background:#fff;border:0;border-radius:22px;margin:0 12px 12px;padding:16px}
   .app.sched-feed .feed-day{padding:10px 18px 8px}
 }
-/* 手机先露出 @，收件人标签直接在编辑位置。 */
-#box .opts #chip-at{order:-1}
+/* 输入框内的收件人标签 */
 #box .at-mirror mark{background:#DAEEE7;color:#165A49;box-shadow:0 0 0 2px #DAEEE7}
 #box .at-mirror mark:nth-of-type(even){background:#DFE9F9;color:#264F83;box-shadow:0 0 0 2px #DFE9F9}
 #box:has(.with-tags) .opts .chip:not(#chip-at),#box:has(.rcpt .at) .opts .chip:not(#chip-at){display:none}
@@ -6286,8 +6274,6 @@ function msgActs(src, i, r){
   if (r.sending) return "";
   const ref = `${q(src)},${i}`;
   const btns = [`<button onclick="copyMsg(this,${ref})" title="复制">${ICON.copy}复制</button>`];
-  if (src==="log" && r.type==="user" && r.id && !r.to && !r.multi && !r.by && !r.from_chat && !r.sched && !r.dispatch && mmAllowed() && !mmRows(r.id).length)
-    btns.push(`<button onclick="mmPick(${q(r.id)})">${ICON.plus}再问其他模型</button>`);
   if (r.type === "answer") btns.push(`<button onclick="quoteMsg(this,${ref})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (EMBED_SIDE && r.type === "answer" && r.text) btns.push(`<button onclick="quoteMain(this,${ref})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
   if (r.type === "answer" && r.text && kbEnabled()) btns.push(`<button onclick="saveToKb(${ref})" title="以后可以在知识库里找到，也能挂到对话里用">${ICON.save}存到知识库</button>`);
@@ -6397,7 +6383,7 @@ function recHtml(r, i, src = "log"){
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
     return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.text || r.to || r.at_people ? `<div class="bubble">${r.to ? chipsOf(r.to) + " " : ""}${peopleChips(r.at_people)}${userText(r.text)}</div>` : ""}
       ${userFiles(r)}
-      ${r.text || (r.id && mmAllowed()) ? msgActs(src, i, r) : timeActs(r)}</div></div>${src !== "log" ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
+      ${r.text ? msgActs(src, i, r) : timeActs(r)}</div></div>${src !== "log" ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
   }
   if (r.type === "report") return reportHtml(r);
   if (r.type === "mention") return r.report && src === "log" ? `<div class="msg">${mentionOne(r, i)}</div>` : "";   // 新开对话做完回来汇报的（#359），前面没有用户消息
@@ -7764,21 +7750,21 @@ function atRestore(i,tags){
   i.atValue=i.value; i.atTags=tags; saveDraft(); paintAt(i);
 }
 function chatAt(e){
-
   const own = detail && detail.agent, here = (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
   const ms = (detail && detail.members) || [], pv = PV();
   const crowded = humansIn(pv).length > 1;   // 多人群聊（#419）：主 Agent 也要 @ 才回答，群里的人也能 @
   const group = ms.length > 0 || crowded;
   const folks = crowded ? humansIn(pv).filter(h => h.id !== pv.me) : [];
   const list = atList(), inl = atInline();
-  if (!list.length && !crowded && !mmAllowed()) return toast("还没有建好的 Agent，先去 Agent 页建一个");
+  const temps = mmAllowed() ? tempAgents() : [];
+  if (!list.length && !crowded && !temps.length) return toast(mmAllowed() ? "还没有 Agent，可以用 /临时 创建" : "还没有建好的 Agent，先去 Agent 页建一个");
   const mainA = own ? agentOf(own) : null, mainName = mainA ? mainA.name : BASE[(detail && detail.base) || "claude"];   // 新对话页还没有 detail
   const callMain = crowded ? `<button data-main="1">${mainA ? seal(mainA, "sm", false) : iconOf(detail, null, "sm")}<span><div>${esc(mainName)}</div></span>${chatCall ? `<span class="ck">✓</span>` : ""}</button>` : "";
   const inCo = !!(detail && detail.company && opc());   // 公司大群（#470）：@ 的是员工，写岗位
   const all = group && list.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${list.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
-  const pp = pop(e, tempMenu() + humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
+  const pp = pop(e, tempMenu(temps) + humans + (list.length || callMain ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + callMain + all + list.map(a =>
     `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""));
   const dropAt = () => { const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; } };
   pp.querySelectorAll("[data-main]").forEach(b => b.onclick = () => { chatCall = !chatCall; dropAt(); closePop(); drawChatRcpt(); $("#input")?.focus(); });
@@ -7931,11 +7917,8 @@ function tempAgents(){
   return [...items.values()];
 }
 const tempItem=t=>({id:"temp:"+mmId(t),name:mmName(t),virtual:t});
-function tempMenu(){
-  if (!mmAllowed()) return "";
-  const ts=tempAgents();
-  return '<button class="mm-menu" onclick="tempCard()">'+ICON.plus+'<span>创建临时 Agent<div class="desc">选择模型和思考等级</div></span></button>'+
-    ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmLogo(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
+function tempMenu(ts){
+  return ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmLogo(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
 }
 function tempModels(){
   const machine=mmMachine();
@@ -8053,7 +8036,7 @@ function mmRecipients(){
   if (!sel.length) return "";
   const follow = sel.every(t => t.sub);
   return `<button class="mm-who" onclick="chatAt(event)"><b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
-    <button class="mm-reset" onclick="mmSet([])" aria-label="退出多选，恢复普通对话" title="恢复普通对话">${ICON.x}</button>`;
+    <button class="mm-reset" onclick="mmSet([])" aria-label="取消追问，恢复普通对话" title="恢复普通对话">${ICON.x}</button>`;
 }
 function mmModel(base){
   if (noModel(base)) return "";
@@ -8061,76 +8044,6 @@ function mmModel(base){
   const d = detail || draft;
   if (d.base === base && d.model) return d.model;
   return (info.global || S.global)[base === "claude" ? "model" : "codex_model"] || ((info.defaults || S.defaults)[base] || [])[0] || "";
-}
-function mmPick(append){
-  closePop();
-  if (!mmAllowed()) return;
-  const machine = mmMachine(), key = mmKey(), cid = detail?.id;
-  const asked = mmRows(append).map(x => x.t);
-  if (!asked.length){
-    const u = detail.log.find(r => r.id === append);
-    asked.push(u.asked_model || {base:detail.base,model:detail.model});
-  }
-  const locked = new Set(asked.map(mmId)), entries = [];
-  const d = detail || draft;
-  const selected = new Map();
-  const row = (t,name,note) => {
-    const k = mmId(t), n = entries.push(t)-1;
-    return `<label class="mm-line">${mmLogo(t)}<span>${esc(name)}${note ? `<small>${esc(note)}</small>` : ""}</span>
-      ${locked.has(k) ? "<small>已提问</small>" : ""}<input type="checkbox" data-n="${n}" ${selected.has(k)||locked.has(k) ? "checked" : ""} ${locked.has(k) ? "disabled" : ""}></label>`;
-  };
-  const models = basesOf(machine).map(base => {
-    if (base === "codex" && !((S.machine_info || {})[machine]?.codex ?? S.codex)) return "";
-    const dm = mmModel(base);
-    const list = noModel(base) ? [] : modelOpts(base,"",dm,machine).filter(x => x[0]);
-    if (!dm) list.unshift(["","默认模型"]);
-    return `<h3>${esc(BASE[base])}</h3>`+list.map(([model,name]) => row({base,model},name,base===d.base && model===dm && model ? "当前" : "")).join("");
-  }).join("");
-  const agents = S.agents.filter(a => !a.shared && !a.staff && (a.machine || S.me) === machine)
-    .map(a => row({agent:a.id,base:a.base,name:a.name},a.name,BASE[a.base || "claude"])).join("");
-  dialog("再问其他模型",
-    `<div class="mm-hint">只发原问题和附件，不附上已有回答。 同一题最多 6 位。</div>
-     <div class="mm-switch"><button aria-pressed="true">模型</button><button aria-pressed="false">我的 Agent</button></div>
-     <div class="mm-options"><section>${models}</section><section hidden>${agents || '<p class="muted">这台电脑还没有可选的 Agent</p>'}</section></div>`,
-     `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="mm-confirm"></button>`);
-  const go = $("#mm-confirm"), modal = go.closest(".dialog"), tabs = modal.querySelectorAll(".mm-switch button");
-  const update = () => {
-    const n = selected.size, min = 1;
-    go.disabled = n < min || n + locked.size > 6;
-    go.textContent = n + locked.size > 6 ? "同题最多 6 位" : n < min ? "再选一位" : "再问 " + n + " 位";
-    tabs.forEach((el,i) => {
-      const count = [...selected.values()].filter(t => !!t.agent === !!i).length;
-      el.textContent = (i ? "我的 Agent" : "模型") + (count ? " · "+count : "");
-    });
-  };
-  tabs.forEach((tab,i) => tab.onclick = () => {
-    tabs.forEach((b,j) => b.setAttribute("aria-pressed",i===j));
-    modal.querySelectorAll(".mm-options section").forEach((s,j) => s.hidden = i!==j);
-    modal.querySelector(".mm-options").scrollTop = 0;
-  });
-  modal.onchange = e => {
-    const t = entries[+e.target.dataset.n], k = mmId(t);
-    if (e.target.checked) selected.set(k, t);
-    else selected.delete(k);
-    update();
-  };
-  update();
-  go.onclick = async () => {
-    if (mmKey() !== key) return closeDialog();
-    const targets = [...selected.values()];
-    go.disabled = true;
-    try {
-      const res = await act(() => api("/api/chat/multi", {id:cid,append,targets}, machine));
-      if (go.isConnected && modal.contains(go)) closeDialog();
-      if (detail?.id !== cid) return;
-      mmTabs.set(append,res.chats[0]);
-      await reloadChat(true);
-      if (detail?.id !== cid) return;
-      const last = detail.log.findLast(x => x.type === "user" && !x.by && !x.sched);
-      if (last?.id === append) mmSet([]);
-      document.getElementById("mm-"+append)?.scrollIntoView({block:"nearest"});
-    } catch { update(); }
-  };
 }
 async function mmSend(text,files){
   const inline=inlineTargets(), key=mmKey(), machine=mmMachine(), targets=inline.length?inline:mmCurrent(), src=detail;
@@ -8180,7 +8093,7 @@ function mmGroup(mid){
   return `<div id="mm-${esc(mid)}" class="msg wide mm-group" data-mid="${esc(mid)}">
     ${rows.length>1 ? `<div class="mm-tabs" role="group" aria-label="切换回答">${tabs}</div>` : ""}
     <div class="mm-cols n${rows.length}">${cols}</div>
-    ${mmAllowed()? `<div class="mm-foot">${rows.length>1?`<button onclick="mmFollow(${q(mid)})">全部追问 · ${rows.length}</button>`:""}${rows.length<6?`<button onclick="mmPick(${q(mid)})">${ICON.plus} 再问其他模型</button>`:""}</div>`:""}</div>`;
+    ${mmAllowed() && rows.length>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${rows.length}</button></div>` : ""}</div>`;
 }
 function mmTab(button,n){
   const group = button.closest(".mm-group"), cols = group.querySelectorAll(".mm-col");

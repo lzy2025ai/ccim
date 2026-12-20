@@ -4276,8 +4276,7 @@ def _handler(pf):
                 "/api/project": lambda: pf.call(pf.projects.detail, q.get("id", "")),
                 "/api/project/diff": lambda: pf.projects.diff(q.get("id", ""), q.get("task", ""), q.get("agent", "")),
                 "/api/schedule": lambda: pf.call(pf.schedules.detail, q.get("id", "")),
-                "/api/schedule/list": lambda: {"schedules": [x for x in pf.call(pf.schedules.summary)
-                                                             if share.of_schedule(pf, x) == acct]},   # ccim schedule list
+                "/api/schedule/list": lambda: schedule_list(pf, acct, q),   # ccim schedule list；应用按仓库过滤、带版本号（#847）
                 # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
                 "/api/schedule/feed": lambda: _snapshot(lambda: pf.schedules.feed(my_schedules(pf, acct), q.get("agent") or None)),
                 "/api/space": lambda: space_mod.view(acct, notes=q.get("todos") != "1"),   # 个人空间（#542）
@@ -4900,6 +4899,18 @@ def title_text(text):
     """用户的话当标题：网页的引用（> 开头的行）拼在最前面，有正文用正文，只有引用就用引用的字。"""
     body = re.sub(r"^(?:>[^\n]*(?:\n|$))*", "", text or "").strip()
     return " ".join((body or re.sub(r"^>\s?", "", text or "", flags=re.M)).split())
+
+
+def schedule_list(pf, acct, q):
+    """vault：只要写进这个仓库或在这个仓库里建的（#847）。ver：和现在的版本号一样就只回 {ver, same}，不给全量。"""
+    ver = pf.call(pf.schedules.version)
+    if q.get("ver") and q["ver"] == ver:
+        return {"ver": ver, "same": True}
+    rows = [x for x in pf.call(pf.schedules.summary) if share.of_schedule(pf, x) == acct]
+    if q.get("vault"):
+        v = os.path.normpath(q["vault"])
+        rows = [x for x in rows if v in ((x.get("dest") or {}).get("vault"), (x.get("origin") or {}).get("vault"))]
+    return {"schedules": rows, "ver": ver}
 
 
 def agent_view(pf, aid, detail=False, activity=None, *, settings=None):

@@ -14906,10 +14906,20 @@ async function openSchedule(id){
   const sm = schedSummary(id);
   if (sm && sm.unseen) { sm.unseen = 0; drawAttention(); renderList(); api("/api/schedule/seen", {id}, sm.machine).catch(() => {}); }
 }
+function obsLink(vault, path, block){       // 用 Obsidian 打开仓库里的笔记（#847）：仓库名默认就是文件夹名
+  const v = String(vault || "").split("/").filter(Boolean).pop() || "";
+  return `obsidian://open?vault=${encodeURIComponent(v)}&file=${encodeURIComponent(path + (block ? "#^" + block : ""))}`;
+}
+function noteName(p){ return String(p || "").split("/").pop().replace(/\.md$/, ""); }
+function destText(d){                     // 定时任务写到哪（#847）
+  if (d.kind === "daily") return d.daily.folder ? `当天的日记（${d.daily.folder}）` : "当天的日记";
+  if (d.kind === "folder") return `「${noteName(d.path) || "仓库"}」文件夹，每次新建一篇`;
+  return `「${noteName(d.path)}」${d.kind === "below" ? "里任务的下面" : "的末尾"}`;
+}
 function drawSchedule(){
   const s = sched, open = new Set([...document.querySelectorAll(".run.open")].map(x => x.dataset.id));
   const a = s.target.kind === "agent" ? agentOf(s.target.id) : null;
-  const dl = [s.target.kind === "chat" ? "回到这个对话" : "留在这里"].concat((s.deliver || []).map(d => d === "feishu" ? "发到飞书" : "发到微信")).join("，")
+  const d = s.dest, dl = [d ? "" : s.target.kind === "chat" ? "回到这个对话" : "留在这里"].filter(Boolean).concat((s.deliver || []).map(d => d === "feishu" ? "发到飞书" : "发到微信")).join("，")
     + (s.quiet && s.target.kind !== "project" ? "；没有新情况就不出声" : "");
   const mach = (schedSummary(s.id) || {}).machine || ownerOf(s.id);
   $("#main").innerHTML = `<div class="agent-page">
@@ -14923,10 +14933,12 @@ function drawSchedule(){
     </div>
     <div class="pane">
       <div class="sect"><h3>做什么</h3><dl class="kv"><dt>给谁</dt><dd>${s.target.kind === "chat" && schedChat(s) ? `<a class="link" href="#/chats/${encodeURIComponent(s.target.id)}">${esc(schedTarget(s))}</a>` : esc(schedTarget(s))}</dd><dt>任务</dt><dd>${esc(s.prompt)}</dd>
-        <dt>结果</dt><dd>${esc(dl)}</dd>${s.target.kind === "agent" ? `<dt>对话</dt><dd>${s.session === "same" ? `<a class="link" href="#/chats/${encodeURIComponent(`s-${s.id}-${s.target.id}`)}">接着同一个对话</a>` : "每次开一个新对话"}</dd>` : ""}</dl></div>
+        <dt>结果</dt><dd>${d ? `写进笔记：${d.kind === "below" || d.kind === "append" ? `<a class="link" href="${esc(obsLink(d.vault, d.path, d.block))}">${esc(destText(d))}</a>` : esc(destText(d))}${dl ? "；" + esc(dl) : ""}` : esc(dl)}</dd>${s.target.kind === "agent" ? `<dt>对话</dt><dd>${s.session === "same" ? `<a class="link" href="#/chats/${encodeURIComponent(`s-${s.id}-${s.target.id}`)}">接着同一个对话</a>` : "每次开一个新对话"}</dd>` : ""}</dl></div>
       <div class="sect"><h3>运行记录</h3>${s.runs.length ? s.runs.map((r, i) => `<div class="run ${open.has(r.id) || (!open.size && i === 0) ? "open" : ""}" data-id="${esc(r.id)}">
         <button class="run-head" onclick="this.parentElement.classList.toggle('open')"><span class="when" style="width:120px">${esc(fmtTs(r.at))}</span>${runState(r)}${ICON.chev}</button>
-        <div class="run-body">${r.state === "working" ? `<p class="muted">正在跑，跑完结果会出现在这里。</p>` : r.state === "quiet" ? `<p class="muted">这次没有新情况，没在对话里出声。</p>` : `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text || "")}</div>`}
+        <div class="run-body">${r.state === "working" ? `<p class="muted">正在跑，跑完结果会出现在这里。</p>` : r.state === "quiet" ? `<p class="muted">这次没有新情况，没在对话里出声。</p>` : `<div class="answer ${r.state === "error" && !(r.write_error && r.write_error !== r.text) ? "state-err" : ""}">${md(r.text || "")}</div>`}
+          ${r.wrote ? `<p><a class="link" href="${esc(obsLink(d && d.vault, r.wrote.path, r.wrote.block))}">在 Obsidian 里打开「${esc(noteName(r.wrote.path))}」</a>${r.write_note ? `<span class="muted">（${esc(r.write_note)}）</span>` : ""}</p>`
+            : r.write_error && r.write_error !== r.text ? `<p class="state-err">没写进笔记：${esc(r.write_error)}</p>` : ""}
           ${r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">看完整对话</a>` : r.project ? `<a class="link" href="#/projects/${encodeURIComponent(r.project)}">去项目里看</a>` : ""}</div></div>`).join("")
         : `<p class="muted">还没跑过。可以先「立即跑一次」看看效果。</p>`}</div>
     </div></div>`;

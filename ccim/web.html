@@ -6805,7 +6805,8 @@ function groupHead(c){
   const n = (c.agent ? ms.length + 1 : 0) + (hs.length > 1 ? hs.length : 0);
   const stack = ms.length || hs.length > 1 ? `<span class="stack" style="margin-right:2px">${[c.agent, ...ms].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}${hs.slice(0, 2).map(h => personAv(h.name)).join("")}</span>
     <button class="btn ${showGroup ? "on" : ""}" onclick="toggleGroup(!showGroup)">成员 ${n}</button>` : "";
-  return `${stack}<button class="btn" title="拉人" aria-label="拉人" onclick="pullMenu(event)">${ICON.plus}<span class="t">拉人</span></button>`;
+  if (stack) return stack;                // 有成员时在成员面板里拉人，头部不重复
+  return `<button class="btn" title="拉人" aria-label="拉人" onclick="pullMenu(event)">${ICON.plus}<span class="t">拉人</span></button>`;
 }
 function groupPanel(c){
   const ms = c.members || [], pv = c.people_view, hs = humansIn(pv);
@@ -6902,7 +6903,7 @@ function drawChat(){
     <div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${co ? opcMark() : a ? seal(a) : chatIcon(c)}
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
-        ${co || st ? "" : `${baseTag(c.base, ctxMachine)}${mtag(ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
+        ${co || st ? "" : `${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${mtag(ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
         ${co || st || !c.dir ? "" : `<span class="path">${esc(tilde(c.dir))}</span>`}</div></div>
       ${wsHead(c)}
       ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}

@@ -1141,11 +1141,11 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 #box:has(.grip:hover),#box:has(.grip.on){border-top-color:var(--qing)}
 @media (hover:none){.grip{display:none}}
 .ta-wrap{position:relative}
-.at-mirror{position:absolute;top:0;left:0;overflow:hidden;white-space:pre-wrap;pointer-events:none;color:var(--ink);box-sizing:border-box}
-.at-mirror mark{color:var(--qing);background:color-mix(in srgb,var(--qing) 13%,transparent);border-radius:5px;box-shadow:0 0 0 2px color-mix(in srgb,var(--qing) 13%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
-#box #input.with-tags{position:relative;display:block;color:transparent!important;caret-color:var(--ink);background:transparent!important}
-#box #input.with-tags::selection{background:color-mix(in srgb,var(--qing) 30%,transparent)}
-
+#box .at-editor{display:inline-block;width:100%;outline:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#box .at-editor .at{max-width:100%;margin-block:1px;line-height:1.6}
+#box .at-editor .at .at-label{overflow:hidden;text-overflow:ellipsis}
+#box .at-editor .at .blogo{width:22px;height:22px}
+.ta-wrap.big .at-editor{padding-right:40px!important}
 .ta-wrap .icon-btn{position:absolute;top:6px;right:6px;width:26px;height:26px;background:var(--panel)}
 .ta-wrap .icon-btn svg{width:14px;height:14px}
 .ta-wrap.big textarea{padding-right:40px}
@@ -1305,7 +1305,6 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .mm-tabs [aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:650}
 .mm-who,.mm-tabs button,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
 .mm-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
-.mm-active .bar .opts .chip:not(#chip-at){display:none!important}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-who{font-size:13px;min-height:34px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
@@ -2964,8 +2963,8 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .box{background:#F4F2EE;border:0;border-radius:24px;box-shadow:none;transition:box-shadow .15s}
 .box:focus-within{background:#F4F2EE;border-color:transparent;box-shadow:0 0 0 1.5px #E2DED6}
 .box .rcpt{padding:12px 16px 0}
-.box .rcpt .at{background:#fff;color:var(--ink);border-radius:999px;padding:2px 9px 2px 3px;font-weight:700;box-shadow:0 1px 0 #E3DFD7}
-.box .rcpt .at .seal{border-radius:50%;width:22px;height:22px}
+.box :is(.rcpt,.at-editor) .at{background:#fff;color:var(--ink);border-radius:999px;padding:2px 9px 2px 3px;font-weight:700;box-shadow:0 1px 0 #E3DFD7}
+.box :is(.rcpt,.at-editor) .at .seal{border-radius:50%;width:22px;height:22px}
 .box textarea{padding:14px 18px 6px;font-size:15px}
 .box textarea#input{min-height:100px}
 #quotes:not(:empty)~.ta-wrap textarea#input{min-height:52px}   /* 有引用时引用区已经占了高度，输入区回到两行 */
@@ -3588,7 +3587,7 @@ html.embed.pk-dark .box .bar .opts>.icon-btn:hover,html.embed.pk-dark .box .voic
 html.embed.pk-dark .send{background:var(--ink);color:var(--pg)}
 html.embed.pk-dark .send:disabled{background:var(--raise);color:var(--faint)}
 html.embed.pk-dark .send.stop{background:var(--ink);color:var(--pg)}
-html.embed.pk-dark .box .quote.in-box,html.embed.pk-dark .box .rcpt .at{background:var(--raise);color:var(--ink);box-shadow:none}
+html.embed.pk-dark .box .quote.in-box,html.embed.pk-dark .box :is(.rcpt,.at-editor) .at{background:var(--raise);color:var(--ink);box-shadow:none}
 /* 消息：自己的是亮一层的气泡，回答正文、行内代码、代码块、链接 */
 html.embed.pk-dark .msg.me .bubble{background:var(--raise);color:var(--ink)}
 html.embed.pk-dark .msg.me .bubble .bq{border-left-color:var(--line-strong);color:var(--muted)}
@@ -4407,15 +4406,9 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
   .app.sched-feed .fpost{background:#fff;border:0;border-radius:22px;margin:0 12px 12px;padding:16px}
   .app.sched-feed .feed-day{padding:10px 18px 8px}
 }
-/* 输入框内的收件人标签 */
-#box .at-mirror mark{background:#DAEEE7;color:#165A49;box-shadow:0 0 0 2px #DAEEE7}
-#box .at-mirror mark:nth-of-type(even){background:#DFE9F9;color:#264F83;box-shadow:0 0 0 2px #DFE9F9}
-#box:has(.with-tags) .opts .chip:not(#chip-at),#box:has(.rcpt .at) .opts .chip:not(#chip-at){display:none}
-html:is(.ws-dark,.pk-dark) #box{background:var(--sunk);box-shadow:0 0 0 1px var(--line-strong)}
-html:is(.ws-dark,.pk-dark) :is(#box .chip,#box .rcpt .at,#box .quote.in-box,.newchat .wchip){background:var(--panel);color:var(--ink);box-shadow:none;border-color:var(--line-strong)}
-html:is(.ws-dark,.pk-dark) :is(#box .send,.dialog:has(.temp-rows) .btn.primary,.msg.me .bubble){background:#35465C;color:#fff;border-color:#35465C}
-html:is(.ws-dark,.pk-dark) #box .at-mirror mark{background:#224F48;color:#A9E8D2;box-shadow:0 0 0 2px #224F48}
-html:is(.ws-dark,.pk-dark) #box .at-mirror mark:nth-of-type(even){background:#284366;color:#B3D5FF;box-shadow:0 0 0 2px #284366}
+html.ws-dark #box{background:var(--sunk);box-shadow:0 0 0 1px var(--line-strong)}
+html.ws-dark :is(#box .chip,#box .rcpt .at,#box .at-editor .at,#box .quote.in-box,.newchat .wchip){background:var(--panel);color:var(--ink);box-shadow:none;border-color:var(--line-strong)}
+html.ws-dark :is(#box .send,.dialog:has(.temp-rows) .btn.primary){color:var(--panel)}
 </style>
 
 </head>
@@ -6907,7 +6900,7 @@ function drawChat(){
   useFiles("c:" + c.id);
   if (loadDraft("c:" + c.id)) drawComposerState();
   if (!c.readonly) setupAt(input);
-  input.focus();
+  atFocus(input);
 }
 function drawComposerState(){
   const c = detail; if (!c || !$("#send")) return;
@@ -7018,7 +7011,7 @@ const memRing = x => x ? `<span class="ctx-mini${ctxLevel(x)}" title="上下文 
 let inputH = +localStorage.getItem("ccim.inputH") || 0;
 const inputCap = () => Math.round(innerHeight * .6);
 function fitInput(){
-  const ta = $("#input"), b = $("#ta-size"); if (!ta || !b) return;
+  const ta = $("#input")?.atEditor || $("#input"), b = $("#ta-size"); if (!ta || !b) return;
   const cap = inputCap();
   ta.style.height = "auto";
   const need = ta.scrollHeight;
@@ -7031,12 +7024,13 @@ function fitInput(){
 function toggleInput(){
   inputH = inputH >= inputCap() - 1 ? 0 : inputCap();
   if (inputH) localStorage.setItem("ccim.inputH", inputH); else localStorage.removeItem("ccim.inputH");
-  fitInput(); $("#input").focus();
+  fitInput(); atFocus($("#input"));
 }
 function gripInput(){
-  const g = $("#grip"), ta = $("#input"); if (!g) return;
+  const g = $("#grip"); if (!g) return;
   g.onpointerdown = e => {
     e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add("on");
+    const ta=$("#input").atEditor || $("#input");
     const y0 = e.clientY, h0 = ta.offsetHeight, cap = Math.round(innerHeight * .6);
     g.onpointermove = m => { inputH = Math.min(Math.max(52, h0 + y0 - m.clientY), cap); ta.style.height = inputH + "px"; };
     g.onpointerup = g.onpointercancel = () => {
@@ -7639,24 +7633,152 @@ function atList(){   // 这个输入框能 @ 的 Agent
     : S.agents.filter(a => a.id !== own)   // 别的电脑上的也能 @（#776），同一台电脑上的排前面
       .sort((x, y) => ((x.machine || S.me) !== here) - ((y.machine || S.me) !== here));
 }
-// 保留原生 textarea 的输入法、粘贴、撤销和选区。只有从菜单选中的范围携带收件人 ID。
-function paintAt(i){
-  if (!i || !i.atTags) return;
-  const mirror = i.parentNode.querySelector(".at-mirror");
-  mirror.hidden = !i.atTags.length;
-  i.classList.toggle("with-tags", !!i.atTags.length);
-  if (mirror.hidden) return;
-  const css = getComputedStyle(i);
-  for (const k of ["font","lineHeight","letterSpacing","padding","wordSpacing","wordBreak","overflowWrap","textAlign","tabSize"]) mirror.style[k] = css[k];
-  mirror.style.width = i.clientWidth+"px";
-  mirror.style.height = i.clientHeight+"px";
-  let last = 0, html = "";
-  for (const t of i.atTags){
-    html += esc(i.value.slice(last,t.pos))+"<mark>"+esc(t.label)+"</mark>";
-    last = t.pos+t.label.length;
+// 有收件人时用不可拆分的原有头像标签。textarea 继续保存文字和选区，供草稿、语音、命令和发送共用。
+function atFocus(i){
+  const ed=i.atEditor;
+  if (!ed) return i.focus();
+  const caret=i.selectionEnd;
+  ed.focus();
+  let pos=0;
+  for (const n of ed.childNodes){
+    if (n.nodeType===3 && caret<=pos+n.length) return getSelection().collapse(n,Math.max(0,caret-pos));
+    if (n.atTag && caret<=pos) return getSelection().collapse(ed,[...ed.childNodes].indexOf(n));
+    pos+=n.atTag?.label.length ?? n.length ?? 0;
   }
-  mirror.innerHTML = html+esc(i.value.slice(last))+"\n";
-  mirror.scrollTop = i.scrollTop; mirror.scrollLeft = i.scrollLeft;
+  getSelection().collapse(ed,ed.childNodes.length);
+}
+function readAtEditor(i){
+  const ed=i.atEditor, sel=getSelection();
+  if (!ed) return;
+  let text="", tags=[], a, b;
+  // plaintext-only 下普通输入、粘贴和换行都是文字。末尾的占位 br 不写入草稿。
+  function point(node,k){
+    if (sel.anchorNode===node && sel.anchorOffset===k) a=text.length;
+    if (sel.focusNode===node && sel.focusOffset===k) b=text.length;
+  }
+  function read(parent){
+    let k=0;
+    for (const n of parent.childNodes){
+      point(parent,k++);
+      if (n.atTag){
+        tags.push({...n.atTag,pos:text.length});
+        text+=n.atTag.label;
+      } else if (n.nodeType===3){
+        if (sel.anchorNode===n) a=text.length+sel.anchorOffset;
+        if (sel.focusNode===n) b=text.length+sel.focusOffset;
+        text+=n.data;
+      } else if (n.nodeName==="BR"){
+        if (n.nextSibling) text+="\n";
+      } else {
+        if (n.nodeName==="DIV" && n.previousSibling) text+="\n";
+        read(n);
+      }
+    }
+    point(parent,k);
+  }
+  read(ed);
+  // Chromium 在 plaintext-only 末行加一个占位换行，让光标能落在行首。
+  if (ed.lastChild?.nodeType===3 && text.endsWith("\n")) text=text.slice(0,-1);
+  if (i.value!==text) i.value=text;
+  i.atValue=ed.atValue=text;
+  i.atTags=tags;
+  if (a!=null && b!=null) i.setSelectionRange(Math.min(a,b),Math.max(a,b));
+}
+function dropInlineAt(btn){
+  const i=$("#input"), chip=btn.closest(".at");
+  readAtEditor(i);
+  const tag=i.atTags[[...i.atEditor.querySelectorAll(".at")].indexOf(chip)];
+  if (!tag) return;
+  removeAtTag(i,tag);
+}
+// 首尾按实际编辑范围更新。相邻标签都以 @ 开头，按共同前缀推断会把下一位也删掉。
+function editAtRange(i,start,end,text,added=[]){
+  const delta=text.length-(end-start);
+  i.atTags=i.atTags.filter(t=>t.pos+t.label.length<=start || t.pos>=end)
+    .map(t=>t.pos>=end ? {...t,pos:t.pos+delta} : t)
+    .concat(added).sort((a,b)=>a.pos-b.pos);
+  i.setRangeText(text,start,end,"end");
+  i.atValue=i.value;
+  if (i.atEditor) i.atEditor.atValue=null;
+}
+function removeAtTag(i,tag){
+  const end=tag.pos+tag.label.length;
+  editAtRange(i,tag.pos,end+(i.value[end]===" "?1:0),"");
+  i.dispatchEvent(new Event("input",{bubbles:true}));
+  atFocus(i);
+}
+function makeAtEditor(i){
+  const ed=document.createElement("div"), css=getComputedStyle(i);
+  ed.className="at-editor";
+  ed.contentEditable="plaintext-only";
+  ed.setAttribute("role","textbox"); ed.setAttribute("aria-multiline","true");
+  ed.setAttribute("aria-label",i.getAttribute("aria-label"));
+  for (const k of ["font","lineHeight","letterSpacing","padding","minHeight","maxHeight"]) ed.style[k]=css[k];
+  if (!$("#ta-size")) ed.style.height=i.offsetHeight+"px";
+  i.after(ed);
+  i.hidden=true;
+  ed.addEventListener("input",e=>{
+    readAtEditor(i);
+    i.dispatchEvent(new InputEvent("input",{bubbles:true,data:e.data,inputType:e.inputType,isComposing:e.isComposing}));
+  });
+  ed.onbeforeinput=e=>{
+    if (e.isComposing || !e.cancelable || !["deleteContentBackward","deleteContentForward"].includes(e.inputType)) return;
+    readAtEditor(i);
+    if (i.selectionStart!==i.selectionEnd) return;
+    const back=e.inputType.endsWith("Backward"), pos=i.selectionStart;
+    const tag=i.atTags.find(t=>back ? t.pos+t.label.length===pos-(i.value[pos-1]===" "?1:0) : t.pos===pos);
+    if (tag){ e.preventDefault(); removeAtTag(i,tag); }
+  };
+  ed.onkeydown=e=>{
+    if (e.target!==ed) return;
+    if (slashKey(e)) return;
+    if (sendKey(e)){ e.preventDefault(); detail ? sendChat() : startTemp(); }
+  };
+  ed.onpaste=e=>{
+    const files=pastedFiles(e.clipboardData);
+    if (files.length){e.preventDefault();addFiles(files)}
+  };
+  ed.oncopy=ed.oncut=e=>{
+    readAtEditor(i);
+    const a=i.selectionStart,b=i.selectionEnd;
+    if (a===b) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain",i.value.slice(a,b));
+    if (e.type==="cut") document.execCommand("delete");
+  };
+  ed.onpointerdown=e=>{ if (e.target.closest("button")) e.preventDefault(); };
+  ed.onkeyup=ed.onpointerup=ed.onblur=()=>{ if (ed===i.atEditor && i.value===ed.atValue) readAtEditor(i); };
+  return ed;
+}
+function paintAt(i){
+  if (!i?.atTags) return;
+  let ed=i.atEditor;
+  if (!i.atTags.length){
+    if (!ed) return;
+    const focused=ed.contains(document.activeElement);
+    i.atEditor=null; ed.remove(); i.hidden=false;
+    if (focused) i.focus();
+    return;
+  }
+  if (ed && ed.atValue===i.value) return; // 输入法组字和普通键入时不重建 DOM
+  const focused=document.activeElement===(ed||i);
+  if (!ed) ed=i.atEditor=makeAtEditor(i);
+  const parts=document.createDocumentFragment();
+  let last=0;
+  for (const t of i.atTags){
+    parts.append(i.value.slice(last,t.pos));
+    const tpl=document.createElement("template");
+    tpl.innerHTML=atChip(t.target?.agent || t.id,"dropInlineAt(this)",t);
+    const chip=tpl.content.firstElementChild;
+    chip.contentEditable="false"; chip.atTag=t;
+    parts.append(chip);
+    last=t.pos+t.label.length;
+  }
+  parts.append(i.value.slice(last)+(i.value.endsWith("\n")?"\n":""));
+  ed.replaceChildren(parts);
+  ed.atValue=i.value;
+  if (focused) atFocus(i);
+  fitInput();
 }
 function syncAt(i){
   if (!i?.atTags) return;
@@ -7684,9 +7806,6 @@ function saveAt(i,k){
 }
 function setupAt(i){
   if (!i || i.atTags || !$("#rcpt-chat")) return;
-  const mirror=document.createElement("div");
-  mirror.className="at-mirror"; mirror.setAttribute("aria-hidden","true");
-  i.before(mirror);
   i.atTags=[]; i.atValue=i.value;
   try {
     const tags=JSON.parse(localStorage.getItem(DRAFT+draftKeys.input+".tags")||"[]");
@@ -7694,22 +7813,7 @@ function setupAt(i){
   } catch {}
   if (i.atTags.length) { chatRcpt=[]; mmChoices.set(mmKey(),[]); drawChatRcpt(); }
   paintAt(i);
-  i.addEventListener("scroll",()=>{mirror.scrollTop=i.scrollTop; mirror.scrollLeft=i.scrollLeft});
   i.addEventListener("input",()=>syncAt(i),true);
-  i.addEventListener("beforeinput",e=>{
-    if (e.isComposing || !e.cancelable || !e.inputType.startsWith("delete")) return;
-    const a=i.selectionStart,b=i.selectionEnd;
-    const backward=a===b && e.inputType.endsWith("Backward");
-    const left=backward ? a-(i.value[a-1]===" "?2:1) : a;
-    const right=a===b && e.inputType.endsWith("Forward") ? b+1 : b;
-    const hits=i.atTags.filter(t=>t.pos<right && t.pos+t.label.length>left);
-    if (!hits.length) return;
-    e.preventDefault();
-    i.setRangeText("",Math.min(a,hits[0].pos),Math.max(b,hits.at(-1).pos+hits.at(-1).label.length),"end");
-    i.dispatchEvent(new Event("input",{bubbles:true}));
-  });
-  const ro=new ResizeObserver(()=>{if (i.isConnected) paintAt(i); else ro.disconnect()});
-  ro.observe(i);
 }
 function atInline(){
   const i=$("#input"); syncAt(i);
@@ -7727,12 +7831,10 @@ function insertAt(items){
     more.push({pos:start+txt.length,id:a.id,label,...(a.virtual?{target:a.virtual}:{})});
     txt+=label+" ";
   }
-  i.setRangeText(txt,start,end,"end");
-  syncAt(i);
-  i.atTags=i.atTags.concat(more).sort((a,b)=>a.pos-b.pos);
+  editAtRange(i,start,end,txt,more);
   chatRcpt=[]; chatCall=false; mmChoices.set(mmKey(),[]);
   if (!detail) draftText=i.value;
-  saveDraft(); drawChatRcpt(); i.focus(); paintAt(i);
+  saveDraft(); drawChatRcpt(); atFocus(i);
 }
 function atBody(i){
   syncAt(i);
@@ -8349,7 +8451,7 @@ function voicePut(v, text){
     }
   }
   v.full = full;
-  const focused = document.activeElement === ta, s0 = ta.selectionStart, s1 = ta.selectionEnd, d = text.length - v.len;
+  const focused = document.activeElement === (ta.atEditor || ta), s0 = ta.selectionStart, s1 = ta.selectionEnd, d = text.length - v.len;
   ta.value = cur.slice(0, a) + text + cur.slice(a + v.len);
   // 光标在这段里（一直在等字）就跟到这段末尾；在别处打字的不动它
   if (focused) s0 >= a && s1 <= a + v.len ? ta.setSelectionRange(a + text.length, a + text.length)
@@ -8555,7 +8657,8 @@ function voiceFind(u, ta){   // 输入框里现在那一版（原话或整理后
 function voiceReplace(u, ta, i, text){
   const old = u[u.cur];
   ta.value = ta.value.slice(0, i) + text + ta.value.slice(i + old.length);
-  ta.focus(); ta.setSelectionRange(i + text.length, i + text.length);
+  ta.setSelectionRange(i + text.length, i + text.length);
+  syncAt(ta); atFocus(ta);
   u.at = i;
 }
 function voiceSwap(k){   // 原话 ⇄ 整理后
@@ -8642,7 +8745,7 @@ function renderNewChat(){
         <div class="box" id="box">
           <div class="rcpt" id="rcpt-chat"></div>
           <div class="pending" id="pending"></div>
-          <div class="ta-wrap"><textarea id="input" rows="3" placeholder="想让它做什么？" aria-label="输入消息"></textarea></div>
+          <textarea id="input" rows="3" placeholder="想让它做什么？" aria-label="输入消息"></textarea>
           <div class="bar"><div class="opts">
             <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
@@ -8659,7 +8762,7 @@ function renderNewChat(){
       <div class="or">想和某个 Agent 聊？<button class="link" onclick="pickAgent(event)">选一个 Agent</button></div>
     </div>`;
   useFiles("new"); drawChatRcpt();
-  const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); i.focus();
+  const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); atFocus(i);
   i.addEventListener("input", e => { draftText = i.value; atTyped(e); slashTyped(); });
   i.addEventListener("keydown", ev => {
     if (slashKey(ev)) return;
@@ -8768,7 +8871,7 @@ async function startTemp(){
   if (starting) return;                  // 连点只建一个对话
   const v = atBody($("#input")), files = pendingFiles.filter(f => f.key);
   if (pendingFiles.some(f => !f.key)) return toast("文件还在上传");
-  if (!v && !files.length) return $("#input").focus();
+  if (!v && !files.length) return atFocus($("#input"));
   starting = true;
   try { await startTemp0(v, files); } finally { starting = false; }
 }
@@ -8777,7 +8880,7 @@ async function startTemp0(v, files){
   const typed=v;
   const m0 = draft.machine || S.me;
   if (TODO.test(v)) {                    // 加待办（#746）：不用新建对话
-    if (await sendTodo(v, null)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); drawComposerState(); }
+    if (await sendTodo(v, null)) { $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input")); drawComposerState(); }
     return;
   }
   if (DIARY.test(v)) {                   // 记日记、看额度：不用新建对话（#381）
@@ -8786,7 +8889,7 @@ async function startTemp0(v, files){
   }
   if (/^\/usage\s*$/i.test(v) && !noModel(draft.base)) {
     const r = await act(() => api(`/api/usage?dir=${encodeURIComponent(draft.dir || "")}&base=${encodeURIComponent(draft.base || "")}`, undefined, m0));
-    $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); drawComposerState();
+    $("#input").value = ""; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input")); drawComposerState();
     return dialog("额度和用量", `<div class="answer">${md(r.text || "")}</div>`);
   }
   if (/^\/临时(?:\s|$)/.test(typed)) return tempCard(typed.slice(3).trim());
@@ -13864,10 +13967,13 @@ async function openProject(id, keepInput = true){
 }
 function chipsOf(ids){ return ids.map(id => atChip(id)).join(" "); }
 // @ 某个 Agent 的标记：头像 + 名字（#361）；x 是去掉它的 onclick
-function atChip(id, x){
+function atChip(id, x, inline){
   const a = agentOf(id);
   const del = x ? `<button aria-label="去掉" onclick="${x}">${ICON.x}</button>` : "";
-  return a ? `<span class="at av">${seal(a, "sm", false)}${esc(a.name)}${del}</span>` : `<span class="at">@${esc(id ? "已删除的 Agent" : "")}${del}</span>`;
+  const temp=inline?.target && !inline.target.agent ? inline.target : null;
+  if (!a && !temp) return `<span class="at">@${esc(id ? "已删除的 Agent" : "")}${del}</span>`;
+  const name=esc(temp ? mmName(temp) : a.name);
+  return `<span class="at av">${temp ? mmLogo(temp) : seal(a, "sm", false)}${inline ? `<span class="at-label">${name}</span>` : name}${del}</span>`;
 }
 function liveOf(r){
   // 排队中的回答：它所在的对话正在干活、而且它是那个对话里最早没做完的一件，就是正在做的这件

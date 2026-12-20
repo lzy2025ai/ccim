@@ -175,6 +175,22 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*self.pf.background)
         return answer
 
+    async def test_new_member_sees_recipients_and_can_review_images(self):
+        await self.send([OPUS, SONNET], text="出视觉稿")
+        a, b = [r for r in self.log.read("t") if r["type"] == "mention"]
+        img = Path(registry.pdir(self.pf.home), "a.png")
+        img.write_bytes(b"x")
+        self.log.append("t", {"type": "file", "path": str(img), "name": "a.png", "sub": a["chat"]})
+        await self.send([{"base": "claude", "model": "haiku"}], text="评价上面两份 UI", temporary=True)
+        prompt = self.calls[-1][1]
+        self.assertIn("用户 → opus、sonnet：出视觉稿", prompt)
+        self.assertNotIn(str(img), prompt)
+        self.assertIn("用户 → 你、sonnet：出视觉稿", self.pf.mentions.shared("t", 0, a["chat"]))
+        tool = next(t for t in self.calls[-1][0]._tool_list() if t.name == "read_group_reply")
+        text = (await tool.handler({"id": a["id"]}))["content"][0]["text"]
+        self.assertIn(str(img), text)
+        self.assertNotIn(str(img), (await tool.handler({"id": b["id"]}))["content"][0]["text"])
+
     async def test_user_history_but_no_sibling_or_quoted_answer(self):
         agents.all_agents.return_value.update(editor={"name": "编辑", **SONNET}, artist={"name": "画师", **OPUS})
         path = Path(registry.pdir(self.pf.home), "uploads", "article.txt")

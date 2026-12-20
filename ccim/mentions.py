@@ -181,12 +181,28 @@ class Mentions:
         if m.get("mention_machine") or m.get("side_of") or m.get("side_at") or not key:
             return None
         cid = m.get("mention_of") or sub
-        for r in self.pf.channel.logs.read(cid):
+        rows = self.pf.channel.logs.read(cid)
+        for i, r in enumerate(rows):
             if r.get("type") not in ("answer", "mention") or r.get("by") or r.get("state", "done") != "done":
                 continue
             if key == self._reply_key(r) and r.get("text"):
-                return self._reply_name(self.pf.meta(cid), r) + "（仅作参考）\n" + r["text"]
+                files = self._turn_files(rows, i)
+                sent = "\n\n这一轮发的文件（图片可以直接读取查看）：\n" + "\n".join(f"- {f['name']}：{f['path']}" for f in files) if files else ""
+                return self._reply_name(self.pf.meta(cid), r) + "（仅作参考）\n" + r["text"] + sent
         return None
+
+    @staticmethod
+    def _turn_files(rows, i):
+        """成员这一轮发到群里的文件（记录带 sub），到它下一轮为止；和网页里画进回答卡片的是同一批。"""
+        sub, out = rows[i].get("chat"), []
+        if rows[i].get("type") != "mention" or not sub:
+            return out
+        for x in rows[i + 1:]:
+            if x.get("type") == "mention" and x.get("chat") == sub:
+                break
+            if x.get("type") == "file" and x.get("sub") == sub and x.get("path"):
+                out.append(x)
+        return out
 
     def shared(self, cid, since, aid=None, *, main=False, exclude=None, rows=None):
         """普通群聊和临时对话。只补发用户问题，其他人的回答给出可按需读取的索引。"""
@@ -194,6 +210,16 @@ class Mentions:
         lines = []
         if rows is None:
             rows = self.pf.channel.logs.read(cid)
+        to = {}   # 每条用户消息交给了谁：用户原话里不带 @ 的名字，单独写出来
+        for r in rows:
+            if r.get("by"):
+                continue
+            mine = aid and (r.get("agent") == aid or r.get("chat") == aid)
+            if r.get("type") == "mention" and not r.get("report"):
+                for q in [r.get("msg")] + list(r.get("joined") or []):
+                    to.setdefault(q, []).append("你" if mine else self._reply_name(m, r))
+            elif r.get("type") == "answer" and r.get("reply_to"):
+                to.setdefault(r["reply_to"], []).append(self._reply_name(m, r))
         for r in rows:
             if r.get("by") or r.get("from_chat") or r.get("dispatch") or r.get("sched"):
                 continue
@@ -208,7 +234,8 @@ class Mentions:
                 text = self.public_question(r)
                 if text:
                     who = (r.get("person") or {}).get("name") or "用户"
-                    lines.append(f"{who}：{text}")
+                    names = list(dict.fromkeys(to.get(r.get("id")) or []))
+                    lines.append(f"{who} → {'、'.join(names)}：{text}" if names else f"{who}：{text}")
             elif kind in ("answer", "mention") and not (main and kind == "answer"):
                 if aid and (r.get("agent") == aid or r.get("chat") == aid):
                     continue

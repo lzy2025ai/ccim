@@ -2646,10 +2646,28 @@ class Platform:
             if key not in ("model", "effort"):
                 raise Problem("权限在群聊里统一设置。")
             m = self.meta(cid)
-            if member not in (m.get("members") or []) or member == m.get("agent") or not agents.get(member):
+            if member not in (m.get("members") or []) or member == m.get("agent"):
                 raise Problem("这个成员的设置不能在这里改。")
-            sub = self.mentions._ensure(cid, member, self.chat_view(cid).get("dir"), m.get("title") or "群聊")
-            await self.set_chat(sub, key, value)
+            if agents.get(member):
+                sub = self.mentions._ensure(cid, member, self.chat_view(cid).get("dir"), m.get("title") or "群聊")
+                await self.set_chat(sub, key, value)
+            elif self.mentions.far_agent(member):     # 别的电脑上的成员：记在群聊这边，@ 它时随任务带过去
+                chats = self.chats()
+                ms = dict(chats[cid].get("member_set") or {})
+                one = {k: v for k, v in (ms.get(member) or {}).items() if k != key}
+                if value:
+                    one[key] = value
+                if one:
+                    ms[member] = one
+                else:
+                    ms.pop(member, None)
+                if ms:
+                    chats[cid]["member_set"] = ms
+                else:
+                    chats[cid].pop("member_set", None)
+                self.store.write(chats)
+            else:
+                raise Problem("这个成员的设置不能在这里改。")
             return dict(self.chat_view(cid), member_cfg=self.member_cfg(cid))
         b = self._bridge(cid)
         c = b.chat(cid, "p2p")
@@ -2810,11 +2828,19 @@ class Platform:
             return {}
         chats, settings, out = self.chats(), self.ViewSettings(), {}
         for aid in m["members"]:
-            if aid == m["agent"] or not agents.get(aid):
+            if aid == m["agent"]:
                 continue
-            sub = chats.get(self.mentions._active(cid, aid)) or {"agent": aid}
-            e = self._effective(sub, sub, settings=settings)
-            out[aid] = {k: e[k] for k in ("base", "model", "effort", "model_custom", "effort_custom")}
+            if agents.get(aid):
+                sub = chats.get(self.mentions._active(cid, aid)) or {"agent": aid}
+                e = self._effective(sub, sub, settings=settings)
+                out[aid] = {k: e[k] for k in ("base", "model", "effort", "model_custom", "effort_custom")}
+                continue
+            a = self.mentions.far_agent(aid)      # 别的电脑上的：它自己的设置看上次汇总的
+            if a:
+                s, d = (m.get("member_set") or {}).get(aid) or {}, a.get("defaults") or {}
+                out[aid] = {"base": a.get("base") or "claude", "model": s.get("model") or a.get("model") or d.get("model"),
+                            "effort": s.get("effort") or a.get("effort") or d.get("effort"),
+                            "model_custom": bool(s.get("model")), "effort_custom": bool(s.get("effort"))}
         return out
 
     def chat_detail(self, cid):
@@ -3754,7 +3780,8 @@ class Platform:
             m["left_sids"] = (old + add)[-50:]
             self.store.write(chats)
 
-    async def peer_task(self, cid, aid, prompt, title, project, kind=None, of=None, shown=None, depth=0, side=False, of_machine=None):
+    async def peer_task(self, cid, aid, prompt, title, project, kind=None, of=None, shown=None, depth=0, side=False, of_machine=None,
+                        cfg=None):
         """别的电脑上的项目、群聊交给这台电脑的 Agent：在这里开（或接着）一个对话做，马上回一个编号，那边再来问结果。"""
         from .session import Task
         if not agents.get(aid):
@@ -3776,6 +3803,14 @@ class Platform:
         chat = b.chat(cid, "p2p")
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "text": shown or prompt, "files": [],
                                                                 **({"from_chat": of} if kind == "mention" else {})}))
+        if kind == "mention" and isinstance(cfg, dict):   # 群里给它选的模型、思考深度（#855）：和上次不一样才换
+            saved = b.saved(cid)
+            for k in ("model", "effort"):
+                v = cfg.get(k) if k in cfg else False
+                if v is False or (v is not None and not (isinstance(v, str) and 0 < len(v) < 80)):
+                    continue
+                if (saved.get(k) or None) != (v or None):
+                    chat.set(**{k: v}) if v else chat.follow(k)
         task = Task(self._far_note(of_machine) + prompt if kind == "mention" and not side else prompt)
         task.depth = int(depth or 0)
         if kind == "mention":
@@ -4394,7 +4429,7 @@ def _handler(pf):
                 "/api/chat/rewind": lambda: pf.run(pf.rewind_chat(b("id"), b("index"), bool(b("files")), b("at")), timeout=120),
                 "/api/peer/task": lambda: pf.run(pf.peer_task(b("chat"), b("agent"), b("prompt") or "", b("title") or "项目",
                                                               b("project") or "", b("kind"), b("of"), b("shown"), b("depth"),
-                                                              bool(b("side")), b("of_machine"))),
+                                                              bool(b("side")), b("of_machine"), b("cfg"))),
                 "/api/chat/members": lambda: set_members(pf, b("id"), b("add") or [], b("remove") or []),
                 "/api/chat/note": lambda: pf.call(groups_mod.set_note, pf, b("id"), b("text") or ""),
                 "/api/peer/result": lambda: pf.call(pf.peer_result, b("token") or ""),

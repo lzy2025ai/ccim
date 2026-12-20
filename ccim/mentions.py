@@ -120,6 +120,16 @@ class Mentions:
             raise
         return result
 
+    def far_agent(self, aid):
+        """别的电脑上的 Agent：上次汇总时它的信息（名字、底座、模型……），没有返回 None。"""
+        for mid, s in list(self.pf.peers.cache.items()):
+            if "|" in mid:
+                continue
+            for x in s.get("agents") or []:
+                if x.get("id") == aid:
+                    return x
+        return None
+
     def _agent_name(self, aid):
         a = agents.get(aid)
         if a:
@@ -683,7 +693,9 @@ class Mentions:
             token, deadline = None, time.time() + 12 * 3600
             while token is None and rid in self.running:   # 那台电脑离线就等它上线
                 try:
+                    one = ((self.pf.chats().get(cid) or {}).get("member_set") or {}).get(aid) or {}
                     status, r = await call("/api/peer/task", {"chat": sub, "agent": aid, "prompt": prompt, "title": title,
+                                                              "cfg": {"model": one.get("model"), "effort": one.get("effort")},
                                                               "kind": "mention", "of": cid, "of_machine": self.pf.peers.me["id"],
                                                               "shown": text, "depth": depth,
                                                               **({"side": True} if side else {})})

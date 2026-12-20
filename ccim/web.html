@@ -859,9 +859,9 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .wchip svg{width:14px;height:14px;flex:none}
 /* 群聊 */
 #main{position:relative}
-#main.with-panel .thread,#main.with-panel .composer,#main.with-panel .notice{margin-right:300px}
-#main.with-panel .composer{width:calc(100% - 300px);margin-right:calc(300px + max(0px,(100% - 300px - 760px) / 2))}   /* 只有左边距是 auto 时会贴着面板靠右；右边也补上一半余量，和消息列一样居中 */
-.gpanel{position:absolute;right:0;top:var(--head-h,65px);bottom:0;width:300px;border-left:1px solid var(--line);background:var(--panel);padding:16px 18px;overflow:auto;z-index:2}
+#main.with-panel .thread,#main.with-panel .composer,#main.with-panel .notice{margin-right:340px}
+#main.with-panel .composer{width:calc(100% - 340px);margin-right:calc(340px + max(0px,(100% - 340px - 760px) / 2))}   /* 只有左边距是 auto 时会贴着面板靠右；右边也补上一半余量，和消息列一样居中 */
+.gpanel{position:absolute;right:0;top:var(--head-h,65px);bottom:0;width:340px;border-left:1px solid var(--line);background:var(--panel);padding:16px 18px;overflow:auto;z-index:2}
 .gpanel .gp-top{display:flex;align-items:center;justify-content:space-between;margin:-6px -6px 10px 0}
 .gpanel .gp-top b{font:600 15px var(--song)}
 .chat-head .btn.on{border-color:var(--ink-2)}
@@ -4132,8 +4132,9 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .gmem .sub{font-size:12px;margin-top:2px;display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;font-weight:500}
 .gmem .sub>*{white-space:nowrap;flex:none}
 .gmem .sub .ctx-mini{margin-left:0}
-.gmem .title .nm{overflow:hidden;text-overflow:ellipsis;min-width:4em}
-.gmem .title>:not(.nm){flex:none}
+.gmem .title .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gmem .title>:not(.nm,.where){flex:none}
+.gmem .title .where{flex:0 10 auto;min-width:3.5em;overflow:hidden;text-overflow:ellipsis}   /* 名字优先，在哪台电脑上的标签先缩 */
 .gmem .title .gm-st{margin-left:auto;padding-left:6px;display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--muted);flex:none}
 .gmem .sub .gm-cfg{display:inline-flex;align-items:center;height:24px;margin-top:3px;padding-left:7px;border-radius:8px;background:#F4F2EE}
 .gmem .sub .gm-cfg .blogo{width:13px;height:13px;margin-right:1px}
@@ -4243,15 +4244,13 @@ html.ws-dark .gmem .danger-link:hover,html.pk-dark .gmem .danger-link:hover{back
 .sd-head>.icon-btn:hover{background:#F3F0EA}
 .sd-head>.icon-btn svg{width:15px;height:15px}
 .sd-drag:hover::after,body.sd-dragging .sd-drag::after{background:var(--ink);opacity:.25;border-radius:2px}
-/* 输入框变窄时（右边开着文件、侧边对话，或窗口小）：底下的选项只显示当前值、不换行，「@ Agent」只留 @ */
+/* 输入框变窄时（右边开着文件、侧边对话，或窗口小）：底下的选项只显示当前值、不换行，「@ Agent」去掉箭头 */
 .composer{container-type:inline-size;container-name:comp}
 @container comp (max-width:720px){
   .box .bar .opts{flex-wrap:nowrap;gap:5px}
   .box .bar .chip{padding:5px 10px;flex:none}
   .box .bar .chip .cl{display:none}
   .box .bar .chip .cv{color:var(--ink)}
-  #chip-at.chip{font-size:0;padding:5px 9px;gap:0}
-  #chip-at.chip::before{content:"@";font-size:13px;font-weight:700}
   #chip-at.chip svg{display:none}
   .composer .hint{gap:10px;font-size:11.5px}
 }
@@ -7082,7 +7081,7 @@ function memPick(e, aid, key){
   const c = detail, cfg = aid ? (c.member_cfg || {})[aid] : c;
   if (!cfg) return;
   const cur = key === "model" ? (cfg.model_custom ? cfg.model : "") : (cfg.effort_custom ? cfg.effort : "");
-  const opts = key === "model" ? modelOpts(cfg.base, "跟随 Agent 设置", cur) : effortOpts(cfg.base, "跟随 Agent 设置");
+  const opts = key === "model" ? modelOpts(cfg.base, "跟随 Agent 设置", cur, aid ? agentOf(aid)?.machine : undefined) : effortOpts(cfg.base, "跟随 Agent 设置");
   pop(e, `<div class="sec">${key === "model" ? "模型" : "思考深度"}</div>` + optList(opts, cur, v => `setMember(${q(aid)},'${key}',${q(v)})`));
 }
 async function setMember(aid, key, value){
@@ -14398,7 +14397,7 @@ function quickAgent(opts){
 }
 function whereTag(aid, home){   // 不在项目那台电脑上的 Agent：标上在哪
   const a = agentOf(aid), m = a && a.machine && a.machine !== home ? machineOf(a.machine) : null;
-  return m ? `<span class="where">在 ${esc(m.name)} 上</span>` : "";
+  return m ? `<span class="where" title="在 ${esc(m.name)} 上">在 ${esc(m.name)} 上</span>` : "";
 }
 function newProject(m0){
   const picked = new Set();

@@ -95,6 +95,33 @@ class GroupMemberCfgTests(unittest.TestCase):
         pf.run(pf.mentions._round_end(self.group, "r1"))
         self.assertIsNone(pf.chat_view(self.group)["perm"])
 
+    def test_far_member_saved_on_group(self):
+        pf = self.pf
+        pf.peers.cache["m-far"] = {"agents": [{"id": "far-1", "name": "远端", "base": "codex", "model": None,
+                                               "effort": "high", "defaults": {"model": "gpt-x", "effort": "low"}}]}
+        chats = pf.chats()
+        chats[self.group]["members"] = [self.member, "far-1"]
+        pf.store.write(chats)
+        cfg = pf.chat_detail(self.group)["member_cfg"]["far-1"]
+        self.assertEqual((cfg["base"], cfg["model"], cfg["effort"], cfg["model_custom"]), ("codex", "gpt-x", "high", False))
+        v = pf.run(pf.set_chat(self.group, "model", "gpt-y", "far-1"))
+        self.assertEqual((v["member_cfg"]["far-1"]["model"], v["member_cfg"]["far-1"]["model_custom"]), ("gpt-y", True))
+        self.assertEqual(pf.chats()[self.group]["member_set"], {"far-1": {"model": "gpt-y"}})
+        pf.run(pf.set_chat(self.group, "model", None, "far-1"))
+        self.assertNotIn("member_set", pf.chats()[self.group])
+
+    def test_peer_task_applies_group_cfg(self):
+        from ccim import session
+        pf, sub = self.pf, "m-w-far-" + self.member
+        with patch.object(session.Chat, "submit", lambda self, task: None):
+            pf.run(pf.peer_task(sub, self.member, "看看", "周报", "", kind="mention", of="w-far",
+                                cfg={"model": "sonnet", "effort": None}))
+            self.assertEqual(pf.chats()[sub].get("model"), "sonnet")
+            pf.run(pf.peer_task(sub, self.member, "再看看", "周报", "", kind="mention", of="w-far",
+                                cfg={"model": None, "effort": "high"}))
+        self.assertFalse(pf.chats()[sub].get("model"))
+        self.assertEqual(pf.chats()[sub].get("effort"), "high")
+
 
 if __name__ == "__main__":
     unittest.main()

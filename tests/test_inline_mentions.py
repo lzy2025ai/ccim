@@ -43,3 +43,33 @@ assert.deepEqual(i.atTags,[]);
 assert.equal(atBody(i),"@同名 原文");
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
+    def test_answer_layout(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        code = html[html.index("function answerGroup("):html.index("async function stopMention(")]
+        script = r"""
+const assert = require("node:assert/strict");
+let EMBED=false, phone=false;
+const narrow=()=>phone, q=JSON.stringify, esc=s=>s;
+const localStorage={getItem(k){return this[k]},setItem(k,v){this[k]=v}};
+const mentionGroup=id=>answerGroup(id,["a","b"],"follow");
+const mmGroup=id=>answerGroup(id,["a","b","c"],"follow",true);
+for (const render of [mentionGroup, mmGroup]){
+  const el={classList:{contains:()=>render===mmGroup}}, btn={closest:()=>el};
+  assert.match(render("x"),/class="on"[^>]*>上下/);
+  assert.match(render("x"),/class="mg-one">a.*class="mg-one">b/);
+  setSideBySide(btn,"x",true);
+  assert.equal(el.outerHTML,render("x"));
+  assert.match(el.outerHTML,/class="compare".*follow/);
+  assert.doesNotMatch(render("y"),/class="compare"/);
+  phone=true;
+  assert.doesNotMatch(render("x"),/mg-view|compare/);
+  phone=false; EMBED=true;
+  assert.doesNotMatch(render("x"),/mg-view|compare/);
+  EMBED=false;
+  setSideBySide(btn,"x",false);
+  assert.match(el.outerHTML,/class="mg-one"/);
+}
+assert.doesNotMatch(answerGroup("x",["one"]),/mg-view|compare/);
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)

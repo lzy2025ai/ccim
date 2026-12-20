@@ -1300,43 +1300,23 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .temp-add{font-size:14px;padding:8px 0;color:var(--qing)}
 
 .mm-hint,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
-.mm-tabs{display:flex;gap:4px;padding:4px;background:var(--paper);border-radius:14px;margin:12px 0}
-.mm-tabs button{min-height:40px;flex:1;font-size:14px;color:var(--ink-2);border-radius:11px;padding:0 12px}
-.mm-tabs [aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:650}
-.mm-who,.mm-tabs button,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
-.mm-tabs button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.mm-who,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-who{font-size:13px;min-height:34px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
 .mm-who span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mm-who svg,.mm-reset svg{width:15px;height:15px}
 .mm-reset{width:34px;height:34px;display:grid;place-items:center}
-.mm-group{container-type:inline-size}
-.mm-tabs{overflow:auto;scrollbar-width:none;margin-top:0}
-.mm-tabs button{flex:1 0 auto;justify-content:center;white-space:nowrap;max-width:85%}
-.mm-tabs button span:not(.seal){overflow:hidden;text-overflow:ellipsis}
-.mm-tabs .blogo,.mm-col .blogo{width:18px;height:18px}
-.mm-tabs button[aria-pressed=true] .blogo.mono{filter:invert(1)}
-.mm-cols{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-.mm-col{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:16px;padding:16px;overflow-wrap:anywhere}
+.mm-col .blogo{width:18px;height:18px}
+.mm-col{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.mm-group>.mm-col{border:1px solid var(--line);border-radius:16px;padding:16px}
 .mm-col .from-row{flex-wrap:wrap;margin:0 0 10px}
-.mm-col:not(.active){display:none}
 .mm-acts{margin-top:auto;padding-top:14px;gap:15px;flex-wrap:wrap}
 .mm-acts .msg-acts{margin:0;flex-wrap:wrap}
 .mm-acts button,.mm-foot button{min-height:36px;font-size:13px}
 .mm-foot{justify-content:space-between;flex-wrap:wrap;margin-top:6px}
 .mm-foot button{color:var(--ink-2);padding:0 5px;gap:4px}
 .mm-foot button:hover{color:var(--ink)}
-@container (min-width:550px){
-  .mm-tabs:has(+ .n2){display:none}
-  .mm-cols.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .mm-cols.n2 .mm-col{display:flex}
-}
-@container (min-width:820px){
-  .mm-tabs:has(+ .n3){display:none}
-  .mm-cols.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .mm-cols.n3 .mm-col{display:flex}
-}
 .mg-view{display:flex;justify-content:flex-end;margin-bottom:6px}
 .mg-one + .mg-one{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .compare .col.chosen{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
@@ -7999,7 +7979,7 @@ function mentionOne(r, i){
       ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${mentionActs(i, r, live)}`;
 }
 // 临时对话多选（#855）。有 sub 是接着那一份问；新选的回答者只收到本次问题。
-const mmChoices = new Map(), mmTabs = new Map(), mmPending = new Set();
+const mmChoices = new Map(), mmPending = new Set();
 const mmKey = () => detail ? detail.id : "new:" + draft.machine;
 const mmMachine = () => (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
 const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
@@ -8180,73 +8160,48 @@ async function mmSend(text,files){
 function mmGroup(mid){
   const rows = mmRows(mid);
   if (!rows.length) return "";
-  const pos = Math.max(0,rows.findIndex(x => x.t.sub===mmTabs.get(mid)));
-  const tabs = rows.map(({t,r},i) => `<button aria-pressed="${pos===i}" onclick="mmTab(this,${i})">${mmLogo(t)}<span>${esc(mmName(t))}</span>${r.state==="queued" ? '<i class="spin"></i>' : ["error","lost","stopped"].includes(r.state) ? "!" : ""}</button>`).join("");
-  const cols = rows.map(({t,r,i,original},j) => {
+  const answers = rows.map(({t,r,i,original}) => {
     const live = original ? null : liveOfMention(r), link = `${q(mid)},${q(t.sub)}`;
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
       : `<button class="btn sm" onclick="mmFollow(${link})">单独追问</button>`;
-    return `<section class="mm-col ${j===pos?"active":""}" data-sub="${esc(t.sub)}">
+    return `<section class="mm-col">
       <div class="from-row">${mmLogo(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))}
       <div class="mm-acts">${control}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div>
     </section>`;
-  }).join("");
-  return `<div id="mm-${esc(mid)}" class="msg wide mm-group" data-mid="${esc(mid)}">
-    ${rows.length>1 ? `<div class="mm-tabs" role="group" aria-label="切换回答">${tabs}</div>` : ""}
-    <div class="mm-cols n${rows.length}">${cols}</div>
-    ${mmAllowed() && rows.length>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${rows.length}</button></div>` : ""}</div>`;
+  });
+  const foot = mmAllowed() && rows.length>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${rows.length}</button></div>` : "";
+  return answerGroup(mid, answers, foot, true);
 }
-function mmTab(button,n){
-  const group = button.closest(".mm-group"), cols = group.querySelectorAll(".mm-col");
-  mmTabs.set(group.dataset.mid,cols[n].dataset.sub);
-  group.querySelectorAll(".mm-tabs button").forEach((b,i) => b.setAttribute("aria-pressed",i===n));
-  cols.forEach((col,i) => col.classList.toggle("active",i===n));
-  button.scrollIntoView({block:"nearest",inline:"nearest"});
-}
-let mmTouch;
-document.addEventListener("touchstart", e => {
-  const group = e.target.closest(".mm-group");
-  mmTouch = group && !e.target.closest("a,button,pre,table,video,.mm-tabs") && e.touches.length===1 ? {group,x:e.touches[0].clientX,y:e.touches[0].clientY} : null;
-},{passive:true});
-document.addEventListener("touchend", e => {
-  if (!mmTouch) return;
-  const {group,x,y} = mmTouch; mmTouch = null;
-  const dx = e.changedTouches[0].clientX-x, dy = e.changedTouches[0].clientY-y;
-  if (Math.abs(dx)<60 || Math.abs(dx)<2*Math.abs(dy) || !group.querySelector(".mm-tabs")?.offsetWidth) return;
-  const tabs = [...group.querySelectorAll(".mm-tabs button")], i = tabs.findIndex(b => b.getAttribute("aria-pressed")==="true");
-  tabs[i-Math.sign(dx)]?.click();
-},{passive:true});
 function mentionGroup(mid){
   // 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
   const under = r => (r.joined || []).filter(x => detail.log.some(u => u.type === "user" && u.id === x)).pop() || r.msg;
   const rs = detail.log.map((r, i) => [r, i]).filter(([r]) => r.type === "mention" && !r.report && under(r) === mid);
   if (!rs.length) return "";
-  const one = ([r, i]) => mentionOne(r, i);
-  if (rs.length === 1) return `<div class="msg">${one(rs[0])}</div>`;
-  if (!EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent))){
-    const pos=Math.max(0,rs.findIndex(([r])=>r.chat===mmTabs.get(mid)));
-    const tabs=rs.map(([r],i)=>`<button aria-pressed="${pos===i}" onclick="mmTab(this,${i})">${seal(agentOf(r.agent),"sm",false)}<span>${esc(agentOf(r.agent).name)}</span>${r.state==="queued"?'<i class="spin"></i>':r.state==="done"?"":"!"}</button>`).join("");
-    const cols=rs.map((x,j)=>`<section class="mm-col ${pos===j?"active":""}" data-sub="${esc(x[0].chat)}">${one(x)}
-      <div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(x[0].agent)})])">单独追问</button></div></section>`).join("");
-    const ids=rs.map(([r])=>q(r.agent)).join(",");
-    return `<div class="msg wide mm-group" data-mid="${esc(mid)}">
-      <div class="mm-tabs" role="group" aria-label="切换回答">${tabs}</div>
-      <div class="mm-cols n${rs.length}">${cols}</div>
-      <div class="mm-foot"><button onclick="insertAt([${ids}].map(agentOf).filter(Boolean))">再问这 ${rs.length} 位</button></div></div>`;
-  }
+  const follow = rs.length>1 && !EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
+  const answers = rs.map(([r,i]) => mentionOne(r,i) + (follow ?
+    `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">单独追问</button></div>` : ""));
+  const ids = follow ? rs.map(([r])=>q(r.agent)).join(",") : "";
+  const foot = follow ? `<div class="mm-foot"><button onclick="insertAt([${ids}].map(agentOf).filter(Boolean))">再问这 ${rs.length} 位</button></div>` : "";
+  return answerGroup(mid, answers, foot);
+}
+function answerGroup(mid, answers, foot="", multi=false){
+  const attrs = multi ? ` id="mm-${esc(mid)}" data-mid="${esc(mid)}"` : "";
+  const cls = multi ? " mm-group" : "";
+  if (answers.length===1) return `<div class="msg${multi ? " wide" : ""}${cls}"${attrs}>${answers[0]}</div>`;
   // 几个人的回答（#331）：默认上下排，宽屏上可以切成并排对比，记住每组的选择；挂件、手机上一直上下排
   const side = !EMBED && !narrow() && sideBySide().includes(mid);
   const sw = EMBED || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,${q(mid)},false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,${q(mid)},true)">并排</button></span></div>`;
-  return side ? `<div class="msg wide">${sw}<div class="compare">${rs.map(x => `<div class="col">${one(x)}</div>`).join("")}</div></div>`
-    : `<div class="msg">${sw}${rs.map(x => `<div class="mg-one">${one(x)}</div>`).join("")}</div>`;
+  const body = side ? `<div class="compare">${answers.map(x => `<div class="col">${x}</div>`).join("")}</div>`
+    : answers.map(x => `<div class="mg-one">${x}</div>`).join("");
+  return `<div class="msg${side ? " wide" : ""}${cls}"${attrs}>${sw}${body}${foot}</div>`;
 }
 const SBS = "ccim.sideBySide";
 function sideBySide(){ try { return JSON.parse(localStorage.getItem(SBS) || "[]"); } catch { return []; } }
 function setSideBySide(btn, mid, on){   // 只换这一组，不重画整个对话（滚动位置不动）
   const l = sideBySide().filter(x => x !== mid);
   try { localStorage.setItem(SBS, JSON.stringify(on ? [...l, mid].slice(-300) : l)); } catch {}
-  const el = btn.closest(".msg"); if (el) el.outerHTML = mentionGroup(mid);
+  const el = btn.closest(".msg"); if (el) el.outerHTML = el.classList.contains("mm-group") ? mmGroup(mid) : mentionGroup(mid);
 }
 async function stopMention(rid){ await act(() => api("/api/chat/mention/stop", {rid}), "正在停下"); }
 function msgText(src, i){ return ((src === "earlier" ? detail.earlier : src === "elsewhere" ? detail.elsewhere : detail.log)[i] || {}).text || ""; }

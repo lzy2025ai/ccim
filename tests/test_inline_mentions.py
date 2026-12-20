@@ -79,11 +79,32 @@ assert.doesNotMatch(answerGroup("x",["one"]),/mg-view|compare/);
         code = html[html.index("const TEMP_CMD ="):html.index("const SKILLS =")]
         script = r"""
 const assert = require("node:assert/strict");
-assert.ok(SLASH.some(([name, , , , fresh]) => name === "/temp" && fresh));
-assert.equal(tempArgs("/temp"), "");
-assert.equal(tempArgs("/temp  Opus high"), "Opus high");
-assert.equal(tempArgs("/temp\n问题"), "问题");
-for (const text of ["/template", "/temp/file", "提到 /temp", "/worktree"])
+assert.ok(SLASH.some(([name, , , , fresh]) => name === "/agent" && fresh));
+assert.equal(tempArgs("/agent"), "");
+assert.equal(tempArgs("/agent  Opus high"), "Opus high");
+assert.equal(tempArgs("/agent\n问题"), "问题");
+for (const text of ["/agents", "/agent/file", "提到 /agent", "/worktree"])
   assert.equal(tempArgs(text), null);
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
+    def test_agent_preset(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        code = html[html.index("function tempParse("):html.index("function tempCard(")]
+        script = r"""
+const assert = require("node:assert/strict");
+const mmId = t => [t.base,t.model,t.effort].join(":");
+const EFFORTS = {claude:["medium"], codex:["high"]};
+const opts = [{base:"claude",name:"Opus 5.5",model:"opus"},
+              {base:"codex",name:"GPT-5.4",model:"gpt-5.4"}];
+const parse = text => tempParse(text,opts,[{base:"codex",name:"Codex",model:"gpt-5",baseOnly:true}]);
+const preset = parse("一个 Opus，一个 Codex");
+assert.equal(preset.configOnly,true);
+assert.deepEqual(preset.targets.map(mmId),["claude:opus:","codex:gpt-5:"]);
+const question = parse("看下文章，一个 Opus 中等，一个 Codex GPT-5.4 high");
+assert.equal(question.configOnly,false);
+assert.deepEqual(question.targets.map(mmId),["claude:opus:medium","codex:gpt-5.4:high"]);
+assert.equal(parse("Opus 和 Codex 有什么区别？").configOnly,false);
+assert.equal(parse("Codex，Codex"),null);
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)

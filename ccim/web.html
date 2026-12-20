@@ -7921,7 +7921,7 @@ function atTyped(e){   // 打了 @（全角的也算）：弹出选 Agent，和 
   if (e.data === "@" || e.data === "＠") setTimeout(() => chatAt({currentTarget: $("#box"), stopPropagation(){}}), 0);
 }
 // 开头打 / ：列出能用的命令（#82），再是 Claude Code 自带的命令（#663），下面一组是这个对话能用的 Skill（#381）
-const TEMP_CMD = "/temp";
+const TEMP_CMD = "/agent";
 function tempArgs(text){
   return text.split(/\s/, 1)[0] === TEMP_CMD ? text.slice(TEMP_CMD.length).trim() : null;
 }
@@ -8062,10 +8062,11 @@ const tempItem=t=>({id:"temp:"+mmId(t),name:mmName(t),virtual:t});
 function tempMenu(ts){
   return ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmLogo(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
 }
-function tempParse(text,opts){
+function tempParse(text,opts,defaults){
   const hits=[], lower=text.toLowerCase();
-  for(const t of opts){
-    for(const alias of new Set([t.name,t.model])){
+  // 单独点名底座时选择它的默认模型，明确写了型号时优先匹配型号。
+  for(const t of [...opts,...defaults]){
+    for(const alias of t.baseOnly ? [t.name] : new Set([t.name,t.model])){
       if (!alias) continue;
       let pos=0;
       while((pos=lower.indexOf(alias.toLowerCase(),pos))!==-1){
@@ -8078,19 +8079,30 @@ function tempParse(text,opts){
   }
   hits.sort((a,b)=>a.pos-b.pos || b.end-a.end);
   const tokens=[];
-  for(const h of hits) if (!tokens.length || h.pos>=tokens.at(-1).end) tokens.push(h);
+  for(const h of hits){
+    const prev=tokens.at(-1);
+    if (prev && h.pos<prev.end) continue;
+    if (prev?.t.baseOnly && prev.t.base===h.t.base && !h.t.baseOnly && /^\s*$/.test(lower.slice(prev.end,h.pos))){
+      h.pos=prev.pos; tokens.pop();
+    }
+    tokens.push(h);
+  }
   const found=[];
+  let cursor=0, configOnly=true;
   const aliases={极高:"xhigh",最高:"max",中等:"medium",中:"medium",高:"high",低:"low",最低:"minimal"};
   for(const [i,h] of tokens.entries()){
     const chunk=lower.slice(h.end,tokens[i+1]?.pos);
-    const level=chunk.match(/^\s*[（(·,，：:]?\s*(?:使用|用|思考(?:等级|深度)?)?\s*(xhigh|high|medium|minimal|low|max|极高|最高|中等|中|高|最低|低)/)?.[1];
+    const match=chunk.match(/^\s*[（(·,，：:]?\s*(?:使用|用|思考(?:等级|深度)?)?\s*(xhigh|high|medium|minimal|low|max|极高|最高|中等|中|高|最低|低)/);
+    const level=match?.[1];
+    if (!/^[\s,，、]*(?:和|与|及)?\s*(?:一[个位]\s*)?$/.test(lower.slice(cursor,h.pos))) configOnly=false;
+    cursor=h.end+(match?.[0].length||0);
     const effort=aliases[level]||level||"";
-    if (!EFFORTS[h.t.base]?.includes(effort) && effort) return [];
+    if (!EFFORTS[h.t.base]?.includes(effort) && effort) return null;
     found.push({base:h.t.base,model:h.t.model,effort});
   }
   const requested=text.match(/(?:opus|sonnet|haiku|gpt[-\d])/gi)||[];
-  if (requested.length>tokens.length || new Set(found.map(mmId)).size!==found.length || found.length>6) return [];
-  return found;
+  if (!found.length || requested.length>tokens.length || new Set(found.map(mmId)).size!==found.length || found.length>6) return null;
+  return {targets:found,configOnly:configOnly && !lower.slice(cursor).trim()};
 }
 function tempCard(text=""){
   closePop();
@@ -8108,9 +8120,11 @@ function tempCard(text=""){
     return {base,model:(list.find(x=>x[0]===mmModel(base))||list[0])[0],effort:""};
   };
   const preferred=(detail||draft).base;
-  const parsed=tempParse(text,opts);
-  const rows=parsed.length ? parsed : [fresh(bases.includes(preferred)?preferred:bases[0])];
-  dialog("临时 Agent",`<p class="temp-note">${text&&!parsed.length?"没有匹配到完整配置，请核对后发送。":"仅在当前对话中使用，每位 Agent 独立回答。"}</p>
+  const defaults=bases.filter(b=>!noModel(b)).map(b=>({...fresh(b),name:BASE[b],baseOnly:true}));
+  const parsed=tempParse(text,opts,defaults);
+  const rows=parsed?.targets || [fresh(bases.includes(preferred)?preferred:bases[0])];
+  if (parsed?.configOnly) text="";  // 只指定人选时先放入输入框，等用户写问题。
+  dialog("临时 Agent",`<p class="temp-note">${text&&!parsed?"没有匹配到完整配置，请核对后发送。":"仅在当前对话中使用，每位 Agent 独立回答。"}</p>
     <div class="temp-rows"></div>
     <div class="temp-warn" role="status" hidden></div>
     ${text?`<label class="temp-label">要发送的内容<textarea id="temp-text" rows="3">${esc(text)}</textarea></label>`:""}`,

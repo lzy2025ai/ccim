@@ -154,6 +154,19 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await self.send([dict(OPUS, effort="no-such-level")], text="你呢", temporary=True)
 
+    async def test_temporary_bases(self):
+        targets = [dict(OPUS, effort="max"), {"base": "codex", "model": "gpt-5.4", "effort": "minimal"},
+                   {"base": "dsh"}, {"base": "kimi"}]
+        out = await self.send(targets, text="分别回答")
+        for cid, target in zip(out["chats"], targets, strict=True):
+            actual = self.pf.meta(cid)["temp"]
+            self.assertEqual(actual["base"], target["base"])
+            self.assertEqual(actual["model"], target.get("model"))
+            self.assertEqual(actual["effort"], target.get("effort"))
+        for base, level in (("codex", "max"), ("claude", "minimal"), ("kimi", "high")):
+            with self.assertRaises(ValueError):
+                await self.send([{"base": base, "effort": level}], text="不兼容", temporary=True)
+
     async def test_parallel_git_and_follow(self):
         import subprocess
         repo = Path(self.pf.home, "repo")

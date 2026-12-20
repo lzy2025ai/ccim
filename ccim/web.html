@@ -1289,16 +1289,70 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .compare .col{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
 /* 临时对话多模型 */
-.temp-rows{display:grid;gap:10px;max-height:38dvh;overflow:auto;margin:16px 0 12px}
-.temp-row{display:grid;grid-template-columns:20px minmax(0,1.4fr) minmax(0,1fr) 24px;align-items:center;gap:10px;padding:12px;background:var(--paper);border-radius:14px}
-.temp-row label,.temp-label{display:grid;gap:6px;color:var(--ink-2);font-size:12px}
-.temp-row select,.temp-label textarea{font:inherit;font-size:14px;min-width:0;width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 5px}
-.temp-row svg{width:18px;height:18px}
-.temp-row button:disabled{visibility:hidden}
-.temp-label{margin-top:14px}
-.temp-label textarea{resize:vertical;padding:10px;line-height:1.6}
-.temp-add{font-size:14px;padding:8px 0;color:var(--qing)}
-
+.dialog.temp-dialog{display:flex;flex-direction:column;overflow:hidden}
+.temp-dialog .body{min-height:0;overflow:auto;overscroll-behavior:contain}
+.temp-dialog .temp-note{margin:0 0 18px;font-size:14px;color:var(--ink-2)}
+.temp-rows{display:grid;gap:12px}
+.temp-row{min-width:0;background:var(--sunk);border-radius:18px;padding:16px}
+.temp-base{display:flex;align-items:center;gap:14px;min-height:38px}
+.temp-row .temp-title,.temp-label{font-weight:600;color:var(--ink-2);font-size:13px}
+.temp-base .temp-title{flex:none}
+.temp-base .seg{display:flex;min-width:0;background:var(--track)}
+.temp-base .seg button{display:flex;align-items:center;justify-content:center;min-height:34px;padding:5px 14px;white-space:nowrap;color:var(--ink-2)}
+.temp-base .seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px #0001}
+.temp-base .blogo{width:18px;height:18px}
+.temp-base .icon-btn{flex:none;margin-left:auto}
+.temp-base .icon-btn:hover{color:var(--bad);background:var(--panel)}
+.temp-base .select{width:auto;max-width:100%}
+.temp-picks{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-top:13px}
+.temp-label{display:grid;gap:6px;min-width:0}
+.temp-row .select,.temp-label textarea{font-size:14px;min-width:0;min-height:42px;padding:9px 12px;color:var(--ink);font-weight:600;border:1px solid var(--line-strong);box-shadow:0 1px 1px #00000008;background:var(--panel)}
+.temp-row .select:hover,.temp-row .select[aria-expanded=true]{border-color:var(--muted)}
+.temp-row .select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.temp-label textarea{border-radius:12px;resize:vertical;font-weight:400;line-height:1.6;margin-top:2px}
+.temp-dialog .body>.temp-label{margin-top:16px}
+.temp-dialog .temp-add{margin-right:auto;display:inline-flex;align-items:center;gap:6px;font-weight:650;font-size:14px;color:var(--ink);padding:7px 0}
+.temp-dialog .temp-add:disabled{color:var(--muted)}
+.temp-add svg{width:18px;height:18px}
+.temp-dialog .temp-info{margin:12px 0 0;color:var(--muted);font-size:13px}
+.temp-dialog .temp-warn{margin:10px 0 0;color:var(--bad);font-size:13px}
+html.ws-dark .temp-base .seg{background:var(--paper)}
+html.ws-dark .temp-base .seg button.on{background:var(--line-strong);color:var(--ink)}
+html.ws-dark:has(.temp-dialog) .pop button:is(:hover,[aria-selected="true"]){background:var(--sunk)}
+html.ws-dark:has(.temp-dialog) .pop button .ck{background:var(--line-strong)}
+@media(min-width:761px){
+  .dialog.temp-dialog{width:min(688px,94vw)}
+  .temp-row:not(:has(.seg)){display:grid;grid-template-columns:210px minmax(0,1.4fr) minmax(0,1fr) auto;align-items:end;gap:12px}
+  .temp-row:has(.select):not(:has(.seg,.icon-btn)){grid-template-columns:210px minmax(0,1.4fr) minmax(0,1fr)}
+  .temp-base:has(.select){display:contents}
+  .temp-base .temp-title:has(+.select){grid-column:1;grid-row:1;align-self:start}
+  .temp-base .select{width:100%;grid-column:1;grid-row:1;margin-top:27px}
+  .temp-base .select~.icon-btn{grid-column:4;grid-row:1;margin-bottom:6px}
+  .temp-base:has(.select)+.temp-picks{display:contents}
+  .temp-base:has(.select)+.temp-info{grid-column:2/4;margin:0 0 10px}
+}
+html.ws-dark .temp-dialog footer .btn{background:var(--sunk);border-color:var(--line-strong);box-shadow:none}
+html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--panel)}
+@media(max-width:760px){
+  .dialog.temp-dialog{border-radius:22px 22px 0 0}
+  .dialog.temp-dialog header,.dialog.temp-dialog .body,.dialog.temp-dialog footer{padding-inline:16px}
+  .dialog.temp-dialog footer{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .temp-row{padding:13px}
+  .temp-base,.temp-picks{gap:9px}
+  .temp-base .seg button{padding:5px 9px}
+  .temp-base .blogo{width:16px;height:16px}
+  .temp-base .icon-btn{width:30px}
+  .temp-dialog .temp-note{font-size:13px;margin-bottom:14px}
+  .temp-row .select{padding-inline:10px}
+  .temp-dialog footer .btn{padding-inline:12px}
+}
+@media(max-width:365px){
+  .temp-dialog .temp-base .seg button{padding-inline:6px;font-size:12px}
+  .temp-base{gap:5px}
+  .temp-dialog .temp-add{font-size:13px}
+  .temp-base .seg .blogo{margin-right:3px}
+  .temp-dialog footer .btn{padding-inline:9px}
+}
 .mm-hint,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
 .mm-who,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
@@ -4388,7 +4442,7 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 }
 html.ws-dark #box{background:var(--sunk);box-shadow:0 0 0 1px var(--line-strong)}
 html.ws-dark :is(#box .chip,#box .rcpt .at,#box .at-editor .at,#box .quote.in-box,.newchat .wchip){background:var(--panel);color:var(--ink);box-shadow:none;border-color:var(--line-strong)}
-html.ws-dark :is(#box .send,.dialog:has(.temp-rows) .btn.primary){color:var(--panel)}
+html.ws-dark #box .send{color:var(--panel)}
 </style>
 
 </head>
@@ -8002,11 +8056,6 @@ const tempItem=t=>({id:"temp:"+mmId(t),name:mmName(t),virtual:t});
 function tempMenu(ts){
   return ts.map((t,i)=>`<button onclick="insertAt([tempItem(tempAgents()[${i}])])">${mmLogo(t)}<span>${esc(mmName(t))}<div class="desc">临时 · 仅本对话</div></span></button>`).join("");
 }
-function tempModels(){
-  const machine=mmMachine();
-  return basesOf(machine).filter(b=>EFFORTS[b] && (b!=="codex" || ((S.machine_info||{})[machine]?.codex??S.codex)))
-    .flatMap(base=>modelOpts(base,"",mmModel(base),machine).filter(x=>x[0]).map(([model,name])=>({base,model,name})));
-}
 function tempParse(text,opts){
   const hits=[], lower=text.toLowerCase();
   for(const t of opts){
@@ -8040,34 +8089,75 @@ function tempParse(text,opts){
 function tempCard(text=""){
   closePop();
   if(!mmAllowed()) return toast("请在普通临时对话里创建临时 Agent");
-  const key=mmKey(), opts=tempModels();
-  if(!opts.length) return toast("这台电脑还没有可选的模型");
-  const initial=opts.find(t=>t.base===(detail||draft).base && t.model===mmModel(t.base))||opts[0];
-  const parsed=tempParse(text,opts);
-  const rows=parsed.length?parsed:[{base:initial.base,model:initial.model,effort:""}];
-  dialog("临时 Agent",`<p class="mm-hint">${text&&!parsed.length?"未能匹配全部模型，请核对后选择。":"仅在当前对话可用。每位独立回答，可选同一模型的不同思考等级。"}</p>
-    <div class="temp-rows"></div><button class="link temp-add">＋ 再添加一位</button>
-    ${text?`<label class="temp-label">要发送的内容<textarea id="temp-text" rows="3">${esc(text)}</textarea></label>`:""}`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="temp-ok">${text?"确认并发送":"创建并 @"}</button>`);
-  const root=$(".temp-rows"), ok=$("#temp-ok"), add=$(".temp-add");
-  function render(){
-    root.innerHTML=rows.map((t,i)=>`<div class="temp-row">${baseLogo(t.base)}
-      <label>模型<select data-model="${i}">${opts.map((x,k)=>`<option value="${k}" ${x.base===t.base&&x.model===t.model?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>
-      <label>思考等级<select data-level="${i}">${effortOpts(t.base,"默认").map(([v,n])=>`<option value="${esc(v)}" ${v===t.effort?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
-      <button data-drop="${i}" aria-label="删除" ${rows.length===1?"disabled":""}>${ICON.x}</button></div>`).join("");
-    add.hidden=rows.length>=6;
-  }
-  root.onchange=e=>{
-    const d=e.target.dataset, v=e.target.value;
-    if (d.model!=null){ const {base,model}=opts[+v]; rows[+d.model]={base,model,effort:""};render(); }
-    if (d.level!=null) rows[+d.level].effort=v;
+  const key=mmKey(), machine=mmMachine();
+  const bases=basesOf(machine).filter(b=>b!=="codex" || (S.machine_info?.[machine]?.codex??S.codex));
+  // 先按底座分开。只有自然语言匹配和添加下一位时才需要跨底座搜索。
+  const models=new Map(bases.map(base=>{
+    const list=noModel(base) ? [] : modelOpts(base,"默认",mmModel(base),machine).filter(x=>x[0]);
+    return [base,list.length ? list : [["","默认"]]];
+  }));
+  const opts=bases.flatMap(base=>models.get(base).map(([model,name])=>({base,model,name:model?name:BASE[base]})));
+  const fresh=base=>{
+    const list=models.get(base);
+    return {base,model:(list.find(x=>x[0]===mmModel(base))||list[0])[0],effort:""};
   };
-  root.onclick=e=>{const b=e.target.closest("[data-drop]");if(b&&rows.length>1){rows.splice(+b.dataset.drop,1);render()}};
-  add.onclick=()=>{const t=opts.find(o=>!rows.some(x=>x.model===o.model))||initial;rows.push({base:t.base,model:t.model,effort:""});render()};
+  const preferred=(detail||draft).base;
+  const parsed=tempParse(text,opts);
+  const rows=parsed.length ? parsed : [fresh(bases.includes(preferred)?preferred:bases[0])];
+  dialog("临时 Agent",`<p class="temp-note">${text&&!parsed.length?"没有匹配到完整配置，请核对后发送。":"仅在当前对话中使用，每位 Agent 独立回答。"}</p>
+    <div class="temp-rows"></div>
+    <div class="temp-warn" role="status" hidden></div>
+    ${text?`<label class="temp-label">要发送的内容<textarea id="temp-text" rows="3">${esc(text)}</textarea></label>`:""}`,
+    `<button class="temp-add">${ICON.plus}添加 Agent</button><button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="temp-ok">${text?"确认并发送":"创建并 @"}</button>`);
+  const root=$(".temp-rows"), ok=$("#temp-ok"), add=$(".temp-add"), warn=$(".temp-warn");
+  root.closest(".dialog").classList.add("temp-dialog");
+  const check=()=>{
+    const ids=rows.map(mmId), duplicate=ids.findIndex((id,i)=>ids.indexOf(id)!==i);
+    const unavailable=rows.find(t=>baseNeedOf(t.base,machine));
+    const problem=unavailable ? `${BASE[unavailable.base]}${BASE_NEED[baseNeedOf(unavailable.base,machine)] || "暂不可用"}，请更换底座或在电脑设置中配置。`
+      : duplicate<0 ? "" : `第 ${duplicate+1} 位的配置重复，请调整底座、模型或思考等级。`;
+    warn.hidden=!problem; warn.textContent=problem; ok.disabled=!!problem;
+  };
+  function render(){
+    root.innerHTML=rows.map((t,i)=>{
+      const change=base=>{
+        if (t.base===base) return;
+        rows[i]=fresh(base);
+        render();
+      };
+      const picker=bases.length===2 ? baseChoice("temp-base-"+i,bases,t.base,true,change)
+        : dd("temp-base-"+i,bases.map(b=>[b,BASE[b],BASE_DESC[b],,,baseLogo(b,"lg")]),t.base,change);
+      return `<section class="temp-row" aria-label="临时 Agent ${i+1}">
+        <div class="temp-base"><span class="temp-title">底座</span>${picker}
+        ${rows.length>1?`<button class="icon-btn" data-drop="${i}" aria-label="移除第 ${i+1} 位" title="移除">${ICON.x}</button>`:""}</div>
+        ${noModel(t.base)?`<p class="temp-info">模型和思考等级由 ${esc(BASE[t.base])} 管理。</p>`:
+        `<div class="temp-picks">
+          <label class="temp-label">模型${dd("temp-model-"+i,models.get(t.base),t.model,v=>{t.model=v;check()})}</label>
+          <label class="temp-label">思考等级${dd("temp-effort-"+i,effortOpts(t.base,"默认"),t.effort,v=>{t.effort=v;check()})}</label>
+        </div>`}
+      </section>`;
+    }).join("");
+    root.querySelectorAll(".temp-base .select").forEach(b=>b.setAttribute("aria-label","底座 "+b.textContent));
+    add.disabled=rows.length>=6;
+    if (add.disabled) add.textContent="已达 6 位上限";
+    else add.innerHTML=ICON.plus+"添加 Agent";
+    check();
+  }
+  root.onclick=e=>{
+    const b=e.target.closest("[data-drop]");
+    if (b && rows.length>1){rows.splice(+b.dataset.drop,1);render()}
+  };
+  add.onclick=()=>{
+    const unused=bases.find(b=>!rows.some(t=>t.base===b) && !baseNeedOf(b,machine));
+    const next=opts.find(o=>!baseNeedOf(o.base,machine) && !rows.some(t=>mmId(o)===mmId(t)));
+    rows.push(unused ? fresh(unused) : next ? {base:next.base,model:next.model,effort:""} : fresh(rows.at(-1).base));
+    render();
+    root.lastElementChild.scrollIntoView({block:"nearest"});
+  };
   render();
   ok.onclick=async()=>{
     if(mmKey()!==key) return closeDialog();
-    if(new Set(rows.map(mmId)).size!==rows.length) return toast("请选择不同的模型或思考等级");
+    check(); if (ok.disabled) return;
     const i=$("#input"), prompt=$("#temp-text")?.value.trim();
     if(text && !prompt && !pendingFiles.length) return toast("请填写问题");
     const ts=rows.map(t=>tempAgents().find(x=>mmId(x)===mmId(t))||t);

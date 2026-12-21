@@ -1799,6 +1799,9 @@ class Platform:
         m = self.meta(cid)
         if not m.get("mention_of"):
             return cid
+        prev = self.private_of(cid)
+        if prev:                              # 私聊过了（#873 第二轮）：接着那个对话，不再分叉
+            return self._catch_up(cid, prev)
         if m.get("busy") and not force:
             raise Problem("它正在回答群里的问题，等它答完再私聊。")
         if not agents.get(m.get("agent")):
@@ -1825,6 +1828,7 @@ class Platform:
             old.pop("ctx_upto")
         for k in ("members", "note", "note_at", "note_seen", "mention_seen"):
             old.pop(k, None)
+        old["split_to"] = new
         moved = {}                            # 它里面 @ 过的人的子对话（本机的）搬到新对话下面
         for c, x in list(chats.items()):
             if x.get("mention_of") == cid:
@@ -1847,6 +1851,57 @@ class Platform:
             logs._rewrite(cid, [r for r in rows if r.get("type") != "mention"])
         log.info("子对话 %s 另开成独立对话 %s", cid, new)
         return new
+
+    def private_of(self, cid):
+        """群成员的子会话（#873）：用户和它在这个群里私聊过的独立对话，没有返回 None。
+        记在子会话的 split_to；之前分叉出来、没记的，找同一个群分出来的这个 Agent 的对话里最近的那个。"""
+        chats = self.chats()
+        m = chats.get(cid) or {}
+        if not m.get("mention_of") or m.get("side_at"):
+            return None
+        to = chats.get(m.get("split_to") or "")
+        if to and to.get("agent") == m.get("agent") and not to.get("mention_of"):
+            return m["split_to"]
+        olds = [(x.get("last_active") or "", c) for c, x in chats.items()
+                if x.get("split_from") == m["mention_of"] and x.get("agent") == m.get("agent") and not x.get("mention_of")]
+        return max(olds)[1] if olds else None
+
+    def _catch_up(self, cid, to):
+        """接着私聊之前：它在群里后来又做的（子会话里私聊对话还没有的记录）补进私聊对话，下一句也告诉它。返回 to。"""
+        from .mentions import CONTEXT_LIMIT
+        logs = self.channel.logs
+        have = {(r.get("type"), r.get("at")) for r in logs.read(to)}
+        news = [r for r in logs.read(cid) if r.get("type") in ("user", "answer", "file", "chatlog", "note")
+                and (r.get("type"), r.get("at")) not in have]
+        chats = self.chats()
+        m, rec = chats[cid], chats[to]
+        m["split_to"] = to
+        lines = []
+        for r in news:
+            logs.append(to, r)
+            if r.get("type") == "user" and (r.get("text") or "").strip():
+                lines.append("用户：" + r["text"].strip())
+            elif r.get("type") == "answer" and (r.get("text") or "").strip():
+                lines.append("你：" + r["text"].strip())
+        if lines:
+            g = (chats.get(m["mention_of"]) or {}).get("title") or m.get("split_title") or rec.get("split_title") or m.get("title") or ""
+            body = ((rec.get("split_news") or {}).get("body", "") + "\n\n" + "\n\n".join(lines)).strip()
+            rec["split_news"] = {"group": g, "body": body[-CONTEXT_LIMIT:]}
+        rec["last_active"] = registry.now()
+        self.store.write(chats)
+        if news:
+            log.info("子会话 %s 接着私聊 %s，补了 %d 条", cid, to, len(news))
+        return to
+
+    def _split_news(self, cid, m):
+        """接着私聊的第一句（#873）：上次私聊之后它在群里又做的事，带过就清掉。"""
+        n = m.get("split_news") or {}
+        chats = self.chats()
+        if cid in chats:
+            chats[cid].pop("split_news", None)
+            self.store.write(chats)
+        where = f"群聊「{n.get('group')}」" if n.get("group") else "群聊"
+        return f"（平台自动附上的：上次私聊之后，你在{where}里又做了这些，供参考）\n{n.get('body', '')}\n\n"
 
     def _split_direct_subs(self):
         """#409 起用户能在群成员的子会话里直接聊；#873 改成私聊就分叉出独立对话。升级前直接聊过的，各分叉出一个（只做一次），
@@ -1980,6 +2035,8 @@ class Platform:
                 text = self._side_ctx(cid, m) + text
             elif text and not m.get("side_at"):   # 主对话（含群成员的子对话，#503）：带上侧边对话、分叉动过的文件、跑过的命令（#476、#507）
                 text = self._side_news(cid) + text
+            if m.get("split_news") and text:      # 接着私聊（#873）：它后来在群里做的
+                text = self._split_news(cid, m) + text
             if m.get("fork_note") and text and not m.get("side_of"):   # 分叉出来的第一轮（#507）：只带这一次
                 text = self._fork_note(cid, m) + text
             if refs and text:                     # 用户指了以前的对话：告诉它在哪读，不用自己搜
@@ -3004,6 +3061,7 @@ class Platform:
         v["chapters"] = self.meta(cid).get("chapters") or {}
         v["member_cfg"] = self.member_cfg(cid)
         v["forks"] = self._forks_of(cid)
+        v["private"] = self.private_of(cid)   # 群成员的子会话：私聊过就打开那个对话（#873）
         for r in v["log"]:                    # 平台重启过：没处理的密码卡片作废
             if r.get("type") == "secret" and r.get("state") == "pending" and r["id"] not in self.channel.secrets:
                 r.update(state="expired")

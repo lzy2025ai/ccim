@@ -6225,6 +6225,9 @@ async function openChat(id){
     $("#main").innerHTML = `<div class="empty"><h2>打不开这个对话</h2><p>${esc(e.message)}</p></div>`; return;
   }
   if (!(current.view === "chats" || current.view === "schedules" || current.view === "opc" || current.view === "agents" && current.sub)) return;   // 等它的时候已经去了别的页（#454）
+  if (detail.private && detail.mention_of && !detail.side_at && (current.view === "chats" || current.view === "agents")) {   // 群成员私聊过（#873）：打开那个私聊对话，不再进它在群里的会话
+    quietOpen = null; location.replace(`#/chats/${encodeURIComponent(detail.private)}`); return;
+  }
   if (current.view === "chats" && current.id === id && !EMBED) detail.agent && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
   if (detail.staff && current.view === "chats" && opcM(detail.staff)) { location.replace(`#/opc/${encodeURIComponent(detail.staff)}`); return; }   // 员工的窗口在一人公司里（#470）
   if (detail.company && current.view === "chats" && opc()) { location.replace("#/opc/group"); return; }

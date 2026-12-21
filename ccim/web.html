@@ -6470,7 +6470,7 @@ function recHtml(r, i, src = "log"){
   }
   if (r.type === "report") return reportHtml(r);
   if (r.type === "mention") return r.report && src === "log" ? `<div class="msg">${mentionOne(r, i)}</div>` : "";   // 新开对话做完回来汇报的（#359），前面没有用户消息
-  if (r.type === "work") return r.desk ? deskCard(r) : workCard(r, "msg", ctxMachine || S.me);
+  if (r.type === "work") return r.desk ? deskCard(r) : workCard(r, "msg", r.machine || ctxMachine || S.me);   // 别的电脑上的群成员开的任务（#875）：去那台打开
   if (r.type === "choices") return choicesHtml(r, i);
   if (r.type === "secret") return secretHtml(r);
   if (r.type === "answer") return `<div class="msg">${answerHtml(r,i,src)}</div>`;
@@ -6783,7 +6783,7 @@ setInterval(checkExt, 5000);
 addEventListener("visibilitychange", checkExt);
 function forkFrom(c){
   const d = c.dispatched_from;             // Agent 给自己派活新开的（#179）
-  if (d) return `<a class="fork-from" href="#/chats/${encodeURIComponent(d.id)}">由「${esc(d.title)}」派出</a>`;
+  if (d) return `<a class="fork-from" href="#/chats/${encodeURIComponent(d.id)}"${d.machine ? ` onclick="ctxMachine=${q(d.machine)}"` : ""}>由「${esc(d.title)}」派出</a>`;
   const p = c.parent && chatById(c.parent);
   return p ? `<a class="fork-from" href="#/chats/${encodeURIComponent(p.id)}">${ICON.branch.replace("<svg", '<svg width="12" height="12" style="vertical-align:-1px"')} 分叉自「${esc(p.title)}」</a>` : "";
 }

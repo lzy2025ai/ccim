@@ -1938,14 +1938,18 @@ MAX_WORKS = 5                                 # start_work 一轮最多新开几
 
 
 def _can_work(chat, pf):
-    """能用 start_work 的：本机上被 @ 的子对话（侧边对话里的、群聊里的），和本机的主对话（#586）。
-    别的电脑派来的不行（卡片要跨电脑更新，先不做）；派出去的任务对话自己不能再派，免得一层套一层。"""
+    """能用 start_work 的：本机上被 @ 的子对话（侧边对话里的、群聊里的），和本机的主对话（#586）；
+    群在别的电脑上的群成员，那台支持时也能（#875，卡片交给那台）。别的电脑派来的项目对话不行；派出去的任务对话自己不能再派，免得一层套一层。"""
     if not pf or chat.b.entry.get("helper"):
         return False
     m = pf.chats().get(chat.chat_id) or {}
     if _main_work(chat, pf):
         return True
     outer = pf.chats().get(m.get("mention_of")) if m.get("mention_of") else None
+    from .platform import far_group
+    mid = far_group(m)
+    if mid and m.get("agent") and not chat.b.entry.get("side_at"):   # 群在别的电脑上（#875）：那台支持才给，卡片放在那边
+        return "far_work" in ((pf.peers.cache.get(mid) or {}).get("caps") or [])
     if not outer or m.get("remote_project") or not m.get("agent"):
         return False
     return bool(m.get("side_at")) == bool(outer.get("side_of")) and bool(m.get("side_at")) == bool(chat.b.entry.get("side_at"))

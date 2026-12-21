@@ -2400,25 +2400,35 @@ class Platform:
             aid = sm.get("agent")
             side = bool(sm.get("side_at"))
             of = od.get("side_of") if side else outer
-            if not outer or not od or not of or sm.get("remote_project") or not agents.get(aid) or (od.get("side_of") and not side):
+            if far_group(sm):                 # 群在别的电脑上（#875）：任务在这台做，卡片、汇报交给群那台
+                if not agents.get(aid):
+                    raise Problem("这里不能新开对话去做。")
+                of = outer
+            elif not outer or not od or not of or sm.get("remote_project") or not agents.get(aid) or (od.get("side_of") and not side):
                 raise Problem("这里不能新开对话去做。")
+        far = None if main else far_group(sm)
         om = self.chats().get(of) or {}
         title = " ".join((title or text).split())[:30] or "新任务"
         cid = self.new_chat(agent=aid, title=title, account=od.get("account"),
                             parent=of if om.get("agent") == aid else None)
         chats = self.chats()
         chats[cid]["dispatched_from"] = of
+        if far:                               # 群不在这台：记下群名和在哪台，「由 xx 派出」能显示、能跳
+            chats[cid].update(dispatched_title=sm.get("title") or "群聊", dispatched_machine=far)
         cwd = sm.get("cwd") if aid == sm.get("agent") else None
         if cwd and cwd != agents.cwd(agents.get(aid)):   # 在主对话的目录里看的，就在那里做
             chats[cid]["cwd"] = cwd
         self.store.write(chats)
-        main_title = (self.chat_view(of).get("title") if of in self.chats() else None) or "另一个对话"
+        main_title = (self.chat_view(of).get("title") if of in self.chats() else None) or sm.get("title") or "另一个对话"
         place = "这个对话" if main else "侧边对话" if side else "群聊"
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": "u-" + uuid.uuid4().hex[:10], "text": text,
                                                                "files": [], "from_chat": of, "dispatch": True}))
         wid = "k-" + uuid.uuid4().hex[:10]
         card = {"type": "work", "id": wid, "chat": cid, "agent": aid, "title": title, "state": "working", **({"task": True} if main else {})}
-        self.channel._emit(outer, self.channel.logs.append(outer, card))
+        if far:
+            self.bg(self.mentions._tell_far("/api/peer/work", far, {"chat": outer, "sub": src, "agent": aid, "card": card}))
+        else:
+            self.channel._emit(outer, self.channel.logs.append(outer, card))
         head = (f"[对话「{main_title}」派你做这件事，新开这个对话来做；做完把结果写清楚（做了什么、怎么验收、要对方做什么），会自动交回那个对话] " if main
                 else (f"[用户在对话「{main_title}」的侧边对话里请你动手做这件事" if side else f"[你在群聊「{main_title}」里被 @，要动手做这件事") +
                 f"，新开这个对话来做；做完把结果写清楚（做了什么、怎么验收），会发回{place}] ")
@@ -2443,11 +2453,21 @@ class Platform:
             state = {"ok": "done"}.get(state, state)
             text = answer or last.get("text") or ""
             self.works.discard(wid)
+            how = {"done": "做完了", "error": "出错了", "stopped": "被停下了"}.get(state, "没做完")
+            att = "".join(f"\n- {f['name']}（{f['path']}）" for f in files)
+            if far:                           # 群在别的电脑上（#875）：更新那边的卡片，再由它在群里汇报（这一轮照 #873 交给群那台）
+                done = dict(card, state=state, done_at=time.time())
+                await self.mentions._tell_far("/api/peer/work", far, {"chat": outer, "sub": src, "agent": aid, "card": done})
+                self.mentions.report_far(src, (
+                    f"[你在群聊里新开的对话「{title}」{how}。下面是那边最后的回答" + ("和发出的文件" if files else "") +
+                    "。请在群聊里用你的口吻向用户汇报：结果是什么、改了什么、PR 或文件在哪、要用户做什么（验收、拍板）。"
+                    + ("要给用户的文件用 send_file 发出来，会附在你这条消息下面。" if files else "") +
+                    "简短，不用复述全文；用户想看细节可以点卡片进那个对话。]\n\n"
+                    + (text[:8000] or "（没有回答）") + (f"\n\n发出的文件：{att}" if files else "")))
+                return
             if outer not in self.chats():
                 return
             self.channel._emit(outer, self.channel.logs.append(outer, dict(card, state=state, done_at=time.time())))
-            how = {"done": "做完了", "error": "出错了", "stopped": "被停下了"}.get(state, "没做完")
-            att = "".join(f"\n- {f['name']}（{f['path']}）" for f in files)
             if main:                          # 交回主对话（#586）：署名、能点过去，主对话的 Agent 接着处理
                 rec = {"type": "report", "chat": cid, "agent": aid, "title": title, "task": True, "state": state,
                        "text": text[:20000], **({"files": files, "files_chat": cid} if files else {})}
@@ -2849,7 +2869,9 @@ class Platform:
                 "split_from": {"id": m["split_from"], "title": (self.chats().get(m["split_from"]) or {}).get("title")
                                or m.get("split_title") or "群聊", **({"machine": m["split_machine"]} if m.get("split_machine") else {})}
                 if m.get("split_from") else None,
-                "dispatched_from": {"id": m["dispatched_from"], "title": (self.chats().get(m["dispatched_from"]) or {}).get("title") or "另一个对话"}
+                "dispatched_from": {"id": m["dispatched_from"], "title": (self.chats().get(m["dispatched_from"]) or {}).get("title")
+                                    or m.get("dispatched_title") or "另一个对话",
+                                    **({"machine": m["dispatched_machine"]} if m.get("dispatched_machine") else {})}
                 if m.get("dispatched_from") else None,
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
@@ -4506,6 +4528,8 @@ def _handler(pf):
                 "/api/peer/ask_result": lambda: owner_peer(self.headers, lambda: pf.call(pf.peer_ask_result, str(b("rid") or ""))),
                 "/api/peer/awake": lambda: owner_peer(self.headers, lambda: pf.run(pf.mentions.awake_far(
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("machine") or ""), str(b("token") or "")))),
+                "/api/peer/work": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.work_far,
+                    str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/note": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.note_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("text") or ""), str(b("machine") or ""))),
                 "/api/agent/pin": lambda: (agents.update(b("id"), pinned=bool(b("on"))), {})[1],
@@ -5000,6 +5024,13 @@ def agent_view(pf, aid, detail=False, activity=None, *, settings=None):
     return view
 
 
+def far_group(m):
+    """群成员的子会话、群在别的电脑上（#593）：返回群所在的电脑编号，不然 None。侧边对话里被 @ 的不算。"""
+    if m.get("mention_of") and m.get("remote_project") and m.get("mention_machine") and not m.get("side_at"):
+        return m["mention_machine"]
+    return None
+
+
 def _listed_member(pf, cid, m, summ=None):
     return bool(m.get("side_at"))             # 群成员的子会话不再列（#873）：私聊是分叉出来的独立对话
 
@@ -5156,7 +5187,7 @@ def state(pf, acct=None):
             "global": settings.config, "defaults": model_defaults,
             "codex": codex, "dsh": dsh, "home": os.path.expanduser("~"), "perms": perms,
             "bases": base_status, "os": os_kind,
-            "caps": ["side_at"],                  # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290）
+            "caps": ["side_at", "far_work"],      # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290；far_work：别的电脑上的群成员开任务，#875）
             "models": model_list}, acct)
 
 

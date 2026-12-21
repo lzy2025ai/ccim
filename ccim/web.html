@@ -2879,6 +2879,34 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 .gcard .item .mk.star{color:#E0A800}
 .gcard .item .mk svg{width:12px;height:12px}
 .gcard .item-tags .tag.mach{display:none}   /* 电脑名进对话里看，列表里省出标题的位置 */
+/* 对话标签（#880）：搜索框下面一排，选中的黑底；行右下角细边小胶囊；# 用浅灰 */
+.tagbar{display:flex;gap:6px;margin:0 14px 12px;overflow-x:auto;scrollbar-width:none;flex:none;padding-right:24px;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.tagbar::-webkit-scrollbar{display:none}
+.tchip{flex:none;height:30px;padding:0 13px;border-radius:999px;background:var(--panel);box-shadow:inset 0 0 0 1.5px #E6E2DA;
+  font-size:13px;font-weight:550;color:var(--ink-2);display:inline-flex;align-items:center;white-space:nowrap}
+.tchip:hover{box-shadow:inset 0 0 0 1.5px var(--line-strong)}
+.tchip.on{background:var(--ink);color:var(--panel);box-shadow:none}
+.tchip.none{color:var(--muted);font-weight:500}
+.tchip.none.on{color:var(--panel)}
+.hs{color:var(--faint);font-weight:500;margin-right:1px}
+.tchip.on .hs{color:inherit;opacity:.5}
+.item-tags .tag.lb{background:transparent;box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--muted);font-size:11px;padding:1px 7px;border-radius:999px;margin-left:4px}
+.item-tags .tag.lb .hs{margin-right:0}
+.pop button .rt{margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--faint);font-size:12px;font-weight:500}
+.pop button .rt svg{width:13px;height:13px}
+.pop.tagpop{width:248px}
+.tagpick .tp-in{width:100%;height:34px;padding:0 11px;border-radius:9px;background:var(--sunk);border:0;outline:0;font-size:13px;margin-bottom:6px;color:var(--ink)}
+.tagpick .tp-in:focus{box-shadow:inset 0 0 0 1.5px var(--ink);background:var(--panel)}
+.tagpick .tp-list{max-height:280px;overflow-y:auto}
+.tagpick .tp-new svg{width:14px;height:14px;flex:none}
+.tagpick .tp-empty{font-size:12.5px;padding:6px 10px;margin:0}
+/* 设置里的标签：一个标签一个胶囊，排不下换行；点了弹出改名、合并、删除 */
+.set-page .sect .tg-row>div.tg-chips{display:flex;flex-wrap:wrap;gap:8px;flex:1;font-size:13px;font-weight:550}
+.tg-chips .tchip{gap:0}
+.tg-chips .tg-cnt{margin-left:6px;font-size:12px;color:var(--faint);font-weight:500}
+.tg-chips .tg-add{color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--line-strong);background:transparent;gap:4px}
+.tg-chips .tg-add svg{width:13px;height:13px}
 .gcard .chaticon{width:40px;height:40px;border-radius:13px;background:#F1EEE8;color:#9A958B;box-shadow:none}
 .gcard .chaticon svg{width:20px;height:20px}
 .gcard .item>.seal{width:40px;height:40px;border-radius:13px}
@@ -3389,6 +3417,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
   .app.cards,.app.cards.list-off,.app.list-off{grid-template-columns:84px 1fr}
   .list .scroll{padding:0 14px 16px 6px}
   .list .search{margin:0 14px 12px 6px}
+  .list .tagbar{margin:0 14px 12px 6px}
   .main{margin:14px 14px 14px 4px}
   .app.list-off .main,.app.cards .main{margin-left:0}
 }
@@ -4725,7 +4754,8 @@ const ICON = {
 // 弹出菜单的操作项（#886）：[图标, 文字, 点了执行的 js, "danger"]，空项跳过；危险操作挪到最后，前面加一条分隔线。
 // 图标是 ICON 的名字或整段 svg；js 原样放进 onclick，调用方自己转义。
 function menuHtml(items){
-  const row = ([ic, label, js, cls]) => `<button class="${cls || ""}" onclick="closePop();${js}"><span class="mic">${ICON[ic] || ic || ""}</span><span class="ml">${label}</span></button>`;
+  const row = x => typeof x === "string" ? x : rowOf4(x);   // 字符串：自己画好的一项（比如要先量位置再关菜单的「标签」，#880）
+  const rowOf4 = ([ic, label, js, cls]) => `<button class="${cls || ""}" onclick="closePop();${js}"><span class="mic">${ICON[ic] || ic || ""}</span><span class="ml">${label}</span></button>`;
   const xs = items.filter(Boolean), safe = xs.filter(x => x[3] !== "danger"), bad = xs.filter(x => x[3] === "danger");
   return safe.map(row).join("") + (safe.length && bad.length ? "<hr>" : "") + bad.map(row).join("");
 }
@@ -5592,7 +5622,7 @@ function searchChats(v){              // 先在已有的里找，停 250 毫秒�
   chatFilter = v.toLowerCase(); MORE.found = null; clearTimeout(searchT);
   renderChatList();
   const q = v.trim();
-  if (!q) return;
+  if (!q || chatTag || q.startsWith("#")) return;   // 在某个标签里只搜这个标签取来的；打 # 是在挑标签（#880）
   searchT = setTimeout(async () => {
     const parts = await Promise.all(chatMachines().map(m => readChatRows(() => api(`/api/chats?q=${encodeURIComponent(q)}`, undefined, m.id))
       .then(r => remember(r.rows, m.id)).catch(() => [])));
@@ -5840,7 +5870,7 @@ function onEvent(ev){
     }
     if (ev.type === "brief") {           // 一句话进度是答完以后才生成的：任务面板也要重画，不然等到下一轮刷新才换上（#670）
       const c = chatById(ev.chat);
-      if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; renderList(); if (current.view === "board") renderBoard(true); }
+      if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; if (Array.isArray(ev.tags)) c.tags = ev.tags; renderList(); if (current.view === "board") renderBoard(true); }
     }
     if (ev.type === "ctx") { const c = chatById(ev.chat); if (c) c.ctx = ev.ctx; }
     if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
@@ -6204,19 +6234,142 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
         <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
     : `<a class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
         ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${whenTag(c)}</span>
-          <span class="r2"><span class="sub">${showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${sub}</span><span class="item-tags">${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
+          <span class="r2"><span class="sub">${showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
   return nest(c, me, kids, child, inAgent, depth);
 }
 const joinedOf = c => c.people_role === "in" || c.people_role === "invited";
 function renderChatList(){
-  const rows = chatFilter ? searchRows().filter(c => !c.agent || joinedOf(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
+  const kw = chatFilter.startsWith("#") ? "" : chatFilter;   // 打 # 是在挑标签（#880），不按标题搜
+  const rows = chatTag ? [] : kw ? searchRows().filter(c => !c.agent || joinedOf(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
     : allChats().filter(c => (!c.agent || joinedOf(c)) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）
+  const ph = chatTag === TAG_NONE ? "在未分类里搜" : chatTag ? `在 #${chatTag} 里搜` : "搜索对话";
+  const tb = document.querySelector("#list .tagbar"), sx = tb ? tb.scrollLeft : 0;
+  const typing = document.activeElement && document.activeElement.matches("#list .search input");   // 打字时整份重画：焦点和光标留在新的输入框里
   $("#list").innerHTML = `
     <div class="list-head"><h1>对话</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/chats/new" style="text-decoration:none">${ICON.plus}新对话</a></div>
     <a class="lstats" id="chat-stats" href="#/board">${chatStats()}</a>
-    <label class="search">${ICON.search}<input placeholder="搜索对话" aria-label="搜索对话" value="${esc(chatFilter)}" oninput="searchChats(this.value);this.focus();this.setSelectionRange(this.value.length,this.value.length)"></label>
-    <div class="scroll">${rows.length || (!chatFilter && archCount()) ? chatFilter ? `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>` : chatSections(rows)
-      : `<p class="muted" style="padding:10px">${chatFilter ? "没有找到。" : "还没有对话。"}</p>`}</div>`;
+    <label class="search">${ICON.search}<input placeholder="${esc(ph)}" aria-label="${esc(ph)}" value="${esc(chatFilter)}" onkeydown="searchKey(event)" oninput="searchChats(this.value);this.focus();this.setSelectionRange(this.value.length,this.value.length)"></label>
+    ${tagBar()}
+    <div class="scroll">${chatTag ? tagList() : rows.length || (!kw && archCount()) ? kw ? `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>` : chatSections(rows)
+      : `<p class="muted" style="padding:10px">${kw ? "没有找到。" : "还没有对话。"}</p>`}</div>`;
+  const nb = document.querySelector("#list .tagbar");
+  if (nb && sx) nb.scrollLeft = sx;
+  if (typing) { const i = document.querySelector("#list .search input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+// ================= 对话标签（#880） =================
+// 按事情类型分（Agent 已经按项目分了），一个对话可以有几个。chatTag：列表选中的标签，"" 全部，TAG_NONE 未分类。
+// 选中标签时到每台电脑上取这个标签的全部对话（和 Agent 的也算，已完成的收在最后），放在 TAGV；画的时候用整体状态里更新的那份。
+const TAG_NONE = "*";
+let chatTag = "", TAGV = null, tagArchOpen = false, TAG_LOCAL = [];
+const hashTag = t => `<span class="hs">#</span>${esc(t)}`;
+const TAG_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></svg>';
+function tagVocab(){                  // 几台电脑的标签合起来，按建的先后；列表里出现过、刚建的也算
+  const out = [], add = l => (Array.isArray(l) ? l : []).forEach(t => { if (t && !out.includes(t)) out.push(t); });
+  add((S.global || {}).tags);
+  for (const m of chatMachines()) add((((S.machine_info || {})[m.id] || {}).global || {}).tags);
+  add(TAG_LOCAL);
+  for (const c of allChats().concat(TAGV ? TAGV.rows : [])) add(c.tags);
+  return out;
+}
+const tagMatch = (c, t) => t === TAG_NONE ? !(c.tags || []).length && (!c.agent || joinedOf(c)) && !c.mention_of : (c.tags || []).includes(t);
+function tagBar(){
+  const v = tagVocab();
+  if (!v.length && !chatTag) return "";
+  const typed = chatFilter.startsWith("#") ? chatFilter.slice(1).trim() : null;   // 搜索框里打 #名字：只留对得上的
+  const shown = typed ? v.filter(t => t.toLowerCase().includes(typed)) : v;
+  const chip = (val, label, cls = "") => `<button class="tchip ${cls} ${chatTag === val ? "on" : ""}" aria-pressed="${chatTag === val}" onclick="pickTag(${q(val)})">${label}</button>`;
+  return `<div class="tagbar" role="toolbar" aria-label="按标签看">${typed ? "" : chip("", "全部")}${shown.map(t => chip(t, hashTag(t))).join("")}${typed ? "" : chip(TAG_NONE, "未分类", "none")}</div>`;
+}
+async function pickTag(t){
+  if (t && t === chatTag) t = "";
+  chatTag = t; tagArchOpen = false; chatFilter = ""; MORE.found = null;
+  TAGV = t ? {tag: t, rows: [], loading: true} : null;
+  renderChatList();
+  document.querySelector("#list .tagbar .tchip.on")?.scrollIntoView({block: "nearest", inline: "nearest"});
+  if (t) await loadTagRows();
+}
+async function loadTagRows(){
+  const t = chatTag;
+  if (!t) return;
+  const parts = await Promise.all(chatMachines().map(m => readChatRows(() => api(`/api/chats?tag=${encodeURIComponent(t)}`, undefined, m.id))
+    .then(r => remember(r.rows, m.id)).catch(() => [])));
+  if (chatTag !== t) return;
+  TAGV = {tag: t, rows: parts.flat(), loading: false};
+  renderChatList();
+}
+function tagRows(){                   // 画的时候：整体状态里有的用它（在干活、新回答跟着变），标签改了的当场进出
+  const seen = new Set(), out = [];
+  const take = c => { if (!c || seen.has(c.id)) return; const f = chatById(c.id) || c; if (tagMatch(f, chatTag)) { seen.add(c.id); out.push(f); } };
+  (TAGV ? TAGV.rows : []).forEach(take);
+  allChats().forEach(take);
+  const kw = chatFilter.trim();
+  const hit = c => !kw || kw.split(/\s+/).every(w => [c.title, c.brief, c.agent_name].join(" ").toLowerCase().includes(w));
+  return out.filter(hit).sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
+}
+function tagList(){
+  const rows = tagRows(), live = rows.filter(c => !c.archived), done = rows.filter(c => c.archived);
+  const item = c => chatItem(c, {}, false);
+  if (!rows.length) return `<p class="muted" style="padding:10px">${TAGV && TAGV.loading ? "正在加载…" : chatFilter ? "没有找到。" : "这里还没有对话。"}</p>`;
+  return (live.length ? `<div class="gcard">${live.map(item).join("")}</div>` : "") +
+    (done.length ? `<div class="gcard"><button class="group arch-toggle ${tagArchOpen ? "open" : ""}" onclick="tagArchOpen=!tagArchOpen;renderList()">已完成 ${done.length}${ICON.chev}</button>${tagArchOpen ? done.map(item).join("") : ""}</div>` : "");
+}
+function tagChips(c){                 // 行右下角：最多两个，多的写 +N；在某个标签里看时不重复显示它
+  const ts = (c.tags || []).filter(t => t !== chatTag);
+  return ts.slice(0, 2).map(t => `<span class="tag lb">${hashTag(t)}</span>`).join("") + (ts.length > 2 ? `<span class="tag lb">+${ts.length - 2}</span>` : "");
+}
+function searchKey(e){                // 搜索框里打 #名字 回车：切到这个标签
+  if (e.key !== "Enter" || e.isComposing || !chatFilter.startsWith("#")) return;
+  const typed = chatFilter.slice(1).trim(), v = tagVocab();
+  const t = v.find(x => x.toLowerCase() === typed) || v.find(x => x.toLowerCase().includes(typed));
+  if (!t) return;
+  e.preventDefault(); e.target.value = ""; pickTag(t);
+}
+// 对话菜单里的「标签」：勾已有的（可以多选），或者打个新名字直接建
+function tagMenuBtn(id, c){
+  const ts = c.tags || [];
+  return `<button onclick="tagPicker(event,${q(id)})"><span class="mic">${TAG_IC}</span><span class="ml">标签</span><span class="rt">${ts.length ? esc("#" + ts[0]) + (ts.length > 1 ? ` +${ts.length - 1}` : "") : ""}${ICON.chev}</span></button>`;
+}
+function tagPicker(e, id){
+  const r = e.currentTarget.getBoundingClientRect();
+  e.stopPropagation(); closePop();
+  const at = {stopPropagation(){}, currentTarget: {getBoundingClientRect: () => r}};
+  const p = pop(at, `<div class="tagpick"><input class="tp-in" placeholder="搜索或新建标签" aria-label="搜索或新建标签" maxlength="21"><div class="tp-list" role="menu"></div></div>`);
+  if (!p.isConnected) return;
+  p.classList.add("tagpop");
+  const inp = p.querySelector(".tp-in");
+  const draw = () => drawTagPick(p, id);
+  inp.oninput = draw;
+  inp.onkeydown = ev => {
+    if (ev.key !== "Enter" || ev.isComposing) return;
+    ev.preventDefault();
+    const first = p.querySelector(".tp-list button");
+    if (first) first.click();
+  };
+  draw(); inp.focus();
+}
+function drawTagPick(p, id){
+  const c = rowOf(id); if (!c) return closePop();
+  const raw = p.querySelector(".tp-in").value, typed = raw.replace(/^[#＃]+/, "").trim(), low = typed.toLowerCase();
+  const v = tagVocab(), on = c.tags || [];
+  const shown = v.filter(t => !low || t.toLowerCase().includes(low));
+  const exact = v.some(t => t.toLowerCase() === low);
+  const list = p.querySelector(".tp-list");
+  list.innerHTML = (typed && !exact ? `<button class="tp-new" role="menuitem" data-new="${esc(typed)}">${ICON.plus}<span>新建标签「${hashTag(typed)}」</span></button>` : "") +
+    shown.map(t => `<button role="menuitemcheckbox" aria-checked="${on.includes(t)}" data-t="${esc(t)}">${hashTag(t)}${on.includes(t) ? `<span class="ck">✓</span>` : ""}</button>`).join("") +
+    (!shown.length && !typed ? `<p class="muted tp-empty">输入名字新建一个</p>` : "");
+  list.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const cur = (rowOf(id) || c).tags || [];
+    const t = b.dataset.new || b.dataset.t;
+    const next = b.dataset.new ? [...cur, t] : cur.includes(t) ? cur.filter(x => x !== t) : [...cur, t];
+    if (b.dataset.new && !TAG_LOCAL.includes(t)) TAG_LOCAL.push(t);
+    p.querySelector(".tp-in").value = "";
+    await setChatTags(id, next);
+    if (p.isConnected) { drawTagPick(p, id); p.querySelector(".tp-in").focus(); }
+  });
+}
+async function setChatTags(id, tags){
+  const c = rowOf(id); if (!c) return;
+  await saveChatMark(c, {tags});
 }
 function srcTag(src){
   if (!src) return "";
@@ -7488,7 +7641,8 @@ function listRows(){
   return current.view === "agents" ? (agentSide && agentSide.chats || []) : allChats().filter(c => !c.agent);
 }
 function rowOf(id){
-  return listRows().find(c => c.id === id) || MORE.found?.find(c => c.id === id) || (detail && detail.id === id ? detail : null);
+  return listRows().find(c => c.id === id) || MORE.found?.find(c => c.id === id) || (detail && detail.id === id ? detail : null)
+    || (chatTag && TAGV && TAGV.rows.some(c => c.id === id) ? chatById(id) : null);   // 按标签看时，和 Agent 的对话也在列表里（#880）
 }
 function machineOfChat(c){ return ownerOf(c.id) || (c.agent && ownerOf(c.agent)) || ctxMachine; }
 function itemMenu(e, id, below){
@@ -7514,6 +7668,7 @@ function itemMenu(e, id, below){
     c.pin != null ? ["pin", "取消置顶", `markChat(${q(id)},{pin:null})`] : ["pin", "置顶", `markChat(${q(id)},{pin:true,archived:null})`],
     i > 0 && ["up", "上移", `moveChat(${q(id)},-1)`],
     i >= 0 && i < pinned.length - 1 && ["dnArrow", "下移", `moveChat(${q(id)},1)`],
+    !c.mention_of && tagMenuBtn(id, c),
     SP.d && [SP_IC.todo, SP.chats.has(id) ? "完成待办" : "加到待办", `chatTodo(${q(id)},${!SP.chats.has(id)})`],
     c.archived ? ["undo", "取消已完成", `markChat(${q(id)},{archived:null})`] : ["done", "标为已完成", `markChat(${q(id)},{archived:true,pin:null})`],
     !mem && ["trash", "删除", `deleteChat(${q(id)})`, "danger"],
@@ -12946,7 +13101,7 @@ function renderSettingsList(){
   const onModels = !onMachines && current.id === "models" || (!current.id && !narrow() && !S.hub);
   $("#list").innerHTML = `<div class="list-head"><h1>设置</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button></div><div class="scroll"><div class="gcard">
     <a class="item ${onModels ? "on" : ""}" href="#/settings/models" style="text-decoration:none;color:inherit"><span class="t"><span class="title">默认模型和思考深度</span><span class="sub">Agent 和对话没单独设置时用${multi() ? "，每台电脑各设各的" : ""}</span></span></a>
-    <a class="item ${onChats ? "on" : ""}" href="#/settings/chats" style="text-decoration:none;color:inherit"><span class="t"><span class="title">对话</span><span class="sub">已完成的对话、工作区、日记、右下角助理</span></span></a>
+    <a class="item ${onChats ? "on" : ""}" href="#/settings/chats" style="text-decoration:none;color:inherit"><span class="t"><span class="title">对话</span><span class="sub">已完成的对话、标签、工作区、日记、右下角助理</span></span></a>
     <a class="item ${onMachines ? "on" : ""}" href="#/settings/machines" style="text-decoration:none;color:inherit"><span class="t"><span class="title">电脑${oldMachines().length ? `<span class="udot" style="margin-left:6px"></span>` : ""}</span><span class="sub">${oldMachines().length ? `${oldMachines().length} 台版本较旧，去升级` : multi() ? `${S.machines.length} 台电脑` : "文件、磁盘清理，添加别的电脑"}</span></span></a>
     ${devMachine() ? `<a class="item ${current.id === "dev" ? "on" : ""}" href="#/settings/dev" style="text-decoration:none;color:inherit"><span class="t"><span class="title">开发${devCount() ? `<span class="udot" style="margin-left:6px"></span>` : ""}</span><span class="sub">${devCount() ? `${devCount()} 件等你处理` : "验收、合并、升级"}</span></span></a>` : ""}
     ${!S.account || S.account.owner ? `<a class="item ${current.id === "apps" ? "on" : ""}" href="#/settings/apps" style="text-decoration:none;color:inherit"><span class="t"><span class="title">应用</span><span class="sub">在别的软件里用 Agent</span></span></a>` : ""}
@@ -14060,7 +14215,7 @@ function renderChatSettings(){
     <div class="pane"><div class="sect"><h3>已完成的对话</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">标为已完成后，多久没有新消息就清理<div class="muted" style="font-size:12.5px">${kbOn ? "存进知识库的内容、" : ""}任务面板里的完成统计会保留</div></div>
         <div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setArchiveDays('${v}')"`}>${l}</button>`).join("")}</div></div>
-    </div><div class="sect"><h3>上下文提醒</h3>
+    </div>${ro ? "" : tagSettings()}<div class="sect"><h3>上下文提醒</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">上下文到多少 token 时提示开新对话<div class="muted" style="font-size:12.5px">隔了一小时以上再打开的对话，到一半就提示</div></div>
         <div class="seg" role="radiogroup">${CTX_TIPS.map(([v, l]) => `<button role="radio" aria-checked="${tipAt === v}" class="${tipAt === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setCtxTip('${v}')"`}>${l}</button>`).join("")}</div></div>
     </div><div class="sect"><h3>工作区</h3>
@@ -14076,7 +14231,82 @@ function renderChatSettings(){
         <div class="seg" role="radiogroup">${DIARY_STYLES.map(([v, l]) => `<button role="radio" aria-checked="${dyStyle === v}" class="${dyStyle === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setDiaryStyle('${v}')"`}>${l}</button>`).join("")}</div></div>` : ""}
       ${ro ? "" : `<div id="diary-where">${diaryWhere()}</div>`}
     </div>${ro ? "" : sideSettings() + pocketSettings()}${voiceSettings()}</div></div>`;
-  if (!ro) loadDiaryWhere();
+  if (!ro) { loadDiaryWhere(); loadTagSet(); }
+}
+// 设置 → 对话 → 标签（#880）：自动打标签开关、各标签有几个对话、改名 / 合并 / 删除、新建。每台电脑各存一份，一起改
+let TAGSET = null;                    // [{name, count}]，几台电脑加起来
+const tagMachines = () => multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];
+function tagSettings(){
+  const on = (S.global || {}).auto_tags === "on";
+  const rows = TAGSET || tagVocab().map(name => ({name, count: null}));
+  return `<div class="sect" id="tag-set"><h3>标签</h3>
+    <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">自动打标签<div class="muted" style="font-size:12.5px">新对话聊完前几轮，从下面的标签里挑一个合适的</div></div>
+      ${setSw(on, `setAutoTags(${!on})`, false, "自动打标签")}</div>
+    <div class="row tg-row"><div class="tg-chips">${rows.map(t => `<button class="tchip" title="${t.count == null ? "" : `${t.count} 个对话`}" onclick="tagSetMenu(event,${q(t.name)})">${hashTag(t.name)}${t.count == null ? "" : `<span class="tg-cnt">${t.count}</span>`}</button>`).join("")}<button class="tchip tg-add" onclick="tagAsk('新建标签','',v => tagEdit('add',v))">${ICON.plus}新建标签</button></div></div></div>`;
+}
+async function loadTagSet(){
+  const parts = await Promise.all(tagMachines().map(mid => api("/api/tags", undefined, mid).catch(() => null)));
+  const sum = {}, order = [];
+  for (const r of parts) for (const t of (r && r.tags) || []) { if (!(t.name in sum)) { sum[t.name] = 0; order.push(t.name); } sum[t.name] += t.count; }
+  TAGSET = order.map(name => ({name, count: sum[name]}));
+  const box = $("#tag-set");
+  if (box) box.outerHTML = tagSettings();
+}
+async function setAutoTags(on){
+  let fail = 0;
+  for (const mid of tagMachines()) { try { await api("/api/auto_tags", {on}, mid); } catch { fail++; } }
+  toast(fail ? "有电脑没连上，那台下次再改" : on ? "已打开自动打标签" : "已关闭自动打标签");
+  S.global = {...(S.global || {}), auto_tags: on ? "on" : undefined};
+  await loadState(); renderChatSettings();
+}
+function tagSetMenu(e, name){
+  const others = (TAGSET || []).map(t => t.name).filter(t => t !== name);
+  pop(e, `<button onclick="closePop();tagAsk('改名',${q(name)},v => tagEdit('rename',${q(name)},v))">改名</button>
+    ${others.length ? `<button onclick="tagMergeMenu(event,${q(name)})">合并到…<span class="rt">${ICON.chev}</span></button>` : ""}
+    <hr><button class="danger" onclick="closePop();tagDelete(${q(name)})">删除标签</button>`);
+}
+function tagMergeMenu(e, name){
+  const r = e.currentTarget.getBoundingClientRect();
+  e.stopPropagation(); closePop();
+  const others = (TAGSET || []).map(t => t.name).filter(t => t !== name);
+  pop({stopPropagation(){}, currentTarget: {getBoundingClientRect: () => r}},
+    `<div class="sec">把 #${esc(name)} 合并到</div>` + others.map(t => `<button onclick="closePop();tagEdit('merge',${q(name)},${q(t)})">${hashTag(t)}</button>`).join(""));
+}
+function tagAsk(title, cur, done){
+  dialog(title, `<input id="tg-in" class="input" maxlength="21" placeholder="标签名" value="${esc(cur)}">`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="tg-ok">保存</button>`);
+  const el = $("#tg-in"), go = () => { const v = el.value.replace(/^[#＃]+/, "").trim(); if (!v) return el.focus(); closeDialog(); done(v); };
+  el.focus(); el.select();
+  el.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) go(); };
+  $("#tg-ok").onclick = go;
+}
+async function tagDelete(name){
+  const n = ((TAGSET || []).find(t => t.name === name) || {}).count || 0;
+  if (!await confirmBox(`删除标签 #${name}？`, n ? `${n} 个对话会去掉这个标签，对话还在。` : "没有对话打了这个标签。", "删除")) return;
+  tagEdit("delete", name);
+}
+async function tagEdit(op, name, to){
+  if (op === "rename" && (TAGSET || []).some(t => t.name === to) && to !== name
+      && !await confirmBox(`已经有 #${to} 了`, `把 #${name} 合并进去？`, "合并", "primary")) return;
+  let fail = 0, last = null;
+  for (const mid of tagMachines()) {
+    try {
+      const r = await api("/api/tags", {op, name, to}, mid);
+      if (mid === S.me) S.global = {...(S.global || {}), tags: r.tags};
+      const info = (S.machine_info || {})[mid];
+      if (info) info.global = {...(info.global || {}), tags: r.tags};
+      last = r;
+    } catch (e) { fail++; if (!last) last = e; }
+  }
+  if (last instanceof Error && fail === tagMachines().length) return toast(last.message);
+  if (fail) toast("有电脑没连上，那台下次再改");
+  const fix = t => op === "delete" && t === name ? null : (op === "rename" || op === "merge") && t === name ? to : t;
+  TAG_LOCAL = TAG_LOCAL.map(fix).filter(Boolean);
+  for (const c of new Set([...S.chats, ...Object.values(MORE.known), ...Object.values(MORE.rows)]))   // 手上的对话行就地改，不等刷新
+    if ((c.tags || []).includes(name)) c.tags = [...new Set(c.tags.map(fix).filter(Boolean))];
+  if (chatTag === name) { chatTag = op === "delete" ? "" : to; TAGV = null; }
+  await loadTagSet();
+  if (!fail) toast(op === "add" ? "已新建" : op === "delete" ? "已删除" : op === "merge" ? "已合并" : "已保存");
 }
 function voiceSettings(){   // 语音输入说完后自动整理（#578），记在这个浏览器里
   const on = voiceAuto();

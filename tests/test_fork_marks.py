@@ -73,9 +73,9 @@ class ForkMarkTests(unittest.TestCase):
         self.pf.store.write(chats)
         got = []
 
-        async def fake(user, answer, first=None):
+        async def fake(user, answer, first=None, tags=None):
             got.append(first)
-            return "进度", "换方向的尝试"
+            return "进度", "换方向的尝试", None
         with patch.object(board, "make_brief", fake):
             asyncio.run_coroutine_threadsafe(board.refresh_brief(self.pf, a), self.pf.loop).result(10)
         self.assertEqual(got, ["换个方向试试"])

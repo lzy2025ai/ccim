@@ -90,7 +90,7 @@ def frame_headers(origins):
 
 UPLOAD_LIMIT = 100 * 1024 * 1024
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
-MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden", "bg_task")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档；
+MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden", "pinned_at", "bg_task")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档；
 # bg_task：应用开的后台任务对话，不进各个列表、search_chats 照样搜得到，#819）
 ICONS = ["star", "flag", "bolt", "bug", "heart", "bookmark"]
 COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
@@ -3198,16 +3198,49 @@ class Platform:
         enter += [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs if cid not in have]
         return {"enter": share.mark_people(self, enter, acct), "leave": sorted(have - now), "more": more}
 
-    def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
-        out = self._chat_page(acct, before, archived, q, groups, app)
+    def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app="", web=False, status=False):
+        if app and status:
+            return self.app_status(acct, app)
+        out = self._chat_page(acct, before, archived, q, groups, app, web)
         share.mark_people(self, out.get("rows") or [], acct)    # 多人群聊（#419）：按这个人自己看到哪算
         return out
 
-    def _chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app=""):
+    def _app_owned(self, m, aid=None):
+        """应用开的对话：aid 给了就只认这个应用。"""
+        a = ((m.get("temp") or {}).get("app") or m.get("app") or {}).get("id")
+        return bool(a) and (aid is None or a == aid)
+
+    def app_status(self, acct, app):
+        """应用的「历史」按钮上的状态（#863）：几个在干活（后台任务对话也算）、几个有新回答没看。"""
+        aid = _app_of({"id": app, "name": app})
+        aid = aid and aid["id"]
+        ok = share.chat_filter(self, acct)
+        busy = unread = 0
+        for cid, m in self.chats().items():
+            if not aid or not self._app_owned(m, aid) or m.get("mention_of") or m.get("side_of") or m.get("archived") \
+                    or m.get("app_hidden") or not ok(cid, m.get("agent")):
+                continue
+            if m.get("busy"):
+                busy += 1
+            elif not m.get("bg_task") and board_mod.attention(m, board_mod.summary(self.channel.logs, cid)) in ("done", "err"):
+                unread += 1                   # 后台任务对话的结果在应用里看，不算没看
+        return {"busy": busy, "unread": unread}
+
+    def _chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app="", web=False):
         """/api/chats：「对话」列表里 before 之后（更早）的一页、已归档的一页、按标题和摘要搜；全部群聊；
-        app：这个应用开过的对话（临时对话和 Agent 的都算，#616 应用里的「历史」）。{rows, next}，next 是下一页从哪开始。"""
+        app：这个应用开过的对话（临时对话和 Agent 的都算，#616 应用里的「历史」）。{rows, next}，next 是下一页从哪开始。
+        app 的第一页：置顶的全部 + 最近一页 + 已完成一页，next / next_done 分别翻（#863）；before 翻没完成的，archived 翻已完成的。
+        app + web：应用里的「网页」一组，网页里的对话（不是应用开的，和 Agent 的也算），没完成的、最近的在前（#863）。"""
         ok = share.chat_filter(self, acct)
         tops = self._tops(ok)
+        at = _uncursor(before) if before else None
+        page = lambda sel: ([self._row(t) for t in sel[:CHAT_PAGE]], _cursor(sel[CHAT_PAGE - 1]) if len(sel) > CHAT_PAGE else None)
+        after = lambda ts: [t for t in ts if at is None or (t[0], t[1]) < at]
+        if app and web:
+            sel = after([t for t in tops if t[2] is not None and not self._app_owned(t[2]) and not self._archived(t)
+                         and not self._blank_app(t)])
+            rows, nxt = page(sel)
+            return {"rows": rows, "next": nxt}
         if app:
             aid = _app_of({"id": app, "name": app})
             aid = aid and aid["id"]
@@ -3215,10 +3248,18 @@ class Platform:
             mine = [t for t in tops if aid and t[2] is not None and ((t[2].get("temp") or {}).get("app") or t[2].get("app") or {}).get("id") == aid
                     and not t[2].get("mention_of") and not t[2].get("side_of") and not t[2].get("app_hidden") and not self._blank_app(t)]
             live = [t for t in mine if not self._archived(t)]
+            rest = after([t for t in live if t[2].get("pin") is None])
+            done = after([t for t in mine if self._archived(t)])
+            if archived:
+                rows, nxt = page(done)
+                return {"rows": rows, "next": nxt}
+            if before:
+                rows, nxt = page(rest)
+                return {"rows": rows, "next": nxt}
             pins = sorted((t for t in live if t[2].get("pin") is not None), key=lambda t: t[2]["pin"])
-            rest = [t for t in live if t[2].get("pin") is None][:CHAT_PAGE]
-            done = [t for t in mine if self._archived(t)][:CHAT_PAGE]
-            return {"rows": [self._row(t) for t in pins + rest + done], "next": None}
+            r1, nxt = page(rest)
+            r2, nxt_done = page(done)
+            return {"rows": [self._row(t) for t in pins] + r1 + r2, "next": nxt, "next_done": nxt_done}
         if groups:                            # 定时任务里选「发到群聊」
             return {"rows": [self._row(t) for t in tops if t[2] is not None and t[2].get("agent") and t[2].get("members")
                              and not self._archived(t)], "next": None}
@@ -3241,7 +3282,6 @@ class Platform:
                     hit.append((m.get("last_active") or "", cid, m, None))
             hit.sort(key=lambda t: (t[0], t[1]), reverse=True)
             return {"rows": [self._row(t) for t in hit[:CHAT_PAGE]], "next": None}
-        at = _uncursor(before) if before else None
         sel = [t for t in tops if self._archived(t) == bool(archived) and (at is None or (t[0], t[1]) < at)]
         return {"rows": [self._row(t) for t in sel[:CHAT_PAGE]], "next": _cursor(sel[CHAT_PAGE - 1]) if len(sel) > CHAT_PAGE else None}
 
@@ -3268,6 +3308,9 @@ class Platform:
             changes.setdefault("pin", True if star else None)
         if changes.get("pin") is True:
             changes["pin"] = -time.time()         # 新置顶的排在最上面
+            changes["pinned_at"] = time.time()    # 置顶的先后：应用的标签栏按它排，后置顶的在后面（#863）
+        elif "pin" in changes and changes["pin"] is None:
+            changes["pinned_at"] = None
         if "archived" in changes:
             changes["archived_at"] = time.time() if changes["archived"] else None
         if cid.startswith("x:"):
@@ -4377,7 +4420,7 @@ def _handler(pf):
                 "/api/skills/manifest": lambda: skills_mod.manifest(),
                 "/api/chats": lambda: head_diff(pf, acct, q.get("have")) if q.get("head") == "1" else
                     pf.chat_page(acct, q.get("before") or None, q.get("archived") == "1", (q.get("q") or "").strip(),
-                                 q.get("groups") == "1", (q.get("app") or "").strip()),
+                                 q.get("groups") == "1", (q.get("app") or "").strip(), q.get("web") == "1", q.get("status") == "1"),
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
                 "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),

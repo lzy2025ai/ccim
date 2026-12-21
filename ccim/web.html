@@ -1060,6 +1060,11 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .dirs .dir:disabled .chev{opacity:0}
 .tag.mach{background:#EEF0E8;color:#4F5A3B;margin-right:4px;display:inline-block;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 .tag.mach.off{color:var(--faint);background:var(--sunk)}
+.chat-head .meta .tag.mach{max-width:min(260px,30vw)}   /* 对话顶部有地方：电脑名放长些（#892） */
+.tag.mach.up{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.tag.mach.up .mn{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tag.mach.up .mup{flex:none;color:var(--zhu);font-weight:600}
+.tag.mach.up:hover .mup{text-decoration:underline}
 /* 对话列表的一行（#13 第三轮）：第一行标题 + 时间，第二行进度 + 电脑、来源标签，标签不占标题那一行。
    「…」盖在时间那一格上，移上去、选中时别的东西不挪位置 */
 .item .t2{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -5658,10 +5663,12 @@ function ownerOf(id){
   }
   return null;
 }
-function mtag(mid, always){   // 在哪台电脑：只有几台电脑时才显示；默认本机的不标
+function mtag(mid, always, up){   // 在哪台电脑：只有几台电脑时才显示；默认本机的不标。up：版本较旧的标「可升级」，点了去那台电脑的设置页（#892）
   if (!multi() || !mid || (!always && mid === S.me && !S.hub)) return "";
   const m = machineOf(mid) || {name: "另一台电脑"};
-  return `<span class="tag mach ${m.online === false ? "off" : ""}">${esc(m.name)}${m.online === false ? "（离线）" : ""}</span>`;
+  if (up && oldMachines().some(o => o.id === mid))
+    return `<a class="tag mach up" href="#/settings/machines/${encodeURIComponent(mid)}" title="${esc(m.name)} 有新版本，点这里去升级"><span class="mn">${esc(m.name)}</span><span class="mup">可升级</span></a>`;
+  return `<span class="tag mach ${m.online === false ? "off" : ""}" title="${esc(m.name)}">${esc(m.name)}${m.online === false ? "（离线）" : ""}</span>`;
 }
 const isRemote = mid => !!S.hub || !!(mid && S.me && mid !== S.me);   // 在服务器上打开的网页：每台电脑都算「别的电脑」
 const fileUrl = (chat, path) => `/api/file/-/${encodeURIComponent(String(path).split("/").pop() || "file")}?chat=${encodeURIComponent(chat)}&path=${encodeURIComponent(path)}`
@@ -7170,7 +7177,7 @@ function drawChat(){
     <div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${co ? opcMark() : a ? seal(a) : chatIcon(c)}
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
-        ${co || st ? "" : `${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${mtag(ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
+        ${co || st ? "" : `${mtag(ctxMachine, false, true)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
         ${co || st || !c.dir ? "" : `<span class="path">${esc(tilde(c.dir))}</span>`}</div></div>
       ${wsHead(c)}
       ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}

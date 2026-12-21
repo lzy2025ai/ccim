@@ -150,6 +150,30 @@ class TaskChatTests(unittest.IsolatedAsyncioTestCase):
         rows = platform_mod._agent_chats(_ViewPf(self.pf), "dev")
         hit = [r for r in rows if r["id"] == cid]
         self.assertTrue(hit and hit[0]["task_of"] == "dev")
+        self.assertEqual(self.meta[cid]["dispatched_by"], "dev")
+
+    async def test_member_task_not_in_owner_list(self):
+        """群里被 @ 的成员自己开的任务（#888）：只在成员自己的列表里，不挂到群主那边"""
+        cid, _ = self.pf.work("m-w-g-writer", "查一下文档", "查文档", depth=1)
+        self.assertEqual(self.meta[cid]["dispatched_from"], "w-g")
+        self.assertEqual(self.meta[cid]["dispatched_by"], "writer")
+        self.assertNotIn(cid, [r["id"] for r in platform_mod._agent_chats(_ViewPf(self.pf), "dev")])
+        self.assertIn(cid, [r["id"] for r in platform_mod._agent_chats(_ViewPf(self.pf), "writer")])
+
+    def test_old_member_tasks_inferred(self):
+        """以前没记 dispatched_by 的：群里、侧边对话里被 @ 后开的不挂到群主；群主派的照旧挂"""
+        self.meta.update({
+            "w-s": {"agent": "dev", "side_of": "w-main"},
+            "m-w-s-writer": {"agent": "writer", "mention_of": "w-s", "side_at": True},
+            "w-t1": {"agent": "writer", "title": "群里被 @ 开的", "dispatched_from": "w-g"},
+            "w-t2": {"agent": "writer", "title": "侧边对话里被 @ 开的", "dispatched_from": "w-main"},
+            "w-t3": {"agent": "other", "title": "群主派的", "dispatched_from": "w-g"},
+        })
+        self.agents["other"] = {"name": "别的"}
+        ids = [r["id"] for r in platform_mod._agent_chats(_ViewPf(self.pf), "dev")]
+        self.assertNotIn("w-t1", ids)
+        self.assertNotIn("w-t2", ids)
+        self.assertIn("w-t3", ids)
 
     async def test_busy_queue_merges(self):
         for i in range(3):

@@ -8,6 +8,7 @@
 import asyncio, datetime, hashlib, inspect, json, logging, os, re, tempfile, threading, time, uuid
 
 from . import limits, perf, registry, tokens, usage
+from . import tags as tags_mod
 from .schedules import listed
 from urllib.parse import quote
 
@@ -821,16 +822,29 @@ TITLE_PROMPT = """
 标题：……"""
 
 
-async def make_brief(user, answer, first=None):
-    """一句话进度；first（对话开头几句）给了就顺便起标题，返回 (进度, 标题)。"""
+TAG_PROMPT = """
+
+另外从下面这些标签里挑一个最符合这件事类型的，原样写出名字；都不太合适就写「无」，不要自己起新的：
+{tags}"""
+
+
+async def make_brief(user, answer, first=None, tags=None):
+    """一句话进度；first（对话开头几句）给了就顺便起标题，tags（已有的标签）给了就顺便挑一个（#880），返回 (进度, 标题, 标签)。"""
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
     from .session import CLI
     opts = ClaudeAgentOptions(model=BRIEF_MODEL, max_turns=1, allowed_tools=[], setting_sources=[],
                               cwd=os.path.expanduser("~"), cli_path=CLI, permission_mode="default",
                               extra_args={"no-session-persistence": None})   # 不留对话记录，否则主目录的 Agent 会把它们列成终端对话（#67）
     prompt = PROMPT.format(user=user[-1500:], answer=answer[-3000:])
+    if first or tags:
+        prompt = prompt.replace("只输出这一句。", "")
     if first:
-        prompt = prompt.replace("只输出这一句。", "") + TITLE_PROMPT.format(first=first[:1500])
+        prompt += TITLE_PROMPT.format(first=first[:1500])
+    if tags:
+        prompt += TAG_PROMPT.format(tags="、".join(tags))
+    if first or tags:
+        prompt = prompt.replace("按这个格式输出两行，不要别的：\n进度：……\n标题：……", "")
+        prompt += "\n\n按这个格式输出，不要别的：\n进度：……" + ("\n标题：……" if first else "") + ("\n标签：……" if tags else "")
     text = ""
     async for m in query(prompt=prompt, options=opts):
         if isinstance(m, AssistantMessage):
@@ -838,16 +852,18 @@ async def make_brief(user, answer, first=None):
                 if isinstance(b, TextBlock):
                     text += b.text
     clean = lambda t, n: " ".join(t.split()).strip("「」\"'“”")[:n]
-    if not first:
-        return clean(text, 60), None
-    brief = title = ""
+    if not first and not tags:
+        return clean(text, 60), None, None
+    brief = title = tag = ""
     for line in text.splitlines():
         k, _, v = line.partition("：")
         if k.strip() == "进度":
             brief = v
         elif k.strip() == "标题":
             title = v
-    return clean(brief, 60), clean(title, 30) or None
+        elif k.strip() == "标签":
+            tag = clean(v, 30).lstrip("#＃")
+    return clean(brief, 60), clean(title, 30) or None, tag if tags and tag in tags else None
 
 
 def renamed(m, first):
@@ -877,18 +893,24 @@ async def refresh_brief(pf, cid):
     asks = [r.get("text") or "" for r in rows if r.get("type") == "user" and not r.get("by")
             and (cut is None or (r.get("at") or 0) > cut)]
     first = "\n".join(asks[:TITLE_ROUNDS]) if asks and len(asks) <= TITLE_ROUNDS and not renamed(m, asks[0]) else None
+    # 自动打标签（#880，设置里打开才有）：和标题一样前三轮挑，手动改过标签的不动
+    pick = tags_mod.vocab() if (tags_mod.auto_on() and asks and len(asks) <= TITLE_ROUNDS and not m.get("tags_set")
+                                and (not m.get("tags") or m.get("tags_auto"))) else None
     async with _brief_lock:
         try:
-            brief, title = await asyncio.wait_for(make_brief(user, ans["text"], first), 90)
+            brief, title, tag = await asyncio.wait_for(make_brief(user, ans["text"], first, pick or None), 90)
         except Exception:
             log.warning("一句话进度没生成出来", exc_info=True)
             return
     chats = pf.chats()
-    if cid not in chats or not (brief or title):
+    if cid not in chats or not (brief or title or tag):
         return
     if brief:
         chats[cid]["brief"], chats[cid]["brief_at"] = brief, time.time()
     if title and not chats[cid].get("title_set"):
         chats[cid]["title"], chats[cid]["title_auto"] = title, True
+    if tag and pick and tag in pick and not chats[cid].get("tags_set") and (not chats[cid].get("tags") or chats[cid].get("tags_auto")):
+        chats[cid]["tags"], chats[cid]["tags_auto"] = [tag], True
     pf.store.write(chats)
-    pf.channel.events.publish({"type": "brief", "chat": cid, "brief": chats[cid].get("brief"), "title": chats[cid].get("title")})
+    pf.channel.events.publish({"type": "brief", "chat": cid, "brief": chats[cid].get("brief"), "title": chats[cid].get("title"),
+                               "tags": chats[cid].get("tags") or []})

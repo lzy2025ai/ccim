@@ -35,6 +35,7 @@ from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
 from . import appconn
+from . import tags as tags_mod
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
 from .channels.base import CardAction, Channel, Incoming, chatlog_text, inbox_path
 
@@ -90,8 +91,8 @@ def frame_headers(origins):
 
 UPLOAD_LIMIT = 100 * 1024 * 1024
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
-MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden", "pinned_at", "bg_task")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档；
-# bg_task：应用开的后台任务对话，不进各个列表、search_chats 照样搜得到，#819）
+MARKS = ("title", "pin", "star", "archived", "archived_at", "icon", "color", "hidden", "expanded", "app_hidden", "pinned_at", "bg_task", "tags")   # 对话列表里用户加的标记（star：星标，#194；expanded：挂件对话点过放大，#326；archived：已完成，#369 以前叫归档；
+# bg_task：应用开的后台任务对话，不进各个列表、search_chats 照样搜得到，#819；tags：标签，#880）
 ICONS = ["star", "flag", "bolt", "bug", "heart", "bookmark"]
 COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
 # 页面专用的助手（#116）
@@ -3261,10 +3262,10 @@ class Platform:
         enter += [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs if cid not in have]
         return {"enter": share.mark_people(self, enter, acct), "leave": sorted(have - now), "more": more}
 
-    def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app="", web=False, status=False):
+    def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app="", web=False, status=False, tag=""):
         if app and status:
             return self.app_status(acct, app)
-        out = self._chat_page(acct, before, archived, q, groups, app, web)
+        out = self._tag_page(acct, tag, q) if tag else self._chat_page(acct, before, archived, q, groups, app, web)
         share.mark_people(self, out.get("rows") or [], acct)    # 多人群聊（#419）：按这个人自己看到哪算
         return out
 
@@ -3354,6 +3355,35 @@ class Platform:
         m = t[2]
         return " ".join([m.get("title") or self._fork_title(t[1], m) or "新对话", m.get("brief") or ""]).lower()
 
+    TAG_PAGE = 200
+
+    def _tag_page(self, acct, tag, q=""):
+        """/api/chats?tag=：打了这个标签的对话（和 Agent 的也算，同一类事常跨几个 Agent），没完成的在前、已完成的在后，各按最近排；
+        tag=* 是「未分类」，只看「对话」列表里的（和 Agent 的已经按 Agent 分了）。q 给了就只在里面搜（#880）。"""
+        ok = share.chat_filter(self, acct)
+        joined = self._joined(acct)
+        rows = [t for t in self._tops(ok) if not self._blank_app(t)]
+        mark = lambda t: t[2] if t[2] is not None else t[3]
+        if tag == tags_mod.NONE:
+            sel = [t for t in rows if (self._listed(t) or t[1] in joined) and not mark(t).get("tags")]
+        else:
+            tag = tags_mod.clean(tag)
+            sel = [t for t in rows if tag and tag in (mark(t).get("tags") or [])]
+        if q:
+            words = q.lower().split()
+            sel = [t for t in sel if all(w in self._text(t) for w in words)]
+        live = [t for t in sel if not self._archived(t)][:self.TAG_PAGE]
+        done = [t for t in sel if self._archived(t)][:self.TAG_PAGE]
+        return {"rows": [self._row(t) for t in live + done], "next": None}
+
+    def tag_counts(self, acct=None):
+        """设置里的标签列表（#880）：这台电脑的标签和各有几个对话（已完成的也算）。"""
+        ok = share.chat_filter(self, acct)
+        n = tags_mod.counts([(t[1], t[2] if t[2] is not None else t[3]) for t in self._tops(ok)])
+        names = tags_mod.vocab()
+        names += [k for k in n if k not in names]
+        return {"tags": [{"name": k, "count": n.get(k, 0)} for k in names], "auto": tags_mod.auto_on()}
+
     # ----- 列表里的标记：重命名、置顶、星标、已完成、图标、颜色、从列表里去掉 -----
 
     def mark_chat(self, cid, changes):
@@ -3366,6 +3396,10 @@ class Platform:
             changes["title"] = " ".join((changes["title"] or "").split())[:60] or None
             changes["title_set"] = bool(changes["title"])      # 手动改过名，不再自动起标题（#67）
             changes["title_auto"] = None
+        if "tags" in changes:                 # 标签（#880）：手动改过的不再自动打；用了新名字记进这台电脑的标签列表
+            changes["tags"] = tags_mod.clean_list(changes["tags"]) or None
+            changes["tags_set"], changes["tags_auto"] = True, None
+            tags_mod.remember(changes["tags"] or [])
         if "star" in changes:                 # 老网页还会发星标：就是置顶（#347）
             star = changes.pop("star")
             changes.setdefault("pin", True if star else None)
@@ -4483,7 +4517,9 @@ def _handler(pf):
                 "/api/skills/manifest": lambda: skills_mod.manifest(),
                 "/api/chats": lambda: head_diff(pf, acct, q.get("have")) if q.get("head") == "1" else
                     pf.chat_page(acct, q.get("before") or None, q.get("archived") == "1", (q.get("q") or "").strip(),
-                                 q.get("groups") == "1", (q.get("app") or "").strip(), q.get("web") == "1", q.get("status") == "1"),
+                                 q.get("groups") == "1", (q.get("app") or "").strip(), q.get("web") == "1", q.get("status") == "1",
+                                 (q.get("tag") or "").strip()),
+                "/api/tags": lambda: (_owner_only(acct), pf.tag_counts(acct))[1],
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
                 "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),
@@ -4652,6 +4688,8 @@ def _handler(pf):
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
                 "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
+                "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
+                "/api/auto_tags": lambda: tags_mod.set_auto(bool(b("on"))),
                 "/api/workspace": lambda: set_workspace(bool(b("on"))),
                 "/api/kb_on": lambda: pf.call(pf.set_kb_on, bool(b("on"))),
                 "/api/diary_cards": lambda: set_diary_cards(bool(b("on"))),

@@ -89,6 +89,7 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len({chat.b.path for chat, _ in self.calls}), 3)
         self.assertEqual([chat.b.entry["model"] for chat, _ in self.calls], ["opus", "sonnet", "opus"])
         self.assertEqual(self.pf.meta(subs[2])["agent"], "writer")
+        self.assertTrue(all("交给能做的正式 Agent" in prompt for _, prompt in self.calls))
         for chat, prompt in self.calls:
             self.assertIn("example.org/video", prompt)
             self.assertNotIn("ask_agent", {tool.name for tool in chat._tool_list()})
@@ -157,6 +158,8 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         temp = self.pf.meta(out["chats"][0])["temp"]
         self.assertEqual((temp["model"], temp["dir"]), ("sonnet", str(Path(self.pf.home, "proj"))))
         self.assertIn("你怎么看", self.calls[-1][1])
+        self.assertIn("没有操作用户其他电脑", self.calls[-1][1])   # 做不了的事说清原因，交给群主（#893）
+        self.assertIn("群主「作者」", self.calls[-1][1])
         for targets in ([SONNET, WRITER], [WRITER]):   # 不和其他 Agent 混着问
             with self.assertRaises(ValueError):
                 await multichat.send(self.pf, dict(id="g", text="拒绝", targets=targets, temporary=True))

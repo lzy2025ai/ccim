@@ -152,6 +152,10 @@ async def send(pf, body, account=None):
                                 **({"call": True} if call_main else {})})
         pf.channel._emit(cid, user)
     names = [v.get("name") or v.get("model") or v["base"] for v, _, _ in jobs]
+    host = (agents.get(own) or {}).get("name") if own else None
+    # 临时 Agent 的工具只有发文件、读群里回复和 Skill（#893）：用户要它做不了的事时，说清原因和该交给谁
+    limits = ("你在这台电脑上自己的工作目录里能读写文件、运行命令；没有操作用户其他电脑、交给别的 Agent、查其他对话的工具。"
+              "用户要你做这些时，直接说明临时 Agent 没有这个权限，建议交给" + (f"群主「{host}」" if host else "能做的正式 Agent") + "去做。")
     for i, (t, sub, seed) in enumerate(jobs):
         who = t.get("agent") or sub[len(f"m-{cid}-"):]
         rid = f"{mid}:{who}"
@@ -159,7 +163,7 @@ async def send(pf, body, account=None):
         also = "（本题也交给了" + "、".join(others) + "，各自独立回答。）" if others else ""
         before = "" if append or seed else mentions.shared(cid, chats[sub].get("seen_upto", 0), sub, rows=history)
         prompt = (before + also + "【独立回答】链接、视频或附件无法读取时，说明实际读到了什么。"
-                  "不要查看其他对话或让别人代答，不改原文件。\n\n" + seed + text + _files_note(files))
+                  "不要查看其他对话或让别人代答，不改原文件。" + limits + "\n\n" + seed + text + _files_note(files))
         mentions.running.add(rid)
         mentions.where[rid] = (cid, who, sub)
         rec = {"type": "mention", "multi": True, "target": t, "id": rid, "msg": mid,

@@ -519,14 +519,55 @@ class Mentions:
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(extra, type="mention", id=rid, state="queued")))
             t = asyncio.create_task(self._run(cid, rid, sub, None, None, "", extra=extra, task=task))
         elif m.get("remote_project") and m.get("mention_machine"):
-            token = self.pf.peer_watch(sub, task)
-            t = asyncio.create_task(self._tell_far("/api/peer/awake", m["mention_machine"],
-                                                   {"chat": cid, "sub": sub, "agent": aid, "token": token}))
+            self._far_turn(sub, task)
+            return task
         else:
             return None
         self.pf.background.add(t)
         t.add_done_callback(self.pf.background.discard)
         return task
+
+    def _far_turn(self, sub, task):
+        """群在别的电脑上的群成员这边有一轮不是群里 @ 来的（自己开的、派出去的任务做完来汇报，#873、#875）：
+        记个编号，告诉群那台，由那台在群里记一条它的回答、来取进度和结果。"""
+        m = self.pf.chats().get(sub) or {}
+        token = self.pf.peer_watch(sub, task)
+        t = asyncio.create_task(self._tell_far("/api/peer/awake", m["mention_machine"],
+                                               {"chat": m["mention_of"], "sub": sub, "agent": m.get("agent"), "token": token}))
+        self.pf.background.add(t)
+        t.add_done_callback(self.pf.background.discard)
+
+    def report_far(self, sub, prompt):
+        """群在别的电脑上的群成员派出去的任务做完了（#875）：交回它在群里的会话跑一轮汇报，这一轮照 _far_turn 交给群那台。"""
+        from .session import Task
+        m = self.pf.chats().get(sub) or {}
+        if not m.get("mention_of") or not m.get("mention_machine"):
+            return
+        task = Task(prompt)
+        task.group = m["mention_of"]
+        task.depth = 1
+        self.pf._bridge(sub).chat(sub, "p2p").submit(task)
+        self._far_turn(sub, task)
+
+    WORK_STATES = ("working", "done", "error", "stopped", "lost")
+
+    def work_far(self, cid, sub, aid, card, mid):
+        """别的电脑上的群成员开了任务、任务状态变了（#875）：群里放（更新）那张任务卡片，点了去那台电脑打开任务对话。"""
+        from . import groups
+        from .platform import Problem
+        m = self.pf.chats().get(cid)
+        if not m or aid not in groups.members(m):
+            raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
+        card = card if isinstance(card, dict) else {}
+        wid, chat, state = str(card.get("id") or ""), str(card.get("chat") or ""), card.get("state")
+        if not re.fullmatch(r"k-[0-9a-f]{10}", wid) or not re.fullmatch(r"w-[\w-]+", chat) or state not in self.WORK_STATES:
+            raise Problem("任务卡片不对。")
+        rec = {"type": "work", "id": wid, "chat": chat, "agent": aid, "title": str(card.get("title") or "新任务")[:60],
+               "state": state, "machine": mid, "sub": sub}
+        if state != "working":
+            rec["done_at"] = time.time()
+        self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, rec))
+        return {}
 
     async def _tell_far(self, path, mid, payload):
         """告诉群所在的电脑这边群成员的事（#873）。那台离线或是旧版本：照旧只记在这边的子会话里。"""

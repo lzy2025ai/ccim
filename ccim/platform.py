@@ -456,6 +456,7 @@ class WebChannel(Channel):
             if group:                         # 群成员这一轮之外的通知（#869）：用户在群里叫它做的事，结果也在群里说
                 self._emit(group, self.logs.append(group, dict(rec, sub=chat_id)))
                 return
+            self._note_far(chat_id, rec["text"])
         shown = self.shown_in(chat_id)
         if shown != chat_id:                  # 定时任务另开会话跑的（#632）：记在原对话里，标上是哪个会话答的
             rec.update(run_chat=chat_id, sched_name=(self.platform.chats().get(chat_id) or {}).get("title") or "")
@@ -581,7 +582,26 @@ class WebChannel(Channel):
         c = pf.mentions._chat(chat_id)
         if c and c.current:
             return None
-        return None if board_mod.board_kind(self.logs, chat_id, m) == "direct" else of
+        return of                             # 子会话只属于群聊（#873），不再有用户直接聊的轮次
+
+    def _note_far(self, chat_id, text):
+        """群在别的电脑上的群成员，这一轮之外的通知（#873）：也交给群所在的电脑记到群里；这边照旧记一份。"""
+        pf = getattr(self, "platform", None)
+        if not pf:
+            return
+        m = pf.chats().get(chat_id) or {}
+        of, mid = m.get("mention_of"), m.get("mention_machine")
+        if not of or of in pf.chats() or not mid or not m.get("remote_project") or m.get("side_at"):
+            return
+        c = pf.mentions._chat(chat_id)
+        if c and c.current:
+            return
+        pf.bg(pf.mentions._tell_far("/api/peer/note", mid, {"chat": of, "sub": chat_id, "agent": m.get("agent"), "text": text}))
+
+    def awake_turn(self, chat_id):
+        """会话自己开了一轮（后台任务做完的通知，#873）：群成员的子会话交给群聊登记成一轮，返回这一轮的 Task；别的返回 None。"""
+        pf = getattr(self, "platform", None)
+        return pf.mentions.awake(chat_id) if pf else None
 
     def group_turn(self, chat_id):
         """群成员的子对话正在做群里 @ 它的那一轮（#409）：返回群聊编号（在这台电脑上的话），不然 None。
@@ -1042,6 +1062,7 @@ class Platform:
             log.exception("项目复制成群聊出错")
         try:
             self._split_old_subs()
+            self._split_direct_subs()
         except Exception:
             log.exception("子对话另开成独立对话出错")
         try:
@@ -1721,7 +1742,7 @@ class Platform:
         if not m.get("mention_of"):
             return cid
         if m.get("busy") and not force:
-            raise Problem("它正在回答群里的问题，等它答完再接着聊。")
+            raise Problem("它正在回答群里的问题，等它答完再私聊。")
         if not agents.get(m.get("agent")):
             raise Problem("这个对话的 Agent 已经删掉了。")
         sid = m.get(registry.sid_key(self._effective(m)["base"]))
@@ -1734,6 +1755,10 @@ class Platform:
         if m.get("title") and m["title"] != (chats.get(of) or {}).get("title"):   # 子对话的标题默认就是群聊的
             rec["title"] = m["title"]
         rec["split_from"] = of
+        if of not in chats:                   # 群在别的电脑上（#873）：记下群名和在哪台，「从 xx 单独聊出来」能显示、能跳
+            rec["split_title"] = m.get("title") or "群聊"
+            if m.get("mention_machine"):
+                rec["split_machine"] = m["mention_machine"]
         for k in ("cwd", "kbs", "members", "note", "note_at", "note_seen", "mention_seen"):
             if m.get(k):
                 rec[k] = m[k]
@@ -1764,6 +1789,22 @@ class Platform:
             logs._rewrite(cid, [r for r in rows if r.get("type") != "mention"])
         log.info("子对话 %s 另开成独立对话 %s", cid, new)
         return new
+
+    def _split_direct_subs(self):
+        """#409 起用户能在群成员的子会话里直接聊；#873 改成私聊就分叉出独立对话。升级前直接聊过的，各分叉出一个（只做一次），
+        内容带过去，子会话留给群聊。"""
+        st = registry.read_state(self.home)
+        if st.get("subs_split_873"):
+            return
+        for cid, m in list(self.chats().items()):
+            if not m.get("mention_of") or m.get("side_at") or not agents.get(m.get("agent")):
+                continue
+            if board_mod.summary(self.channel.logs, cid).get("ever_direct"):
+                try:
+                    self.split_sub(cid, force=True)
+                except Exception:
+                    log.exception("子会话 %s 分叉成私聊出错", cid)
+        registry.write_state(self.home, subs_split_873=True)
 
     def _split_old_subs(self):
         """升级前用户在子对话里说过话、拉过人的，另开成独立对话（只做一次）。"""
@@ -2805,7 +2846,8 @@ class Platform:
                 "dir": m.get("cwd") or (a.get("dir") if a else t.get("dir")), "busy": bool(m.get("busy")),
                 **({"member_hidden": True} if m.get("mention_of") and not _listed_member(self, cid, m, summ) else {}),
                 "mention_of": m.get("mention_of"), "side_of": m.get("side_of"), "side_at": bool(m.get("side_at")), "group": self._group_of(m),
-                "split_from": {"id": m["split_from"], "title": (self.chats().get(m["split_from"]) or {}).get("title") or "群聊"}
+                "split_from": {"id": m["split_from"], "title": (self.chats().get(m["split_from"]) or {}).get("title")
+                               or m.get("split_title") or "群聊", **({"machine": m["split_machine"]} if m.get("split_machine") else {})}
                 if m.get("split_from") else None,
                 "dispatched_from": {"id": m["dispatched_from"], "title": (self.chats().get(m["dispatched_from"]) or {}).get("title") or "另一个对话"}
                 if m.get("dispatched_from") else None,
@@ -3836,6 +3878,12 @@ class Platform:
         if kind == "mention":
             task.group = of
         chat.submit(task)
+        return {"token": self.peer_watch(cid, task, start)}
+
+    def peer_watch(self, cid, task, start=None):
+        """这台电脑上为别的电脑做的一轮（task）：记个编号，那边隔一会儿来问进度和结果（peer_result）。
+        群成员自己开的一轮（#873）也走这里，由群所在的电脑来取。返回编号。"""
+        start = time.time() if start is None else start
         token = uuid.uuid4().hex
         self.peer_results[token] = None       # 活可能做很久：先回个编号，那边隔一会儿来问结果
         self.peer_runs[token] = (cid, start)
@@ -3854,7 +3902,7 @@ class Platform:
         t = asyncio.ensure_future(wait())
         self.background.add(t)
         t.add_done_callback(self.background.discard)
-        return {"token": token}
+        return token
 
     def _far_note(self, mid):
         """群聊在别的电脑上（#593）：告诉被 @ 的成员群在哪台、它在哪台，群里说到的文件多半不在它这台上。"""
@@ -4456,6 +4504,10 @@ def _handler(pf):
                 "/api/peer/ask": lambda: owner_peer(self.headers, lambda: pf.run(pf.peer_ask(
                     b("chat"), b("by"), b("to") or [], b("text"), int(b("depth") or 0)))),
                 "/api/peer/ask_result": lambda: owner_peer(self.headers, lambda: pf.call(pf.peer_ask_result, str(b("rid") or ""))),
+                "/api/peer/awake": lambda: owner_peer(self.headers, lambda: pf.run(pf.mentions.awake_far(
+                    str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("machine") or ""), str(b("token") or "")))),
+                "/api/peer/note": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.note_far,
+                    str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("text") or ""), str(b("machine") or ""))),
                 "/api/agent/pin": lambda: (agents.update(b("id"), pinned=bool(b("on"))), {})[1],
                 "/api/chat/multi": lambda: pf.run(multichat.send(pf, body, acct)),
                 "/api/chat/mention": lambda: mention(pf, b("id"), b("text") or "", b("to") or [], b("files") or [], acct,
@@ -4782,6 +4834,9 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     if t:
         return t
     at = [a for a in at if isinstance(a, str)][:20]
+    m = pf.meta(cid)
+    if m.get("mention_of") and not m.get("side_at"):   # 群成员的会话只属于群聊（#873）：私聊它就分叉出独立对话，网页跳过去
+        cid = pf.call(pf.split_sub, cid)
     pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at))
     return {"ok": True, "chat": cid}
 
@@ -4946,14 +5001,12 @@ def agent_view(pf, aid, detail=False, activity=None, *, settings=None):
 
 
 def _listed_member(pf, cid, m, summ=None):
-    if summ is None:
-        summ = board_mod.summary(pf.channel.logs, cid)
-    return m.get("side_at") or summ.get("ever_direct")
+    return bool(m.get("side_at"))             # 群成员的子会话不再列（#873）：私聊是分叉出来的独立对话
 
 
 def _agent_chats(pf, aid):
-    """Agent 页左边列表里它的网页对话。它当群主的群聊就是它自己的对话；只是成员的（含别的电脑上的群、侧边对话里被 @ 的）
-    单聊过才列它在里面的子对话，标题用群名（自己改过名的用自己的），带 member。"""
+    """Agent 页左边列表里它的网页对话。它当群主的群聊就是它自己的对话；只是成员的不列它在群里的子会话（#873，
+    私聊是分叉出来的独立对话），侧边对话里被 @ 的照旧列，标题用群名（自己改过名的用自己的），带 member。"""
     rows, chats = [], pf.chats()
     for cid, c in chats.items():
         if c.get("agent") != aid:

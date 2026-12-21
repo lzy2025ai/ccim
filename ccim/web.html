@@ -6789,7 +6789,7 @@ function forkFrom(c){
 }
 function splitFrom(c){
   const p = c.split_from;
-  return p ? `<a class="fork-from" href="#/chats/${encodeURIComponent(p.id)}">从「${esc(p.title)}」单独聊出来</a>` : "";
+  return p ? `<a class="fork-from" href="#/chats/${encodeURIComponent(p.id)}"${p.machine ? ` onclick="ctxMachine=${q(p.machine)}"` : ""}>从「${esc(p.title)}」单独聊出来</a>` : "";
 }
 async function toSplit(r, src){          // 在群成员的子对话里开口：另开成独立对话（#150），跳过去
   if (!r || !r.chat || r.chat === src.id) return false;

@@ -55,11 +55,12 @@ class GroupNoteTests(unittest.TestCase):
         self.assertEqual([(r["text"], r["sub"]) for r in group], [("已上线", self.sub)])
         self.assertEqual(sub, [])
 
-    def test_direct_chat_stays_in_sub(self):
+    def test_old_direct_chat_also_goes_to_group(self):
+        # 升级前在子会话里直接聊过（#409）：子会话现在只属于群聊（#873），通知照样进群
         self.pf.channel.logs.append(self.sub, {"type": "user", "id": "u1", "text": "上线", "at": time.time()})
         group, sub = self.note("已上线")
-        self.assertEqual(group, [])
-        self.assertEqual([r["text"] for r in sub], ["已上线"])
+        self.assertEqual([r["text"] for r in group], ["已上线"])
+        self.assertEqual(sub, [])
 
     def test_busy_turn_stays_in_sub(self):
         self.pf.channel.logs.append(self.sub, {"type": "user", "id": "u1", "text": "上线", "from_chat": self.group, "at": time.time()})

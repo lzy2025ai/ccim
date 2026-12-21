@@ -5774,7 +5774,8 @@ function onEvent(ev){
         const was = detail.busy;
         detail.busy = ev.state === "working";
         if (was && detail.busy) drawLiveSoon(); else drawThread();   // 干活中每 0.3 秒一条：只换正在写的那块（#493）
-        drawComposerState(); wsProgress(ev);
+        if (was !== detail.busy) drawComposerState();   // 输入框那一栏只随「在不在干活」变：每条进度都重画会动到正在打字的输入框
+        wsProgress(ev);
         if (ended && (detail.perm || detail.turn_free)) permSoon();   // 这一轮做完可能切回了自动
         if (ended && EMBED_APP) appTurnDone();
       } else if (ev.type === "ctx"){
@@ -6665,23 +6666,46 @@ function drawThread(){
   const {order, liveAt} = threadOrder(detail.log, from);
   const parts = order.map(i => { const r = detail.log[i]; return ewUpTo(r.at || 0) + `<i class="anc" id="rec-${i}"></i>` + (r.type === "mention" ? "" : chapPill(r, i)) + recHtml(r, i); });
   if (liveAt < parts.length) parts.splice(liveAt, 0, liveHtml());
-  t.innerHTML = more + (earlier ? earlier + `<div class="note" style="text-align:center;margin:6px auto 22px">以上是${esc(detail.origin_source || "原来")}里的对话，以下是在网页里接着聊的</div>` : "")
-    + parts.join("") + ewUpTo(Infinity) + (liveAt < parts.length ? "" : liveHtml()) + bgHtml();
+  patchThread(t, [more, earlier ? earlier + `<div class="note" style="text-align:center;margin:6px auto 22px">以上是${esc(detail.origin_source || "原来")}里的对话，以下是在网页里接着聊的</div>` : "",
+    ...parts, ewUpTo(Infinity), liveAt < parts.length ? "" : liveHtml(), bgHtml()]);
   for (const [sid, v, focus] of typed){
     const f = t.querySelector(`form[data-sid="${CSS.escape(sid)}"]`); if (!f) continue;
     f.pw.value = v; if (focus) f.pw.focus();
   }
   for (const v of t.querySelectorAll("video[data-k]")){
-    const old = vids.get(v.dataset.k); if (old){ v.replaceWith(old); vids.delete(v.dataset.k); }
+    const old = vids.get(v.dataset.k); if (old){ if (old !== v) v.replaceWith(old); vids.delete(v.dataset.k); }
   }
   if (imgs.size) for (const im of t.querySelectorAll("img")){
     const old = (imgs.get(im.getAttribute("src")) || []).shift();
-    if (old && old.outerHTML === im.outerHTML) im.replaceWith(old);
+    if (old && old !== im && old.outerHTML === im.outerHTML) im.replaceWith(old);
   }
   if (EMBED && !detail.log.length && !detail.progress && !(detail.earlier || []).length) t.innerHTML = EMBED_TODO ? "" : EMBED_APP ? appEmpty() : EMBED_SIDE ? sideEmpty() : EMBED_DESK ? deskEmpty() : pocketEmpty();
   if (near) t.scrollTop = t.scrollHeight;
   if (EMBED_IN) pkScrolled(t);
   drawToc();
+}
+// 消息区按块重画（#884）：和上次一模一样的块留着原来的元素，只换变了的。干活时每零点几秒一条推送，以前整块重建，
+// 鼠标下面的元素被换掉、页面跟着重排，在旁边输入框里打字时光标、鼠标一闪一闪的
+function patchThread(t, blocks){
+  const prev = new Map();                 // 上次的块（元素都还在消息区里的才算）：内容 → 先后几份
+  for (const b of t._blocks || []) if (b.nodes.every(n => n.parentNode === t)) {
+    if (!prev.has(b.h)) prev.set(b.h, []);
+    prev.get(b.h).push(b);
+  }
+  const next = blocks.filter(Boolean).map(h => {
+    const same = prev.get(h);
+    if (same && same.length) return same.shift();
+    const tpl = document.createElement("template"); tpl.innerHTML = h;
+    return {h, nodes: [...tpl.content.childNodes]};
+  });
+  const keep = new Set(next.flatMap(b => b.nodes));
+  for (const n of [...t.childNodes]) if (!keep.has(n)) n.remove();
+  let at = t.firstChild;
+  for (const n of keep) {
+    if (n === at) at = at.nextSibling;
+    else t.insertBefore(n, at);
+  }
+  t._blocks = next;
 }
 const SHOW_RECENT = 60;
 // 干活中的进度只换 #live 那一块，一帧最多一次；找不到它（比如被 @ 的回答排在后面）就整个重画
@@ -15389,7 +15413,7 @@ function sideWin(){   // 嵌着的对话页（启动完了才算）
 function sideForward(ev){ if (SIDE) try { sideWin()?.pkEvent(structuredClone(ev)); } catch {} }
 function sideTabEvent(ev){   // 标签上的标题、在干活的圈
   const t = SIDE && (SIDE.tabs || []).find(x => x.id === ev.chat); if (!t) return false;
-  if (ev.type === "progress") t.busy = ev.state === "working";
+  if (ev.type === "progress") { const busy = ev.state === "working"; if (t.busy === busy) return true; t.busy = busy; }   // 进度每零点几秒一条：圈只在开始、结束时重画
   else if (ev.type === "user" && !t.title && ev.text) t.title = ev.text.replace(/^(?:>[^\n]*(?:\n|$))*/, "").trim().split(/\s+/).join(" ").slice(0, 30);
   else return true;
   drawSideHead();

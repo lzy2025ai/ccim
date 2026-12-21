@@ -21,6 +21,7 @@
   --lu:#3F7A5E; --zhe:#9A5B34; --huang:#D9A400; --zhu:#D9452F; --dai:#4A4F6B;
   --ok:#2E8A57; --warn:#B8902A; --bad:#C8402C; --stuck:#D9822B; --stuck-ink:#A4560F; --stuck-soft:#FBEBDB;
   --track:#E7E3DB; --yellow:#FFD234; --dot:#D3CEC4; --link:#2F5A93;
+  --pop-hover:#F4F2EE;   /* 弹出菜单里停住、选中的那行 */
   --sans:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   --song:var(--sans);
   --num:"Helvetica Neue",Helvetica,Arial,var(--sans);
@@ -1212,7 +1213,6 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 
 .pop{position:fixed;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(29,34,43,.14);padding:6px;min-width:200px;overflow-y:auto;overscroll-behavior:contain}
 .pop button{display:flex;width:100%;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;text-align:left}
-.pop button.ico svg{width:15px;height:15px;flex:none;color:var(--ink-2)}
 .pop a{display:flex;width:100%;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;color:inherit;text-decoration:none}
 .pop a:hover{background:var(--sunk)} .pop a > svg{width:13px;height:13px;margin-left:auto;color:var(--faint);flex:none}
 .pop.slash button.on{background:var(--sunk)}
@@ -1319,7 +1319,6 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .temp-dialog .temp-warn{margin:10px 0 0;color:var(--bad);font-size:13px}
 html.ws-dark .temp-base .seg{background:var(--paper)}
 html.ws-dark .temp-base .seg button.on{background:var(--line-strong);color:var(--ink)}
-html.ws-dark:has(.temp-dialog) .pop button:is(:hover,[aria-selected="true"]){background:var(--sunk)}
 html.ws-dark:has(.temp-dialog) .pop button .ck{background:var(--line-strong)}
 @media(min-width:761px){
   .dialog.temp-dialog{width:min(688px,94vw)}
@@ -2776,6 +2775,7 @@ html.ws-dark,html.pk-dark{   /* pk-dark：嵌在助理面板里的对话页跟�
   --paper:#16191E; --panel:#1C2026; --sunk:#272C34; --line:#2C3139; --line-strong:#3A4049;
   --ink:#E4E7EB; --ink-2:#C3C8CF; --muted:#9097A0; --faint:#6A717A;
   --qing:#5A87BB; --qing-soft:#24364A; --zhe:#E0A375; --huang:#E2BE5C; --bad:#F0806E;
+  --pop-hover:var(--sunk);
   color:var(--ink);color-scheme:dark;background:var(--paper)}
 html.ws-dark body{background:var(--paper);color:var(--ink)}
 html.ws-dark .ws-tree{background:#181B20}
@@ -2937,22 +2937,30 @@ a.btn{color:var(--ink)} a.btn.primary{color:#fff}
 .pick{border-radius:14px;border:1.5px solid var(--line)}
 .pick.on{border-color:var(--ink);box-shadow:none}
 /* 菜单、弹窗、轻提示、提示条 */
-.pop{border-radius:16px;border-color:var(--line);box-shadow:0 18px 44px -14px rgba(60,50,30,.32),0 2px 6px rgba(60,50,30,.06);padding:6px}
-.pop button,.pop a{border-radius:10px}
-.pop button:hover,.pop a:hover,.pop.slash button.on{background:#F4F2EE}
-html.ws-dark .pop.slash button:is(.on,:hover){background:var(--sunk)}
-html.ws-dark .pop.at-menu button:is(:hover,:has(>.ck)){background:var(--sunk)}
+/* 弹出菜单（#886）：紧凑的外框，每行 34 高；操作项前面一列图标（.mic），比文字浅一档，停住时跟着变深 */
+.pop{border-radius:12px;border-color:var(--line);box-shadow:0 12px 32px -10px rgba(60,50,30,.24),0 1px 3px rgba(60,50,30,.07);padding:5px;min-width:176px}
+.pop button,.pop a{border-radius:8px}
+.pop button:hover,.pop a:hover,.pop.slash button.on{background:var(--pop-hover)}
+html.ws-dark .pop{box-shadow:0 12px 32px -10px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.3)}
 html.ws-dark .pop.at-menu button .ck{background-color:var(--line-strong)}
+html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231C2026' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}
 /* 下拉菜单的选项（#612）：字号、字重和全站一致，选项名 14 粗、说明 12.5 灰；当前项浅灰底 + 黑色圆底勾 */
-.pop button,.pop a{padding:9px 12px;font-size:14px;color:var(--ink);gap:10px;font-weight:650}   /* 只有一行字的菜单项和带说明的标题同一字重（#656，#665 的加粗也并到这里） */
+.pop button,.pop a{padding:6px 10px;min-height:34px;font-size:14px;color:var(--ink);gap:10px;font-weight:650}
+.pop button:has(.desc),.pop a:has(.desc){padding-block:8px}
+.pop .mic{display:grid;place-items:center;width:18px;height:18px;flex:none;color:var(--muted)}
+.pop .mic svg{width:17px;height:17px;stroke-width:2}
+.pop button:hover .mic,.pop a:hover .mic{color:var(--ink-2)}
+.pop button.danger .mic{color:inherit}
+.pop .ml{flex:1;min-width:0}
+@media (max-width:760px){.pop button,.pop a{min-height:44px}}   /* 手机上是贴底的面板，手指点 */   /* 只有一行字的菜单项和带说明的标题同一字重（#656，#665 的加粗也并到这里） */
 .pop.slash .src{font-weight:500}
 .pop button>span>div:first-child,.pop a>span>div:first-child{font-weight:650;line-height:1.35}
 .pop .desc{font-size:12.5px;color:var(--muted);margin-top:2px;font-weight:500}
 .pop .sec{font-size:12px;font-weight:800;color:var(--muted);padding:10px 12px 4px}
-.pop button[aria-selected="true"],.pop button:has(>.ck){background:#F4F2EE}
+.pop button[aria-selected="true"],.pop button:has(>.ck){background:var(--pop-hover)}
 .pop button .ck{width:18px;height:18px;border-radius:50%;background:var(--ink);color:transparent;font-size:0;flex:none;
   background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}
-.pop hr{margin:6px 8px}
+.pop hr{margin:4px 6px}
 .pop button .ck,.pop.slash mark{color:var(--ink)}
 .scrim{background:rgba(27,27,27,.32)}
 .dialog{border-radius:24px;box-shadow:0 30px 80px -20px rgba(27,27,27,.45)}
@@ -4701,7 +4709,26 @@ const ICON = {
   newdir:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M12 10v6M9 13h6"/></svg>',
   upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>',
   edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  // 弹出菜单用的（#886）
+  rename:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7V5h11v2M10.5 5v14M8 19h5M17 9v10M15 9h4M15 19h4"/></svg>',
+  dnArrow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></svg>',
+  eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  at:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M15.5 8.5v5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.5 6.9"/></svg>',
+  reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></svg>',
+  phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></svg>',
+  done:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  move:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/><path d="M10 14h6M13.5 11.5 16 14l-2.5 2.5"/></svg>',
+  sitemap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="5" rx="1"/><rect x="3.5" y="15.5" width="6" height="5" rx="1"/><rect x="14.5" y="15.5" width="6" height="5" rx="1"/><path d="M12 8.5v3.5M6.5 15.5V12h11v3.5"/></svg>',
 };
+// 弹出菜单的操作项（#886）：[图标, 文字, 点了执行的 js, "danger"]，空项跳过；危险操作挪到最后，前面加一条分隔线。
+// 图标是 ICON 的名字或整段 svg；js 原样放进 onclick，调用方自己转义。
+function menuHtml(items){
+  const row = ([ic, label, js, cls]) => `<button class="${cls || ""}" onclick="closePop();${js}"><span class="mic">${ICON[ic] || ic || ""}</span><span class="ml">${label}</span></button>`;
+  const xs = items.filter(Boolean), safe = xs.filter(x => x[3] !== "danger"), bad = xs.filter(x => x[3] === "danger");
+  return safe.map(row).join("") + (safe.length && bad.length ? "<hr>" : "") + bad.map(row).join("");
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const q = v => esc(JSON.stringify(String(v ?? "")));   // 放进 onclick="f(…)" 里的字符串：先成 JSON 字面量（带引号）再转义
@@ -5625,12 +5652,11 @@ let fileMoreAt = null;                // 点开「⋯」的那张卡片，菜单
 function fileMore(e, path){
   fileMoreAt = e.currentTarget.previousElementSibling;
   const chat = detail && detail.id, mid = ctxMachine, P = JSON.stringify(path), C = JSON.stringify(chat), M = JSON.stringify(mid || "");
-  const b = (js, label) => `<button onclick="closePop();${esc(js)}">${label}</button>`;
-  pop(e, [
-    b("fileMoreAt && fileMoreAt.click()", "下载"),
-    canReveal(mid) ? b(`fileReveal(${C},${M},${P})`, "在访达中显示") : "",
-    canPreview(path) ? b(`openDoc(${P})`, "预览") : "",
-  ].join(""));
+  pop(e, menuHtml([
+    ["dl", "下载", esc("fileMoreAt && fileMoreAt.click()")],
+    canReveal(mid) && ["folder", "在访达中显示", esc(`fileReveal(${C},${M},${P})`)],
+    canPreview(path) && ["eye", "预览", esc(`openDoc(${P})`)],
+  ]));
 }
 async function fileReveal(chat, mid, path){
   await act(() => api("/api/doc/reveal", {chat, path}, mid || null));
@@ -6795,7 +6821,7 @@ function tocSpy(){
 }
 function tocBtn(e){
   if (tocWide()) { showToc = !showToc; try { localStorage.setItem("ccim.toc", showToc ? "1" : "0"); } catch {} drawToc(); return; }
-  pop(e, `<div class="sec">章节</div>` + chapters().map(([i, n]) => `<button onclick="jumpChapter(${i})">${ICON.flag}<span>${esc(n)}</span></button>`).join(""), true);
+  pop(e, `<div class="sec">章节</div>` + chapters().map(([i, n]) => `<button onclick="jumpChapter(${i})"><span class="mic">${ICON.flag}</span><span class="ml">${esc(n)}</span></button>`).join(""), true);
 }
 addEventListener("resize", () => drawToc());
 // 终端、桌面端的对话：在网页里接着聊的内容接进原对话（#94）
@@ -7473,24 +7499,25 @@ function itemMenu(e, id, below){
     ? {stopPropagation(){}, currentTarget: {getBoundingClientRect: () => ({left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0})}}
     : e;
   const pinned = listRows().filter(x => x.pin != null).sort((x, y) => x.pin - y.pin), i = pinned.findIndex(x => x.id === id);
-  const b = (js, label, cls = "") => `<button class="${cls}" onclick="closePop();${js}">${label}</button>`;
   const ref = detail && detail.agent && !detail.readonly && c.agent === detail.agent && id !== detail.id && current.view === "agents";
   const ag = c.agent && agentOf(c.agent);
   const mem = current.view === "agents" && c.member;   // Agent 列表里它只是成员的群：删、转走都轮不到从这里做（#359）
   const away = current.view === "agents" && ag && !ag.shared && !mem && !String(id).startsWith("x:");   // 网页里和 Agent 的对话：能转到微信、飞书接着聊（#212）
   const wsOk = wsEnabled() && !c.readonly && !c.mention_of && !c.side_of && !String(id).startsWith("x:");
-  pop(at, [
-    wsOk ? b(`wsFromMenu(${q(id)})`, WS && WS.chat === id && WS.on && !narrow() ? "回到对话" : "打开工作区") : "",
-    ref ? b(`addRef(${q(id)})`, "引用到输入框") : "",
-    b(`renameChat(${q(id)})`, "重命名"),
-    away ? b(`handoffChat(${q(id)},'weixin')`, "到微信接着聊") + b(`handoffChat(${q(id)},'feishu')`, "到飞书接着聊") : "",
-    c.pin != null ? b(`markChat(${q(id)},{pin:null})`, "取消置顶") : b(`markChat(${q(id)},{pin:true,archived:null})`, "置顶"),
-    i > 0 ? b(`moveChat(${q(id)},-1)`, "上移") : "",
-    i >= 0 && i < pinned.length - 1 ? b(`moveChat(${q(id)},1)`, "下移") : "",
-    SP.d ? b(`chatTodo(${q(id)},${!SP.chats.has(id)})`, SP.chats.has(id) ? "完成待办" : "加到待办") : "",
-    c.archived ? b(`markChat(${q(id)},{archived:null})`, "取消已完成") : b(`markChat(${q(id)},{archived:true,pin:null})`, "标为已完成"),
-    mem ? "" : b(`deleteChat(${q(id)})`, "删除", "danger"),
-  ].join(""), below);
+  const back = WS && WS.chat === id && WS.on && !narrow();
+  pop(at, menuHtml([
+    wsOk && [back ? "chat" : "panel", back ? "回到对话" : "打开工作区", `wsFromMenu(${q(id)})`],
+    ref && ["quote", "引用到输入框", `addRef(${q(id)})`],
+    ["rename", "重命名", `renameChat(${q(id)})`],
+    away && ["phone", "到微信接着聊", `handoffChat(${q(id)},'weixin')`],
+    away && ["phone", "到飞书接着聊", `handoffChat(${q(id)},'feishu')`],
+    c.pin != null ? ["pin", "取消置顶", `markChat(${q(id)},{pin:null})`] : ["pin", "置顶", `markChat(${q(id)},{pin:true,archived:null})`],
+    i > 0 && ["up", "上移", `moveChat(${q(id)},-1)`],
+    i >= 0 && i < pinned.length - 1 && ["dnArrow", "下移", `moveChat(${q(id)},1)`],
+    SP.d && [SP_IC.todo, SP.chats.has(id) ? "完成待办" : "加到待办", `chatTodo(${q(id)},${!SP.chats.has(id)})`],
+    c.archived ? ["undo", "取消已完成", `markChat(${q(id)},{archived:null})`] : ["done", "标为已完成", `markChat(${q(id)},{archived:true,pin:null})`],
+    !mem && ["trash", "删除", `deleteChat(${q(id)})`, "danger"],
+  ]), below);
 }
 async function handoffChat(id, kind){
   const c = rowOf(id);
@@ -8618,7 +8645,7 @@ const isAudio = name => /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(name || "
 function embedAdd(e){   // 右下角助理里（#294）：文件和知识库收在一个 + 里
   const kb = !detail.readonly && detail.base === "claude" && kbEnabled();
   if (!kb) return pickFiles(e);
-  const pp = pop(e, `<button data-k="file">${ICON.clip}图片或文件</button><button data-k="kb">${ICON.kb}知识库</button>`);
+  const pp = pop(e, `<button data-k="file"><span class="mic">${ICON.clip}</span>图片或文件</button><button data-k="kb"><span class="mic">${ICON.kb}</span>知识库</button>`);
   const at = {currentTarget: e.currentTarget, stopPropagation(){}};
   pp.querySelector('[data-k="file"]').onclick = () => { closePop(); pickFiles(at); };
   pp.querySelector('[data-k="kb"]').onclick = () => { closePop(); pickKbs(at); };
@@ -8626,7 +8653,7 @@ function embedAdd(e){   // 右下角助理里（#294）：文件和知识库收�
 function pickFiles(e){
   const inp = $("#fileinput");
   if (!/Android/i.test(navigator.userAgent)) { inp.removeAttribute("accept"); return inp.click(); }
-  const pp = pop(e, `<button data-k="media">${ICON.photo}照片和视频</button><button data-k="file">${ICON.file}文件</button>`);
+  const pp = pop(e, `<button data-k="media"><span class="mic">${ICON.photo}</span>照片和视频</button><button data-k="file"><span class="mic">${ICON.file}</span>文件</button>`);
   pp.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
     if (b.dataset.k === "media") inp.accept = "image/*,video/*"; else inp.removeAttribute("accept");
     closePop(); inp.click();
@@ -9531,9 +9558,11 @@ let boardReply = null;               // 面板里正在回复的 {id, text}；�
 function boardMenu(e, id){           // 右上角的三点：快捷回复、打开、标为已完成（#273、#390）
   e.preventDefault(); e.stopPropagation();
   const c = withOpen().find(x => x.id === id);
-  pop(e, `<button class="ico" onclick="closePop();openBoardReply(${q(id)})">快捷回复</button>`
-    + (c ? `<button onclick="closePop();location.hash=${q(boardHref(c))}">打开</button>` : "")
-    + `<button onclick="closePop();finishOpen([${q(id)}])">标为已完成</button>`);
+  pop(e, menuHtml([
+    ["reply", "快捷回复", `openBoardReply(${q(id)})`],
+    c && ["chat", "打开", `location.hash=${q(boardHref(c))}`],
+    ["done", "标为已完成", `finishOpen([${q(id)}])`],
+  ]));
 }
 function pickOpen(id){ if (!BSEL) return; BSEL.has(id) ? BSEL.delete(id) : BSEL.add(id); renderBoard(true); }
 let waitOrder = localStorage.getItem("ccim.waitOrder") === "old" ? "old" : "new";   // 「等你处理」的排法，记在这台浏览器上
@@ -10397,8 +10426,7 @@ async function tqUnlock(el){
   if (!tdRM()) el.animate([{transform: "scale(1)"}, {transform: "scale(1.035)"}, {transform: "scale(1)"}], {duration: 380, easing: "cubic-bezier(.22,.8,.24,1)"});
 }
 function tqMenu(e){
-  pop(e, `<button class="ico" onclick="closePop();tqGo('defer')">${ICON.clock}延后到最后</button>
-    <button class="ico danger" onclick="closePop();tqGo('del')">${ICON.x}不用做了，删除</button>`);
+  pop(e, menuHtml([[ICON.clock.replace(/ style="[^"]*"/, ""), "延后到最后", "tqGo('defer')"], ["trash", "不用做了，删除", "tqGo('del')", "danger"]]));
 }
 async function tqGo(kind){
   const Q = tdQueue(), t = Q[0];
@@ -11165,7 +11193,7 @@ async function saveKb(lib){
   return r;
 }
 function kbMenu(e, lib){
-  pop(e, `<button onclick="closePop();editKb(${q(lib)})">编辑</button><button class="danger" onclick="closePop();deleteKb(${q(lib)})">删除知识库</button>`);
+  pop(e, menuHtml([["edit", "编辑", `editKb(${q(lib)})`], ["trash", "删除知识库", `deleteKb(${q(lib)})`, "danger"]]));
 }
 async function deleteKb(lib){
   const l = kbOpen || {};
@@ -11173,7 +11201,11 @@ async function deleteKb(lib){
   await act(() => kbApi("/api/kb/lib/delete", {id: lib}), "已删除"); kbCache = null; location.hash = "#/kb";
 }
 function entryMenu(e, lib, eid){
-  pop(e, `<button onclick="closePop();editEntry(${q(lib)},${q(eid)})">编辑</button><button onclick="closePop();moveEntry(event,${q(lib)},${q(eid)})">移到别的知识库</button><button class="danger" onclick="closePop();deleteEntry(${q(lib)},${q(eid)})">删除</button>`);
+  pop(e, menuHtml([
+    ["edit", "编辑", `editEntry(${q(lib)},${q(eid)})`],
+    ["move", "移到别的知识库", `moveEntry(event,${q(lib)},${q(eid)})`],
+    ["trash", "删除", `deleteEntry(${q(lib)},${q(eid)})`, "danger"],
+  ]));
 }
 async function editEntry(lib, eid){
   const e = await kbApi(`/api/kb/entry?lib=${encodeURIComponent(lib)}&id=${encodeURIComponent(eid)}`);
@@ -11418,8 +11450,7 @@ function renderOpcSide(){
   $("#opc-rows").innerHTML = opcRows();
 }
 function opcMenu(e){
-  const b = (js, label) => `<button onclick="closePop();${js}">${label}</button>`;
-  pop(e, b(`opcGo('#/opc/org')`, "组织架构") + b("opcSettings()", "公司名字和规章"), true);
+  pop(e, menuHtml([["sitemap", "组织架构", `opcGo('#/opc/org')`], ["gear", "公司名字和规章", "opcSettings()"]]), true);
 }
 function opcAddMenu(e){
   const b = (js, label, desc) => `<button onclick="closePop();${js}"><span><div>${label}</div><div class="desc">${desc}</div></span></button>`;
@@ -11625,13 +11656,12 @@ function agentMenu(e, id){
   const at = e.type === "contextmenu"
     ? {stopPropagation(){}, currentTarget: {getBoundingClientRect: () => ({left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0})}}
     : e;
-  const b = (js, label, cls = "") => `<button class="${cls}" onclick="closePop();${js}">${label}</button>`;
-  pop(at, [
-    b(`agentTab='edit';location.hash=${q("#/agents/" + encodeURIComponent(id) + "/settings")};if(current.sub==='settings')renderAgent(${q(id)})`, "编辑"),
-    b(`renameAgent(${q(id)})`, "重命名"),
-    b(`pinAgent(${q(id)},${!a.pinned})`, a.pinned ? "取消置顶" : "置顶"),
-    b(`deleteAgent(${q(id)},${q(a.name)})`, "删除", "danger"),
-  ].join(""));
+  pop(at, menuHtml([
+    ["edit", "编辑", `agentTab='edit';location.hash=${q("#/agents/" + encodeURIComponent(id) + "/settings")};if(current.sub==='settings')renderAgent(${q(id)})`],
+    ["rename", "重命名", `renameAgent(${q(id)})`],
+    ["pin", a.pinned ? "取消置顶" : "置顶", `pinAgent(${q(id)},${!a.pinned})`],
+    ["trash", "删除", `deleteAgent(${q(id)},${q(a.name)})`, "danger"],
+  ]));
 }
 function renameAgent(id){
   const a = agentOf(id);
@@ -12058,7 +12088,7 @@ const spRow = (src, i) => (src === "earlier" ? detail.earlier : src === "elsewhe
 function msgMore(e, src, i){
   const r = spRow(src, i); if (!r) return;
   const items = [[SP_IC.todo, "转成待办", "放进任务面板的待办", `spTodoMsg(${q(src)},${i})`]];
-  if (!narrow() || EMBED_APP) return pop(e, items.map(([ic, l, , js]) => `<button onclick="closePop();${js}">${ic}${l}</button>`).join(""));   // 应用里嵌的面板窄，但用鼠标：就地弹出
+  if (!narrow() || EMBED_APP) return pop(e, menuHtml(items.map(([ic, l, , js]) => [ic, l, js])));   // 应用里嵌的面板窄，但用鼠标：就地弹出
   e.stopPropagation();
   document.querySelector(".msheet")?.remove();
   const el = document.createElement("div"); el.className = "scrim msheet";
@@ -12702,9 +12732,11 @@ async function svRenameInline(input){
 }
 function svNoteMenu(e){
   const note = SV.note; if (!note) return;
-  pop(e, `${narrow() ? `<a href="${esc(svObsidian(note))}" onclick="closePop()">在 Obsidian 打开</a>` : ""}
-    ${svDaySet(note.path) ? "" : `<button onclick="closePop();$('#nt-name')?.focus()">重命名</button>`}
-    <button class="danger-link" onclick="closePop();svTrash(${q(note.path)},false)">移到废纸篓</button>`);
+  pop(e, (narrow() ? `<a href="${esc(svObsidian(note))}" onclick="closePop()"><span class="mic">${ICON.ext}</span><span class="ml">在 Obsidian 打开</span></a>` : "")
+    + menuHtml([
+      !svDaySet(note.path) && ["rename", "重命名", "$('#nt-name')?.focus()"],
+      ["trash", "移到废纸篓", `svTrash(${q(note.path)},false)`, "danger"],
+    ]));
 }
 function svAsset(note, ref, wiki){
   const key = (wiki ? "wiki:" : "") + ref;
@@ -12801,8 +12833,7 @@ function svOpen(v, path) {
   if (location.hash === hash) drawSpNotes(); else location.hash = hash;
 }
 function svMenu(e, path, directory) {
-  pop(e, `<button onclick="closePop();svNameDialog(${directory},${q(path)})">重命名</button>
-    <button class="danger-link" onclick="closePop();svTrash(${q(path)},${directory})">删除</button>`);
+  pop(e, menuHtml([["rename", "重命名", `svNameDialog(${directory},${q(path)})`], ["trash", "删除", `svTrash(${q(path)},${directory})`, "danger"]]));
 }
 async function svFlushPath(v, path) {
   const notes = [...SV.notes.values()].filter(n => n.vault === v && (n.path === path || n.path.startsWith(path + "/")));
@@ -15266,7 +15297,7 @@ const sideOk = c => !EMBED_APP && !!c && !c.company && !c.staff && !notCreator()
 function headMenu(e){
   sideWarm();
   const on = SIDE && detail && SIDE.of === detail.id;
-  pop(e, `<button onclick="closePop();${on ? "closeSide()" : "openSide()"}">${ICON.side}${on ? "关掉侧边对话" : "侧边对话"}</button>`, true);
+  pop(e, menuHtml([["side", on ? "关掉侧边对话" : "侧边对话", on ? "closeSide()" : "openSide()"]]), true);
 }
 function closeSide(){
   if (SIDE && SIDE.tabs) SIDE_PRE = {of: SIDE.of, mid: SIDE.mid, r: {open: SIDE.tabs.filter(t => !t.temp), closed: SIDE.closed}, at: Date.now()};   // 再开时照它先画（#490）
@@ -16582,16 +16613,16 @@ async function docDiff(){
 // 右上角「更多」（#392）：下载、复制、在访达中显示、复制到公众号收在一起
 function docMoreBtn(){ return `<button class="icon-btn" aria-label="更多" title="更多" onclick="docMore(event)">${ICON.more}</button>`; }
 function docMore(e){
-  const d = DOC.d, b = (js, label) => `<button onclick="closePop();${js}">${label}</button>`;
-  if (d.kind === "folder") return pop(e, canReveal(DOC.machine) ? b("fpReveal(DOC.chat,DOC.machine||'',DOC.path)", "在访达中显示") : `<div class="sec">没有别的操作</div>`);
-  pop(e, [
-    d.kind === "md" ? b("wxCopy()", "复制到公众号") : "",
-    typeof d.text === "string" ? b("docCopyText()", "复制全文") : "",
-    canReveal(DOC.machine) && d.kind === "docx" && DOC.chat !== "@fs" ? b("docOpenApp()", "用 Word 打开") : "",
-    canReveal(DOC.machine) ? b("docReveal()", "在访达中显示") : "",
-    DOC_ONLY || STANDALONE || ["app", "img", "video", "audio"].includes(d.kind) ? "" : b("docNewTab()", "在新标签页打开"),
-    b("docDownload()", docPics().length ? `下载（含 ${docPics().length} 张配图）` : "下载"),
-  ].join(""));
+  const d = DOC.d;
+  if (d.kind === "folder") return pop(e, canReveal(DOC.machine) ? menuHtml([["folder", "在访达中显示", "fpReveal(DOC.chat,DOC.machine||'',DOC.path)"]]) : `<div class="sec">没有别的操作</div>`);
+  pop(e, menuHtml([
+    d.kind === "md" && ["copy", "复制到公众号", "wxCopy()"],
+    typeof d.text === "string" && ["copy", "复制全文", "docCopyText()"],
+    canReveal(DOC.machine) && d.kind === "docx" && DOC.chat !== "@fs" && ["file", "用 Word 打开", "docOpenApp()"],
+    canReveal(DOC.machine) && ["folder", "在访达中显示", "docReveal()"],
+    !(DOC_ONLY || STANDALONE || ["app", "img", "video", "audio"].includes(d.kind)) && ["ext", "在新标签页打开", "docNewTab()"],
+    ["dl", docPics().length ? `下载（含 ${docPics().length} 张配图）` : "下载", "docDownload()"],
+  ]));
 }
 // 单独一个标签页只开这个文档（#392）：/?doc=路径&chat=对话&m=电脑，不用记它在哪个对话里
 const DOC_ONLY = (() => { const q = new URLSearchParams(location.search); return q.get("doc") && q.get("chat") ? {path: q.get("doc"), chat: q.get("chat"), m: q.get("m")} : null; })();
@@ -17462,14 +17493,15 @@ function wsMenu(e, p, isDir){
   const at = e.type === "contextmenu"
     ? {stopPropagation(){}, currentTarget: {getBoundingClientRect: () => ({left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0})}}
     : e;
-  const b = (js, label, cls = "") => `<button class="${cls}" onclick="closePop();${esc(js)}">${label}</button>`;
-  pop(at, [
-    isDir ? b(`wsNew(false,${JSON.stringify(p)})`, "新建文件") + b(`wsNew(true,${JSON.stringify(p)})`, "新建文件夹") : "",
-    b(`WS.renaming=${JSON.stringify(p)};drawWsTree()`, "重命名"),
-    b(`wsMention(${JSON.stringify(p)})`, "在对话里提到它"),
-    isDir ? "" : b(`wsDownload(${JSON.stringify(p)})`, "下载"),
-    b(`wsTrash(${JSON.stringify(p)})`, "移到废纸篓", "danger"),
-  ].join(""), true);
+  const P = JSON.stringify(p);
+  pop(at, menuHtml([
+    isDir && ["newfile", "新建文件", esc(`wsNew(false,${P})`)],
+    isDir && ["newdir", "新建文件夹", esc(`wsNew(true,${P})`)],
+    ["rename", "重命名", esc(`WS.renaming=${P};drawWsTree()`)],
+    ["at", "在对话里提到它", esc(`wsMention(${P})`)],
+    !isDir && ["dl", "下载", esc(`wsDownload(${P})`)],
+    ["trash", "移到废纸篓", esc(`wsTrash(${P})`), "danger"],
+  ]), true);
 }
 function wsDownload(p){
   const a = document.createElement("a");

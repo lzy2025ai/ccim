@@ -160,6 +160,43 @@ class RealPlatform(unittest.TestCase):
         self.assertIn("初稿", [x.get("text") for x in self.pf.channel.logs.read(new)])   # 群里那几轮带过去
         self.assertEqual(self.pf.chat_view(new)["split_from"]["title"], "新品群")
 
+    def test_private_chat_reused_next_time(self):
+        logs = self.pf.channel.logs
+        logs.append(self.sub, {"type": "user", "text": "写个文案", "from_chat": self.group})
+        logs.append(self.sub, {"type": "answer", "text": "初稿"})
+        first = self.P.send(self.pf, self.sub, "第二段再短一点", [])["chat"]
+        self.assertEqual(self.pf.chat_detail(self.sub)["private"], first)    # 网页再点「单独聊」直接打开它
+        logs.append(self.sub, {"type": "user", "text": "再写个标题", "from_chat": self.group})   # 之后在群里又做了一件
+        logs.append(self.sub, {"type": "answer", "text": "标题三选一"})
+        before = set(self.pf.chats())
+        again = self.P.send(self.pf, self.sub, "标题用第二个", [])["chat"]
+        self.assertEqual(again, first)
+        self.assertEqual(set(self.pf.chats()), before)                       # 没有再分叉
+        texts = [x.get("text") for x in logs.read(first)]
+        self.assertEqual(texts.count("初稿"), 1)                            # 之前带过的不重复
+        self.assertIn("标题三选一", texts)                                   # 后来群里做的补进来
+        self.assertEqual(self.pf.meta(first)["split_news"]["group"], "新品群")
+        self.assertIn("你：标题三选一", self.pf.meta(first)["split_news"]["body"])
+        self.assertNotIn("初稿", self.pf.meta(first)["split_news"]["body"])
+
+    def test_private_chat_found_for_old_forks(self):
+        old = self.pf.call(self.pf.new_chat, agent=self.member)
+        chats = self.pf.chats()
+        chats[old]["split_from"] = self.group                                # 升级前分叉出来的，子会话上没记
+        self.pf.store.write(chats)
+        self.assertEqual(self.pf.private_of(self.sub), old)
+        self.assertEqual(self.P.send(self.pf, self.sub, "接着说", [])["chat"], old)
+
+    def test_split_news_told_once(self):
+        priv = self.pf.call(self.pf.new_chat, agent=self.member)
+        chats = self.pf.chats()
+        chats[priv]["split_news"] = {"group": "新品群", "body": "你：标题三选一"}
+        self.pf.store.write(chats)
+        note = self.pf._split_news(priv, self.pf.meta(priv))
+        self.assertIn("群聊「新品群」", note)
+        self.assertIn("你：标题三选一", note)
+        self.assertNotIn("split_news", self.pf.meta(priv))
+
     def test_far_group_private_chat_keeps_where_from(self):
         chats = self.pf.chats()
         chats[self.sub].update(mention_of="w-on-air", remote_project=True, mention_machine="air", title="Air 上的群")

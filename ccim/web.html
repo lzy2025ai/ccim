@@ -2901,14 +2901,12 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 .tagpick .tp-list{max-height:280px;overflow-y:auto}
 .tagpick .tp-new svg{width:14px;height:14px;flex:none}
 .tagpick .tp-empty{font-size:12.5px;padding:6px 10px;margin:0}
-.set-page .sect .tg-row{align-items:center;gap:16px}
-.set-page .sect .tg-row>div:first-child{font-size:15px}
-.tg-cnt{font-size:12.5px;color:var(--muted);margin-left:10px;font-weight:500}
-.tg-more{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);flex:none}
-.tg-more:hover{background:var(--sunk)}
-.tg-more svg{width:16px;height:16px}
-.tg-add{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--ink-2);padding:14px 0 2px}
-.tg-add svg{width:15px;height:15px}
+/* 设置里的标签：一个标签一个胶囊，排不下换行；点了弹出改名、合并、删除 */
+.set-page .sect .tg-row>div.tg-chips{display:flex;flex-wrap:wrap;gap:8px;flex:1;font-size:13px;font-weight:550}
+.tg-chips .tchip{gap:0}
+.tg-chips .tg-cnt{margin-left:6px;font-size:12px;color:var(--faint);font-weight:500}
+.tg-chips .tg-add{color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--line-strong);background:transparent;gap:4px}
+.tg-chips .tg-add svg{width:13px;height:13px}
 .gcard .chaticon{width:40px;height:40px;border-radius:13px;background:#F1EEE8;color:#9A958B;box-shadow:none}
 .gcard .chaticon svg{width:20px;height:20px}
 .gcard .item>.seal{width:40px;height:40px;border-radius:13px}
@@ -14241,13 +14239,10 @@ const tagMachines = () => multi() ? (S.machines || []).filter(m => m.online && !
 function tagSettings(){
   const on = (S.global || {}).auto_tags === "on";
   const rows = TAGSET || tagVocab().map(name => ({name, count: null}));
-  const dots = ICON.more;
   return `<div class="sect" id="tag-set"><h3>标签</h3>
     <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">自动打标签<div class="muted" style="font-size:12.5px">新对话聊完前几轮，从下面的标签里挑一个合适的</div></div>
       ${setSw(on, `setAutoTags(${!on})`, false, "自动打标签")}</div>
-    <div class="tg-list">${rows.map(t => `<div class="row tg-row"><div style="flex:1;min-width:0"><span class="tg-name">${hashTag(t.name)}</span>${t.count == null ? "" : `<span class="tg-cnt">${t.count} 个对话</span>`}</div>
-      <button class="tg-more" aria-label="更多操作" title="更多操作" onclick="tagSetMenu(event,${q(t.name)})">${dots}</button></div>`).join("")}</div>
-    <button class="tg-add" onclick="tagAsk('新建标签','',v => tagEdit('add',v))">${ICON.plus}新建标签</button></div>`;
+    <div class="row tg-row"><div class="tg-chips">${rows.map(t => `<button class="tchip" title="${t.count == null ? "" : `${t.count} 个对话`}" onclick="tagSetMenu(event,${q(t.name)})">${hashTag(t.name)}${t.count == null ? "" : `<span class="tg-cnt">${t.count}</span>`}</button>`).join("")}<button class="tchip tg-add" onclick="tagAsk('新建标签','',v => tagEdit('add',v))">${ICON.plus}新建标签</button></div></div></div>`;
 }
 async function loadTagSet(){
   const parts = await Promise.all(tagMachines().map(mid => api("/api/tags", undefined, mid).catch(() => null)));

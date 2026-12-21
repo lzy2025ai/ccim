@@ -2163,6 +2163,13 @@ html.ws-dark .ntc .btn.primary,html.pk-dark .ntc .btn.primary{background:var(--q
 #main.ws .doc-edit{padding:0 14px}
 .doc-edit button{color:var(--qing)}
 .doc-diff-note{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.5}
+/* Claude Code 自动换了模型回答（#882）：回答下面一行，输入框的模型按钮标出实际在答的 */
+.swap-note{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;line-height:1.5;color:var(--stuck-ink)}
+.swap-note i,.chip .swap-dot{width:6px;height:6px;border-radius:50%;background:var(--stuck);flex:none;display:inline-block}
+.chip.swapped,.box .bar .chip.swapped .cv{color:var(--stuck-ink)}
+.pop .swap-tip{padding:2px 12px 8px;font-size:12px;line-height:1.5;color:var(--stuck-ink);max-width:260px}
+html.embed #box .bar #chip-model.swapped{color:var(--stuck-ink)}
+html.embed.pk-dark #box .bar #chip-model.swapped,html.embed.pk-dark .swap-note,html.embed.pk-dark .chip.swapped,html.embed.pk-dark .box .bar .chip.swapped .cv,html.embed.pk-dark .pop .swap-tip{color:#eba86a}
 .doc-body .dchg{background:rgba(245,190,40,.22)!important;box-shadow:-5px 0 0 rgba(245,190,40,.22),5px 0 0 rgba(245,190,40,.22);border-radius:2px}
 .doc-body .ddel{color:var(--faint)!important;text-decoration:line-through;font-size:13px;margin:4px 0;padding-left:8px;border-left:2px solid #E3A49C;list-style:none}
 .doc-top .vbtn.on{color:var(--qing)}
@@ -4924,8 +4931,8 @@ function modelName(m){
   if (same) return same[1] + one;
   const hit = CLAUDE_MODELS.find(([k]) => b === k || b.startsWith(`claude-${k}`));
   if (!hit) return s;
-  const v = b.match(/(\d+)-(\d+)(?:-\d{8})?$/);
-  return hit[1] + (v ? ` ${v[1]}.${v[2]}` : "") + one;
+  const v = b.match(/-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/);   // claude-sonnet-5-5 → 5.5，claude-sonnet-5 → 5
+  return hit[1] + (v ? ` ${v[1]}${v[2] ? "." + v[2] : ""}` : "") + one;
 }
 function seal(a, size = "", dot = true){
   const txt = a ? (a.seal || "新") : "临";
@@ -6451,8 +6458,9 @@ function userFiles(r){
       : `<span class="file">${ICON.file}${esc(f.name)}</span>`;
   }).join("")}</div>` : "";
 }
+const swapNote = r => r.swap && r.swap.by ? `<div class="swap-note"><i></i>这条由 ${esc(modelName(r.swap.by))} 回答（${esc(modelName(r.swap.want))} 未接这轮）</div>` : "";
 function answerHtml(r,i,src,header=fromRow()){
-  return `${header}${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
+  return `${header}${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
 }
 function userRecipients(r){
   const host = r.call && (r.to || r.multi) ? atChip(detail.agent || "__main__")+" " : "";
@@ -7041,7 +7049,12 @@ function drawComposerState(){
     : (c.members || []).length ? `给 ${c.agent_name} 发消息，@ 叫群里其他 Agent` : `给 ${c.agent_name || BASE[c.base]} 发消息`;
   // 有成员的群聊（#855）：模型、思考深度在成员面板里各自设，输入框只留群里统一的权限
   $("#chip-model").style.display = $("#chip-effort").style.display = c.readonly || c.agent && (c.members || []).length ? "none" : "";
-  $("#chip-model").innerHTML = EMBED ? `${esc(!c.model ? "默认模型" : modelName(c.model))}${c.model_custom ? "" : "<span class='dflt'>默认</span>"}`
+  const sw = c.swap && c.swap.by;            // 现在是别的模型在答（#882）：按钮上标实际在答的，换回来就恢复
+  $("#chip-model").classList.toggle("swapped", !!sw);
+  $("#chip-model").title = sw ? `现在由 ${modelName(c.swap.by)} 回答，${modelName(c.swap.want)} 未接最近的对话` : "";
+  $("#chip-model").innerHTML = sw ? (EMBED ? `<i class="swap-dot"></i>${esc(modelName(c.swap.by))}`
+      : `<span class="cl">模型</span><i class="swap-dot"></i><span class="cv">${esc(modelName(c.swap.by))}</span>${ICON.down}`)
+    : EMBED ? `${esc(!c.model ? "默认模型" : modelName(c.model))}${c.model_custom ? "" : "<span class='dflt'>默认</span>"}`
     : `<span class="cl">模型</span><span class="cv">${esc(modelName(c.model))}</span>${ICON.down}`;
   $("#chip-effort").innerHTML = EMBED ? `${esc(c.effort || "默认")}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
     : `<span class="cl">思考</span><span class="cv">${esc(c.effort || "默认")}</span>${ICON.down}`;
@@ -7372,7 +7385,8 @@ async function cardAct(mid, value){ await act(() => api("/api/chat/action", {id:
 function chatModel(e){
   const c = detail;
   const cur = c.model_custom ? c.model : "";
-  pop(e, `<div class="sec">模型</div>` + optList(modelOpts(c.base, "跟随默认", cur), cur, v => `setChat('model',${q(v)})`));
+  const tip = c.swap && c.swap.by ? `<div class="swap-tip">现在由 ${esc(modelName(c.swap.by))} 回答，${esc(modelName(c.swap.want))} 未接最近的对话</div>` : "";
+  pop(e, `<div class="sec">模型</div>${tip}` + optList(modelOpts(c.base, "跟随默认", cur), cur, v => `setChat('model',${q(v)})`));
 }
 function chatEffort(e){
   const c = detail;

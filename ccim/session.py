@@ -36,6 +36,9 @@ INJECT_GRACE = 4          # 插进去的消息来得太晚（最后一步之后�
 REDELIVER_EVERY = 20       # 回答没发出去时，后台每隔多少秒补发一次（最多 10 分钟）
 BG_KEEP = 6 * 3600         # 有后台任务在跑时，空闲多久以内不断开会话（断开会把任务一起停掉，#271）
 TASK_DONE = {"completed", "failed", "stopped", "killed"}
+# Claude Code 自动换模型回答（#882）：安全检测拦下后换上一代、主模型过载或不可用、额度确认没过。
+# model_fallback 只管这一轮，另外两种整个会话都换了；scope=local 的是子任务、侧问换的，不算这个对话的回答
+SWAP_EVENTS = {"model_refusal_fallback", "model_fallback", "model_consent_fallback"}
 # 优先用本机装的 claude，和终端里的版本、登录一致；找不到再用 SDK 自带的
 CLI = shutil.which("claude") or next((p for p in map(os.path.expanduser, ["~/.local/bin/claude", "~/.claude/local/claude",
                                      "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]) if os.path.exists(p)), None)
@@ -195,6 +198,19 @@ def _tokens(n):
     return f"{n / 10000:.1f}".rstrip("0").rstrip(".") + " 万" if n >= 10000 else f"{n / 1000:.1f}".rstrip("0").rstrip(".") + " 千" if n >= 1000 else str(n)
 
 
+def same_model(a, b):
+    """两个模型名是不是同一个：去掉 [1m] 这类后缀，带不带日期都算同一个（#882）。"""
+    a, b = (str(x or "").split("[")[0].strip().lower() for x in (a, b))
+    return bool(a and b) and (a == b or a.startswith(b + "-20") or b.startswith(a + "-20"))
+
+
+def swap_text(sw):
+    """换了模型的那条回答后面附的话（#882）。"""
+    from .models import _label
+    name = lambda m: _label(m) or str(m).split("[")[0]
+    return f"这条由 {name(sw['by'])} 回答（{name(sw['want'])} 未接这轮）"
+
+
 def compact_note(meta):
     """/compact 做完回的一句（#663）。"""
     a, b = meta.get("pre_tokens"), meta.get("post_tokens")
@@ -228,6 +244,9 @@ class Turn:
         self.warned = None                    # 没有卡片的渠道：已经提醒过卡住的是哪一步
         self.hinted = False                   # 这一轮已经提醒过发文件用错了工具（#190）
         self.writing = {}                     # 正在写的文件：工具调用编号 → 路径（工作区实时标出来，#206）
+        self.model = None                     # 这一轮回答实际用的模型（最后一条主线回答的 message.model，#882）
+        self.swap = None                      # 这一轮 Claude Code 报的换模型：{"want": 原来的, "by": 换上的}
+        self.answered = None                  # 算出来的：这一轮由别的模型回答了 {"want", "by"}，没换是 None
         self.changed = []                     # 这一轮编辑工具写过的文件
         self.created = []                     # 其中写之前还不存在的（新建的）
 
@@ -276,6 +295,8 @@ class Chat:
     plain_error = False                       # 出错的话已经写全了（谁报的错），不再加「出错了：」（ACP 底座，#703）
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
     SNAP_BG = True                            # 这一轮开始前的快照放后台拍，工具调用前（_pre_tool）再等它（#835）；没有这个钩子的底座要关掉
+    began_with = None                         # 这次连上时 Claude Code 报的模型（init），回答的模型和它比（#882）
+    swapped = None                            # 整个会话换了模型：{"want", "by"}，断开重连后按设置的模型重来
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
         self.b, self.chat_id, self.chat_type = bridge, chat_id, chat_type
@@ -534,6 +555,8 @@ class Chat:
     def set(self, **kw):
         for k, v in kw.items():
             setattr(self, k, v)
+        if "model" in kw:                     # 自己换了模型：之前标着的替补不再算（#882）
+            kw = dict(kw, swap=None)
         self.b.save(self.chat_id, **kw)
         self.reconnect = True
 
@@ -824,6 +847,7 @@ class Chat:
     async def _disconnect(self):
         c, self.client = self.client, None
         self.tail = None
+        self.began_with = self.swapped = None     # 重新连上时按设置的模型重来
         if self.tasks:                        # 进程停了，任务跟着停
             self.tasks, self.detached = {}, set()
             self._publish_bg()
@@ -945,7 +969,11 @@ class Chat:
                     if (isinstance(m, SystemMessage) and m.subtype == "compact_boundary"
                             and ((m.data or {}).get("compact_metadata") or {}).get("trigger") == "manual"):
                         t.compacted = (m.data or {}).get("compact_metadata") or {}   # /compact（#663）
+                    if isinstance(m, SystemMessage) and m.subtype in SWAP_EVENTS:
+                        self._swap_event(t, m.subtype, m.data or {})
                     if isinstance(m, SystemMessage) and m.subtype == "init":
+                        if (m.data or {}).get("model") and not self.swapped:
+                            self.began_with = m.data["model"]
                         sid = (m.data or {}).get("session_id")
                         if sid and sid != self.session_id:  # 一开始就记下，第一轮就被打断也能接上
                             self.session_id = sid
@@ -989,6 +1017,8 @@ class Chat:
                     elif isinstance(m, AssistantMessage):
                         if m.uuid and not m.parent_tool_use_id:
                             t.uuid = m.uuid       # 以后要从这一轮的回答分叉，接到这条为止
+                        if not m.parent_tool_use_id and m.model and m.model != "<synthetic>":
+                            t.model = m.model
                         for blk in m.content:
                             if isinstance(blk, ToolUseBlock):
                                 if blk.name == WRONG_SEND and not t.hinted and not self.stopping:
@@ -1042,10 +1072,37 @@ class Chat:
             ticker.cancel()
             watcher.cancel()
         self.tail = t.uuid if self.client else None
+        self._answered_by(t)
         await self._snap_ready()              # 没调工具就结束、/stop、出错：收尾要比对快照，得等它拍完（#835）
         self._log_times(t, cold)
         await self._finish(t, result, error, reply_to)
         await self._context()
+
+    def _swap_event(self, t, kind, d):
+        """Claude Code 报了换模型（#882）。子任务、侧问自己换的（scope=local）不算这个对话的回答。"""
+        want, by = d.get("original_model"), d.get("fallback_model")
+        if d.get("scope") == "local" or not want or not by or same_model(want, by):
+            return
+        t.swap = {"want": want, "by": by}
+        log.info("[%s] Claude Code 换了模型（%s）：%s → %s", self.chat_id[-6:], kind, want, by)
+        if kind != "model_fallback":          # 整个会话都换了：后面几轮照样是它答
+            self.swapped = dict(t.swap)
+
+    def _answered_by(self, t):
+        """这一轮是不是别的模型答的：先看 Claude Code 报的换模型，没报就拿回答的模型和这次连上时的比（#882）。
+        记在对话状态里，网页的模型按钮一直标着，换回来再清掉。"""
+        by = t.model
+        if not by or self.agent != "claude":
+            return
+        for s in (t.swap, self.swapped):
+            if s and same_model(by, s["by"]):
+                t.answered = {"want": s["want"], "by": by}
+                break
+        else:
+            if self.began_with and not same_model(by, self.began_with):
+                t.answered = {"want": self.began_with, "by": by}
+        if (self.b.saved(self.chat_id).get("swap") or None) != t.answered:
+            self.b.save(self.chat_id, swap=t.answered)
 
     async def _context(self):
         """答完取一次上下文占用（和 /context 同一份数据，约 1 秒），记在对话状态里：网页的进度圈、/status 用（#183）。"""
@@ -1123,6 +1180,8 @@ class Chat:
         elif self.stopping and not t.card_id:
             await self._safe_text("已停止。", reply_to)
         elif answer:
+            if getattr(t, "answered", None) and not getattr(self.b.channel, "live", False):   # 网页另外标在回答下面
+                answer = f"{answer}\n\n{swap_text(t.answered)}"
             await self._deliver(answer, reply_to)
         if self.skipping:
             title = "结束了卡住的一步，接着做"
@@ -1154,6 +1213,8 @@ class Chat:
             snap["fork"] = {"sid": self.session_id, "at": t.uuid}
         if state != "working" and t.prompt:
             snap["prompt"] = t.prompt
+        if state != "working" and getattr(t, "answered", None):
+            snap["swap"] = t.answered
         return snap
 
     async def _watch(self, t):

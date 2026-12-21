@@ -5671,8 +5671,9 @@ function mtag(mid, always, up){   // 在哪台电脑：只有几台电脑时才�
   return `<span class="tag mach ${m.online === false ? "off" : ""}" title="${esc(m.name)}">${esc(m.name)}${m.online === false ? "（离线）" : ""}</span>`;
 }
 const isRemote = mid => !!S.hub || !!(mid && S.me && mid !== S.me);   // 在服务器上打开的网页：每台电脑都算「别的电脑」
-const fileUrl = (chat, path) => `/api/file/-/${encodeURIComponent(String(path).split("/").pop() || "file")}?chat=${encodeURIComponent(chat)}&path=${encodeURIComponent(path)}`
-  + (isRemote(ctxMachine) ? `&machine=${encodeURIComponent(ctxMachine)}` : "");
+// mid：文件在哪台电脑，默认当前对话那台。machine 只带一次：后台取第一个，带两次会去错电脑（#896）
+const fileUrl = (chat, path, mid = ctxMachine) => `/api/file/-/${encodeURIComponent(String(path).split("/").pop() || "file")}?chat=${encodeURIComponent(chat)}&path=${encodeURIComponent(path)}`
+  + (isRemote(mid) ? `&machine=${encodeURIComponent(mid)}` : "");
 
 // 对话里发来的文件（zip、exe 等）。不开新窗口：主屏幕图标打开的网页，新窗口里没有登录状态。
 // 主屏幕图标打开的网页下载不了文件：先在页面里取下来，再交给系统分享面板（存储到文件、隔空投送）。
@@ -6755,7 +6756,7 @@ function openChatlog(i){
     <div class="sub">${esc([clSrcName(r.source), range, items.length + " 条"].filter(Boolean).join(" · "))}</div></div></div>`;
 }
 // 别的电脑上被 @ 的成员发的（#357）：文件在那台电脑上，按它的子对话去取
-const sentUrl = (r, path) => r.mid ? fileUrl(r.sub, path) + (isRemote(r.mid) ? `&machine=${encodeURIComponent(r.mid)}` : "") : fileUrl(detail.id, path);
+const sentUrl = (r, path) => r.mid ? fileUrl(r.sub, path, r.mid) : fileUrl(detail.id, path);
 function liveHtml(){
   const p = detail.progress || detail.ending; if (!p) return "";
   const last = p.steps[p.steps.length - 1];
@@ -17747,7 +17748,7 @@ function wsMenu(e, p, isDir){
 }
 function wsDownload(p){
   const a = document.createElement("a");
-  a.href = fileUrl(WS.chat, p) + (isRemote(WS.machine) ? `&machine=${encodeURIComponent(WS.machine)}` : ""); a.download = wsName(p);
+  a.href = fileUrl(WS.chat, p, WS.machine); a.download = wsName(p);
   document.body.append(a); a.click(); a.remove();
 }
 function wsTreeDnd(el){

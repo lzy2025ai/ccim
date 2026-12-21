@@ -759,6 +759,7 @@ class Chat:
         snapshots = bool(getattr(self.b.channel, "live", False))   # 网页里能退回：记下文件快照，让它回显我们发的消息（带编号）
         from . import kb
         kbs = kb.dirs(getattr(self.b.channel, "kbs_of", lambda c: [])(self.chat_id)) if kb.enabled() else []   # 挂在这个对话上的知识库（#27），设置里关了就不给（#477）
+        kdirs = getattr(self.b.channel, "kb_dirs_of", lambda c: [])(self.chat_id)   # 应用挂上的文件夹（#851），不看总开关
         from . import agents, skills
         aid = self.b.entry.get("agent_id")
         try:                                  # 平台上装的 Skill（#101）：这个 Agent 没去掉的都挂上
@@ -790,7 +791,7 @@ class Chat:
                        "PermissionDenied": [HookMatcher(hooks=[self._denied], timeout=approval.TIMEOUT + 30)],
                        "PostToolUse": [HookMatcher(matcher="Bash", hooks=[self._post_bash])]},
                 include_partial_messages=True, max_buffer_size=MAX_BUFFER,
-                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs)}, cli_path=CLI,
+                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs) + kb_dir_note(kdirs)}, cli_path=CLI,
                 stderr=lambda line: log.debug("claude: %s", line))
             client = ClaudeSDKClient(options=opts)
             try:
@@ -2701,6 +2702,18 @@ def kb_note(kbs):
     return ("\n- 用户给这个对话挂了知识库，每条是一个 Markdown 文件（第一行注释里有来源，不用管）：\n" + lines +
             "\n  回答前先用 Grep / Glob / Read 在这些目录里查相关的条目，按条目里的内容回答；用到了哪条，在回答里写出它的标题。"
             "知识库里没有的再按自己的知识回答，并说明这部分不是来自知识库。不要改知识库里的文件。")
+
+
+def kb_dir_note(kdirs):
+    """应用挂到对话上的文件夹知识库（#851）：[(名字, 绝对路径, 应用写的说明)]。"""
+    if not kdirs:
+        return ""
+    parts = []
+    for n, d, note in kdirs:
+        parts.append(f"  - 「{n}」：{d}" + ("\n    " + "\n    ".join(note.strip().splitlines()) if note.strip() else ""))
+    return ("\n- 用户给这个对话挂了下面的文件夹当知识库，这个对话里的每个问题都以它们为准回答"
+            "（先用 Glob / Grep / Read 在里面查，用到了哪篇写出它的标题；里面没有的就直接说没有，不要自己编）：\n"
+            + "\n".join(parts) + "\n  不要改这些文件夹里的文件，除非用户明确让你改。\n")
 
 
 def role_note(entry):

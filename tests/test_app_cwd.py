@@ -4,6 +4,7 @@ import asyncio
 import os
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -175,6 +176,60 @@ class AppCwdTests(unittest.TestCase):
         self.pf.mark_chat(c, {"bg_task": None, "app_hidden": None})
         self.pf.mark_chat(t, {"bg_task": None})
         self.assertEqual(listed(), dict.fromkeys(("chats", "app", "agent", "recent", "board"), True))
+
+    def test_app_history_pages_web_status(self):
+        """应用的历史分页、「网页」一组、历史按钮的状态、按 Pin 先后排（#863）"""
+        from ccim import platform as P
+        app = {"id": "obsidian", "name": "Obsidian"}
+        with patch.object(P, "CHAT_PAGE", 3):
+            mine = []
+            for i in range(5):
+                c = self.pf.new_chat(temp={"app": app})
+                self.pf.channel.logs.append(c, {"type": "user", "text": "你好"})
+                mine.append(c)
+            chats = self.pf.chats()
+            for i, c in enumerate(mine):
+                chats[c]["last_active"] = f"2026-12-21 10:00:0{i}"
+            self.pf.store.write(chats)
+            self.pf.mark_chat(mine[0], {"pin": True})
+            self.pf.mark_chat(mine[1], {"archived": True})
+            first = self.pf.chat_page(app="obsidian")
+            ids = [r["id"] for r in first["rows"]]
+            self.assertEqual(ids, [mine[0], mine[4], mine[3], mine[2], mine[1]])   # Pin 的 + 一页 + 已完成一页
+            self.assertIsNone(first["next"])
+            self.assertIsNone(first["next_done"])
+            for c in mine[2:]:
+                self.pf.mark_chat(c, {"archived": True})
+            more = self.pf.chat_page(app="obsidian")
+            self.assertEqual(len([r for r in more["rows"] if r.get("archived")]), 3)
+            done2 = self.pf.chat_page(app="obsidian", archived=True, before=more["next_done"])
+            self.assertEqual([r["id"] for r in done2["rows"]], [mine[1]])
+            webs = []
+            for i in range(4):
+                w = self.pf.new_chat(agent=self.aid) if i % 2 else self.pf.new_chat(temp={})
+                self.pf.channel.logs.append(w, {"type": "user", "text": "网页里"})
+                webs.append(w)
+            w1 = self.pf.chat_page(app="obsidian", web=True)
+            self.assertEqual(len(w1["rows"]), 3)
+            self.assertTrue({r["id"] for r in w1["rows"]} <= set(webs))     # 应用开的不在「网页」里
+            w2 = self.pf.chat_page(app="obsidian", web=True, before=w1["next"])
+            self.assertEqual({r["id"] for r in w1["rows"] + w2["rows"]}, set(webs))
+        a, b = self.pf.new_chat(temp={"app": app}), self.pf.new_chat(temp={"app": app})
+        self.pf.mark_chat(a, {"pin": True})
+        time.sleep(0.01)
+        self.pf.mark_chat(b, {"pin": True})
+        ch = self.pf.chats()
+        self.assertLess(ch[a]["pinned_at"], ch[b]["pinned_at"])
+        self.pf.mark_chat(a, {"pin": None})
+        self.assertNotIn("pinned_at", self.pf.chats()[a])
+        bg = self.pf.new_chat(temp={"app": app})
+        self.pf.mark_chat(bg, {"bg_task": True})
+        chats = self.pf.chats()
+        chats[bg]["busy"] = True
+        self.pf.store.write(chats)
+        self.pf.channel.logs.append(b, {"type": "answer", "text": "好了", "at": time.time()})
+        st = self.pf.chat_page(app="obsidian", status=True)
+        self.assertEqual(st, {"busy": 1, "unread": 1})
 
 
 if __name__ == "__main__":

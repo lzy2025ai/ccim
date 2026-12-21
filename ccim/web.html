@@ -4004,6 +4004,14 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .pop.hist-pop .hrow.pinned+.hrow:not(.pinned){margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}   /* Pin 的和其余的分开 */
 .pop.hist-pop .desc .udot{margin-right:6px;vertical-align:1px}
 .pop.hist-pop .pinmk svg{width:12px;height:12px}
+.pop.hist-pop .htabs{position:sticky;top:-6px;z-index:1;display:flex;gap:2px;margin:-6px -6px 4px;padding:6px 6px 6px;background:inherit;border-bottom:1px solid var(--line)}
+.pop.hist-pop .htabs button{width:auto;flex:1;justify-content:center;padding:5px 10px;border-radius:7px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.pop.hist-pop .htabs button[aria-selected="true"]{background:var(--sunk);color:var(--ink);font-weight:600}
+.pop.hist-pop .hmore-load{padding:8px 10px;font-size:12px;color:var(--faint);text-align:center}
+.app-bar .hist .hst:empty{display:none}
+.app-bar .hist .hst{display:inline-flex;align-items:center}
+.app-bar .hist .hst .minispin{width:10px;height:10px;border-width:2px;margin:0}
+.app-bar .hist .hst .udot{margin:0}
 .pop.hist-pop .hdone{display:flex;align-items:center;gap:4px;width:100%;margin-top:4px;padding:6px 10px;font-size:12px;font-weight:500;color:var(--muted);border-top:1px solid var(--line);border-radius:0}
 .pop.hist-pop .hdone svg{width:12px;height:12px;transition:transform .15s}
 .pop.hist-pop .hdone[aria-expanded="true"] svg{transform:rotate(90deg)}
@@ -16026,10 +16034,11 @@ function appBarDraw(){
   let bar = document.querySelector(".app-bar");
   if (!bar) {
     bar = document.createElement("div"); bar.className = "app-bar";
-    bar.innerHTML = `<div class="apptabs" role="tablist"></div><button class="hist" aria-haspopup="menu" aria-expanded="false" onclick="appHistory(event)">${ICON.clock}历史</button><button class="new" onclick="appNew()">${ICON.compose}新对话</button>`;
+    bar.innerHTML = `<div class="apptabs" role="tablist"></div><button class="hist" aria-haspopup="menu" aria-expanded="false" onclick="appHistory(event)">${ICON.clock}<span class="hl">历史</span><span class="hst" aria-hidden="true"></span></button><button class="new" onclick="appNew()">${ICON.compose}新对话</button>`;
     document.body.prepend(bar);
     appPinsLoad();
     addEventListener("focus", () => appPinsLoad());   // 别处（网页、别的设备）改了置顶，回到这里时跟上
+    setInterval(() => { if (!document.hidden) appStatusLoad(); }, 10000);
   }
   const c = detail || {}, talked = (c.log || []).some(r => r.type === "user");
   bar.querySelector(".new").disabled = !talked && !c.busy;
@@ -16038,11 +16047,16 @@ function appBarDraw(){
 function appTabsDraw(box, c, talked){
   const live = id => (id === c.id ? c : chatById(id)) || {};
   const pins = (APP.pins || []).map(p => { const x = live(p.id); return {id: p.id, title: x.title || p.title, busy: x.id ? !!x.busy : !!p.busy}; });
+  // 没 Pin 的标签：当前对话没 Pin 就是它；切到 Pin 住的、或开了新对话时，留着最近打开过的那个没 Pin 的，能点回去（#863）
+  if (c.id && talked && !pins.some(p => p.id === c.id)) APP.loose = {id: c.id, title: c.title || "新对话"};
+  if (APP.loose && pins.some(p => p.id === APP.loose.id)) APP.loose = null;
   // 每个标签：点名字切过去；名字右边一个图钉：Pin 住的一直显示（实心），没 Pin 的悬停才出来（空心），点它 Pin / 取消 Pin
   const tab = (t, pinned, canPin) => `<span class="atab${pinned ? " pinned" : ""}${t.id === c.id ? " on" : ""}" data-t="${esc(t.id || "")}"><button class="go" role="tab" aria-selected="${t.id === c.id}" title="${esc(t.title)}">${t.busy ? `<span class="minispin" aria-hidden="true"></span>` : ""}<span>${esc(t.title)}</span></button>${canPin ? `<button class="apin" title="${pinned ? "取消 Pin" : "Pin"}" aria-label="${pinned ? "取消 Pin" : "Pin"}" aria-pressed="${pinned}">${pinned ? APP_PIN_ON : APP_PIN}</button>` : ""}</span>`;
   const here = c.id && !pins.some(p => p.id === c.id);
   const cur = {id: c.id, title: talked ? (c.title || "新对话") : "新对话", busy: !!c.busy};
-  const html = pins.map(p => tab(p, true, true)).join("") + (here || !c.id ? (pins.length ? `<i class="sep"></i>` : "") + tab(cur, false, !!c.id && talked) : "");
+  const lo = APP.loose && APP.loose.id !== c.id ? (x => ({id: APP.loose.id, title: x.title || APP.loose.title, busy: !!x.busy}))(live(APP.loose.id)) : null;
+  const tail = (lo ? tab(lo, false, true) : "") + (here || !c.id ? tab(cur, false, !!c.id && talked) : "");
+  const html = pins.map(p => tab(p, true, true)).join("") + (tail ? (pins.length ? `<i class="sep"></i>` : "") + tail : "");
   if (box._html === html) return;
   box._html = html; box.innerHTML = html;
   box.classList.toggle("has-pins", pins.length > 0);
@@ -16073,8 +16087,19 @@ function appTabsEdge(box){
 }
 async function appPinsLoad(rows){
   if (!rows) { try { rows = (await readChatRows(() => api0("/api/chats?app=" + encodeURIComponent(appCfg().app)))).rows || []; } catch { return; } }
-  APP.pins = rows.filter(c => c.pin != null && !c.archived).sort((a, b) => a.pin - b.pin).map(c => ({id: c.id, title: c.title || "新对话", busy: !!c.busy}));
+  // 按 Pin 的先后排，后 Pin 的在后面（#863）；以前 Pin 的没记时间，pin 就是负的 Pin 时间
+  const at = c => c.pinned_at != null ? c.pinned_at : -c.pin;
+  APP.pins = rows.filter(c => c.pin != null && !c.archived).sort((a, b) => at(a) - at(b)).map(c => ({id: c.id, title: c.title || "新对话", busy: !!c.busy}));
   appBarDraw();
+  appStatusLoad();
+}
+async function appStatusLoad(){           // 历史按钮上：有在干活的转圈，有新回答没看的红点（#863）
+  let st;
+  try { st = await api0("/api/chats?status=1&app=" + encodeURIComponent(appCfg().app)); } catch { return; }
+  const el = document.querySelector(".app-bar .hist .hst"); if (!el) return;
+  const html = st.busy ? `<span class="minispin"></span>` : st.unread ? `<span class="udot"></span>` : "";
+  if (el._html !== html) { el._html = html; el.innerHTML = html; }
+  el.parentElement.title = [st.busy ? `${st.busy} 个在干活` : "", st.unread ? `${st.unread} 个有新回答` : ""].filter(Boolean).join("，");
 }
 async function appTogglePin(id, pinned){
   const c = (APP.pins || []).find(p => p.id === id) || ((detail || {}).id === id ? detail : chatById(id)) || {id};
@@ -16098,33 +16123,65 @@ function appTabMenu(id, pinned, x, y){
 // 历史：这个应用开过的对话。置顶的在最上（带标记），已完成的收在底部一组；每行悬停出「⋯」（也能右键）：置顶、标为已完成、不在这里显示、删除（#720）
 const APP_PIN_ON = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 16v5"/></svg>';
 const APP_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 16v5"/></svg>';
+// 历史分两组（#863）：这个应用开的、网页里的；滚到底加载下一页
+function appHistUrl(o = {}){
+  const u = new URLSearchParams({app: appCfg().app});
+  if (APP.histTab === "web") u.set("web", "1");
+  if (o.before) u.set("before", o.before);
+  if (o.archived) u.set("archived", "1");
+  return "/api/chats?" + u;
+}
 async function appHistory(e, reopen){
   const btn = e ? e.currentTarget : document.querySelector(".app-bar .hist");
   if (!reopen && btn.getAttribute("aria-expanded") === "true") return closePop();
-  let rows = [];
-  try { rows = (await readChatRows(() => api0("/api/chats?app=" + encodeURIComponent(appCfg().app)))).rows || []; } catch (err) { return toast(err.message); }
-  drawAppHistory(btn, rows);
+  let r;
+  try { r = await readChatRows(() => api0(appHistUrl())); } catch (err) { return toast(err.message); }
+  const pp = btn.getAttribute("aria-expanded") === "true" ? document.querySelector(".pop.hist-pop") : null;
+  APP.hist = {next: r.next || null, nextDone: r.next_done || null, loading: false};
+  drawAppHistory(btn, r.rows || [], pp);
+}
+async function appHistMore(btn, rows, pp){
+  const h = APP.hist; if (!h || h.loading) return;
+  const done = !h.next && h.nextDone && APP.histDone && APP.histTab !== "web";
+  const cur = done ? h.nextDone : h.next; if (!cur) return;
+  h.loading = true;
+  let r;
+  try { r = await readChatRows(() => api0(appHistUrl({before: cur, archived: done}))); }
+  catch (err) { h.loading = false; return toast(err.message); }
+  h.loading = false;
+  if (APP.hist !== h || !pp.isConnected) return;
+  if (done) h.nextDone = r.next || null; else h.next = r.next || null;
+  const have = new Set(rows.map(c => c.id));
+  const top = pp.scrollTop;
+  drawAppHistory(btn, rows.concat((r.rows || []).filter(c => !have.has(c.id))), pp);
+  pp.scrollTop = top;
 }
 function drawAppHistory(btn, rows, pp){
   if (pp && !pp.isConnected) return;
+  const web = APP.histTab === "web", h = APP.hist || {};
   const cur = (detail || {}).id, live = rows.filter(c => !c.archived), done = rows.filter(c => c.archived);
   const recent = (a, b) => a.last_active === b.last_active ? b.id.localeCompare(a.id)
     : (a.last_active || "") < (b.last_active || "") ? 1 : -1;
   live.sort((a, b) => (a.pin ?? Infinity) - (b.pin ?? Infinity) || recent(a, b));
   done.sort(recent);
-  appPinsLoad(rows);
+  if (!web) appPinsLoad(rows.filter(c => c.pin != null));
   const row = c => {
     const a = c.agent ? agentOf(c.agent) : null;
     // 和 Agent 页的会话列表一样（#626）：有新回答没看的才显示摘要，红点放在摘要那行；看过的只显示标题
     const dot = !!c.attention && c.attention !== "ask" && !c.busy, sub = dot && !!c.brief;
-    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已 Pin">${APP_PIN_ON}</span>` : ""}${esc(c.title || "新对话")}${dot && !sub ? `<span class="udot after"></span>` : ""}</div>${sub ? `<div class="desc"><span class="udot"></span>${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button><button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button></div>`;
+    return `<div class="hrow${c.pin != null && !c.archived ? " pinned" : ""}"><button data-c="${esc(c.id)}" aria-current="${c.id === cur}">${iconOf(c, a, "sm")}<span class="tx"><div class="tt">${c.pin != null && !c.archived ? `<span class="pinmk" title="已 Pin">${APP_PIN_ON}</span>` : ""}${esc(c.title || "新对话")}${dot && !sub ? `<span class="udot after"></span>` : ""}</div>${sub ? `<div class="desc"><span class="udot"></span>${esc(c.brief)}</div>` : ""}</span>${c.busy ? `<span class="spin"></span>` : `<span class="when">${esc(appWhen(c.last_active))}</span>`}</button>${web ? "" : `<button class="hmore" data-m="${esc(c.id)}" aria-label="更多" title="更多" aria-haspopup="menu">${ICON.more}</button>`}</div>`;
   };
-  const html = !rows.length ? `<div class="none">还没有聊过</div>`
-    : live.map(row).join("") + (done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成 ${done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "");
+  const name = (appCfg().name || "应用").slice(0, 12);
+  const tabs = `<div class="htabs" role="tablist"><button role="tab" data-ht="app" aria-selected="${!web}">${esc(name)}</button><button role="tab" data-ht="web" aria-selected="${web}">网页</button></div>`;
+  const more = h.next || (h.nextDone && APP.histDone && !web) ? `<div class="hmore-load">加载中…</div>` : "";
+  const html = tabs + (!rows.length ? `<div class="none">${web ? "网页里还没有对话" : "还没有聊过"}</div>`
+    : live.map(row).join("") + (!web && done.length ? `<button class="hdone" aria-expanded="${!!APP.histDone}">${ICON.chev}已完成${h.nextDone ? "" : " " + done.length}</button><div class="hdone-list"${APP.histDone ? "" : " hidden"}>${done.map(row).join("")}</div>` : "") + more);
   if (pp) pp.innerHTML = html;
   else {
     pp = pop({currentTarget: btn, stopPropagation(){}}, html, true);
     pp.classList.add("hist-pop");
+    const l = Math.max(6, Math.min(btn.getBoundingClientRect().left, innerWidth - pp.offsetWidth - 6));   // 加宽后再放一次，窄的面板里不被裁掉
+    pp.style.setProperty("left", l + "px", pp.classList.contains("float") ? "important" : "");
     btn.setAttribute("aria-expanded", "true");
     const mo = new MutationObserver(() => { if (!pp.isConnected) { btn.setAttribute("aria-expanded", "false"); mo.disconnect(); } });
     mo.observe(document.body, {childList: true});
@@ -16138,7 +16195,15 @@ function drawAppHistory(btn, rows, pp){
   });
   pp.querySelectorAll("[data-m]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const r = b.getBoundingClientRect(); appHistMenu(pp, byId[b.dataset.m], redraw, r.right, r.bottom + 4, b); });
   const hd = pp.querySelector(".hdone");
-  if (hd) hd.onclick = () => { APP.histDone = !APP.histDone; hd.setAttribute("aria-expanded", APP.histDone); pp.querySelector(".hdone-list").hidden = !APP.histDone; };
+  if (hd) hd.onclick = () => { APP.histDone = !APP.histDone; redraw(); };
+  pp.querySelectorAll("[data-ht]").forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    if ((b.dataset.ht === "web") === web) return;
+    APP.histTab = b.dataset.ht; pp.scrollTop = 0; appHistory(null, true);
+  });
+  const check = () => { if (pp.scrollTop + pp.clientHeight >= pp.scrollHeight - 60) appHistMore(btn, rows, pp); };
+  pp.onscroll = check;
+  requestAnimationFrame(check);           // 一页没填满弹层：直接接着加载
 }
 function appHistMenu(pp, c, redraw, x, y, src){
   if (!c) return;
@@ -16165,6 +16230,7 @@ function appHistMenu(pp, c, redraw, x, y, src){
         closePop();
         if (!await confirmBox("删除这个对话？", "对话记录会删掉，工作目录里的文件不受影响。", "删除")) return;
         await api("/api/chat/delete", {id: c.id}); toast("已删除"); forgetChat(c.id);
+        if (APP.loose && APP.loose.id === c.id) APP.loose = null;
         if ((detail || {}).id === c.id) return appNew();
         return appHistory(null, true);
       }

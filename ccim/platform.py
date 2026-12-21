@@ -2536,6 +2536,7 @@ class Platform:
                             parent=of if om.get("agent") == aid else None)
         chats = self.chats()
         chats[cid]["dispatched_from"] = of
+        chats[cid]["dispatched_by"] = sm.get("agent") if main else aid   # 谁派的（#888）：被 @ 的成员自己开的算它自己的
         if far:                               # 群不在这台：记下群名和在哪台，「由 xx 派出」能显示、能跳
             chats[cid].update(dispatched_title=sm.get("title") or "群聊", dispatched_machine=far)
         cwd = sm.get("cwd") if aid == sm.get("agent") else None
@@ -2696,6 +2697,7 @@ class Platform:
             raise Problem("消息是空的。")
         if not self.channel.logs.read(cid) and not tm.get("dispatched_from"):   # 刚开、还没说过话的：算从那边派来的，挂在它下面
             tm["dispatched_from"] = src
+            tm["dispatched_by"] = sm.get("agent")
             self.store.write(chats)
         c = self._bridge(src).chats.get(src)
         cur = (getattr(c, "current", None) or (None,))[0] if c else None
@@ -2770,6 +2772,7 @@ class Platform:
                             account=sm.get("account"), parent=outer if om.get("agent") == aid else None)
         chats = self.chats()
         chats[cid]["dispatched_from"] = outer
+        chats[cid]["dispatched_by"] = aid
         if t and not t.get("dir"):            # 没选目录的临时对话：用发起的那个的临时目录，看得到它做出来的文件
             chats[cid]["temp"]["scratch"] = t.get("scratch") or src
         self.store.write(chats)
@@ -5203,6 +5206,19 @@ def _listed_member(pf, cid, m, summ=None):
     return bool(m.get("side_at"))             # 群成员的子会话不再列（#873）：私聊是分叉出来的独立对话
 
 
+def _dispatched_by(chats, c):
+    """谁派的这个任务对话（#888）。以前没记的：派出的对话（或它的侧边对话）里有这个 Agent 被 @ 的子对话，
+    就是它被 @ 后自己开的；不然算派出那个对话的 Agent。"""
+    if c.get("dispatched_by"):
+        return c["dispatched_by"]
+    src, ag = c.get("dispatched_from"), c.get("agent")
+    for m in chats.values():
+        o = m.get("mention_of")
+        if o and m.get("agent") == ag and (o == src or (chats.get(o) or {}).get("side_of") == src):
+            return ag
+    return (chats.get(src) or {}).get("agent")
+
+
 def _agent_chats(pf, aid):
     """Agent 页左边列表里它的网页对话。它当群主的群聊就是它自己的对话；只是成员的不列它在群里的子会话（#873，
     私聊是分叉出来的独立对话），侧边对话里被 @ 的照旧列，标题用群名（自己改过名的用自己的），带 member。"""
@@ -5210,8 +5226,9 @@ def _agent_chats(pf, aid):
     for cid, c in chats.items():
         if c.get("agent") != aid:
             if c.get("dispatched_from") and (chats.get(c["dispatched_from"]) or {}).get("agent") == aid \
-                    and not (chats.get(c["dispatched_from"]) or {}).get("mention_of"):
-                rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面
+                    and not (chats.get(c["dispatched_from"]) or {}).get("mention_of") and _dispatched_by(chats, c) == aid:
+                rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面；
+                                                                    # 群里被 @ 的成员自己开的不算（#888）
             continue
         if pf._blank_app(("", cid, c, None)) or c.get("bg_task"):
             continue

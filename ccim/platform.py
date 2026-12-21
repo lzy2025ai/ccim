@@ -432,6 +432,8 @@ class WebChannel(Channel):
                 rec["fork"] = done["fork"]
             if done.get("prompt"):
                 rec["prompt"] = done["prompt"]
+            if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
+                rec["swap"] = done["swap"]
             changed = await self._changed(chat_id, done)
             snapped = await self._turn_snap(chat_id, self.shown_in(chat_id))
             if snapped:                       # 快照比出来的更全：命令行改的、删掉的也算（#617）
@@ -2964,7 +2966,7 @@ class Platform:
         return {"base": base, "model": model or dm, "effort": effort or de,
                 "model_custom": bool(c.get("model") or keep.get("model")), "effort_custom": bool(c.get("effort") or keep.get("effort")),
                 "perm": c.get("perm"), "perm_once": c.get("perm_once") is not False,
-                "turn_free": bool(c.get("turn_free"))}
+                "turn_free": bool(c.get("turn_free")), "swap": c.get("swap") if base == "claude" else None}
 
     def _fork_title(self, cid, m):
         """分叉出来、还没开口的对话：用分叉那条回答之前的问题当标题；开口后第一句话就是标题。"""

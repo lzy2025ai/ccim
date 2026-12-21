@@ -9,10 +9,12 @@
 各人上次看到哪（ctx_upto）记在主对话的 meta 里，本机、别的电脑一样。
 用户 @ 的 Agent 正在做这个对话交给它的活：补充进它这一轮（#304），和直接跟主 Agent 说话一样；开头写 /queue 照旧排队。
 """
-import asyncio, os, re, time, uuid
+import asyncio, logging, os, re, time, uuid
 
 from . import agents, registry
 from .peers import OWNER
+
+log = logging.getLogger(__name__)
 
 CONTEXT_LIMIT = 12000                         # 带过去的之前的内容，最多这么多字（取最近的）
 SEEN_LIMIT = 6000
@@ -497,6 +499,77 @@ class Mentions:
         self.pf.channel._emit(cid, log.append(cid, {"type": "mention", "id": rid, "joined": [j[0] for j in self.joined[rid]]}))
         return rid
 
+    def awake(self, sub):
+        """群成员的会话自己开了一轮（后台任务做完，#873）：这一轮也属于群聊，和群里 @ 它的那一轮一样登记、显示、能停。
+        群在这台电脑上：群里记一条它的回答（前面没有用户消息）；群在别的电脑上：告诉那台，由那台来取结果。
+        返回这一轮的 Task（session 用它当这一轮，做完 finish）；不是群成员的会话返回 None。在主循环里调。"""
+        from .session import Task
+        chats = self.pf.chats()
+        m = chats.get(sub) or {}
+        cid, aid = m.get("mention_of"), m.get("agent")
+        if not cid or not aid or m.get("side_at"):
+            return None
+        task = Task("")
+        task.group = cid
+        if cid in chats:
+            rid = f"u-{uuid.uuid4().hex[:10]}:{aid}"
+            extra = {"msg": rid.split(":")[0], "agent": aid, "chat": sub, "report": True, "auto": True}
+            self.running.add(rid)
+            self.where[rid] = (cid, aid, sub)
+            self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(extra, type="mention", id=rid, state="queued")))
+            t = asyncio.create_task(self._run(cid, rid, sub, None, None, "", extra=extra, task=task))
+        elif m.get("remote_project") and m.get("mention_machine"):
+            token = self.pf.peer_watch(sub, task)
+            t = asyncio.create_task(self._tell_far("/api/peer/awake", m["mention_machine"],
+                                                   {"chat": cid, "sub": sub, "agent": aid, "token": token}))
+        else:
+            return None
+        self.pf.background.add(t)
+        t.add_done_callback(self.pf.background.discard)
+        return task
+
+    async def _tell_far(self, path, mid, payload):
+        """告诉群所在的电脑这边群成员的事（#873）。那台离线或是旧版本：照旧只记在这边的子会话里。"""
+        import json
+        from .peers import Offline
+        try:
+            status, _, data = await asyncio.to_thread(self.pf.peers.forward, mid, "POST", path,
+                                                      json.dumps(dict(payload, machine=self.pf.peers.me["id"])).encode(),
+                                                      {"Content-Type": "application/json"})
+        except Offline:
+            return False
+        if status != 200:
+            log.info("群所在的电脑没接 %s（%s）", path, status)
+        return status == 200
+
+    async def awake_far(self, cid, sub, aid, mid, token):
+        """别的电脑上的群成员自己开了一轮（#873）：群里记一条它的回答，照跨电脑 @ 它的取法去那台取进度和结果。"""
+        from . import groups
+        m = self.pf.chats().get(cid)
+        if not m or aid not in groups.members(m) or sub != self.sub(cid, aid) and not str(sub).startswith(f"m-{cid}-"):
+            from .platform import Problem
+            raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
+        rid = f"u-{uuid.uuid4().hex[:10]}:{aid}"
+        extra = {"msg": rid.split(":")[0], "agent": aid, "chat": sub, "report": True, "auto": True, "machine": mid}
+        self.running.add(rid)
+        self.where[rid] = (cid, aid, sub)
+        self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(extra, type="mention", id=rid, state="queued")))
+        t = asyncio.create_task(self._run_remote(cid, rid, sub, None, mid, aid, "", "", token=token, extra=extra))
+        self.pf.background.add(t)
+        t.add_done_callback(self.pf.background.discard)
+        return {"rid": rid}
+
+    def note_far(self, cid, sub, aid, text, mid):
+        """别的电脑上的群成员这一轮之外的通知（重启后的说明等，#873）：记到群里，和本机成员的一样（#869）。"""
+        from . import groups
+        m = self.pf.chats().get(cid)
+        if not m or aid not in groups.members(m):
+            from .platform import Problem
+            raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
+        self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "note", "text": str(text or ""), "sub": sub,
+                                                                     "agent": aid, "machine": mid}))
+        return {}
+
     def resumed(self, sub, task):
         """群成员的对话被重启打断、接着做了（#825）：群里那条 @ 停在「停下了」，改回干活中，等这一轮的结果。"""
         cid = (self.pf.chats().get(sub) or {}).get("mention_of")
@@ -750,10 +823,11 @@ class Mentions:
         self._settle(cid, upd)
         self._unjoin(cid, rid, sub)
 
-    async def _run_remote(self, cid, rid, sub, prompt, mid, aid, title, text, depth=0, side=False):
+    async def _run_remote(self, cid, rid, sub, prompt, mid, aid, title, text, depth=0, side=False, token=None, extra=None):
+        """token：那台电脑已经在做的一轮（成员自己开的，#873），不用再交过去，直接去取结果。"""
         import json
         from .peers import Offline
-        upd = {"type": "mention", "id": rid}
+        upd = {"type": "mention", "id": rid, **(extra or {})}
         self.tasks[rid] = ("remote", (mid, sub))
         hdr = {"Content-Type": "application/json"}
 
@@ -762,7 +836,7 @@ class Mentions:
                                                       json.dumps(payload).encode(), hdr)
             return status, json.loads(data or b"{}")
         try:
-            token, deadline = None, time.time() + 12 * 3600
+            deadline = time.time() + 12 * 3600
             while token is None and rid in self.running:   # 那台电脑离线就等它上线
                 try:
                     one = ((self.pf.chats().get(cid) or {}).get("member_set") or {}).get(aid) or {}

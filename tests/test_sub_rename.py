@@ -47,7 +47,7 @@ class SubRenameTests(unittest.TestCase):
         recent = platform.agent_recent(self.pf, self.member)["rows"]
         return [r["title"] for r in rows if r["id"] == self.sub], [r["title"] for r in recent if r["id"] == self.sub]
 
-    def test_only_direct_message_lists_member(self):
+    def test_member_sub_never_listed(self):
         pf = self.pf
         def say(**kw):
             pf.channel.logs.append(self.sub, dict(type="user", text="想看封面方案", **kw))
@@ -60,17 +60,9 @@ class SubRenameTests(unittest.TestCase):
         self.assertFalse(pf.chat_page(acct="another", q="封面")["rows"])
         self.assertNotIn(self.sub, [r["id"] for r in pf.chat_page()["rows"]])
         self.assertEqual(self.titles(), ([], []))
-        say()
-        self.assertFalse(pf.chat_detail(self.sub).get("member_hidden"))
-        say(from_chat=self.group)
-        self.assertFalse(pf.chat_view(self.sub).get("direct"))
-        self.assertEqual(self.titles(), (["检查群消息"], ["检查群消息"]))
-
-    def test_renamed_sub_keeps_own_title(self):
-        self.pf.channel.logs.append(self.sub, {"type": "user", "text": "单独聊"})
-        self.assertEqual(self.titles(), (["检查群消息"], ["检查群消息"]))
-        self.pf.call(self.pf.mark_chat, self.sub, {"title": "智能流程评估"})
-        self.assertEqual(self.titles(), (["智能流程评估"], ["智能流程评估"]))
+        say()                                 # 升级前直接聊过的（#409）也不再列（#873）：私聊是分叉出来的独立对话
+        self.assertTrue(pf.chat_detail(self.sub)["member_hidden"])
+        self.assertEqual(self.titles(), ([], []))
 
 
 if __name__ == "__main__":

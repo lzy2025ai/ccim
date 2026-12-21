@@ -198,7 +198,7 @@ class SideMentionTests(unittest.TestCase):
         self.assertIn("配图好了", pf.mentions.unseen(main))                    # 主 Agent 下次能看到成员的汇报
 
     def test_agent_list_shows_member_sub_chats(self):
-        """单聊过才列成员子对话，侧边对话的显示方式不变。"""
+        """成员子会话只属于群聊，不列（#873，私聊是分叉出来的独立对话）；侧边对话的显示方式不变。"""
         from ccim.platform import _agent_chats
         pf = self.pf
         main = self.group()
@@ -209,13 +209,11 @@ class SideMentionTests(unittest.TestCase):
         chats[main]["title"] = "改过名的群"
         pf.store.write(chats)
         self.assertNotIn(sub, [r["id"] for r in _agent_chats(pf, self.member)])
-        pf.channel.logs.append(sub, {"type": "user", "text": "单独聊"})
+        pf.channel.logs.append(sub, {"type": "user", "text": "单独聊"})   # 升级前直接聊过的也不列（迁移时分叉出去）
         rows = {r["id"]: r for r in _agent_chats(pf, self.member)}
         self.assertNotIn(main, rows)
-        self.assertTrue(rows[sub]["member"])
-        self.assertEqual(rows[sub]["title"], "改过名的群")
-        self.assertEqual(rows[sub]["group"]["id"], main)
-        self.assertFalse(rows[sub]["group"]["side"])
+        self.assertNotIn(sub, rows)
+        self.assertTrue(rows[sat]["member"])
         self.assertTrue(rows[sat]["group"]["side"])
         own = {r["id"]: r for r in _agent_chats(pf, self.main_agent)}
         self.assertIn(main, own)

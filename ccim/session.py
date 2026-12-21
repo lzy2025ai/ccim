@@ -600,7 +600,14 @@ class Chat:
                         await self._unreact(react)
                         continue
                     prompt = nxt
-                self.current = (prompt, reply_to)
+                adopted = None
+                if prompt is AWAKE:           # 后台任务做完、会话自己开的一轮：归属它的来源（群成员的会话就是群聊，#873）
+                    claim = getattr(self.b.channel, "awake_turn", None)
+                    try:
+                        adopted = claim(self.chat_id) if claim else None
+                    except Exception:
+                        log.exception("[%s] 认领自己开的一轮出错", self.chat_id[-6:])
+                self.current = (adopted or prompt, reply_to)
                 self.b.caffeinate.acquire()
                 try:
                     await self._turn(prompt, reply_to)
@@ -616,6 +623,8 @@ class Chat:
                 finally:
                     if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
                         prompt.finish(*(self.outcome or ("stopped", "")))
+                    if adopted is not None and not getattr(adopted, "carried", False):
+                        adopted.finish(*(self.outcome or ("stopped", "")))
                     if self.parked and not self.limited:    # 额度用完前派来的活：这一轮接着做完了，结果交过去
                         self.unpark(*(self.outcome or ("stopped", "")))
                     self.turn = self.current = None

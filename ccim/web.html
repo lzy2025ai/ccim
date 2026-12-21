@@ -11919,7 +11919,15 @@ function applyBox(n){
 }
 async function deleteAgent(id, name){
   if (!await confirmBox(`删除「${name}」？`, "它接的飞书、微信会一起断开；它的工作目录和工作区里的文件不会删。", "删除")) return;
-  await act(() => api("/api/agent/delete", {id}), "已删除"); await loadState();
+  await act(() => api("/api/agent/delete", {id}), "已删除");
+  const el = current.view === "agents" && !current.id && $(`#main .acard[data-aid="${CSS.escape(id)}"]`);
+  if (el) {                                  // AI 员工页上删（#871）：卡片缩小淡出，剩下的从原位置滑过去补位（和置顶同一套 FLIP）
+    if (!tdRM()) await el.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "scale(.92)"}],
+      {duration: 200, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards"}).finished.catch(() => {});
+    S.agents = S.agents.filter(a => a.id !== id); rerenderAgentCards();
+    return loadState();                      // 不再重画卡片：数据和刚才本地删掉的一样，重画会打断补位动画
+  }
+  await loadState();
   if (current.id === id) location.hash = "#/agents"; else route();
 }
 function renderAgentForm(){

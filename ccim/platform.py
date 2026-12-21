@@ -314,6 +314,7 @@ class WebChannel(Channel):
         self.done_steps = {}                  # 对话 → 刚做完那一轮的步骤，接下来的回答带上它
         self.card_chat = {}                   # 卡片 id → 对话
         self.card_group = {}                  # 卡片 id → 也放了一份的群聊（#601）
+        self.card_far = {}                    # 卡片 id → (群所在的电脑, 群聊)：群在别的电脑上的群成员弹的（#890）
         self.secrets = {}                     # 等用户输密码的卡片 id → (对话, future)
         self.turn_t0 = {}                     # 对话 → 这一轮开始的时刻（找 AI 这一轮改了哪些文件，#206）
         self.turn_spans = {}                  # 对话 → 最近结束的几轮 [(开始, 结束)]，看同一目录里别的对话是不是同时在干活（#710）
@@ -526,7 +527,29 @@ class WebChannel(Channel):
         if of and not people.visible_map(self.platform).get(of):
             self.card_group[mid] = of
             self._emit(of, self.logs.append(of, {"type": "card", "id": mid, **card, "sub": chat_id}))
+        else:
+            self._card_far(mid, chat_id, card)
         return mid
+
+    def _card_far(self, mid, chat_id, card):
+        """群在别的电脑上的群成员这一轮弹的卡片（#890）：也交给群所在的电脑放进群里，在群里点的按钮转回这台处理。"""
+        pf = getattr(self, "platform", None)
+        if not pf:
+            return
+        far = self.card_far.get(mid)
+        if not far:
+            chats = pf.chats()
+            m = chats.get(chat_id) or {}
+            machine, of = far_group(m), m.get("mention_of")
+            if not machine or not of or of in chats:
+                return
+            c = pf.mentions._chat(chat_id)
+            if not (c and c.current):         # 这一轮之外弹的不算群里的
+                return
+            far = self.card_far[mid] = (machine, of, m.get("agent"))
+        machine, of, aid = far
+        pf.bg(pf.mentions._tell_far("/api/peer/card", machine, {"chat": of, "sub": chat_id, "agent": aid,
+                                                                  "card": {"id": mid, **card}}))
 
     async def update_card(self, message_id, card):
         chat = self.card_chat.get(message_id)
@@ -536,6 +559,8 @@ class WebChannel(Channel):
         of = self.card_group.get(message_id)
         if of:
             self._emit(of, self.logs.append(of, {"type": "card", "id": message_id, **card, "sub": chat}))
+        if message_id in self.card_far:
+            self._card_far(message_id, chat, card)
 
     def card_owner(self, cid, mid):
         """在群聊里点子对话放进来的卡片（#601）：交给发卡片的子对话处理。"""
@@ -4738,6 +4763,8 @@ def _handler(pf):
                 "/api/peer/awake": lambda: owner_peer(self.headers, lambda: pf.run(pf.mentions.awake_far(
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("machine") or ""), str(b("token") or "")))),
                 "/api/peer/work": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.work_far,
+                    str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
+                "/api/peer/card": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.card_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/note": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.note_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("text") or ""), str(b("machine") or ""))),

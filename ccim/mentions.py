@@ -611,6 +611,20 @@ class Mentions:
                                                                      "agent": aid, "machine": mid}))
         return {}
 
+    def card_far(self, cid, sub, aid, card, mid):
+        """别的电脑上的群成员这一轮弹的确认卡片（#890）：群里放一份，记下是哪台电脑、哪个子会话的，
+        网页里点按钮直接交给那台处理；同一张卡片再来就是更新。群里还有别的真人时不放（和本机的 #601 一样）。"""
+        from . import groups, people
+        m = self.pf.chats().get(cid)
+        if not m or aid not in groups.members(m):
+            from .platform import Problem
+            raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
+        if people.visible_map(self.pf).get(cid) or not isinstance(card, dict) or not str(card.get("id") or "").startswith("card-"):
+            return {}
+        rec = {k: v for k, v in card.items() if k not in ("type", "sub", "machine")}
+        self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(rec, type="card", sub=sub, machine=mid)))
+        return {}
+
     def resumed(self, sub, task):
         """群成员的对话被重启打断、接着做了（#825）：群里那条 @ 停在「停下了」，改回干活中，等这一轮的结果。"""
         cid = (self.pf.chats().get(sub) or {}).get("mention_of")

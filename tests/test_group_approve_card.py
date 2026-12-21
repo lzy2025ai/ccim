@@ -27,6 +27,9 @@ class GroupApproveCardTests(unittest.IsolatedAsyncioTestCase):
     def append(self, cid, rec):               # 代替 logs.append
         return rec
 
+    def chats(self):                          # 代替 platform.chats：群在这台，没有别的电脑上的群（#890）
+        return {}
+
     def rows(self, cid):
         return [r for c, r in self.emitted if c == cid]
 

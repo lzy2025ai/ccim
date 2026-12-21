@@ -7584,7 +7584,12 @@ async function sendDiary(id, typed, qs, mid, quiet, files){
   return true;
 }
 async function stopChat(){ await act(() => api("/api/chat/stop", {id: detail.id})); }
-async function cardAct(mid, value){ await act(() => api("/api/chat/action", {id: detail.id, mid, value})); }
+async function cardAct(mid, value){
+  const r = detail.log.find(x => x.type === "card" && x.id === mid) || {};
+  // 别的电脑上的群成员弹的卡片（#890）：交给它那台，按它子会话里的那张处理
+  if (r.machine && r.sub && r.machine !== (ctxMachine || S.me)) return act(() => api("/api/chat/action", {id: r.sub, mid, value}, r.machine));
+  await act(() => api("/api/chat/action", {id: detail.id, mid, value}));
+}
 function chatModel(e){
   const c = detail;
   const cur = c.model_custom ? c.model : "";

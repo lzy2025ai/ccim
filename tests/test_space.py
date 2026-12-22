@@ -16,6 +16,24 @@ class SpaceTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_transfer(self):
+        root = self.tmp.name
+        key = os.path.join(root, "hello.txt")
+        with open(key, "wb") as f:
+            f.write(b"hello")
+        space.todo_add(None, "保留待办")
+        space.transfers(None, {"key": key, "name": "hello.txt", "size": 5})
+        self.assertTrue(space.transfer_ok(None, key, root))
+        self.assertFalse(space.transfer_ok("other", key, root))
+        self.assertFalse(space.transfer_ok(None, key, os.path.dirname(root)))
+        self.assertEqual(space.transfers("other")["files"], [])
+        self.assertEqual(space.view(None)["todos"][0]["text"], "保留待办")
+        self.assertNotIn("transfers", space.view(None))
+        link = os.path.join(root, "link")
+        os.symlink(key, link)
+        space.transfers(None, {"key": link, "name": "link", "size": 5})
+        self.assertFalse(space.transfer_ok(None, link, root))
+
     def test_todo(self):
         a = space.todo_add(None, "  给客户发测试账号 ", {"chat": "w-1", "msg": 12.5, "title": "交付", "agent": "x", "junk": 1})["item"]
         self.assertEqual(a["text"], "给客户发测试账号")
@@ -109,6 +127,13 @@ class SpaceTests(unittest.TestCase):
             space.note_save(None, "nope", "", "")
         space.note_del(None, n["id"])
         self.assertEqual([x["id"] for x in space.view(None)["notes"]], [m["id"]])
+
+    def test_ai_note(self):
+        self.assertEqual(space.ai_note({}), "")
+        self.assertEqual(space.ai_note("x"), "")
+        note = space.ai_note({"call": "小李", "work": " ", "style": 3})
+        self.assertIn("小李", note)
+        self.assertNotIn("工作背景", note)
 
     def test_guest_allowed(self):
         self.assertIn("/api/space", share.GUEST_GET)

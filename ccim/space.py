@@ -12,6 +12,7 @@ from . import registry
 
 MAX_TEXT = 20000           # 收藏的回答、笔记正文最多存多少字
 MAX_TODO = 500
+MAX_STAR = 500
 _lock = threading.Lock()
 
 
@@ -277,3 +278,93 @@ def note_del(acct, nid):
         d["notes"] = [x for x in d["notes"] if x.get("id") != nid]
         _write(acct, d)
     return {}
+
+
+def transfers(acct, upload=None):
+    """文件传输助手只接收上传处理器刚写完的文件，不经过 Agent。"""
+    with _lock:
+        d = _read(acct)
+        rows = d.setdefault("transfers", [])
+        if upload is not None:
+            rows.append({"name": upload["name"], "size": upload["size"],
+                         "path": upload["key"], "at": int(time.time())})
+            _write(acct, d)
+        return {"files": rows}
+
+
+def transfer_ok(acct, path, directory):
+    return (os.path.dirname(os.path.realpath(path)) == os.path.realpath(directory)
+            and os.path.isfile(path) and not os.path.islink(path)
+            and any(row["path"] == path for row in transfers(acct)["files"]))
+
+
+def me(acct):
+    """「我的」（#898）：头像、昵称、给员工的说明、收藏。存在这台，换设备打开都一样。"""
+    d = _read(acct)
+    return {"avatar": d.get("avatar", ""), "nick": d.get("nick", ""), "ai": d.get("ai") or {}, "stars": d.get("stars") or []}
+
+
+def set_me(acct, nick=None, ai=None):
+    with _lock:
+        d = _read(acct)
+        if isinstance(nick, str):
+            d["nick"] = " ".join(nick.split())[:32]
+        if isinstance(ai, dict):
+            d["ai"] = clean_ai(ai)
+        _write(acct, d)
+    return me(acct)
+
+
+def clean_ai(ai):
+    return {k: ai[k].strip()[:600] for k in ("call", "work", "style") if isinstance(ai.get(k), str) and ai[k].strip()}
+
+
+def ai_note(ai):
+    """用户在「我的 → AI 个性化」写的，接在单聊的话后面交给员工，不进聊天记录。"""
+    ai = clean_ai(ai) if isinstance(ai, dict) else {}
+    rows = [name + "：" + ai[k] for k, name in (("call", "怎么称呼用户"), ("work", "用户的工作背景"), ("style", "用户喜欢的回答方式")) if k in ai]
+    return "（用户的个人偏好，这个对话里都照着做，不用复述：\n" + "\n".join(rows) + "）" if rows else ""
+
+
+def star(acct, item, on):
+    """收藏一条回答：留文字副本，原对话删了也还在。item：{key, chat, machine, msg, title, text}。"""
+    if not isinstance(item, dict) or not isinstance(item.get("key"), str) or not item["key"]:
+        raise Problem("找不到这条回答。")
+    key = item["key"][:300]
+    with _lock:
+        d = _read(acct)
+        rows = [x for x in d.get("stars") or [] if x.get("key") != key]
+        if on:
+            text = item.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise Problem("这条回答没有文字，收藏不了。")
+            if len(rows) >= MAX_STAR:
+                raise Problem(f"最多收藏 {MAX_STAR} 条，先取消几条。")
+            row = {"key": key, "text": text[:MAX_TEXT], "at": int(time.time())}
+            row.update({k: str(item[k])[:200] for k in ("chat", "machine", "msg", "title") if item.get(k)})
+            rows.insert(0, row)
+        d["stars"] = rows
+        _write(acct, d)
+    return {"stars": rows}
+
+
+def set_avatar(acct, data):
+    """只存浏览器生成的 JPEG 缩略图。空字符串表示恢复默认。"""
+    import base64
+    if not isinstance(data, str) or len(data) > 96 * 1024:
+        raise Problem("请选择较小的头像图片。")
+    if data:
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except ValueError:
+            raise Problem("头像图片格式不正确。") from None
+        if not raw.startswith(b"\xff\xd8\xff") or not raw.endswith(b"\xff\xd9"):
+            raise Problem("头像图片格式不正确。")
+    with _lock:
+        d = _read(acct)
+        if data:
+            d["avatar"] = data
+        else:
+            d.pop("avatar", None)
+        _write(acct, d)
+    return {"avatar": data}

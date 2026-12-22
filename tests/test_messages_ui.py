@@ -120,6 +120,24 @@ const api = async (path, b) => { sent.push([path, b.id]); }, confirmBox = async 
         self.assertIn('current.im ? "ccim.imInputH" : "ccim.inputH"', html)
         self.assertEqual(html.count('"ccim.inputH"'), 2)       # 取键名的地方，和刚打开网页时的初值
 
+    def test_roster_status(self):
+        """项目 Agent 卡片：等确认、出错、新回复分得开，点按钮先去等确认的那个。"""
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
+        code = html[html.index("function rosterStatus("):html.index("function rosterTime(")] + html[html.index("function rosterTalk("):html.index("function rosterMore(")]
+        subprocess.run(["node", "-e", code + """
+const assert = require("node:assert/strict");
+let W = [], off = false; const S = {me: "m"}, location = {hash: ""};
+const waiting = () => W, waitOf = id => W.filter(c => c.agent === id).length, machineOf = () => ({online: !off});
+const staffLink = (id, sub) => id + "/" + (sub || "");
+const st = a => rosterStatus({id: "a", ...a});
+assert.equal(st({}), 0); assert.equal(st({busy: true}), 1);
+W = [{id: "1", agent: "a", attention: "done"}]; assert.equal(st({busy: true}), 4);
+W.push({id: "2", agent: "a", attention: "err"}); assert.equal(st({}), 5);
+W.push({id: "3", agent: "a", attention: "ask"}, {id: "4", agent: "b", attention: "ask"}); assert.equal(st({}), 2);
+rosterTalk("a"); assert.equal(location.hash, "a/3");
+off = true; assert.equal(st({}), 3);
+"""], check=True)
+
     def test_book_groups(self):
         """通讯录：AI 员工在前、项目 Agent 在后；员工不在项目 Agent 页里；搜索认名字、岗位、文件夹。"""
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()

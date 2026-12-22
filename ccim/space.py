@@ -277,3 +277,47 @@ def note_del(acct, nid):
         d["notes"] = [x for x in d["notes"] if x.get("id") != nid]
         _write(acct, d)
     return {}
+
+
+def transfers(acct, upload=None):
+    """文件传输助手只接收上传处理器刚写完的文件，不经过 Agent。"""
+    with _lock:
+        d = _read(acct)
+        rows = d.setdefault("transfers", [])
+        if upload is not None:
+            rows.append({"name": upload["name"], "size": upload["size"],
+                         "path": upload["key"], "at": int(time.time())})
+            _write(acct, d)
+        return {"files": rows}
+
+
+def transfer_ok(acct, path, directory):
+    return (os.path.dirname(os.path.realpath(path)) == os.path.realpath(directory)
+            and os.path.isfile(path) and not os.path.islink(path)
+            and any(row["path"] == path for row in transfers(acct)["files"]))
+
+
+def avatar(acct):
+    return {"avatar": _read(acct).get("avatar", "")}
+
+
+def set_avatar(acct, data):
+    """只存浏览器生成的 JPEG 缩略图。空字符串表示恢复默认。"""
+    import base64
+    if not isinstance(data, str) or len(data) > 96 * 1024:
+        raise Problem("请选择较小的头像图片。")
+    if data:
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except ValueError:
+            raise Problem("头像图片格式不正确。") from None
+        if not raw.startswith(b"\xff\xd8\xff") or not raw.endswith(b"\xff\xd9"):
+            raise Problem("头像图片格式不正确。")
+    with _lock:
+        d = _read(acct)
+        if data:
+            d["avatar"] = data
+        else:
+            d.pop("avatar", None)
+        _write(acct, d)
+    return {"avatar": data}

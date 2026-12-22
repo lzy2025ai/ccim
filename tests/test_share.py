@@ -62,6 +62,69 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(st, 200, r)
         return r["id"]
 
+    def test_space_direct(self):
+        aid = self.guest_agent()
+        path = "/api/space?inbox=1"
+        for fields in ({"agent": aid}, {"temp": {"base": "claude"}}, {"agent": aid, "space": {}}):
+            st, result = self.req("POST", "/api/chat/new", fields)
+            self.assertEqual(st, 200, result)
+            self.assertEqual(self.req("GET", path)[1]["rows"], [])
+            self.pf.channel.logs.append(result["id"], dict(type="user", text="测试"))
+        self.assertEqual([c["id"] for c in self.req("GET", path)[1]["rows"]], [result["id"]])
+        self.assertEqual(self.req("GET", path, guest=None)[1]["rows"], [])
+        self.assertEqual(self.req("POST", "/api/chat/new", {"space": {}, "temp": {}})[0], 400)
+
+    def test_space_group(self):
+        aid, other = self.guest_agent(), self.guest_agent("校对")
+        payload = {"agent": aid, "space": {"members": [other], "icon": 1, "name": "编辑部"}}
+        st, r = self.req("POST", "/api/chat/new", payload)
+        self.assertEqual(st, 200, r)
+        path = "/api/space?inbox=1"
+        self.assertEqual([c["id"] for c in self.req("GET", path)[1]["rows"]], [r["id"]])
+        self.assertEqual(self.req("GET", path, guest=None)[1]["rows"], [])
+        payload["space"]["members"] = [agents.create(name="未共享")["id"]]
+        self.assertEqual(self.req("POST", "/api/chat/new", payload)[0], 403)
+        payload["space"]["members"] = [aid]
+        self.assertEqual(self.req("POST", "/api/chat/new", payload)[0], 400)
+        self.assertEqual(len(self.req("GET", path)[1]["rows"]), 1)
+
+    def test_personal_avatar(self):
+        path = "/api/space/avatar"
+        photo = "/9j/4AAQSkZJRgABAQEAAP/Z"
+        self.assertEqual(self.req("POST", path, {"avatar": photo}), (200, {"avatar": photo}))
+        self.assertEqual(self.req("GET", path, guest=None), (200, {"avatar": ""}))
+        self.assertEqual(self.req("GET", path, guest="a2"), (200, {"avatar": ""}))
+        for val in (None, "////", "bad!", "x"*100000):
+            self.assertEqual(self.req("POST", path, {"avatar": val})[0], 400)
+        self.assertEqual(self.req("GET", path), (200, {"avatar": photo}))
+        self.assertNotIn("avatar", self.req("GET", "/api/space")[1])
+        self.assertEqual(self.req("POST", path, {"avatar": ""}), (200, {"avatar": ""}))
+        self.assertEqual(self.req("GET", path), (200, {"avatar": ""}))
+
+    def test_transfer_roundtrip(self):
+        from urllib.parse import urlencode
+        payload = b"transfer test"
+        headers = {"X-CCIM": "1", "X-Name": "sample.txt"}
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/api/upload?transfer=1", payload, headers)
+        r = conn.getresponse()
+        self.assertEqual(r.status, 200)
+        file = json.loads(r.read())["files"][0]
+        self.assertEqual(file["size"], len(payload))
+        self.assertEqual(self.req("GET", "/api/space?transfer=1")[1]["files"], [])
+        self.assertEqual(self.req("GET", "/api/space?transfer=1", guest=None)[1]["files"], [file])
+        url = "/api/file?" + urlencode({"chat": "@transfer", "path": file["path"]})
+        conn.request("GET", url, headers=headers)
+        r = conn.getresponse()
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.read(), payload)
+        conn.request("GET", url, headers={**headers, "X-From-Peer": "1", "X-Account": "a1",
+                                           "X-Account-Name": "Guest", "X-Account-Share": "%7B%7D"})
+        r = conn.getresponse()
+        self.assertIn(r.status, (403, 404))
+        r.read()
+
     def test_guest_agent_lives_in_its_folder(self):
         aid = self.guest_agent()
         a = agents.get(aid)
@@ -179,6 +242,9 @@ class ShareTests(unittest.TestCase):
         os.makedirs(os.path.join(self.home, ".ccim", "shared", "别人"))
         _, mine = self.req("POST", "/api/kb/lib/save", {"name": "我的"})
         _, other = self.req("POST", "/api/kb/lib/save", {"name": "主人的"}, guest=None)
+        # 默认关闭知识库时整个目录都隔离。开启后才需要逐个库判断归属。
+        self.assertNotIn(os.path.join(self.home, ".ccim", "kb", mine["id"]), share.allowed_dirs("a1"))
+        registry.set_global(kb="on")
         sb, rules = share.fence("a1")
         self.assertFalse(sb["allowUnsandboxedCommands"])
         deny = " ".join(rules["permissions"]["deny"])

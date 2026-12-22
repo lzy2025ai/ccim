@@ -1768,12 +1768,32 @@ class Platform:
         return b
 
     def new_chat(self, agent=None, temp=None, fork_from=None, title=None, source=None, parent=None, fork_at=None, link=None,
-                 account=None):
+                 account=None, space=None):
         cid = "w-" + uuid.uuid4().hex[:10]
         rec = {"type": "p2p", "created": registry.now(), "last_active": registry.now()}
         account = account or (self.chats().get(parent) or {}).get("account") if parent else account
         if account:                           # 共享电脑上访客开的对话（#154）
             rec["account"] = account
+        # 个人空间只认在该入口主动发起的会话。建群先校验所有成员，再一次写入。
+        if space is not None:
+            if not agent or temp is not None or not isinstance(space, dict):
+                raise Problem("请从个人空间选择 AI 员工。")
+            rec["space_chat"] = True
+            if space:
+                name, members, icon = space.get("name"), space.get("members"), space.get("icon")
+                if not isinstance(name, str) or not 1 <= len(name.strip()) <= 50:
+                    raise Problem("请填写群名，最多 50 个字。")
+                if not isinstance(members, list) or not members or type(icon) is not int or not 0 <= icon < 6:
+                    raise Problem("请选择群头像和至少两位不同的 AI 员工。")
+                checked = []
+                for aid in members:
+                    if not isinstance(aid, str) or not aid or aid == agent or aid in checked:
+                        raise Problem("请重新选择群成员。")
+                    if not agents.get(aid) and not self.peers.agent_home(aid):
+                        raise Problem("有员工已不可用，请重新选择。")
+                    checked.append(aid)
+                title = name.strip()
+                rec.update(members=checked, space_icon=icon)
         t = temp or {}
         app = None if account else _app_of(t.get("app"))
         bound = app and not agent and t.get("bound") is not False and app_bound(app["id"])
@@ -3025,6 +3045,7 @@ class Platform:
                                     or m.get("dispatched_title") or "另一个对话",
                                     **({"machine": m["dispatched_machine"]} if m.get("dispatched_machine") else {})}
                 if m.get("dispatched_from") else None,
+                **(self._space_fields(m, summ) if m.get("space_chat") else {}),
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
                 else "群聊" if m.get("mention_of") else "待办" if m.get("todo_of") else m["source"] if self._linked(m)
@@ -3286,6 +3307,32 @@ class Platform:
         enter = [self._row(t, settings, summaries.get(t[1])) for t in picked if t[1] not in have]
         enter += [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs if cid not in have]
         return {"enter": share.mark_people(self, enter, acct), "leave": sorted(have - now), "more": more}
+
+    @staticmethod
+    def _space_fields(m, summ):
+        return {"space_chat": True, "space_icon": m.get("space_icon"),
+                "space_started": bool((summ or {}).get("ever_direct") or m.get("members") or m.get("space_icon") is not None)}
+
+    def inbox_rows(self, acct=None):
+        """只列本人在个人空间发起的聊天。空的单聊尚未发言，不占消息列表。"""
+        rows = []
+        owners = share.owner_map(self)
+        for cid, m in self.chats().items():
+            if not m.get("space_chat") or not m.get("agent") or owners.get(cid) != acct:
+                continue
+            if not board_mod.top_level(m, cid) or any(m.get(k) for k in
+                    ("archived", "company", "staff", "schedule", "pocket", "app", "temp")):
+                continue
+            summ = board_mod.summary(self.channel.logs, cid) or {}
+            row = self._space_fields(m, summ)
+            if not row["space_started"]:
+                continue
+            row.update({k: m.get(k) for k in ("title", "agent", "busy", "pin", "last_active", "brief", "created")})
+            row.update(id=cid, members=[a for a in m.get("members") or [] if a != m.get("agent")],
+                       unread=board_mod.unread(m, summ), attention=board_mod.attention(m, summ),
+                       ask=board_mod.ask_preview(summ.get("last_user")))
+            rows.append(row)
+        return {"rows": share.mark_people(self, rows, acct), "inbox": True, "space_chat": True}
 
     def chat_page(self, acct=None, before=None, archived=False, q="", groups=False, app="", web=False, status=False, tag=""):
         if app and status:
@@ -4580,7 +4627,9 @@ def _handler(pf):
                 "/api/schedule/list": lambda: schedule_list(pf, acct, q),   # ccim schedule list；应用按仓库过滤、带版本号（#847）
                 # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
                 "/api/schedule/feed": lambda: _snapshot(lambda: pf.schedules.feed(my_schedules(pf, acct), q.get("agent") or None)),
-                "/api/space": lambda: space_mod.view(acct, notes=q.get("todos") != "1"),   # 个人空间（#542）
+                "/api/space/avatar": lambda: space_mod.avatar(acct),
+                "/api/space": lambda: _snapshot(lambda: pf.inbox_rows(acct)) if q.get("inbox") == "1" else
+                    space_mod.transfers(acct) if q.get("transfer") == "1" else space_mod.view(acct, notes=q.get("todos") != "1"),   # 个人空间（#542）
                 vault.PREFS: lambda: vault.preferences(acct),
                 "/api/logs": lambda: {"text": console.logs(q.get("proc", ""))},
                 "/api/recent": lambda: {"folders": console.recent_folders()},
@@ -4634,6 +4683,9 @@ def _handler(pf):
             if u.path == "/api/upload":
                 if self._guest("POST", u.path, {}, None)[1]:
                     return
+                if parse_qs(u.query).get("transfer") == ["1"]:
+                    acct = share.account_of(self.headers)
+                    return self._api(lambda: space_mod.transfers(acct, self._upload()))
                 return self._api(self._upload)
             if u.path in ("/api/voice/transcribe", "/api/voice/chunk"):   # 语音输入（#445、#556）：录音是裸 PCM，不是 JSON
                 if self._guest("POST", u.path, {}, None)[1]:
@@ -4657,7 +4709,8 @@ def _handler(pf):
                 return
             b = body.get
             routes = {
-                "/api/chat/new": lambda: _new_reply(pf, pf.call(pf.new_chat, agent=b("agent"), temp=b("temp"), account=acct)),
+                "/api/chat/new": lambda: _new_reply(pf, pf.call(pf.new_chat, agent=b("agent"), temp=b("temp"),
+                                                                 account=acct, space=b("space"))),
                 "/api/appagent/bind": lambda: app_bind(b("app"), b("agent"), acct),
                 "/api/appconn/connect": lambda: appconn_connect(body or {}, acct),
                 "/api/appconn/disconnect": lambda: appconn_disconnect(pf, b("id"), acct),
@@ -4797,6 +4850,7 @@ def _handler(pf):
                 "/api/schedule/hide": lambda: pf.call(pf.schedules.hide, b("id"), b("run"), b("on") is not False),
                 "/api/schedule/star": lambda: pf.call(pf.schedules.star, b("id"), b("run"), bool(b("on"))),
                 "/api/chat/todo_card": lambda: (_owner_only(acct), pf.todo_card(b("id"), b("text"), b("tid")))[1],   # /todo 留在对话里的卡片（#746）
+                "/api/space/avatar": lambda: space_mod.set_avatar(acct, b("avatar")),
                 "/api/space/todo/cmd": lambda: space_mod.todo_cmd(acct, b("text"), b("src")),   # /todo 内容（#746）
                 "/api/space/todo/add": lambda: space_mod.todo_add(acct, b("text"), b("src"), b("quote")),   # 个人空间（#542）
                 "/api/space/todo/set": lambda: space_mod.todo_set(acct, b("id"), b("done"), b("text"), b("defer"), b("branch")),
@@ -4895,6 +4949,9 @@ def _handler(pf):
 
         def _file_ok(self, chat, path):
             """只给这个对话记录里出现过的文件：Agent 发出来的、用户发过去的。设备管理里的按它的范围（#100）。"""
+            if chat == "@transfer":
+                return space_mod.transfer_ok(share.account_of(self.headers), path,
+                                             os.path.join(registry.pdir(pf.home), "uploads"))
             if chat == devices.FS_CHAT:
                 return devices.allowed_file(path)
             if os.path.isfile(path) and pf.ws_in(chat, path):    # 工作区里的文件（#206）

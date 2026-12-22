@@ -324,6 +324,25 @@ class ChatPageTests(unittest.TestCase):
         self.assertEqual(peers.local_request(pf, "GET", url, headers={"X-Account": "other"})[0], 403)
         self.assertEqual(peers.local_request(pf, "GET", part, headers={"X-Account": "other"})[0], 403)
 
+    def test_message_inbox(self):
+        pf = self.pf
+        self.assertEqual(pf.inbox_rows()["rows"], [])
+        self.assertEqual(pf.inbox_rows("a1")["rows"], [])
+        other = agents.create(name="设计师")["id"]
+        a = pf.new_chat(agent=self.agent, space={})
+        regular = pf.new_chat(agent=self.agent)
+        pf.channel.logs.append(regular, dict(type="user", text="普通对话"))
+        pf.channel.logs.append(a, dict(type="user", text="定时运行", sched="s1"))
+        self.assertEqual(pf.inbox_rows()["rows"], [])
+        pf.channel.logs.append(a, dict(type="user", text="你好"))
+        g = pf.new_chat(agent=self.agent, space={"name": "设计群", "members": [other], "icon": 0})
+        rows = {r["id"]: r for r in pf.inbox_rows()["rows"]}
+        self.assertEqual(set(rows), {a, g})
+        self.assertEqual(rows[g]["members"], [other])
+        self.assertEqual(rows[g]["space_icon"], 0)
+        self.assertTrue(pf.chat_view(a)["space_started"])
+        self.assertEqual(pf.inbox_rows("a1")["rows"], [])
+
     def test_http(self):
         server = self.pf.serve()
         self.addCleanup(server.server_close)
@@ -337,6 +356,10 @@ class ChatPageTests(unittest.TestCase):
             out = r.status, json.loads(r.read() or b"{}")
             c.close()
             return out
+        st, inbox = get("/api/space?inbox=1")
+        self.assertEqual(st, 200)
+        self.assertTrue(inbox["inbox"])
+        self.assertEqual(inbox["rows"], [])
         st, s = get("/api/state?local=1")
         self.assertEqual(st, 200)
         self.assertLess(len(s["chats"]), 60)

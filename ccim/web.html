@@ -4526,285 +4526,499 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 html.ws-dark #box{background:var(--sunk);box-shadow:0 0 0 1px var(--line-strong)}
 html.ws-dark :is(#box .chip,#box .rcpt .at,#box .at-editor .at,#box .quote.in-box,.newchat .wchip){background:var(--panel);color:var(--ink);box-shadow:none;border-color:var(--line-strong)}
 html.ws-dark #box .send{color:var(--panel)}
-/* ========== 个人空间：消息和「我的」（#898） ==========
-   底色、卡片、按钮、头部、输入框都用全站的，这里只写聊天特有的：联系人列表、两侧的头像和气泡、群头像 */
-.rail-phone{display:none}
-.rail-wide{display:contents}
-.rail .brand{width:40px;height:40px;padding:0;margin-bottom:6px;flex:none}
+/* 消息。原有会话、工作区和笔记页不使用这套紧凑布局。 */
+.app.im .main{margin:0;border-radius:0;box-shadow:none;background:transparent}
+.im .list,.im .im-head,.im .composer{background:var(--panel);color:var(--ink)}
+.im .list{padding-inline:0;border-right:1px solid var(--line)}
+.im .rail a.on{background:var(--panel);color:var(--ink)}
 .rail .brand::after{display:none}
-.im-logo{display:block;width:40px;height:40px;flex:none}
-#nav-me{position:relative}
-#nav-me .rail-me{background:var(--yellow);color:var(--ink)}
-#nav-me.on .rail-me{box-shadow:none}
-#nav-im-n{top:3px;right:6px}
-/* 自己的头像：没传照片用名字首字，传了盖在上面 */
-.im-self{display:inline-grid;place-items:center;position:relative;overflow:hidden;flex:none;width:40px;height:40px;border-radius:14px;background:var(--yellow);color:var(--ink);font-size:16px;line-height:1;font-weight:800}
-.rail-me{position:relative;overflow:hidden}
-.app.im-photo :is(.im-self,.rail-me)::after{content:"";position:absolute;inset:0;background:var(--im-photo) center/cover no-repeat}
-.im-self-btn{display:flex;padding:0;border-radius:14px;flex:none;cursor:pointer;text-decoration:none;line-height:1}
-.im-self-btn:focus-visible{outline-offset:3px}
-/* 群头像、文件传输助手 */
-.im-faces,.im-folder{width:44px;height:44px;border-radius:14px;flex:none;display:grid;place-items:center;overflow:hidden}
+.im .rail{background:var(--paper)}
+.rail .brand{font-size:0;background:none;padding:0}
+.im-top,.im-search,.im-contact,.im-aside,.im-info,.im-online,.im-head .grow,.im-topics,.im-track,.im-result>div,#im-tabs{display:flex;align-items:center}
+.im-top{padding:18px 18px 12px;gap:12px}
+.im-logo,.rail-phone,.rail .brand span{display:none}
+.rail-wide{display:contents}
+.rail .brand .im-logo{display:block;width:40px;height:40px}
+.im-top h1{margin:0 auto 0 0;font-size:26px}
+.im-top button{padding:6px;display:flex}
+.im-topics{border:1px solid var(--line-strong);border-radius:10px}
+.im-top svg,.im-search svg,.im-track svg,.im-topics svg,.im-result svg{height:20px;width:20px;flex:none}
+.im-search{background:var(--sunk);border-radius:10px;padding:10px 12px;gap:8px;margin:0 16px 9px;color:var(--muted)}
+.im-search input{border:0;background:none;outline:none;min-width:0;flex:1;color:var(--ink);font-size:15px}
+.im-search:focus-within{box-shadow:0 0 0 1px var(--muted)}
+#im-tabs{padding:0 15px;gap:clamp(12px,1.5vw,22px);border-bottom:1px solid var(--line);overflow:auto;flex:none}
+#im-tabs button{white-space:nowrap;color:var(--muted);padding:9px 2px;border-bottom:3px solid transparent}
+#im-tabs button[aria-pressed=true]{font-weight:700;color:var(--ink);border-color:currentColor}
+#im-rows{overflow:auto;min-height:0;flex:1;padding:8px}
+.im-contact{width:100%;padding:13px 10px;gap:12px;text-align:left;border-radius:11px}
+.im-contact:hover,.im-contact.active,.im-track:hover{background:var(--sunk)}
+.im-contact>.seal,.im-folder,.im-faces,.im-contact>.chaticon{width:48px;height:48px;border-radius:14px;flex:none}
+.im-folder{background:#649feb;color:white;display:grid;place-items:center}
+.im-folder svg{width:58%;height:58%}
+.im-faces{display:grid;overflow:hidden;place-items:center}
 .im-faces>svg{display:block;width:100%;height:100%}
-.im-folder{background:var(--ink);color:var(--yellow)}
-.im-folder svg{width:50%;height:50%}
 
-/* 列表 */
-.im-acts{display:flex;align-items:center;gap:6px}
-.im-acts .icon-btn{width:36px;height:36px;border-radius:50%}
-.im-acts .icon-btn svg{width:20px;height:20px}
-.im-acts .im-new{background:var(--ink);color:#fff}
-.im-acts .im-new:hover{background:var(--ink-2);color:#fff}
-.im .list .search input{flex:1;min-width:0}
-.im-contact{position:relative;display:flex;align-items:center;width:100%;gap:12px;padding:11px 10px;text-align:left;border-radius:14px}
-.im-contact:hover{background:#F6F4F0}
-.im-contact.active{background:var(--track)}
-.im-contact+.im-contact::before{content:"";position:absolute;left:66px;right:10px;top:0;border-top:1px solid var(--line)}
-.im-contact:is(.active,:hover)::before,.im-contact:is(.active,:hover)+.im-contact::before{display:none}
-.im-face{position:relative;flex:none;display:flex}
-.im-face :is(.seal,.chaticon,.im-faces){width:44px;height:44px;border-radius:14px}
-.im-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.im-info :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.im-info strong{font-size:15px;font-weight:650}
-.im-info small{font-size:12.5px;color:var(--muted)}
-.im-aside{display:flex;flex-direction:column;align-items:flex-end;gap:5px;align-self:stretch;padding-top:2px;font-size:12px;color:var(--faint);white-space:nowrap}
-.im-aside b{min-width:18px;padding:0 5px;border-radius:9px;background:var(--zhu);color:#fff;font-size:11px;line-height:18px;text-align:center}
-.im-aside svg{width:14px;height:14px}
-.im-aside .im-ask{background:#FFF3C4;color:var(--ink);border-radius:9px;padding:0 7px;font-size:11px;font-weight:700;line-height:18px}
-.im-retry{padding:8px 10px;color:var(--bad);font-size:13px}
-#im-rows .empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:13.5px}
-
-/* 还没有消息 */
-.im-welcome{padding:26px 14px 14px;text-align:center}
-.im-welcome>svg{width:76px}
-.im-welcome h2{margin:12px 0 4px;font-size:18px;font-weight:800}
-.im-welcome p{margin:0 0 18px;font-size:13.5px;color:var(--muted)}
-.im-options{display:grid;gap:8px}
-.im-options button{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:var(--sunk);font-size:14.5px;font-weight:650;text-align:left}
-.im-options button:hover{background:var(--track)}
-.im-options i{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--panel)}
-.im-options button svg{width:18px;height:18px;flex:none}
-.im-options button>svg{margin-left:auto;width:14px;height:14px;color:var(--faint)}
-.im-start{margin:auto;padding:28px;display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--muted)}
-.im-start>svg{width:44px;height:44px;color:var(--line-strong)}
-.im-start>div{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-
-/* 对话：头像贴两边，气泡铺满整个宽度；单条太宽不好读，最宽 860 */
-.im-head .meta{font-size:12.5px;color:var(--muted)}
-.im-head #im-caption{overflow:hidden;text-overflow:ellipsis;flex-shrink:1;min-width:0}
-.im-online{display:inline-flex;align-items:center;gap:5px}
-.im-online i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.im-welcome{max-width:346px;margin:clamp(16px,8vh,92px) auto 0;padding:0 18px 14px;text-align:center}
+.im-welcome>svg{width:86px}
+.im-welcome h2{margin:14px 0 6px;font-size:20px}
+.im-welcome p,#im-picker p{font-size:14px;color:var(--muted);line-height:1.6;margin:0 0 20px}
+.im-options{display:grid;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.im-options button{display:flex;gap:13px;font-weight:600;font-size:16px;align-items:center;padding:14px;text-align:left}
+.im-options button+button{border-top:1px solid var(--line)}
+.im-options button:hover,#im-agents button:hover{background:var(--sunk)}
+.im-options i{display:grid;place-items:center;background:#e1ecfc;color:#355e9a;border-radius:11px;width:36px;height:36px}
+.im-options button:nth-child(2) i{background:#e0f1e9;color:#277157}
+.im-options button:nth-child(3) i{background:#f2e8fc;color:#7956a4}
+.im-options button svg,#im-new-agent svg,#im-agents button svg{width:19px;height:19px;flex:none}
+.im-options button>svg{margin-left:auto;color:var(--faint)}
+.dialog:has(#im-picker){width:min(440px,95vw);max-height:90dvh}
+#im-picker input{width:100%;font-size:16px;color:var(--ink);background:var(--sunk);border-color:var(--line)}
+#im-picker label{display:block;font-size:14px;margin-bottom:6px}
+#im-picker p{margin:8px 0 14px;overflow-wrap:anywhere}
+.im-badges{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;padding:16px 3px 4px}
+.im-badges button{border-radius:11px;padding:2px;max-width:49px}
+.im-badges button[aria-pressed=true]{outline:2px solid var(--ink)}
+.im-badges .im-faces{border-radius:9px;width:100%;height:auto;aspect-ratio:1}
+#im-agents{margin-top:10px;max-height:clamp(135px,32dvh,350px);overflow:auto}
+#im-agents button{width:100%;display:flex;align-items:center;gap:10px;border-radius:12px;padding:10px 8px;text-align:left}
+#im-agents button:disabled{opacity:.55}
+#im-agents .seal{border-radius:10px;width:36px;height:36px}
+#im-agents button>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+#im-agents small{display:block;color:var(--muted)}
+#im-agents i{display:grid;place-items:center;min-width:22px;height:22px;border:1px solid var(--line-strong);border-radius:12px;font-style:normal;font-size:12px}
+#im-agents button[aria-pressed=true] i{background:var(--ink);color:var(--panel);padding-inline:5px}
+#im-agents button>svg{color:var(--faint)}
+#im-new-agent{display:flex;gap:5px;align-items:center;color:var(--ink);margin-right:auto;min-height:42px}
+#im-build:disabled{opacity:.45;cursor:default}
+@media(prefers-color-scheme:dark){
+  body:has(.app.im) .dialog:has(:is(#im-picker,#q-name)){background:var(--panel)}
+  body:has(.app.im) .dialog:has(:is(#im-picker,#q-name)) :is(.input,.btn,.icon-btn,.dd-btn){background:var(--sunk);border-color:var(--line-strong);color:var(--ink);box-shadow:none}
+  body:has(.app.im) .dialog:has(:is(#im-picker,#q-name)) footer .btn.primary{background:var(--ink);color:var(--panel)}
+  #im-picker input::placeholder{color:var(--muted)}
+}
+@media(min-width:761px){.im-presence{display:none}}
+.im-info,.im-aside{flex-direction:column;gap:3px;align-items:flex-start}
+.im-info{min-width:0;flex:1}
+.im-info strong,.im-info small,.im-track b,.im-head .name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-info strong{font-size:16px}
+.im-info small,.im-aside,.im-online,.im-track small,.im-result small{color:var(--muted);font-size:14px}
+.im-aside{align-items:flex-end;align-self:stretch;font-size:12px}
+.im-aside b{color:white;background:var(--zhu);border-radius:20px;padding:0 6px;line-height:19px}
+.im-aside svg{width:16px;height:16px}
+.im-dot,.im-online i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--huang);margin-right:6px}
+.im-online i{background:var(--ok)}
 .im-online.off i{background:var(--faint)}
-.im .thread{padding:22px 0 8px}
-.im #thread>.msg{position:relative;max-width:none;margin:0 0 30px;padding:0 28px 0 80px}
-.im #thread>.msg.wide{width:auto}
-.im #thread>.msg.me{padding-left:80px}
-.im .msg .from-row{min-height:0;margin-bottom:6px}
-.im .msg .from-row :is(.seal,.mm-ava).sm{width:40px;height:40px;border-radius:14px}
-.im #thread>.msg>.from-row>:first-child:not(b){position:absolute;left:28px;top:0}
-.im #thread>.msg>.from-row{padding:0}
-.im .msg .from-row b{font-size:13px;font-weight:600;color:var(--muted)}
-/* 几位一起回答：头像也对齐到左边那一列 */
-.im #thread .mg-one{position:relative}
-.im #thread .mg-one>.from-row>:first-child:not(b){position:absolute;left:-52px}
-.im:not(.im-group) #thread>.msg>.from-row.self{height:0;margin:0}
-.im:not(.im-group) #thread>.msg>.from-row.self b{display:none}
-.im #thread .answer,.im #thread>.msg>.from-row.peer+.bubble{width:fit-content;max-width:min(100%,860px);background:var(--sunk);border-radius:6px 20px 20px 20px;padding:10px 16px}
-.im #thread>.msg>.from-row.peer+.bubble{margin:0}
-.im #thread .answer>:first-child{margin-top:0}
-.im #thread .answer>:last-child{margin-bottom:0}
-.im #thread .answer+.answer{margin-top:8px}
-.im #thread .answer code:not(pre code),.im #thread .answer th{background:var(--panel)}
-.im #thread .compare .answer,.im #thread .mm-col .answer{width:auto;max-width:none}
-.im #thread .steps{width:fit-content;min-width:180px;max-width:min(100%,860px);margin:0 0 8px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--line)}
-.im #thread .steps>button{padding:9px 14px}
-.im #thread .msg.me{gap:12px;align-items:flex-start}
-.im #thread .msg.me>div{position:relative;max-width:min(76%,860px)}
-.im #thread .msg.me .bubble{border-radius:20px 6px 20px 20px;padding:10px 16px}
-.im-time{margin:0 0 20px;text-align:center;font-size:12px;color:var(--faint)}
-/* 操作条浮在气泡下面的空隙里，指上去不推动后面的消息 */
-.im #thread>.msg>.msg-acts,.im #thread>.msg.me>div>.msg-acts{position:absolute;top:100%;left:74px;margin:1px 0 0;flex-wrap:nowrap;white-space:nowrap}
-.im #thread>.msg.me>div>.msg-acts{left:auto;right:0}
-.im #thread .msg-acts:not(:hover){pointer-events:none}
-.im #thread .msg:is(:hover,:focus-within,.my-actions) .msg-acts{pointer-events:auto}
-/* 同一位员工的其他话题：进行中、等确认、有新回复的 */
-.im #im-other{margin-bottom:12px}
-.im #im-other:empty{display:none}
-.im-track{display:flex;align-items:center;gap:9px;width:min(100%,360px);margin-bottom:6px;padding:9px 14px;border-radius:14px;text-align:left;font-size:13px;box-shadow:inset 0 0 0 1.5px var(--line)}
-.im-track:hover{background:var(--sunk)}
-.im-track b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.im-track small{color:var(--muted)}
-.im-track svg{width:15px;height:15px;flex:none}
-/* 输入框和别的对话页一样，只是跟着消息铺满 */
-.im #main .composer{max-width:none;padding:0 28px}
-.im #main.with-panel:not(.im-tight) .composer{width:calc(100% - 380px);margin-right:380px}
+.im-head .grow{gap:12px}
+.im .chat-head.im-head>.icon-btn{background:transparent;color:inherit;border:0}
+.im-topics{gap:6px;white-space:nowrap;padding:6px 10px}
+.im .thread{padding:21px 0 12px;background:color-mix(in srgb,var(--panel) 52%,transparent)}
+.im .answer>:last-child{margin-bottom:0}
+.im #thread>#im-other{padding-left:78px}
+.im-asset .im-result>p{margin:6px 0;color:var(--ink-2)}
+.im #thread .im-asset .im-result img.sentimg{max-height:220px;object-fit:contain}
+.im .im-head .name,.im .im-identity{min-width:0}
+#im-caption{display:block;color:var(--muted);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.im .im-head .grow:has(#im-caption) .im-online{align-self:flex-start;margin-top:6px}
+.im .rail{overflow-y:auto;scrollbar-width:none}
+.im .rail>*{flex-shrink:0}
+.im .rail .spacer{min-height:0}
+.im .im-head .grow{overflow:hidden}
+.im .im-head .im-online{flex:none}
+.im .im-head>.im-topics{flex:none}
+.im .im-result img.sentimg{background:var(--sunk)}
+.im .im-result>div strong{overflow-wrap:anywhere}
+@media(min-width:761px){.im .im-head .grow:has(#im-caption) .im-online{align-self:center;margin-top:0}}
+.rail .brand{border-radius:9px;width:40px;height:40px}
+.im .im-head>.stack{display:none}
+body:has(.app.im) #pocket-fab{display:none}
+.im .box .bar #chip-at{display:flex!important;align-items:center;font-size:0;gap:0;padding:6px;width:30px;background:none;box-shadow:none}
+.im .box .bar #chip-at svg{display:none}
+.im .box .bar #chip-at svg:first-child{display:block;width:18px;height:18px}
+.im .box:has(.ta-wrap) #ta-wrap #input{min-height:42px;padding:10px 12px}
+.im .box .bar .opts{min-width:fit-content;padding-right:0;mask-image:none}
+.im #main .composer{padding-inline:16px}  /* 消息页没有右下挂件，不为它预留空位 */
+.im .msg.im-asset .im-result .btn{border-radius:10px}
+.im #im-files .empty{display:block;text-align:center;margin:20px auto;max-width:none}
+.im #im-files a.btn{text-decoration:none;gap:10px;border-radius:14px;padding:12px 16px}
+.im #im-files a.btn svg{flex:none}
+.im #im-files+.composer{display:flex;align-items:center;justify-content:center;gap:12px}
+.im #im-files+.composer .btn{cursor:pointer;min-height:42px}
+.im #im-files+.composer .btn:has(:disabled){opacity:.7;cursor:progress}
+.im #im-files+.composer .btn:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.im #im-files+.composer input{position:absolute;opacity:0;width:1px;height:1px}
+.im .im-start{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;margin:auto;padding:28px;color:var(--muted)}
+.im .im-start>svg{width:46px;height:46px;color:var(--faint);stroke-width:1.4}
+.im .im-start>div{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.im .im-start button{display:flex;gap:7px;align-items:center;padding:9px 14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px}
+.im .im-start button:hover{border-color:var(--muted)}
+.im .im-start button svg{width:17px;height:17px}
+.im .im-result strong,.im .im-result p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;min-width:0;overflow:hidden}
+.im .im-result p{-webkit-line-clamp:3}
+@media(min-width:761px) and (max-width:1100px){
+  .im #im-tabs{gap:6px;padding:0 10px;justify-content:space-between;font-size:13px}
+}
 .im #main.im-tight.with-panel :is(.thread,.composer,.notice){margin-right:0}
 .im #main.im-tight.with-panel .composer{width:100%}
 .im #main.im-tight .gpanel{box-shadow:-8px 0 30px rgba(29,34,43,.14)}
-.im .im-head>.stack{display:none}   /* 名字下面已经写了有谁 */
-.im .list-head .im-self-btn{margin-right:10px}
-.im .list-head .im-self{width:34px;height:34px;border-radius:12px;font-size:14px}
-.im .gmem>.im-self-btn .im-self{width:36px;height:36px;border-radius:12px}
-body:has(.app.im) #pocket-fab{display:none}   /* 输入框铺到右边，助理按钮会压住发送 */
-
-/* 文件传输助手 */
-.im #im-files{display:flex;flex-direction:column}
-.im #im-files .msg{width:100%;max-width:none;margin:0 0 14px;padding:0 28px}
-.im #im-files .im-file{width:320px;max-width:100%}
-.im-file{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--sunk);color:var(--ink);text-decoration:none}
-.im-file:hover{background:var(--track)}
-.im-file>span{flex:1;min-width:0}
-.im-file b,.im-file small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.im-file b{font-size:14px;font-weight:650}
-.im-file small{margin-top:2px;font-size:12px;color:var(--muted)}
-.im-file svg{width:18px;height:18px;flex:none;color:var(--muted)}
-.im-drop{display:flex;align-items:center;justify-content:center;gap:10px;min-height:88px;border-radius:24px;background:#F4F2EE;color:var(--muted);font-size:13.5px;cursor:pointer}
-.im-drop:is(:hover,.drag,:focus-within){box-shadow:0 0 0 1.5px var(--line-strong)}
-.im-drop b{color:var(--ink)}
-.im-drop svg{width:18px;height:18px}
-.im-drop input{position:absolute;opacity:0;width:1px;height:1px}
-.im-drop:has(:disabled){cursor:progress;opacity:.7}
-
-/* 发起聊天、创建群聊 */
-.dialog:has(#im-picker){width:min(440px,95vw);max-height:90dvh}
-#im-picker label{display:block;margin-bottom:6px;font-size:13px;font-weight:650}
-#im-picker input{width:100%}
-#im-picker p{margin:10px 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.im-badges{display:flex;gap:10px;padding:14px 2px 2px}
-.im-badges button{border-radius:14px;line-height:0}
-.im-badges button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
-#im-agents{margin-top:8px;max-height:clamp(150px,38dvh,360px);overflow:auto}
-#im-agents button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 8px;border-radius:12px;text-align:left;font-weight:600}
-#im-agents button:hover:not(:disabled){background:var(--pop-hover)}
-#im-agents button:disabled{opacity:.5}
-#im-agents .seal{width:36px;height:36px;border-radius:12px}
-#im-agents button>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
-#im-agents small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
-#im-agents i{display:grid;place-items:center;min-width:22px;height:22px;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--line-strong);font-style:normal;font-size:12px}
-#im-agents button[aria-pressed=true] i{background:var(--ink);color:#fff;box-shadow:none;padding-inline:6px}
-#im-agents button>svg,#im-agents i svg{width:14px;height:14px}
-#im-new-agent{margin-right:auto}
-
-/* 「我的」：和设置、任务面板一样，白卡片放在点阵底上 */
-.main:has(>#my-center){background:transparent;box-shadow:none}
-.app.me-page #main{overflow:auto}
-#my-center{width:100%;max-width:1040px;margin:0 auto;padding:24px 28px 48px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
-#my-center a{color:inherit;text-decoration:none}
-#my-center header,.my-hero{grid-column:1/-1}
-#my-center header{display:flex;align-items:center;gap:12px;min-height:40px}
-#my-center h1{flex:1;margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em}
-#my-center header .im-logo{display:none}
-#my-center .card{background:var(--panel);border-radius:24px;padding:6px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
-.my-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:center;gap:8px}
-.my-person{display:flex;align-items:center;gap:16px;padding:16px;border-radius:18px}
-.my-person .im-self{width:64px;height:64px;border-radius:20px;font-size:26px}
-.my-person>span:nth-child(2){flex:1;min-width:0}
-.my-person strong{display:block;font-size:20px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.my-person small{color:var(--muted);font-size:13px}
-.my-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.my-quick a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 4px 12px;border-radius:18px;font-size:13px;font-weight:650;white-space:nowrap}
-.my-quick span{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:15px;background:var(--sunk)}
-.my-quick svg{width:23px;height:23px}
-.my-quick b{position:absolute;right:-6px;top:-5px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--zhu);color:#fff;font-size:11px;line-height:18px;text-align:center}
-.my-quick b[hidden]{display:none}
-.my-row{position:relative;display:flex;align-items:center;gap:14px;padding:15px 14px;border-radius:18px;font-size:15px;font-weight:600}
-.my-row+.my-row::before{content:"";position:absolute;left:52px;right:14px;top:0;border-top:1px solid var(--line)}
-.my-row>svg{width:23px;height:23px;color:var(--ink-2)}
-.my-row .my-label{flex:1}
-.my-row small{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--muted)}
-.my-row small i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
-.my-arrow{display:flex;color:var(--faint)}
-.my-arrow svg{width:14px;height:14px}
-#my-center :is(.my-row,.my-person,.my-quick a):hover{background:#F6F4F0}
-:is(#my-center,.im .list-head) .my-return svg,.my-route header .icon-btn svg{transform:rotate(180deg)}
-/* 「我的」里的各项 */
-.dialog:has(:is(#my-form,#im-profile)){display:flex;flex-direction:column;width:min(440px,94vw);max-height:87dvh}
-.dialog:has(:is(#my-form,#im-profile)) .body{overflow:auto;min-height:0;overscroll-behavior:contain}
-#my-form{display:grid;gap:14px;min-width:0;font-size:14.5px;line-height:1.55}
-#my-form label,#my-form .my-entry{display:flex;align-items:center;gap:10px;min-height:36px;overflow-wrap:anywhere}
-#my-form .my-field{display:grid;gap:6px;font-weight:600}
-#my-form :is(.input,.textarea){width:100%;font-weight:400}
-#my-form input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--ink)}
-#my-form a{color:inherit;text-decoration:none}
-#my-form p{margin:0}
-#my-form small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-#my-avatar-link .im-self{width:52px;height:52px;border-radius:17px;font-size:20px}
-#my-avatar-link .im-self img{width:100%;height:100%;object-fit:cover}
-#my-avatar-link .my-change{margin-left:auto;font-size:13px;color:var(--muted)}
-#my-form .my-star{display:grid;gap:6px;min-width:0;padding:12px 14px;border-radius:16px;background:var(--sunk)}
-#my-form .my-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
-#my-form .my-star button{justify-self:end;font-size:12.5px;color:var(--muted)}
-#my-form .my-star button:hover{color:var(--bad)}
-#im-profile{display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;text-align:center}
-#im-profile p{margin:0}
-:is(#im-preview,#im-preview img,#im-preview .im-self){width:96px;height:96px;border-radius:30px;font-size:36px}
-#im-profile small{min-height:20px;font-size:13px;color:var(--muted)}
-.my-route header .icon-btn{order:-1}
-.my-route header{gap:8px;justify-content:flex-start}
-
-@media (max-width:1100px) and (min-width:761px){
-  .my-hero,#my-center{grid-template-columns:minmax(0,1fr)}
-}
-@media (max-width:760px){
-  /* 底栏：消息、对话、员工、我的 */
-  .app .rail a:is([data-nav=schedules],[data-nav=board]),.rail-wide{display:none}
+.im .im-head .im-action-search{display:grid}
+.im .im-head .im-action-search svg{width:20px;height:20px}
+.im #thread>.msg{max-width:none;margin-bottom:18px;padding-inline:24px}
+.im #thread>.msg:has(>.from-row:is(.self,.peer)){position:relative;padding-left:78px}
+.im #thread>.msg>.from-row.self{position:absolute;left:24px;top:0}
+.im #thread>.msg>.from-row.peer{margin-bottom:4px}
+.im #thread>.msg>.from-row.peer b{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.im #thread>.msg>.from-row.peer .seal{position:absolute;left:24px;top:0}
+.im #thread>.msg>.from-row.peer+.bubble{max-width:100%;margin:0;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 12px;font-size:16px;overflow-wrap:anywhere}
+.im:not(.im-group) #thread>.msg>.from-row.self b,.im .hint{display:none}
+.im .from-row:is(.self,.peer) .seal.sm{width:40px;height:40px;border-radius:50%}
+.im #thread>.msg>.answer,.im-result,.im-track{background:var(--panel);padding:10px 15px;border-radius:14px;width:fit-content;max-width:min(100%,860px);border:1px solid var(--line);overflow-wrap:anywhere}
+.im #thread .steps{width:fit-content;min-width:200px;max-width:min(100%,860px)}
+.im #thread .answer.said{margin-bottom:8px}
+.im .msg.me .bubble{background:#222;color:#fff;border-radius:14px;padding:10px 15px}
+.im-result{width:min(100%,466px);padding:16px}
+.im-result>div{justify-content:space-between;gap:8px;font-size:17px}
+.im-result small,.im-track small{flex:none}
+.im-result img.sentimg{display:block;width:100%;aspect-ratio:16/9;max-width:100%;max-height:290px;object-fit:contain;border-radius:12px;margin:12px 0}
+.im-result a.btn{text-decoration:none}
+.im-time{color:var(--muted);font-size:13px;text-align:center;margin:0 0 18px}
+.im-track{gap:9px;padding:8px 14px;margin:6px 0;text-align:left;min-width:min(100%,275px)}
+.im-track b{flex:1}
+.im #im-other:empty{display:none}
+.im .composer{margin:0;max-width:none;padding:12px 16px;border-top:1px solid var(--line)}
+.im .box{display:grid;grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--line-strong);border-radius:16px;background:var(--panel);align-items:center}
+.im .box>*{grid-column:1/-1}
+.im .box>.ta-wrap{grid-column:1}
+.im .box>.bar{grid-column:2;gap:4px;padding:5px;flex-wrap:nowrap}
+.im .box .bar .opts{flex-wrap:nowrap;gap:1px}
+.im .box .bar .chip,.im #ctx-ring{display:none!important}
+.im .box textarea#input,.im .box .at-editor{min-height:42px;padding:10px 12px;font-size:16px}
+.im .box .send{background:#222;color:white;width:36px;height:36px;border-radius:11px}
+.im .box .send.stop{background:var(--bad)}
+.im-retry{padding:8px;color:var(--bad)}
+.im #im-files a{max-width:100%;overflow-wrap:anywhere;white-space:normal;height:auto}
+@media(max-width:760px){
+  .app .rail a[data-nav=schedules],.app .rail a[data-nav=board]{display:none}
+  .rail-wide{display:none}
   .rail-phone{display:contents}
-  .app .rail{left:0;right:0;bottom:0;padding:5px 0 calc(5px + env(safe-area-inset-bottom));border-radius:0;border-top:1px solid var(--line);background:var(--panel)}
-  .app .rail :is(a,.rmore){border-radius:0;gap:3px;padding:3px 0 1px;font-size:12px;font-weight:600;color:var(--muted);text-decoration:none}
-  .app .rail :is(a,.rmore).on,.app .rail a.on:hover{background:none;color:var(--ink);font-weight:700}
-  .app .rail :is(a,.rmore) svg{width:25px;height:25px;stroke-width:1.7}
-  .app .rail .nbadge,.app .rail #nav-im-n{right:calc(50% - 26px);top:0}
-  .app .rail a[data-nav=space].on svg,.app .rail #nav-more.on svg{fill:currentColor}
+  .app .rail{background:var(--panel);left:0;right:0;bottom:0;padding:4px 0 calc(4px + env(safe-area-inset-bottom));border-radius:0;border-top:1px solid var(--line)}
+  .app .rail :is(a,.rmore){border-radius:0;gap:3px;padding:3px 0 1px;font:500 12.5px/17px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--muted)}
+  .app .rail :is(a,.rmore).on{background:transparent;color:var(--ink);font-weight:700}
+  .app .rail .nbadge{right:calc(50% - 28px);top:2px}
+  .app .rail :is(a,.rmore) svg{width:26px;height:26px;stroke-width:1.45}
+  .app .rail a[data-nav=space].on svg{fill:currentColor}
+  .app.im .list{padding-bottom:calc(59px + env(safe-area-inset-bottom))}
+  .im .chat-head.im-head>.seal{display:inline-flex}
+  .im .im-head>.stack{display:none}
+  .im .im-head>.btn{white-space:nowrap}
+  .im .im-head:has(>.btn) .im-online{display:none}
+  .im .im-head:has(>.btn) .im-topics{display:none}
+  .im .chat-head.im-head .im-action-search{display:none}
 
-  .im .list .search input{font-size:16px}
-  .im .list-head .im-self-btn{display:none}   /* 底栏有「我的」 */
-  .im-acts .icon-btn{width:40px;height:40px}
-  .im-contact{padding:12px 10px}
-  .im-face :is(.seal,.chaticon,.im-faces){width:48px;height:48px;border-radius:15px}
-  .im-contact+.im-contact::before{left:70px}
-  .im-info strong{font-size:16px}
-  .im-info small{font-size:13.5px}
+  .im .list{padding-top:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+  .app.im .list{border:0;--im-pin:#fbf8f3;--im-speck:#87642513;--im-edge:#e9e8e6;--im-quiet:#686565;--im-neutral:#f1f0ef}
+  .im-top{padding:19px 3px 17px 11px;gap:4px;flex:none}
+  .im-top h1{margin-left:6px;line-height:38px;letter-spacing:.5px}
+  .im-top button{width:44px;height:44px;color:var(--im-quiet)}
+  .im-top button svg{width:27px;height:27px;stroke-width:1.6}
+  .im-top button:active{background:var(--sunk);border-radius:50%}
+  .im-top h1{font-size:28px;font-weight:800}
+  .im-top .im-logo{display:block;width:38px;height:38px}
 
-  .im .chat-head.im-head>:is(.seal,.im-faces,.im-folder){display:grid;width:36px;height:36px;border-radius:12px}
-  .im .im-head .name{font-size:17px}
-  .im .im-head .meta .im-online span{display:none}
-  .im .thread{padding-top:16px}
-  .im #thread>.msg,.im #thread>.msg.me{padding:0 12px 0 58px;margin-bottom:16px}
-  .im #thread>.msg.me{padding-left:12px}
-  .im #thread>.msg>.from-row>:first-child:not(b){left:12px}
-  .im .msg .from-row :is(.seal,.mm-ava).sm,.im .msg .im-self{width:36px;height:36px;border-radius:12px}
-  .im #thread .mg-one>.from-row>:first-child:not(b){left:-46px}
-  .im #im-files .msg{padding:0 12px}
-  .im #thread .msg.me{gap:10px}
-  .im #thread .msg.me>div{max-width:calc(100% - 46px - 36px)}
-  .im #thread :is(.answer,.msg.me .bubble){padding:9px 13px}
-  .im #main .composer{padding:0 12px}
-  /* 点一下气泡才出操作条，放在正常位置，不压住下一条 */
-  .im #thread>.msg>.msg-acts,.im #thread>.msg.me>div>.msg-acts{position:static;display:none;flex-wrap:wrap}
-  .im #thread .msg.my-actions .msg-acts{display:flex;opacity:1}
-
-  #my-center{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px 12px calc(24px + env(safe-area-inset-bottom))}
-  #my-center header{padding:0 4px}
-  #my-center header .im-logo{display:block;width:36px;height:36px}
-  .my-hero{grid-template-columns:minmax(0,1fr)}
-  .my-quick a{padding-top:6px}
-  .my-row{padding:14px}
-  .app.me-page #main{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
-  .my-route .dialog:has(:is(#my-form,#im-profile)){width:100vw;height:100dvh;max-height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);border-radius:0}
-  .my-route .dialog .body{flex:1}
-  .my-route .dialog footer .btn{min-height:44px}
-  .my-route .dialog footer .primary{flex:1;justify-content:center}
+  .im-search{margin:0 11px 7px;height:41px;flex:none;gap:10px;padding:0 15px;border-radius:11px;background:var(--im-neutral);color:var(--im-quiet)}
+  .im-search svg{width:22px;height:22px}
+  .im-search input::placeholder{opacity:1;color:var(--im-quiet)}
+  .im-search input{font-size:16px}
+  .im-top button,.im .im-head>button{min-height:40px;min-width:40px;justify-content:center;align-items:center}
+  #im-tabs{margin:0 9px;padding:0 4px;gap:clamp(8px,5.5vw,24px);font-size:16px;border-color:var(--im-edge)}
+  #im-tabs button{position:relative;height:44px;border:0;padding:0 9px 3px;color:var(--im-quiet)}
+  #im-tabs button[aria-pressed=true]::after{content:"";height:3px;position:absolute;bottom:0;left:0;right:0;background:currentColor;border-radius:4px}
+  @media(max-width:355px){#im-tabs{gap:5px;justify-content:space-between;font-size:14px}#im-tabs button{padding-inline:5px}}
+  .im-welcome{margin-top:clamp(0px,calc((100dvh - 660px)*.30),68px)}
+  #im-rows{padding:14px 0 0}
+  .im-contact{padding:9px 13px;gap:14px;border-radius:0;position:relative}
+  .im-contact+.im-contact::before{content:"";height:1px;position:absolute;top:0;left:82px;right:10px;background:var(--im-edge)}
+  .im-contact.pinned+.im-contact:not(.pinned)::before{left:0;right:0}
+  .im-contact.pinned+.im-contact:not(.pinned){padding-top:15px}
+  .im-contact .im-info{gap:3px}
+  .im-contact .im-info strong{font-size:17.5px;font-weight:700}
+  .im-contact .im-info small{line-height:1.45}
+  .im #im-tabs button:nth-child(2){min-width:64px;text-align:left}
+  .im .rail :is(a,.rmore):not(.on){color:var(--im-nav-muted,#6a6665)}
+  .im .rail :is(a,.rmore) svg{width:27px;height:27px;stroke-width:1.55}
+  .im .rail :is(a,.rmore){font-size:13px}
+  .im-contact>.seal.picture{box-shadow:none}
+  .im-contact .im-aside svg{width:17px;height:17px}
+  .im-contact .im-presence{position:absolute;left:57px;top:calc(50% + 15px);width:14px;height:14px;border-radius:50%;border:2px solid var(--panel);background:#23b636}
+  .im-contact.pinned+.im-contact:not(.pinned) .im-presence{margin-top:3px}
+  .im-contact .im-info small{color:var(--im-quiet);font-size:14.5px}
+  .im-info .im-dot{background:#ffb211;width:8px;height:8px;vertical-align:2px}
+  .im-aside b{background:#ed493c;min-width:20px;height:20px;line-height:20px;text-align:center;font-weight:500}
+  .im-aside svg{transform:rotate(42deg)}
+  .im-contact:active{filter:brightness(.94)}
+  .im-contact.pinned{padding-block:12px;background:radial-gradient(var(--im-speck) .65px,transparent .8px) 0 0/7px 7px,var(--im-pin)}
+  .im-contact>:is(.seal,.im-faces,.im-folder,.chaticon){width:55px;height:55px;border-radius:12px}
+  .im-info strong{font-size:17px}
+  .im-aside{font-size:13.5px;justify-content:space-between;padding-block:2px;color:var(--im-quiet)}
+  .im .chat-head.im-head{padding:10px 9px 10px 46px;gap:8px;min-height:60px;flex-wrap:nowrap}
+  .im .chat-head.im-head>.seal,.im-head .im-folder,.im-head .im-faces{width:36px;height:36px;border-radius:10px}
+  .im .im-head .name{font-size:18px}
+  .im .im-head .grow{gap:6px}
+  .im-online span{display:none}
+  .im-topics{padding:4px;border:0;font-size:15px}
+  .im #thread>.msg{padding-inline:12px;margin-bottom:14px}
+  .im #thread>.msg:has(>.from-row:is(.self,.peer)),.im #thread>#im-other{padding-left:56px}
+  .im .im-track{width:100%}
+  .im #thread .im-asset .im-result img.sentimg{max-height:166px}
+  .im .im-head .im-topics{flex:none}
+  .im .box .bar #chip-at{display:none!important}
+  .im #thread .msg:not(:focus-within):not(:hover)>.msg-acts,.im #thread .me:not(:focus-within):not(:hover)>div>.msg-acts{height:0;overflow:hidden}
+  .im .msg.me>.bubble{max-width:100%}
+  .im #thread>.msg>.from-row.self,.im #thread>.msg>.from-row.peer .seal{left:12px}
+  .im .from-row:is(.self,.peer) .seal.sm{width:35px;height:35px;border-radius:10px}
+  .im .msg.me>div{max-width:93%}
+  .im #thread>.msg>.answer,.im .msg.me .bubble{font-size:16px;padding:9px 12px}
+  .im .im-result{padding:12px}
+  .im #main .composer{padding:9px 12px calc(9px + env(safe-area-inset-bottom))}
+  .im .box{background:var(--sunk);border:0;border-radius:22px}
+  .im .box>.bar{width:auto;gap:2px}
 }
+@media(prefers-color-scheme:dark){
+  .app.im,.dialog:has(#im-profile),body:has(.app.im)>.pop,body:has(.app.im) .dialog:has(:is(#im-picker,#q-name)){--panel:#212225;--paper:#191a1d;--sunk:#303236;--line:#393b3f;--line-strong:#46484d;--ink:#f2f2f2;--ink-2:#e0e0e0;--muted:#b2b4bc;--faint:#9699a2;--dot:#333539;color:var(--ink);background:var(--paper);color-scheme:dark}
+  .im .rail,.im .thread{background:var(--paper);--im-nav-muted:var(--muted)}
+  .app.im .list{--im-pin:#292a2e;--im-speck:#ffefdc11;--im-edge:#38393e;--im-neutral:#303236;--im-quiet:#b9bbc2}
+  body:has(.app.im)>.pop,.im .pop{background:var(--panel);color:var(--ink);border-color:var(--line-strong)}
+  .im .im-search input::placeholder{color:var(--faint)}
+  .im #im-files a.btn{background:var(--sunk);color:var(--ink);box-shadow:none;border-color:var(--line-strong)}
+  .im #im-files+.composer .btn.primary{background:#405674;border-color:#50688a;color:#fff}
+  .im .box .bar button:not(.send):not(.stop){color:var(--muted)}
+  .im #nav-me .rail-me{background:var(--sunk);color:var(--ink);box-shadow:0 0 0 1px var(--line-strong)}
+  .im .im-result .btn:not(.primary){background:var(--sunk);color:var(--ink);border-color:var(--line)}
+  .im .box:focus-within{box-shadow:0 0 0 1px var(--line-strong)}
+  .im .rail a,.im .rail .rmore,.im .box .bar .opts>.icon-btn{color:var(--muted)}
+  .im .rail a.on{color:var(--ink)}
+  .im .msg.me .bubble,.im .box .send:not(.stop),.im .im-result .btn.primary{background:#405674;color:white}
+  .im .steps,.im .box:focus-within{background:var(--sunk)}
+  .im .steps:not(.bg)>button:not(:has(.spin))::before{background-color:#45698e}
+  .im .answer code:not(pre code){background:var(--sunk);border-color:var(--line-strong);color:var(--ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+  .im .answer :is(a,code.fp.on),.im .answer a code:not(pre code){color:#a4ceff;text-decoration-color:currentColor}
+  .im .answer a:hover,.im .answer code.fp.on:hover{color:#d7e9ff}
+  .im .answer ::selection,.im .answer::selection{background:#365880;color:white}
+}
+.im-self,.im #nav-me .rail-me{display:inline-grid;place-items:center;position:relative;overflow:hidden;flex:none;
+  width:40px;height:40px;border-radius:50%;background:#e8dbcb;color:#594536;font-size:16px;line-height:1;font-weight:700}
+.app.im-photo :is(.im-self,.rail-me)::after{content:"";position:absolute;inset:0;background:var(--im-photo) center/cover no-repeat}
+.im .msg.me:has(>.im-self-btn){gap:12px;align-items:flex-start}
+.im .msg.me:has(>.im-self-btn)>div{max-width:min(80%,calc(100% - 52px),860px)}
+.im-self-btn{display:flex;padding:0;border-radius:50%;flex:none}
+.im-self-btn:focus-visible{outline-offset:3px}
+#im-profile{display:flex;align-items:center;gap:12px;flex-direction:column;text-align:center;padding-top:12px}
+#im-profile p{margin:0 0 5px;color:var(--muted)}
+#im-preview,#im-preview img,#im-preview .im-self{width:92px;height:92px;display:grid;place-items:center;border-radius:50%;font-size:34px}
+#im-profile small{min-height:20px;color:var(--muted);font-size:13px}
+#im-profile button:disabled,#im-save-photo:disabled{opacity:.45;cursor:default}
+.dialog:has(#im-profile){width:min(400px,94vw)}
+@media(max-width:760px){
+  .im .msg.me:has(>.im-self-btn){gap:9px}
+  .im .msg.me:has(>.im-self-btn)>div{max-width:calc(100% - 44px)}
+  .im-self-btn .im-self{width:35px;height:35px;border-radius:10px;font-size:15px}
+}
+@media(prefers-color-scheme:dark){
+  .im .im-self,.im #nav-me .rail-me{background:#685548;color:#fff2de}
+  body:has(.app.im) .dialog:has(#im-profile){--panel:#212225;--ink:#eee;--line:#454648;--muted:#bbb;color:var(--ink);background:var(--panel);color-scheme:dark}
+  #im-profile .btn,.dialog:has(#im-profile) footer .btn{background:#36373b;color:white;border-color:#48494d}
+  .dialog:has(#im-profile) footer .btn.primary{background:#f1f1f1;color:#222}
+}
+.im .gmem>.im-self{width:36px;height:36px;border-radius:12px}
+@media(prefers-color-scheme:dark){
+  .im .gpanel{background:var(--paper)}
+  .im .gpanel .gp-sec{background:var(--panel);box-shadow:none}
+  .im .gpanel :is(.gp-top .icon-btn,h3 .link,.gm-cfg,.gm-cfg button),.im .chat-head.im-head>.btn{background:var(--sunk);color:var(--ink);border-color:var(--line-strong);box-shadow:none}
+  .im .gpanel .gdesc{color:var(--ink)}
+  .im .gmem .owner{color:#302510}
+}
+body:has(.me-page) #my-center{--bg:#fff;--ink:#1e1d1c;--mid:#595653;--sub:#797672;--arrow:#aaa7a4;--line:#eae8e6;--gap:#f6f5f4;--tile:#fbf8f3;--dot:#87642513;--green:#31ad6b;--t1:#426f9f;--t2:#bb7d22;--t3:#388676;--t4:#7963ad;--bar:#6a6665}
+@media(prefers-color-scheme:dark){
+body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#adaeb5;--arrow:#75777f;--line:#393b3f;--gap:#17181b;--tile:#2c2d31;--dot:#ffefdc13;--green:#53cd8f;--t1:#91c1f2;--t2:#ebbe74;--t3:#75c7b2;--t4:#b9a6f1;--bar:#b2b4bc}
+}
+#my-center *{box-sizing:border-box;margin:0}
+#my-center :where(a,button){color:inherit;text-decoration:none;background:transparent;text-align:left;border:0;padding:0;font:inherit;cursor:pointer}
+#my-center{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+#my-center header,#my-center .person,#my-center .my-row,#my-center .quick,#my-center small{display:flex;align-items:center}
+#my-center header{padding:19px 3px 9px 11px;gap:10px}
+#my-center header .im-logo{display:block;width:38px;height:38px}
+#my-center h1{font-size:28px;font-weight:800;line-height:38px;letter-spacing:.5px;flex:1}
+#my-center .settings{display:grid;place-items:center;width:44px;height:44px;color:var(--mid)}
+#my-center .settings svg{width:29px}
+#my-center .my-arrow{width:17px;height:17px;color:var(--arrow);display:flex}
+#my-center .person{padding:10px 16px 20px 18px;gap:16px}
+#my-center .person .im-self{width:68px;height:68px;border-radius:18px;font-size:28px}
+#my-center .person div{flex:1}
+#my-center .person strong{font-size:22px;line-height:31px;font-weight:680;letter-spacing:.3px}
+#my-center .person p{font-size:14px;color:var(--sub);margin-top:5px;line-height:20px}
+#my-center .quick{height:92px;background:radial-gradient(var(--dot) .65px,transparent .8px) 0 0/7px 7px,var(--tile);margin:0 12px 13px;border-radius:15px;padding:0 2px}
+#my-center .quick :is(a,button){flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column}
+#my-center .quick :is(a,button){gap:7px;font-size:14px;font-weight:500;line-height:20px}
+#my-center .quick span{position:relative;display:flex;color:var(--t1)}
+#my-center .quick svg{width:30px;height:30px}
+#my-center .quick :is(a,button):nth-child(2) span{color:var(--t2)}
+#my-center .quick :is(a,button):nth-child(3) span{color:var(--t3)}
+#my-center .quick :is(a,button):nth-child(4) span{color:var(--t4)}
+#my-center .quick b{position:absolute;right:-10px;top:-4px;background:#ed493c;color:white;min-width:17px;text-align:center;line-height:17px;border-radius:20px;box-shadow:0 0 0 2px var(--tile);font-size:12px;font-weight:600}
+#my-center .set+.set{border-top:11px solid var(--gap)}
+#my-center .my-row{padding:0 16px 0 19px;height:63px;position:relative}
+#my-center .my-row+.my-row:before{position:absolute;top:0;left:57px;right:15px;height:.5px;background:var(--line);content:''}
+#my-center .my-row>svg{width:24px;height:24px;color:var(--mid)}
+#my-center .my-label{flex:1;margin-left:14px;font-size:16.5px;font-weight:500;line-height:22px}
+#my-center small{color:var(--sub);font-size:14px;margin-right:8px;gap:6px}
+#my-center i{display:block;width:7px;height:7px;border-radius:100%;background:var(--green)}
+
+.app.me-page #main{display:block;overflow:auto;background:var(--panel);padding:0;scrollbar-gutter:auto}
+.app.me-page #list,.app.me-page .resizer,.app.me-page .unfold{display:none!important}
+#my-center{max-width:620px;margin:0 auto;text-align:left}
+#my-center .person,#my-center .my-row{width:100%}
+#my-center .person div{min-width:0}
+#my-center .person strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#my-center .quick :is(a,button):active{opacity:.55}
+#my-center .my-row:hover,#my-center .person:hover{background:var(--gap)}
+#my-center .my-row small:empty,#my-center .quick b[hidden]{display:none}
+.app.me-page #nav-more.on svg{fill:currentColor}
+@media(max-width:760px){
+  .app.me-page #main{height:calc(100dvh - env(safe-area-inset-top) - 59px - env(safe-area-inset-bottom))}
+  .app.me-page .rail{height:calc(59px + env(safe-area-inset-bottom))}
+}
+@media(max-width:350px){#my-center .quick a{font-size:13px}}
+.dialog:has(#my-form){max-height:87dvh;width:min(440px,94vw)}
+#my-form{display:grid;gap:14px;min-width:0;line-height:1.55;font-size:15px}
+#my-form label,#my-form .my-entry{display:flex;align-items:center;text-align:left;gap:10px;min-height:36px;overflow-wrap:anywhere}
+#my-form .my-field{display:grid;gap:6px}
+#my-form input:not([type=checkbox]),#my-form textarea{width:100%;font-size:16px;line-height:1.55;background:var(--sunk);color:var(--ink);border:1px solid var(--line);padding:10px;border-radius:10px}
+#my-form :is(input,textarea){accent-color:#4374a0}
+#my-form input[type=checkbox]{width:18px;height:18px;flex:none}
+#my-form .my-entry{color:var(--ink);text-decoration:none;justify-content:space-between;border-bottom:1px solid var(--line);padding:7px 0 12px}
+#my-form small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#my-form .my-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+#my-form .my-star{display:grid;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px;min-width:0}
+#my-form .my-star button{font-size:13px;color:var(--muted);justify-self:end}
+#my-form a{color:var(--ink);text-decoration:none}
+@media(prefers-color-scheme:dark){
+  .dialog:has(#my-form){--panel:#212225;--ink:#f2f2f2;--line:#454648;--sunk:#303236;--muted:#bbb;color:var(--ink);background:var(--panel);color-scheme:dark}
+  .dialog:has(#my-form) :is(.btn,.icon-btn){background:var(--sunk);color:var(--ink);border-color:var(--line)}
+  .dialog:has(#my-form) .btn.primary{background:var(--ink);color:var(--panel)}
+}
+.dialog:has(#my-form){display:flex;flex-direction:column;overflow:hidden}
+.dialog:has(#my-form) .body{overflow:auto;overscroll-behavior:contain}
+.dialog:has(#my-form) :is(header,footer){flex:none}
+@media(max-width:760px){
+  .dialog:has(#my-form){width:100%;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .im #thread .msg.my-actions>.msg-acts{height:auto!important;overflow:visible!important;opacity:1;flex-wrap:wrap}
+  .im #thread .msg.my-actions>.msg-acts button{min-height:36px}
+}
+
+@media(min-width:761px){#my-center header .im-logo{display:none}}
+
+.im-self-btn{cursor:pointer;text-decoration:none;line-height:1}
+#nav-me .rail-me{position:relative;overflow:hidden}
+#my-center .my-return{display:grid;place-items:center;height:38px;width:38px}
+#my-center .my-return svg,.im-top .my-return svg,.my-route header .icon-btn svg{width:23px;height:23px;transform:rotate(180deg)}
+.my-route .dialog header{gap:8px;padding-left:12px}
+.my-route header .icon-btn{order:-1;display:grid;place-items:center}
+.my-route header .icon-btn:focus-visible{outline-offset:1px}
+#my-avatar-link .im-self{width:48px;height:48px;border-radius:14px}
+#my-avatar-link .im-self img{width:100%;height:100%;object-fit:cover}
+#my-avatar-link .my-change{margin-left:auto;color:var(--muted);font-size:14px}
+@media(max-width:760px){
+  .my-route .dialog:has(:is(#my-form,#im-profile)){display:flex;flex-direction:column;height:100dvh;width:100vw;max-height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);border-radius:0}
+  .my-route .dialog header{padding:10px 16px 10px 8px;border-bottom:1px solid var(--line)}
+  .my-route .dialog header h2{font:650 18px/1.4 var(--sans)}
+  .my-route .dialog header .icon-btn{width:40px;height:40px}
+  .my-route .dialog .body{min-height:0;overflow:auto;padding:18px 20px;flex:1}
+  .my-route .dialog footer{padding:12px 20px;border-top:1px solid var(--line);flex:none}
+  .my-route .dialog footer button{min-height:44px}
+  .my-route .dialog footer .primary{flex:1;justify-content:center}
+  .my-route #my-form .my-entry{min-height:48px}
+  .my-route #my-form .my-star{gap:12px}
+}
+
+/* ---- 细节（#898） ---- */
+/* 群里写上是谁说的；几位一起回答时头像也对齐到左边那一列 */
+.im.im-group #thread>.msg>.from-row.self{position:static;margin-bottom:4px}
+.im.im-group #thread>.msg>.from-row.self>:first-child{position:absolute;left:24px;top:0}
+.im.im-group #thread>.msg>.from-row.self b,.im #thread .mg-one>.from-row b{font-size:13px;font-weight:600;color:var(--muted)}
+.im #thread>.msg:has(>.from-row,>.mg-one){position:relative;padding-left:78px}
+.im #thread>.msg>.from-row:not(.self,.peer)>:first-child:not(b){position:absolute;left:24px;top:0}
+.im #thread .mg-one{position:relative}
+.im #thread .mg-one>.from-row>:first-child:not(b){position:absolute;left:-54px}
+.im #thread .from-row .seal.sm{width:40px;height:40px;border-radius:50%}
+.im #thread .answer{background:var(--panel);padding:10px 15px;border-radius:14px;width:fit-content;max-width:min(100%,860px);border:1px solid var(--line)}
+.im #thread .answer>:first-child{margin-top:0}
+/* 鼠标移上去的操作条浮在气泡下面，不推动后面的消息 */
+.im #thread>.msg,.im #thread>.msg.me>div{position:relative}
+.im .msg-acts{margin:0}
+@media (min-width:761px){
+  .im #thread>.msg>.msg-acts,.im #thread>.msg.me>div>.msg-acts{position:absolute;z-index:3;top:calc(100% - 3px);left:78px;flex-wrap:nowrap;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1px 4px;box-shadow:0 3px 12px rgba(29,34,43,.08);pointer-events:none}
+  .im #thread>.msg.me>div>.msg-acts{left:auto;right:0}
+  .im #thread>.msg:is(:hover,:focus-within) .msg-acts{pointer-events:auto}
+}
+/* 输入框保持一行高，上边缘可以拖高；拖高后按钮沉到底部 */
+.im .box{position:relative}
+.im .box .grip{top:-6px}
+.im .box>.bar{align-self:end}
+.im .box .ta-wrap .icon-btn{top:8px;right:0}
+/* 联系人行的三点 */
+.im-contact{color:inherit;text-decoration:none;position:relative;cursor:pointer;-webkit-touch-callout:none}
+.im-contact .more{display:none;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--muted)}
+.im-contact .more svg{width:18px;height:18px;transform:none}
+.im-contact .more:hover{background:var(--line)}
+@media (hover:hover){
+  .im-contact:is(:hover,:focus-within,.menu) .im-aside>*{display:none}
+  .im-contact:is(:hover,:focus-within,.menu) .im-aside{justify-content:center}
+  .im-contact:is(:hover,:focus-within,.menu) .im-aside .more{display:grid}
+}
+@media (hover:none){.im-contact{user-select:none;-webkit-user-select:none}}
+/* 收起列表 */
+.im-top .fold{padding:6px;display:flex;color:var(--muted)}
+#nav-me{position:relative}
+#nav-im-n{top:3px;right:6px}
+@media (max-width:760px){
+  .im-top .fold{display:none}
+  .app .rail #nav-im-n{right:calc(50% - 28px);top:2px}
+  .im #thread>.msg:has(>.from-row,>.mg-one){padding-left:56px}
+  .im #thread>.msg>.from-row:not(.self,.peer)>:first-child:not(b),.im.im-group #thread>.msg>.from-row.self>:first-child{left:12px}
+  .im #thread .mg-one>.from-row>:first-child:not(b){left:-44px}
+  .im #thread .from-row .seal.sm{width:35px;height:35px;border-radius:10px}
+  .im #thread .msg>.msg-acts,.im #thread .msg.me>div>.msg-acts{display:none}
+  .im #thread .msg.my-actions .msg-acts{display:flex;opacity:1;height:auto!important}
+}
+@media(prefers-color-scheme:dark){
+  .im .nbadge:not(.fresh){color:#1b1b1b}
+  .im #thread .seg{background:var(--sunk)}
+  .im #thread .seg button{color:var(--muted)}
+  .im #thread .seg button.on{background:var(--line-strong);color:var(--ink)}
+  .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
+  .im #thread .mm-acts .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
+}
+/* 文件传输助手 */
+.im #im-files .im-file{display:flex;align-items:center;gap:12px;width:320px;max-width:100%;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none}
+.im-file>span{flex:1;min-width:0}
+.im-file :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-file b{font-size:15px;font-weight:600}
+.im-file small{font-size:12.5px;color:var(--muted)}
+.im-file svg{width:18px;height:18px;flex:none;color:var(--muted)}
+.im #im-files .msg{max-width:none;width:100%;margin:0 0 14px;padding-inline:24px}
+.im #main.im-drag{outline:2px dashed var(--muted);outline-offset:-10px}
+@media (max-width:760px){.im #im-files .msg{padding-inline:12px}}
 </style>
 
 </head>
 <body>
 <div class="app">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ccim-mark" viewBox="0 0 48 48"><rect width="48" height="48" rx="14" fill="#1B1B1B"/>
-      <path d="M35 15a14 14 0 0 0-24 9q0 5 3.8 9L13 39l7.4-2.4A14 14 0 0 0 35 32" fill="none" stroke="#fff" stroke-width="4.3" stroke-linejoin="round" stroke-linecap="round"/>
-      <path d="M29 19.5a6.1 6.1 0 1 0 0 8" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round"/><circle cx="36.5" cy="23.5" r="3.2" fill="#FFD234"/></symbol></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ccim-mark" viewBox="0 0 48 48"><defs><linearGradient id="ccim-blue" x2=".85" y2="1"><stop stop-color="#4976a4"/><stop offset="1" stop-color="#183858"/></linearGradient></defs>
+      <rect width="48" height="48" rx="11" fill="url(#ccim-blue)"/>
+      <path d="M35 15a14 14 0 0 0-24 9q0 5 3.8 9L13 39l7.4-2.4A14 14 0 0 0 35 32" fill="none" stroke="white" stroke-width="4.3" stroke-linejoin="round" stroke-linecap="round"/>
+      <path d="M29 19.5a6.1 6.1 0 1 0 0 8" fill="none" stroke="#92e9ff" stroke-width="3.8" stroke-linecap="round"/>
+      <circle cx="36" cy="23.5" r="2.5" fill="white"/></symbol></svg>
   <nav class="rail" aria-label="主导航">
-    <div class="brand"><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg></div>
+    <div class="brand"><span>ccim</span><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg></div>
     <button class="unfold" title="展开列表" onclick="toggleList(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 10l2 2-2 2"/></svg>列表</button>
     <a href="#/chats" data-nav="chats"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 4z"/></svg>对话</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.3a9 9 0 0 1-3-.5l-3.7 1.6.9-3.1A6.1 6.1 0 0 1 2 8.8c0-3.7 3.4-6.5 7.5-6.5 3.9 0 7 2.4 7.5 5.7"/><path d="M22 14c0-3.3-2.8-5.7-6.4-5.7S9.2 10.7 9.2 14s2.9 5.6 6.4 5.6q1.2 0 2.3-.3l3.3 1.6-.9-3.1Q22 16.3 22 14Z"/></svg>对话</span></a>
     <a href="#/schedules" data-nav="schedules" class="has-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>定时<span class="nbadge" id="nav-sched-n" hidden></span></a>
@@ -5667,7 +5881,7 @@ function afterState(){
   }
   if(!EMBED && imPortrait.owner!==imAvatarOwner()) {
     if ($("#my-form") || $("#im-profile")) closeDialog();
-    imLoadPhoto(); meSet({}); IM.rows=[]; imLoad();
+    imLoadPhoto(); if(current.im) myTheme(); meSet({}); IM.rows=[]; imLoad();
   }
   $("#nav-me .rail-me").textContent=imInitial();
   if (!SP.d && !SP.loading) spaceLoad();   // 个人空间（#542）：对话列表上的待办标识要用（#554）
@@ -6233,6 +6447,7 @@ const myIcon = {
   "puzzle-piece": "<svg aria-hidden=\"true\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M220.27,158.54a8,8,0,0,0-7.7-.46,20,20,0,1,1,0-36.16A8,8,0,0,0,224,114.69V72a16,16,0,0,0-16-16H171.78a35.36,35.36,0,0,0,.22-4,36.11,36.11,0,0,0-11.36-26.24,36,36,0,0,0-60.55,23.62,36.56,36.56,0,0,0,.14,6.62H64A16,16,0,0,0,48,72v32.22a35.36,35.36,0,0,0-4-.22,36.12,36.12,0,0,0-26.24,11.36,35.7,35.7,0,0,0-9.69,27,36.08,36.08,0,0,0,33.31,33.6,35.68,35.68,0,0,0,6.62-.14V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V165.31A8,8,0,0,0,220.27,158.54ZM208,208H64V165.31a8,8,0,0,0-11.43-7.23,20,20,0,1,1,0-36.16A8,8,0,0,0,64,114.69V72h46.69a8,8,0,0,0,7.23-11.43,20,20,0,1,1,36.16,0A8,8,0,0,0,161.31,72H208v32.23a35.68,35.68,0,0,0-6.62-.14A36,36,0,0,0,204,176a35.36,35.36,0,0,0,4-.22Z\"/></svg>",
   "sparkle": "<svg aria-hidden=\"true\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z\"/></svg>",
   "bell": "<svg aria-hidden=\"true\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z\"/></svg>",
+  "moon-stars": "<svg aria-hidden=\"true\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M240,96a8,8,0,0,1-8,8H216v16a8,8,0,0,1-16,0V104H184a8,8,0,0,1,0-16h16V72a8,8,0,0,1,16,0V88h16A8,8,0,0,1,240,96ZM144,56h8v8a8,8,0,0,0,16,0V56h8a8,8,0,0,0,0-16h-8V32a8,8,0,0,0-16,0v8h-8a8,8,0,0,0,0,16Zm72.77,97a8,8,0,0,1,1.43,8A96,96,0,1,1,95.07,37.8a8,8,0,0,1,10.6,9.06A88.07,88.07,0,0,0,209.14,150.33,8,8,0,0,1,216.77,153Zm-19.39,14.88c-1.79.09-3.59.14-5.38.14A104.11,104.11,0,0,1,88,64c0-1.79,0-3.59.14-5.38A80,80,0,1,0,197.38,167.86Z\"/></svg>",
   "info": "<svg aria-hidden=\"true\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z\"/></svg>",
   "gear-six": "<svg aria-hidden=\"true\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z\"/></svg>"
 };
@@ -6245,8 +6460,9 @@ function myWrite(key,value){
   try {localStorage.setItem(myKey(key),JSON.stringify(value));return true;}
   catch {toast("本浏览器无法保存，请检查存储空间和浏览器权限");return false;}
 }
-// 昵称、给员工的说明、收藏存在自己的电脑上，换设备打开都一样；提醒开关跟着浏览器
+// 昵称、AI 个性化、收藏存在自己的电脑上，换设备打开都一样；提醒、外观跟着浏览器
 const ME={nick:"",ai:{},stars:[]};
+function myName(){return ME.nick || opcMe();}
 function meSet(d){
   const first=!ME.ready && !!d.ai;
   Object.assign(ME,{nick:d.nick||"",ai:d.ai||{},stars:d.stars||[],ready:!!d.ai});
@@ -6254,11 +6470,19 @@ function meSet(d){
   for(const el of document.querySelectorAll(".im-self,#nav-me .rail-me")) if(!el.firstElementChild) el.textContent=imInitial();
   if(first && current.view==="me" && current.section && $("#my-form")) myShowSection();   // 直接打开某一项时，页面先画、数据后到
 }
-function myName(){return ME.nick || opcMe();}
+const mySchemes={light:"浅色",dark:"深色",auto:"跟随系统"};
+let myDarkRules;
+function myTheme(){
+  // 只切换此页面中个人空间原有的深色规则。自动模式保留媒体查询以响应系统切换。
+  myDarkRules ||= [...document.querySelector("head style").sheet.cssRules].filter(r=>
+    r instanceof CSSMediaRule && /prefers-color-scheme:\s*dark/.test(r.conditionText));
+  const mode=myRead("scheme")||"light";
+  for (const rule of myDarkRules) rule.media.mediaText=mode==="dark"?"all":mode==="light"?"not all":"(prefers-color-scheme: dark)";
+}
 // 只给本次从页面进入的链接记上一级。直开或从别处粘贴深链时，不回退到站外。
 const mySections=new Map([
   ["profile","account"],["profile/avatar","avatar"],["favorites","favorites"],
-  ["ai","sparkle"],["notifications","bell"],["about","info"]
+  ["ai","sparkle"],["notifications","bell"],["appearance","moon-stars"],["about","info"]
 ]);
 let myNext=null, myAliasDraft=null;
 function myTrack(hash){
@@ -6308,24 +6532,25 @@ function myShowSection(){
 }
 
 function myPage(){
-  const arrow='<span class="my-arrow">'+ICON.chev+'</span>';
+  const arrow='<span class="my-arrow">'+myIcon["caret-right"]+'</span>';
   const back=history.state?.myParent?.startsWith("#/space/chat/") && !current.section;
   const quick=[["folder-open","我的文件",imUrl(imFile)+"?from=me"],["star","我的收藏","#/me/favorites"],["notebook","我的笔记","#/space/note?from=me"],["check-circle","待我确认",imHome+"?filter=ask&from=me"]];
   const groups=[
-    [["monitor","我的电脑","#/settings/machines"],["clock","定时任务","#/schedules"],["kanban","任务面板","#/board"],["puzzle-piece","共享 Skill","#/skills"],
+    [["monitor","我的电脑","#/settings/machines"],["clock","定时任务","#/schedules"],["kanban","任务面板","#/board"],["puzzle-piece","Skill 库","#/skills"],
       ...(kbEnabled()?[["notebook","知识库","#/kb"]]:[])],
-    [["sparkle","AI 个性化","#/me/ai"],["bell","消息提醒","#/me/notifications"],["gear-six","设置","#/settings"],["info","关于 ccim","#/me/about"]]
+    [["sparkle","AI 个性化","#/me/ai"],["bell","消息通知","#/me/notifications"],["moon-stars","外观设置","#/me/appearance"],["info","关于 ccim","#/me/about"]]
   ];
   const row=([ic,label,href])=>{
     const to=href.startsWith("#/me/")?href:href+"?from=me";
     return `<a class="my-row" href="${to}">${myIcon[ic]}<span class="my-label">${label}</span><small id="my-${ic}"></small>${arrow}</a>`;
   };
   $("#main").innerHTML=`<div id="my-center">
-    <header>${back?`<button class="icon-btn my-return" aria-label="返回聊天" onclick="myBack()">${ICON.chev}</button>`:'<svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg>'}<h1>我的</h1></header>
-    <section class="card my-hero"><a class="my-person" href="#/me/profile">${imSelf()}<span><strong id="my-name"></strong><small>头像和昵称</small></span>${arrow}</a>
-      <div class="my-quick">${quick.map(([ic,label,href])=>
-        `<a href="${href}"><span>${myIcon[ic]}${href.includes("filter")?'<b id="my-count" hidden></b>':""}</span>${label}</a>`).join("")}</div></section>
-    ${groups.map(g=>`<section class="card">${g.map(row).join("")}</section>`).join("")}</div>`;
+    <header>${back?`<button class="my-return" aria-label="返回聊天" onclick="myBack()">${ICON.chev}</button>`:'<svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg>'}
+      <h1>我的</h1><a class="settings" href="#/settings?from=me" aria-label="系统设置">${myIcon["gear-six"]}</a></header>
+    <a class="person" href="#/me/profile">${imSelf()}<div><strong id="my-name"></strong><p>个人资料与账号</p></div>${arrow}</a>
+    <section class="quick">${quick.map(([ic,label,href])=>
+      `<a href="${href}"><span>${myIcon[ic]}${href.includes("filter")?'<b id="my-count" hidden></b>':""}</span>${label}</a>`).join("")}</section>
+    ${groups.map(g=>`<section class="set">${g.map(row).join("")}</section>`).join("")}</div>`;
   $("#main").scrollTop=history.state?.myScroll || 0;
   myUpdate();
   myShowSection();
@@ -6333,11 +6558,13 @@ function myPage(){
 function myUpdate(){
   if (!$("#my-center")) return;
   $("#my-name").textContent=myName();
+  $("#nav-me .rail-me").textContent=imInitial();
   $("#my-center .im-self").textContent=imInitial();
   const online=(S.machines||[]).filter(m=>m.online && !m.hub).length;
   const running=(S.schedules||[]).filter(s=>s.running).length;
   $("#my-monitor").innerHTML=online?`<i></i>${online} 台在线`:"";
   $("#my-clock").textContent=running?running+" 个运行中":"";
+  $("#my-moon-stars").textContent=mySchemes[myRead("scheme")]||mySchemes.light;
   const ask=imContacts().filter(x=>x.confirm).length, b=$("#my-count");
   b.hidden=!ask; b.textContent=ask>99?"99+":ask;
 }
@@ -6354,23 +6581,33 @@ function myDialog(title,html,save){
 }
 async function meSave(body){ meSet(await api("/api/space/me",body,spM())); toast("已保存"); }
 function myPanel(k){
-  if(k==="account") return myDialog("头像和昵称",`
-    <a id="my-avatar-link" href="#/me/profile/avatar" class="my-entry">${imSelf()}头像<span class="my-change">更换 ›</span></a>
-    <label class="my-field">昵称<input id="my-alias" class="input" maxlength="32" value="${esc(ME.nick)}" placeholder="${esc(opcMe())}"></label>`,
+  if(k==="account") return myDialog("个人资料与账号",`
+    <a id="my-avatar-link" href="#/me/profile/avatar" class="my-entry">${imSelf()}我的头像<span class="my-change">更换 ›</span></a>
+    <div>当前账号　${esc(opcMe())}</div>
+    <label class="my-field">昵称<input id="my-alias" maxlength="32" value="${esc(ME.nick)}" placeholder="${esc(opcMe())}"></label>`,
     ()=>meSave({nick:$("#my-alias").value}));
-  if(k==="bell") return myDialog("消息提醒",`
+  if(k==="moon-stars") return myDialog("外观设置",`<small>用在「消息」和「我的」。</small>`+
+    Object.entries(mySchemes).map(([key,label])=>`<button class="my-entry" onclick="myScheme('${key}')">${label}<span>${(myRead("scheme")||"light")===key?"✓":""}</span></button>`).join(""));
+  if(k==="bell") return myDialog("消息通知",`
     <label><input id="my-badge" type="checkbox" ${myRead("badge")!==false?"checked":""}>导航上显示数字</label>
     <label><input id="my-title" type="checkbox" ${myRead("title")!==false?"checked":""}>网页标题显示待处理数量</label>`,
     ()=>myWrite("badge",$("#my-badge").checked)&&myWrite("title",$("#my-title").checked));
-  if(k==="sparkle") return myDialog("AI 个性化",`<small>和 AI 员工单聊时，它会照着做。</small>
-      <label class="my-field">希望怎么称呼你<input id="my-call" class="input" maxlength="40" value="${esc(ME.ai.call||"")}" placeholder="比如：小李"></label>
-      <label class="my-field">你在做什么<textarea id="my-work" class="textarea" rows="3" maxlength="600" placeholder="比如：做小程序外包，前后端都写">${esc(ME.ai.work||"")}</textarea></label>
-      <label class="my-field">喜欢怎样的回答<textarea id="my-style" class="textarea" rows="3" maxlength="600" placeholder="比如：先说结论，再列步骤">${esc(ME.ai.style||"")}</textarea></label>`,
-      ()=>meSave({ai:{call:$("#my-call").value,work:$("#my-work").value,style:$("#my-style").value}}));
-  if(k==="info") return myDialog("关于 ccim",`<p>在手机和电脑上，和你的 AI 员工聊天、派活。</p>
-    ${S.ccim?.version?`<small>版本 ${esc(S.ccim.version)}</small>`:""}
-    <small>部分图标来自 Phosphor Icons（MIT）</small>`);
+  if(k==="sparkle"){
+    const p=ME.ai;
+    return myDialog("AI 个性化",`
+      <label class="my-field">希望 AI 怎么称呼你<input id="my-call" maxlength="40" value="${esc(p.call||"")}"></label>
+      <label class="my-field">工作背景<textarea id="my-work" rows="2" maxlength="600">${esc(p.work||"")}</textarea></label>
+      <label class="my-field">回答偏好<textarea id="my-style" rows="3" maxlength="600" placeholder="例如，先说结论，再列具体步骤。">${esc(p.style||"")}</textarea></label>
+      <small>和下面选中的员工单聊时，会照着做。</small>
+      ${S.agents.map(a=>`<label><input type="checkbox" data-ai value="${esc(a.id)}" ${!p.ids||p.ids.includes(a.id)?"checked":""}>${esc(a.name)}</label>`).join("")||'<small>还没有员工，可以先存着。</small>'}`,
+      ()=>{ const all=[...document.querySelectorAll("#my-form [data-ai]")], on=all.filter(x=>x.checked);
+        return meSave({ai:{call:$("#my-call").value,work:$("#my-work").value,style:$("#my-style").value,...(on.length<all.length?{ids:on.map(x=>x.value)}:{})}}); });
+  }
+  if(k==="info") return myDialog("关于 ccim",`<strong>ccim</strong><p>连接你的电脑和 AI 员工，在手机上聊天、管理项目与任务。</p>
+    ${S.ccim?.version?`<small>版本　${esc(S.ccim.version)}</small>`:""}
+    <small>图标来自 Phosphor Icons · MIT</small>`);
 }
+function myScheme(key){if(myWrite("scheme",key)){myTheme();myUpdate();myReturn();}}
 const myStarKey=r=>JSON.stringify([machineOfChat(detail),detail.id,spMsgKey(r)]);
 const myStarred=r=>ME.stars.some(x=>x.key===myStarKey(r));
 async function myStarSet(item,on){
@@ -6459,6 +6696,7 @@ function imNavCount(){
   const n=EMBED?0:imContacts().filter(x=>x.unread||x.confirm).length;
   el.hidden=!n || myRead("badge")===false; el.textContent=n>99?"99+":n;
 }
+
 async function imFiles(){
   const n = ++IM.fileSeq;
   IM.fileLoading=true;
@@ -6557,9 +6795,10 @@ async function imAvatarThumb(file){
 function imEditAvatar(){
   const mid=spM(),owner=imAvatarOwner();
   dialog("我的头像",`<div id="im-profile">
-    <div id="im-preview"></div><p>显示在你自己的消息旁边，只有你能看到。</p>
+    <div id="im-preview"></div><strong>${esc(myName())}</strong>
+    <p>显示在自己的消息旁和成员列表里，仅自己可见。</p>
     <input type="file" hidden id="im-photo-file" accept="image/jpeg,image/png,image/webp">
-    <div class="im-acts"><button class="btn" id="im-pick-photo">${ICON.photo} 选择图片</button>
+    <div><button class="btn" id="im-pick-photo">${ICON.photo} 选择图片</button>
     <button class="btn" id="im-reset-photo">恢复默认</button></div>
     <small role="status" id="im-photo-note">图片会居中裁成正方形</small>
     </div>`, '<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="im-save-photo" disabled>保存</button>');
@@ -6637,8 +6876,8 @@ function imContacts(){
 const imGroupSymbol='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5a3.5 3.5 0 0 1 0 7m2 2q4 1 4 6"/></svg>';
 function imWelcome(){
   return `<div class="im-welcome">
-    <svg viewBox="0 0 100 76" aria-hidden="true"><rect x="33" y="21" width="59" height="42" rx="16" fill="#FFD234"/><path fill="#FFD234" d="m78 58 9 13 1-21Z"/>
-    <path fill="#1B1B1B" d="M8 25Q8 7 26 7h30q18 0 18 18v9q0 18-18 18H33L14 63l4-13Q8 46 8 34Z"/>
+    <svg viewBox="0 0 100 76" aria-hidden="true"><rect x="33" y="21" width="59" height="42" rx="16" fill="#91afdb"/><path fill="#91afdb" d="m78 58 9 13 1-21Z"/>
+    <path fill="#36587b" d="M8 25Q8 7 26 7h30q18 0 18 18v9q0 18-18 18H33L14 63l4-13Q8 46 8 34Z"/>
     <g fill="#fff"><circle cx="27" cy="30" r="3.5"/><circle cx="41" cy="30" r="3.5"/><circle cx="55" cy="30" r="3.5"/></g></svg>
     <h2>还没有消息</h2><p>和 AI 员工聊聊，或邀请几位一起协作。</p>
     <div class="im-options">
@@ -6651,17 +6890,19 @@ function imList(){
   if (current.view==="me") return myUpdate();
   const l = $("#list");
   if (!$("#im-rows")) {
-    const back=current.fromMe && !current.id;
-    l.innerHTML = `<div class="list-head">${back?`<button class="icon-btn my-return" onclick="myBack()" aria-label="返回我的">${ICON.chev}</button>`:imSelfLink()}<h1 style="margin-right:auto">消息</h1>
-      <span class="im-acts"><button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
-      <button class="icon-btn" aria-label="文件传输助手" title="文件传输助手" onclick="imOpen(imFile)">${ICON.folder}</button>
-      <button class="icon-btn im-new" aria-label="新建" title="新建" onclick="imAdd(event)">${ICON.plus}</button></span></div>
-      <label class="search">${ICON.search}<input type="search" aria-label="搜索联系人和群聊" placeholder="搜索联系人和群聊" value="${esc(IM.query)}" oninput="IM.query=this.value;imList()"></label>
-      <div class="tagbar" id="im-tabs" role="toolbar" aria-label="筛选消息"></div><div class="scroll" id="im-rows"></div>`;
+    l.innerHTML = `<div class="im-top"><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg><h1>消息</h1>
+      <button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
+      <button aria-label="创建员工" title="创建员工" onclick="imNewAgent()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6.6" r="4"/><path d="M14.5 14.6A10.5 10.5 0 0 0 9 13c-4.2 0-7.5 2.3-7.5 5.6V20h15v-2m2.7-10v7m-3.5-3.5h7"/></svg></button>
+      <button aria-label="新建" title="新建" onclick="imAdd(event)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10.2"/><path d="M7.2 12h9.6M12 7.2v9.6"/></svg></button></div>
+      <label class="im-search">${ICON.search}<input type="search" aria-label="搜索联系人、群聊和消息" placeholder="搜索联系人、群聊和消息" value="${esc(IM.query)}" oninput="IM.query=this.value;imList()"></label>
+      <div id="im-tabs"></div><div id="im-rows"></div>`;
+  }
+  if(current.fromMe && !current.id && !$(".im-top .my-return")) {
+    $(".im-top .im-logo").outerHTML=`<button class="my-return" onclick="myBack()" aria-label="返回我的">${ICON.chev}</button>`;
   }
   const all = imContacts(), count = all.reduce((n,x)=>n+(x.unread||0),0);
-  $("#im-tabs").innerHTML = [["all","全部"],["unread",count?"未读 "+count:"未读"],["group","群聊"],["ask","等确认"]].map(([k,t])=>
-    `<button class="tchip ${IM.tab===k?"on":""}" aria-pressed="${IM.tab===k}" onclick="IM.tab='${k}';imList()">${t}</button>`).join("");
+  $("#im-tabs").innerHTML = [["all","全部"],["unread",count?"未读 "+count:"未读"],["group","群聊"],["ask","等我确认"]].map(([k,t])=>
+    `<button aria-pressed="${IM.tab===k}" onclick="IM.tab='${k}';imList()">${t}</button>`).join("");
   const term = IM.query.trim().toLowerCase();
   const matches = s => (s||"").toLowerCase().includes(term);
   const rows = all.map(x=>{
@@ -6672,20 +6913,23 @@ function imList(){
     if(!c) return "";
     const id = c.id;
     const active = current.id && (current.id===id || x.topics.some(t=>t.id===current.id));
-    return `<button class="im-contact${active?" active":""}" onclick="imOpen(${q(id)})">
-      <span class="im-face">${imFaces(c)}</span><span class="im-info"><strong>${esc(x.name)}</strong>
-      <small>${esc(imPreview(c))}</small></span><span class="im-aside">${esc(when(imTime(c)))}
-      ${x.confirm?'<span class="im-ask">等你确认</span>':x.unread?`<b>${x.unread}</b>`:x.topics.some(working)?'<span class="spin" title="正在处理"></span>':x.pin?ICON.pin:""}</span></button>`;
+    const a = !x.group && agentOf(c.agent);
+    const online = a?.channels?.some(ch=>ch.state==="online") && machineOf(a.machine||c.machine||S.me)?.online===true;
+    const face = imFaces(c)+(online?'<i class="im-presence" role="img" aria-label="员工渠道在线" title="员工渠道在线"></i>':"");
+    return `<a class="im-contact${x.pin?" pinned":""}${active?" active":""}" href="${imUrl(id)}" data-im="${esc(id)}" draggable="false" onclick="return imGo(event,${q(id)})" oncontextmenu="imItemMenu(event,${q(id)})">
+      ${face}<span class="im-info"><strong>${x.confirm?'<i class="im-dot"></i>':""}${esc(x.name)}</strong>
+      <small>${esc(imPreview(c))}</small></span><span class="im-aside"><span>${esc(when(imTime(c)))}</span>
+      ${x.unread?`<b>${x.unread}</b>`:x.topics.some(working)?'<i class="spin" title="正在处理"></i>':x.pin?ICON.pin:""}<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();imItemMenu(event,${q(id)})">${ICON.more}</button></span></a>`;
   }).join("");
   const blank = IM.loading ? "正在加载…" : term ? "没有匹配的消息" :
-    ({unread:"没有未读消息",group:"还没有群聊",ask:"没有等你确认的"}[IM.tab] || "还没有消息");
+    ({unread:"没有未读消息",group:"还没有群聊",ask:"暂时没有需要确认的消息"}[IM.tab] || "还没有消息");
   const fresh=!all.length && !term && IM.tab==="all" && !IM.loading && IM.ready?.size;
 
   const retry=IM.failed?'<button class="im-retry" onclick="imLoad()">部分消息加载失败，点此重试</button>':"";
   const unavailable=!IM.loading && !IM.ready?.size;
-  $("#im-rows").innerHTML = '<div class="gcard">'+(unavailable
+  $("#im-rows").innerHTML = unavailable
     ? '<p class="empty">电脑都不在线，消息暂时看不了。<button class="im-retry" onclick="imLoad()">重试</button></p>'
-    : retry + (rows || (fresh?imWelcome():`<p class="empty" role="status">${blank}</p>`)))+'</div>';
+    : retry + (rows || (fresh?imWelcome():`<p class="empty" role="status">${blank}</p>`));
   imTopicBar();
 }
 function imOpen(id){
@@ -6694,8 +6938,82 @@ function imOpen(id){
   if (current.fromMe && IM.tab==="ask") myTrack(imUrl(id));
   location.hash = imUrl(id);
 }
+function imGo(e,id){
+  if(e.metaKey||e.ctrlKey||e.shiftKey) return true;
+  if(imHeld){ imHeld=false; return false; }                 // 刚长按弹出了菜单，松手不算点开
+  imOpen(id); return false;
+}
+// ---- 联系人、群聊的操作：右键、三点、手机长按。一位联系人可能有几个话题，置顶、已读、完成、删除对它们一起生效 ----
+const imFind=id=>imContacts().find(x=>x.topics.some(t=>t.id===id));
+const imRaw=t=>IM.rows.find(c=>c.id===t.id)||t;
+function imItemMenu(e,id){
+  e.preventDefault(); e.stopPropagation();
+  const x=imFind(id); if(!x) return;
+  const row=document.querySelector(`.im-contact[data-im="${CSS.escape(id)}"]`), c=x.topics[0];
+  const at=e.type==="contextmenu"||e.type==="touchhold"
+    ? {stopPropagation(){},currentTarget:{getBoundingClientRect:()=>({left:e.clientX,right:e.clientX,top:e.clientY,bottom:e.clientY,width:0})}} : e;
+  pop(at,menuHtml([
+    x.group ? ["rename","重命名群聊",`renameChat(${q(c.id)})`] : ["plus","开个新话题",`imCreate(${q(c.agent)})`],
+    x.pin ? ["pin","取消置顶",`imMark(${q(id)},{pin:null})`] : ["pin","置顶",`imMark(${q(id)},{pin:true})`],
+    x.unread && ["check","标为已读",`imRead(${q(id)})`],
+    SP.d && [SP_IC.todo,SP.chats.has(c.id)?"完成待办":"加到待办",`chatTodo(${q(c.id)},${!SP.chats.has(c.id)})`],
+    !x.group && agentOf(c.agent) && ["folder","查看员工",`location.hash='#/agents/'+encodeURIComponent(${q(c.agent)})`],
+    ["done","标为已完成",`imMark(${q(id)},{archived:true,pin:null})`],
+    ["trash",x.group?"删除群聊":"删除聊天",`imDelete(${q(id)})`,"danger"],
+  ]));
+  row?.classList.add("menu");
+  const p=document.querySelector(".pop"), done=new MutationObserver(()=>{ if(!p?.isConnected){ done.disconnect(); document.querySelectorAll(".im-contact.menu").forEach(el=>el.classList.remove("menu")); } });
+  done.observe(document.body,{childList:true});
+}
+async function imMark(id,changes){
+  const x=imFind(id); if(!x) return;
+  const ts=(changes.pin===true?x.topics.slice(0,1):x.topics.filter(t=>changes.archived||t.pin!=null)).map(imRaw);
+  await Promise.all(ts.map(t=>saveChatMark(t,changes)));
+  if(changes.archived){
+    IM.rows=IM.rows.filter(c=>!c.archived);
+    if(ts.some(t=>t.id===current.id)) location.hash=imHome;
+  }
+  imNavCount(); imList();
+}
+async function imRead(id){
+  const x=imFind(id); if(!x) return;
+  await Promise.all(x.topics.filter(t=>t.unread).map(async t=>{
+    try { await api("/api/chat/seen",{id:t.id},machineOfChat(t)); } catch(e){ return toast(e.message); }
+    for(const r of [...IM.rows,...S.chats]) if(r.id===t.id){ r.unread=false; if(r.attention!=="ask") r.attention=null; }
+  }));
+  imNavCount(); imList(); drawAttention();
+}
+async function imDelete(id,one){
+  const x=imFind(id); if(!x) return;
+  const ts=one?x.topics.filter(t=>t.id===id):x.topics, many=ts.length>1;
+  if(!await confirmBox(one?"删除这个话题？":x.group?`删除群聊「${x.name}」？`:`删除和「${x.name}」的聊天？`,
+    (many?`${ts.length} 个话题的聊天记录都会删掉。`:"聊天记录会删掉，")+(many?"":"工作目录里的文件不受影响。"),"删除")) return;
+  const gone=new Set();
+  for(const t of ts){ try { await api("/api/chat/delete",{id:t.id},machineOfChat(t)); gone.add(t.id); } catch(e){ toast(e.message); } }
+  if(!gone.size) return;
+  markVersion++;
+  IM.rows=IM.rows.filter(c=>!gone.has(c.id));
+  S.chats=S.chats.filter(c=>!gone.has(c.id));
+  gone.forEach(i=>{ forgetChat(i); delete MORE.known[i]; });
+  if(gone.has(current.id)){ detail=null; const rest=one&&x.topics.find(t=>!gone.has(t.id)); location.hash=rest?imUrl(rest.id):imHome; }
+  if(gone.size===ts.length) toast("已删除");
+  imNavCount(); imList(); drawAttention();
+}
+// 手机长按联系人：和右键一样的菜单
+let imHold=0, imHeld=false;
+document.addEventListener("touchstart",e=>{
+  clearTimeout(imHold); imHeld=false;
+  const el=e.touches.length===1 && e.target.closest?.(".im-contact[data-im]"); if(!el) return;
+  const {clientX,clientY}=e.touches[0];
+  imHold=setTimeout(()=>{ imHeld=true; navigator.vibrate?.(10); imItemMenu({type:"touchhold",clientX,clientY,preventDefault(){},stopPropagation(){}},el.dataset.im); },480);
+},{passive:true});
+document.addEventListener("touchmove",()=>clearTimeout(imHold),{passive:true});
+document.addEventListener("touchend",e=>{ clearTimeout(imHold); if(imHeld && e.cancelable) e.preventDefault(); },{passive:false});
+document.addEventListener("touchcancel",()=>clearTimeout(imHold),{passive:true});
 function imAdd(e){
-  pop(e,menuHtml([["chat","发起聊天","imDirectory()"],[imGroupSymbol,"创建群聊","imDirectory(true)"],["plus","创建员工","imNewAgent()"]]),true);
+  pop(e,menuHtml([["chat","发起聊天","imDirectory()"],[imGroupSymbol,"创建群聊","imDirectory(true)"],
+    "<hr>",["photo","我的头像","myTrack('#/me/profile/avatar');location.hash='#/me/profile/avatar'"],
+    ["folder","文件传输助手","imOpen(imFile)"],["kb","打开笔记","location.hash='#/space/note'"]]),true);
 }
 function imNewAgent(again){
   quickAgent({title:"创建员工",ok:"创建",machine:chatMachines()[0]?.id||S.me,done:async(id,name)=>{
@@ -6710,7 +7028,7 @@ function imDirectory(group=false, draft={ids:[],name:"",icon:imContacts().filter
     <div class="im-badges" role="group" aria-label="群头像">${imBadges.map(([name],i)=>`<button aria-label="${name}" data-icon="${i}" aria-pressed="${i===draft.icon}">${imBadge(i)}</button>`).join("")}</div>
     <p id="im-picked" aria-live="polite"></p>`:""}
     <input id="im-find" type="search" class="input" placeholder="搜索 AI 员工" aria-label="搜索 AI 员工">
-    <div id="im-agents"></div></div>`,`<button class="btn" id="im-new-agent">${ICON.plus} 创建员工</button>
+    <div id="im-agents"></div></div>`,`<button id="im-new-agent">${ICON.plus} 创建员工</button>
     ${group?'<button class="btn primary" id="im-build">创建群聊</button>':""}`);
   const find=$("#im-find"), box=$("#im-agents"), ok=$("#im-build"), name=$("#im-gname");
   const valid=a=>IM.ready?.has(a.machine||S.me);
@@ -6793,23 +7111,37 @@ function headTitle(){
 }
 function imHead(c,a){
   const group=imGroup(c), offline=machineOf(ctxMachine)?.online===false;
-  const names=[c.agent,...(c.members||[])].map(id=>agentOf(id)?.name).filter(Boolean).join("、");
-  return `<div class="chat-head im-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${imFaces(c)}
-    <div class="grow"><div class="name">${esc(group?c.title:a?.name||c.title)}</div>
-    <div class="meta">${group?`<span id="im-caption">${esc(names)}</span>`:`<span class="im-online ${offline?"off":""}"><i></i><span>${offline?"离线":"在线"}</span></span><span id="im-caption"></span>`}</div></div>
-    ${group ? groupHead(c) : `<button class="btn im-topics" onclick="imTopicMenu(event)">${ICON.chat}话题 <span id="im-num"></span></button>`}
-    <button class="icon-btn" id="im-menu" aria-label="更多" title="更多" onclick="imMore(event)">${ICON.more}</button></div>`;
+  return `<div class="chat-head im-head">${imFaces(c)}
+    <div class="grow"><div class="im-identity"><div class="name">${esc(group?c.title:a?.name||c.title)}</div>
+    ${a&&!group?`<small id="im-caption">${esc(c.title || "新话题")}</small>`:""}</div>
+    ${group?"":`<span class="im-online ${offline?"off":""}"><i></i><span>${offline?"离线":"在线"}</span></span>`}</div>
+    ${group ? "" : `<button class="im-topics" onclick="imTopicMenu(event)">${ICON.chat}话题 <span id="im-num"></span></button>`}
+    ${group?groupHead(c):""}
+    <button class="icon-btn im-action-search" aria-label="搜索" onclick="imSearch()">${ICON.search}</button>
+    <button class="icon-btn" id="im-menu" aria-label="更多" onclick="imMore(event)">${ICON.more}</button></div>`;
 }
 function imMore(e){
-  pop(e,menuHtml([!imGroup(detail)&&!detail.readonly&& !detail.invite&&["plus","拉人建群","pullMenu({currentTarget:$('#im-menu'),stopPropagation(){}})"],
-    ["chat","在「AI 员工」里打开",`location.hash='#/chats/'+encodeURIComponent(${q(detail.id)})`]]),true);
+  pop(e,menuHtml([["chat","在对话中打开",`location.hash='#/chats/'+encodeURIComponent(${q(detail.id)})`],
+    !imGroup(detail)&&!detail.readonly&& !detail.invite&&["plus","拉人建群","pullMenu({currentTarget:$('#im-menu'),stopPropagation(){}})"],
+    ["rename",imGroup(detail)?"重命名群聊":"重命名话题",`renameChat(${q(detail.id)})`],
+    !imGroup(detail)&&!detail.readonly&&["swap","换模型","chatModel({currentTarget:$('#im-menu'),stopPropagation(){}})"],
+    !imGroup(detail)&&!detail.readonly&&["gear","思考深度","chatEffort({currentTarget:$('#im-menu'),stopPropagation(){}})"],
+    ["photo","我的头像","myTrack('#/me/profile/avatar');location.hash='#/me/profile/avatar'"],["search","搜索消息","imSearch()"],["kb","打开笔记","location.hash='#/space/note'"],
+    !detail.readonly&&["trash",imGroup(detail)?"删除群聊":"删除这个话题",`imDelete(${q(detail.id)},true)`,"danger"]]),true);
+}
+function imSearch(){
+  IM.tab="all"; imList();
+  if (!narrow()) document.querySelector(".app").classList.remove("list-off");
+  if (!imContacts().length) return imDirectory();
+  if (narrow()) location.hash=imHome;
+  setTimeout(()=>$("#list .im-search input")?.focus(),100);
 }
 function imTopicBar(){
   if(!current.im || !detail || detail.id!==current.id || !$("#im-num")) return;
   const rows=imTopics(detail);
   $("#im-num").textContent=rows.length || 1;
   const caption=$("#im-caption");
-  if(caption && !imGroup(detail)) caption.textContent=rows.find(c=>c.id===detail.id)?.title || detail.title || "新话题";
+  if(caption) caption.textContent=rows.find(c=>c.id===detail.id)?.title || detail.title || "新话题";
   const other=rows.filter(c=>c.id!==detail.id&&imStatus(c)).slice(0,3);
   const box=$("#im-other");
   if(box) box.innerHTML=other.map(c=>`<button class="im-track" onclick="imOpen(${q(c.id)})">${working(c)?'<span class="spin"></span>':ICON.chat}<b>${esc(c.title || "新话题")}</b><small>${imStatus(c)}</small>${ICON.chev}</button>`).join("");
@@ -6822,17 +7154,25 @@ function imStamp(r,last){
   const d=new Date(at*1000), t=d.toTimeString().slice(0,5);
   return `<div class="im-time">${day(at)===new Date().toDateString()?"今天":d.toLocaleDateString("zh-CN",{month:"long",day:"numeric"})} ${t}</div>`;
 }
+function imAttachment(r,src){
+  return `<div class="msg im-asset">${fromRow()}<div class="im-result">
+    <div><strong>${esc(detail.title || r.name)}</strong>${detail.attention==="ask"?'<small><i class="im-dot"></i>等你确认</small>':""}</div>
+    ${detail.brief?`<p>${esc(detail.brief)}</p>`:""}
+    <a href="${esc(src)}" target="_blank" rel="noopener"><img class="sentimg" src="${esc(src)}" alt="${esc(r.name)}"></a>
+    <a href="${esc(src)}" target="_blank" rel="noopener" class="btn primary">查看效果</a>
+    <a class="btn" href="#/chats/${encodeURIComponent(detail.id)}">进入话题 ${ICON.chev}</a></div>${timeActs(r)}</div>`;
+}
 function imFilePage(){
-  $("#main").innerHTML=`<div class="chat-head im-head"><span class="im-folder">${ICON.folder}</span><div class="grow"><div class="name">文件传输助手</div><div class="meta"><span id="im-caption">手机和电脑之间传文件</span></div></div></div>
-    <div class="thread" id="im-files"></div><div class="composer"><label class="im-drop">${ICON.clip}<span role="status"></span><input type="file" multiple onchange="imUpload(this.files)"></label></div>`;
-  imDropText();
-  const drop=$(".im-drop");
-  drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("drag");});
-  drop.addEventListener("dragleave",()=>drop.classList.remove("drag"));
-  drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("drag");if(!drop.querySelector("input").disabled) imUpload(e.dataTransfer.files);});
+  $("#main").innerHTML=`<div class="chat-head im-head"><span class="im-folder">${ICON.folder}</span><div class="name">文件传输助手</div></div>
+    <div class="thread" id="im-files"></div><div class="composer"><label class="btn primary">${ICON.clip}<span role="status">选择文件</span><input type="file" multiple onchange="imUpload(this.files)"></label></div>`;
   imFileBody();
 }
-function imDropText(t){ const el=$(".im-drop span"); if(el) el.innerHTML=t?esc(t):TOUCH?"<b>选择文件</b>":"<b>选择文件</b>，或者拖到这里"; }
+// 电脑上把文件拖到对话区任意位置就能传
+for(const t of ["dragover","dragleave","drop"]) $("#main").addEventListener(t,e=>{
+  if(current.id!==imFile || !current.im) return;
+  e.preventDefault(); $("#main").classList.toggle("im-drag",t==="dragover");
+  if(t==="drop" && !$("#im-files+.composer input")?.disabled) imUpload(e.dataTransfer.files);
+});
 function imFileBody(){
   const el=$("#im-files");
   if(!el) return;
@@ -6840,24 +7180,24 @@ function imFileBody(){
   const error=IM.fileError ? `<p class="empty" role="alert">${esc(IM.fileError)} <button class="im-retry" onclick="imFiles()">重试</button></p>` : "";
   let last=0;
   const rows=IM.files.map(f=>{ const time=imStamp(f,last); last=f.at; return `${time}<div class="msg me"><a class="im-file" download="${esc(f.name)}" href="${esc(fileUrl(imFile,f.path,spM()))}" onclick="return saveFile(event,this)">${ICON.file||ICON.clip}<span><b title="${esc(f.name)}">${esc(f.name)}</b><small>${bytes(f.size||0)}</small></span>${ICON.dl}</a></div>`; }).join("");
-  el.innerHTML=(rows || (error?"":`<div class="im-start">${ICON.folder}<span role="status">${IM.fileLoading?"正在加载…":"还没有文件"}</span></div>`))+error;
+  el.innerHTML=(rows || (error?"":`<p class="empty" role="status">${IM.fileLoading?"正在加载…":TOUCH?"发给自己，在登录同一账号的设备上下载":"发给自己，在登录同一账号的设备上下载。文件可以直接拖进来"}</p>`))+error;
   if(bottom) el.scrollTop=el.scrollHeight;
 }
 async function imUpload(list){
-  const files=[...list], mid=spM(), input=$(".im-drop input");
+  const files=[...list], mid=spM(), input=$("#im-files+.composer input"), say=t=>{ const el=$("#im-files+.composer span"); if(el) el.textContent=t||"选择文件"; };
   if(!files.length) return;
   if(input) input.disabled=true;
   let sent=0;
   try {
     for(const f of files){
-      imDropText(`正在上传 ${sent+1}/${files.length}`);
+      say(`正在上传 ${sent+1}/${files.length}`);
       const res=await fetch("/api/upload?transfer=1",{method:"POST",headers:{"X-CCIM":"1","X-Name":encodeURIComponent(f.name),...remoteHeader(mid)},body:f});
       const d=await res.json();
       if(!res.ok||!d.files) throw Error(d.error||`「${f.name}」没传上去，再试一次`);
       sent++;
     }
   } catch(e){ toast(e.message); }
-  finally { imDropText(); if(input){ input.disabled=false; input.value=""; } if(current.im) imFiles(); }
+  finally { say(); if(input){ input.disabled=false; input.value=""; } if(current.im) imFiles(); }
 }
 
 function phoneBack(){
@@ -6958,6 +7298,7 @@ function route(){
   if(current.section!=="avatar" && current.section!=="account") myAliasDraft=null;
   $(".app").classList.toggle("me-page",current.view==="me");
   $(".app").classList.toggle("im", current.im);
+  if (current.im) myTheme();
   if (current.im && current.view!=="me" && (prev.view==="me" || current.fromMe || prev.fromMe)) {
     if(!current.id || prev.view==="me"){ IM.query=""; IM.tab=new URLSearchParams(hq).get("filter")==="ask"?"ask":"all"; }
     $("#list").replaceChildren();
@@ -7014,7 +7355,7 @@ function route(){
     if(item.dataset.nav===navOn || (item.id==="nav-more" && mineOn))item.setAttribute("aria-current","page");
     else item.removeAttribute("aria-current");
   }
-  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === navOn || navOn === "me" && a.id === "nav-me" && !narrow()));
+  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === navOn));
   $("#nav-more")?.classList.toggle("on",mineOn);
   document.querySelector(".msheet")?.remove();
   if (!WS || WS.chat !== (current.view === "agents" ? current.sub : current.view === "chats" ? current.id : null)) { document.querySelector(".app").classList.remove("ws-mode"); document.documentElement.classList.remove("ws-dark"); }
@@ -7029,9 +7370,9 @@ function route(){
   else if (current.im && current.id === imFile) { detail=null; imFilePage(); }
   else if (current.im && !current.id) {
     detail=null;
-    $("#main").innerHTML=`<div class="im-start">${ICON.chat}<span>选一个联系人或群聊</span>
-      <div><button class="btn" onclick="imDirectory()">发起聊天</button>
-      <button class="btn" onclick="imDirectory(true)">创建群聊</button></div></div>`;
+    $("#main").innerHTML=`<div class="im-start">${ICON.chat}选择联系人或群聊
+      <div><button onclick="imDirectory()">${ICON.list}通讯录</button>
+      <button onclick="imOpen(imFile)">${ICON.folder}文件传输助手</button></div></div>`;
   }
   else if (current.view === "projects") { current.id ? openProject(current.id) : renderProjectCards(); }
   else if (current.view === "opc") openOpc();
@@ -7685,6 +8026,7 @@ function recHtml(r, i, src = "log"){
   }
   if (r.type === "file"){
     const src = sentUrl(r, r.path);
+    if (current.im && isImg(r.name) && !r.mid && !r.sub && !imGroup(detail) && src && detail.log.at(-1)===r) return imAttachment(r,src);
     const img = isImg(r.name), dk = !r.mid && docKind(r.name);
     return `<div class="msg">${img ? `<a href="${src}" target="_blank"><img class="sentimg" src="${src}" alt="${esc(r.name)}"></a>`
       : isVideo(r.name) ? videoHtml(src, r.name)
@@ -8220,7 +8562,7 @@ function drawChat(){
         <div class="pending" id="pending"></div>
         <div class="grip" id="grip"></div>
         <div id="quotes"></div>
-        <div class="ta-wrap" id="ta-wrap"><textarea id="input" rows="2" aria-label="输入消息"></textarea>
+        <div class="ta-wrap" id="ta-wrap"><textarea id="input" rows="${current.im?1:2}" aria-label="输入消息"></textarea>
           <button class="icon-btn" id="ta-size" hidden onclick="toggleInput()"></button></div>
         <div class="bar"><div class="opts">${EMBED ? `
           <button class="icon-btn" aria-label="添加" title="添加" onclick="embedAdd(event)">${ICON.plus}</button>
@@ -8234,7 +8576,7 @@ function drawChat(){
           <button class="chip" id="chip-model" onclick="chatModel(event)"></button>
           <button class="chip" id="chip-effort" onclick="chatEffort(event)"></button>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>
-          ${c.readonly ? "" : `<button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button>`}
+          ${c.readonly ? "" : `<button class="chip" id="chip-at" aria-label="@ Agent" onclick="chatAt(event)">${current.im ? ICON.at : ""}@ Agent${ICON.down}</button>`}
           ${c.readonly || c.base !== "claude" || !kbEnabled() ? "" : `<button class="chip" onclick="pickKbs(event)">${ICON.kb}知识库${ICON.down}</button>`}`}</div>
           ${c.readonly ? "" : micBtn("input")}
           <button class="ctx-ring" id="ctx-ring" hidden onclick="ctxPop(event)"></button>
@@ -8311,6 +8653,8 @@ function drawComposerState(){
   if (c.readonly) { s.className = "send"; s.innerHTML = ICON.up; }
   if (c.draft && pkDraftSend) { s.innerHTML = `<span class="spin"></span>`; s.onclick = null; }
   if (mmCurrent().length) $("#input").placeholder = "写下问题，或粘贴一个链接";
+  if (current.im && !c.readonly && !c.busy && !chatRcpt.length && !imGroup(c))
+    $("#input").placeholder = narrow() ? "发消息" : "发消息给"+(c.agent_name || c.title);
   $("#input").oninput = drawComposerState;
   fitInput();
 }
@@ -8406,6 +8750,7 @@ function redrawGroup(){ const g = document.querySelector(".gpanel"); if (g && de
 // 成员栏里每人名字后的小圈（#183）
 const memRing = x => x ? `<span class="ctx-mini${ctxLevel(x)}" title="上下文 ${kTok(x.used)} / ${kTok(x.max)} token">${ringSvg(x)}${ctxPct(x)}%</span>` : "";
 // 输入框跟着内容变高；拖上边框手动拉高（记住），双击恢复；字多了右上角可以展开、收起
+const inputKey = () => current.im ? "ccim.imInputH" : "ccim.inputH";   // 个人空间的输入框平时一行高，拖过的高度和别的对话页分开记
 let inputH = +localStorage.getItem("ccim.inputH") || 0;
 const inputCap = () => Math.round(innerHeight * .6);
 function fitInput(){
@@ -8421,22 +8766,23 @@ function fitInput(){
 }
 function toggleInput(){
   inputH = inputH >= inputCap() - 1 ? 0 : inputCap();
-  if (inputH) localStorage.setItem("ccim.inputH", inputH); else localStorage.removeItem("ccim.inputH");
+  if (inputH) localStorage.setItem(inputKey(), inputH); else localStorage.removeItem(inputKey());
   fitInput(); atFocus($("#input"));
 }
 function gripInput(){
+  inputH = +localStorage.getItem(inputKey()) || 0;
   const g = $("#grip"); if (!g) return;
   g.onpointerdown = e => {
     e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add("on");
     const ta=$("#input").atEditor || $("#input");
     const y0 = e.clientY, h0 = ta.offsetHeight, cap = Math.round(innerHeight * .6);
-    g.onpointermove = m => { inputH = Math.min(Math.max(52, h0 + y0 - m.clientY), cap); ta.style.height = inputH + "px"; };
+    g.onpointermove = m => { inputH = Math.min(Math.max(current.im ? 42 : 52, h0 + y0 - m.clientY), cap); ta.style.height = inputH + "px"; };
     g.onpointerup = g.onpointercancel = () => {
       g.onpointermove = g.onpointerup = g.onpointercancel = null; g.classList.remove("on");
-      localStorage.setItem("ccim.inputH", inputH); fitInput();
+      localStorage.setItem(inputKey(), inputH); fitInput();
     };
   };
-  g.ondblclick = () => { inputH = 0; localStorage.removeItem("ccim.inputH"); fitInput(); };
+  g.ondblclick = () => { inputH = 0; localStorage.removeItem(inputKey()); fitInput(); };
 }
 // 引用：放在输入框上面，发送时拼到消息前面。每段下面能写针对它的话（#443），发出去是「引用 → 它的话」依次排；
 // 只引用一段时也有，加第二段时界面不变、已写的话不挪
@@ -8573,7 +8919,7 @@ async function sendChat(){
   const src = detail;
   const wsFile = wsCtxFile(); let ctx = chatCtx || (wsFile ? {ws_file: wsFile} : null);
   chatCtx = null;
-  if (src.space_chat && Object.keys(ME.ai).length) ctx = {...ctx, me: ME.ai};   // 「我的 → AI 个性化」
+  if (src.space_chat && (ME.ai.call || ME.ai.work || ME.ai.style) && (!ME.ai.ids || ME.ai.ids.includes(src.agent))) ctx = {...ctx, me: ME.ai};   // 「我的 → AI 个性化」
   try { r = await act(() => api("/api/chat/send", {id: src.id, text: v, files, refs: refs.map(x => x.id), ...(at.length ? {at} : {}), ...(call ? {call: true} : {}), ...(ctx ? {ctx} : {})})); }
   catch { detail.log = detail.log.filter(x => x !== mine); detail.busy = false; detail.progress = null; back(); chatRefs = refs; chatPeople = at; drawChatRcpt(); drawThread(); drawComposerState(); return; }
   if (r.queued) {                         // 那台电脑离线：先存着，上线后发出
@@ -8687,7 +9033,7 @@ function listRows(){
   return current.view === "agents" ? (agentSide && agentSide.chats || []) : allChats().filter(c => !c.agent);
 }
 function rowOf(id){
-  return listRows().find(c => c.id === id) || MORE.found?.find(c => c.id === id) || (detail && detail.id === id ? detail : null)
+  return listRows().find(c => c.id === id) || current.im && IM.rows.find(c => c.id === id) || MORE.found?.find(c => c.id === id) || (detail && detail.id === id ? detail : null)
     || (chatTag && TAGV && TAGV.rows.some(c => c.id === id) ? chatById(id) : null);   // 按标签看时，和 Agent 的对话也在列表里（#880）
 }
 function machineOfChat(c){ return ownerOf(c.id) || (c.agent && ownerOf(c.agent)) || ctxMachine; }

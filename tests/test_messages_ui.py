@@ -36,21 +36,21 @@ for (const hash of ["#/space/", "#/space/chat/w1", "#/space/note/a?vault=v1", "#
             self.assertIn(f"</svg>{label}</span>", tab.split('class="rail-phone"', 1)[1])
         self.assertIn('</svg>我的<span', rail.split('id="nav-more"', 1)[1])
         menu = html.split("function imAdd(e)", 1)[1].split("function imNewAgent", 1)[0]
-        for item in ('"发起聊天","imDirectory()"', '"创建群聊","imDirectory(true)"', '"创建员工","imNewAgent()"'):
+        for item in ('"发起聊天","imDirectory()"', '"创建群聊","imDirectory(true)"', '"文件传输助手","imOpen(imFile)"'):
             self.assertIn(item, menu)
 
     def test_profile_routes(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         self.assertIn('id="nav-more" href="#/me"', html)
         self.assertIn('p.id===pv.me ? imSelfLink() : personAv(p.name)', html)
-        self.assertIn('class="my-person" href="#/me/profile"', html)
+        self.assertIn('class="person" href="#/me/profile"', html)
         self.assertIn('id="my-avatar-link" href="#/me/profile/avatar"', html)
         start = html.index("const mySections=")
         routes = html[start:html.index("document.addEventListener", start)]
         back = html[html.index("function myRemember()"):html.index("function myReturn()")]
         subprocess.run(["node", "-e", routes + back + """
 const assert = require("node:assert/strict");
-for (const key of ["profile","profile/avatar","favorites","ai","notifications","about"])
+for (const key of ["profile","profile/avatar","favorites","ai","notifications","appearance","about"])
   assert(mySections.has(key));
 const location = {hash:"#/space/chat/w1",replace:hash=>location.hash=hash};
 const current = {view:"chats"};
@@ -89,13 +89,36 @@ for (const im of [true, false]) {
 }
 """], check=True)
 
-    def test_same_theme_and_composer(self):
-        """消息页用全站的配色和输入框，不另写一套深色，也不改输入框的高度。"""
+    def test_contact_menu(self):
+        """右键、三点、长按同一份菜单；置顶、已读、完成、删除对一位联系人的几个话题一起生效。"""
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
-        self.assertNotIn("prefers-color-scheme", html)
-        css = html[html.index("/* ========== 个人空间：消息和「我的」"):html.index("</style>", html.index("个人空间：消息和「我的」"))]
-        for rule in ("#grip", "textarea", ".box", ".send"):
-            self.assertNotIn(".im " + rule, css)
+        row = html.split('return `<a class="im-contact', 1)[1].split("</a>`", 1)[0]
+        self.assertIn('oncontextmenu="imItemMenu(', row)
+        self.assertIn('class="more"', row)
+        code = html[html.index("const imFind="):html.index("function imItemMenu(")] + html[html.index("async function imMark("):html.index("// 手机长按联系人")]
+        subprocess.run(["node", "-e", code + """
+const assert = require("node:assert/strict");
+const q = x => x, esc = x => x, imHome = "#/space/", imUrl = id => "#/space/chat/" + id, MORE = {known: {}};
+let markVersion = 0, sent = [];
+const topics = () => [{id: "t1", unread: true}, {id: "t2", unread: true, pin: 3}, {id: "t3"}];
+let IM = {rows: topics()}, S = {chats: []}, current = {id: "t2"}, detail = {}, location = {hash: ""};
+const imContacts = () => IM.rows.length ? [{name: "小琼", topics: IM.rows}] : [];
+const saveChatMark = async (c, ch) => { sent.push([c.id, ch]); Object.assign(c, ch); };
+const machineOfChat = () => "m", toast = () => {}, imNavCount = () => {}, imList = () => {}, drawAttention = () => {}, forgetChat = () => {};
+const api = async (path, b) => { sent.push([path, b.id]); }, confirmBox = async () => true;
+(async () => {
+  await imMark("t1", {pin: true}); assert.deepEqual(sent.map(x => x[0]), ["t1"]);
+  sent = []; await imMark("t1", {pin: null}); assert.deepEqual(sent.map(x => x[0]), ["t1", "t2"]);
+  sent = []; await imRead("t1"); assert.equal(sent.length, 2); assert.ok(IM.rows.every(r => !r.unread));
+  sent = []; await imDelete("t2", true); assert.deepEqual(sent, [["/api/chat/delete", "t2"]]); assert.equal(location.hash, "#/space/chat/t1");
+  await imMark("t1", {archived: true, pin: null}); assert.equal(IM.rows.length, 0);
+})().catch(e => { console.error(e); process.exit(1); });
+"""], check=True)
+
+    def test_composer_height_kept_apart(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
+        self.assertIn('current.im ? "ccim.imInputH" : "ccim.inputH"', html)
+        self.assertEqual(html.count('"ccim.inputH"'), 2)       # 取键名的地方，和刚打开网页时的初值
 
     def test_contacts(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()

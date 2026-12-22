@@ -3156,7 +3156,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .brow.work .bprog{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;min-width:0;color:var(--muted)}
 .brow.work .bagent{font-weight:700;color:var(--ink-2);flex:none}
 .brow.work .bagent::after{content:none}
-.bdoing{min-width:0;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.bdoing{min-width:0;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 只是状态，不套键帽：像按钮，也比标题抢眼（#903） */
 .bstate{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bstate.stuck{color:var(--stuck-ink);font-weight:600}
 .brow.work .bround{width:auto}
@@ -3242,6 +3242,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
   .brow.w .bside{width:auto}
   .bwork{padding:2px 4px}
   .brow.work{padding:12px 10px;gap:12px}
+  .brow.work .bside:has(>.bwho:empty){display:none}   /* 右边没有要写的就不占地方，不然会空出一行（#903） */
   .glass-bed .brow{padding:12px 14px}
   .glass-bed .bgrp{padding:4px 4px 6px}
   .bghead{padding:10px 10px 6px}
@@ -11076,10 +11077,10 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
     : plain ? (a ? a.name : c.title)
     : c.ask && !c.ask.startsWith("/") ? c.ask : c.title;                   // 最后一句是斜杠命令时用标题
   const prog = plain ? esc(c.brief)
-    : kind === "work" && bgRun(c) ? `<span class="bstate">后台 ${c.bg.length} 个任务在跑</span>${c.bg[0].desc ? `<span class="kbd bdoing">${esc(c.bg[0].desc)}</span>` : ""}`
+    : kind === "work" && bgRun(c) ? `<span class="bdoing">后台 ${c.bg.length} 个任务在跑${c.bg[0].desc ? `：${esc(c.bg[0].desc)}` : ""}</span>`
     : kind === "work" && c.stall ? `<span class="bstate stuck">${stallText(c.stall, true)}</span>`
     : kind === "work" ? (many > 1 ? `<span class="bstate">${esc(`等 ${many} 人在干活`)}</span>`
-      : doing ? `<span class="kbd bdoing">${esc(doing)}</span>` : `<span class="bstate">在干活</span>`)
+      : doing ? `<span class="bdoing">${esc(doing)}</span>` : `<span class="bstate">在干活</span>`)
     : esc(c.brief || (said !== c.title ? c.title : ""));
   const r = REASON[c.attention];
   const replying = boardReply && boardReply.id === c.id;

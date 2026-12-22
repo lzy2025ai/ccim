@@ -37,6 +37,7 @@ let STALE = null, refreshTimer = null, booted = true, boardStats = null;
 const a = {id: "a", machine: "m", title: "A", busy: true, agent: "ag", last_active: "t1"}, far = {id: "far", machine: "other", busy: false};
 const sub = {id: "a", machine: "m", title: "群名", member: true, busy: true, agent: "ag"};
 let agentSide = {id: "ag", chats: [sub], sig: "old"};
+const IM = {rows: []}, imNavCount = () => {}, imSoon = () => {};
 let S = {me: "m", chats: [a, far], agents: [{id: "ag", machine: "m", busy: true, doing: "x"}, {id: "ag", machine: "other", busy: false}]};
 const tick = () => new Promise(r => setImmediate(r));
 (async () => {

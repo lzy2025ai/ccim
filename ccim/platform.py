@@ -2095,6 +2095,14 @@ class Platform:
                 text = f"（{str(ctx)[:300]}）\n{text}"
             elif isinstance(ctx, dict) and isinstance(ctx.get("ws_file"), str) and text and self.ws_in(cid, ctx["ws_file"]):
                 text = f"（我正在工作区里看这个文件：{ctx['ws_file']}）\n{text}"     # 工作区（#206）
+            if isinstance(ctx, dict) and m.get("space_chat") and not m.get("members") and text and not text.startswith("/"):
+                note = space_mod.ai_note(ctx.get("me"))   # 个人偏好（#898）：第一句带上，之后改过才再带一次
+                if note and note != m.get("space_note"):
+                    text = f"{text}\n\n{note}"
+                    chats = self.chats()
+                    if cid in chats:
+                        chats[cid]["space_note"] = note
+                        self.store.write(chats)
             if hidden and text:
                 text = f"{text}\n\n{hidden}"
             if kdirs and text and b.entry.get("agent"):   # Claude 以外的底座没有放说明的地方：拼在每条消息前面（#851）
@@ -4627,7 +4635,7 @@ def _handler(pf):
                 "/api/schedule/list": lambda: schedule_list(pf, acct, q),   # ccim schedule list；应用按仓库过滤、带版本号（#847）
                 # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
                 "/api/schedule/feed": lambda: _snapshot(lambda: pf.schedules.feed(my_schedules(pf, acct), q.get("agent") or None)),
-                "/api/space/avatar": lambda: space_mod.avatar(acct),
+                "/api/space/me": lambda: space_mod.me(acct),
                 "/api/space": lambda: _snapshot(lambda: pf.inbox_rows(acct)) if q.get("inbox") == "1" else
                     space_mod.transfers(acct) if q.get("transfer") == "1" else space_mod.view(acct, notes=q.get("todos") != "1"),   # 个人空间（#542）
                 vault.PREFS: lambda: vault.preferences(acct),
@@ -4851,6 +4859,8 @@ def _handler(pf):
                 "/api/schedule/star": lambda: pf.call(pf.schedules.star, b("id"), b("run"), bool(b("on"))),
                 "/api/chat/todo_card": lambda: (_owner_only(acct), pf.todo_card(b("id"), b("text"), b("tid")))[1],   # /todo 留在对话里的卡片（#746）
                 "/api/space/avatar": lambda: space_mod.set_avatar(acct, b("avatar")),
+                "/api/space/me": lambda: space_mod.set_me(acct, b("nick"), b("ai")),   # 「我的」（#898）
+                "/api/space/star": lambda: space_mod.star(acct, b("item"), b("on") is not False),
                 "/api/space/todo/cmd": lambda: space_mod.todo_cmd(acct, b("text"), b("src")),   # /todo 内容（#746）
                 "/api/space/todo/add": lambda: space_mod.todo_add(acct, b("text"), b("src"), b("quote")),   # 个人空间（#542）
                 "/api/space/todo/set": lambda: space_mod.todo_set(acct, b("id"), b("done"), b("text"), b("defer"), b("branch")),

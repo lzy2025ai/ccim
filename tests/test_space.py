@@ -128,6 +128,13 @@ class SpaceTests(unittest.TestCase):
         space.note_del(None, n["id"])
         self.assertEqual([x["id"] for x in space.view(None)["notes"]], [m["id"]])
 
+    def test_ai_note(self):
+        self.assertEqual(space.ai_note({}), "")
+        self.assertEqual(space.ai_note("x"), "")
+        note = space.ai_note({"call": "小李", "work": " ", "style": 3})
+        self.assertIn("小李", note)
+        self.assertNotIn("工作背景", note)
+
     def test_guest_allowed(self):
         self.assertIn("/api/space", share.GUEST_GET)
         for p in ("/api/space/todo/add", "/api/space/todo/chat", "/api/space/note/save"):

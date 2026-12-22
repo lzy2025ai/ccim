@@ -35,25 +35,22 @@ for (const hash of ["#/space/", "#/space/chat/w1", "#/space/note/a?vault=v1", "#
             tab = rail.split(f'data-nav="{key}"', 1)[1].split("</a>", 1)[0]
             self.assertIn(f"</svg>{label}</span>", tab.split('class="rail-phone"', 1)[1])
         self.assertIn('</svg>我的<span', rail.split('id="nav-more"', 1)[1])
-        top = html.split('<div class="im-top">', 1)[1].split("</div>", 1)[0]
-        self.assertIn('aria-label="创建员工" title="创建员工" onclick="imNewAgent()"', top)
-        self.assertIn('onclick="imAdd(event)"', top)
         menu = html.split("function imAdd(e)", 1)[1].split("function imNewAgent", 1)[0]
-        self.assertIn('"发起聊天","imDirectory()"', menu)
-        self.assertIn('"创建群聊","imDirectory(true)"', menu)
+        for item in ('"发起聊天","imDirectory()"', '"创建群聊","imDirectory(true)"', '"创建员工","imNewAgent()"'):
+            self.assertIn(item, menu)
 
     def test_profile_routes(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         self.assertIn('id="nav-more" href="#/me"', html)
         self.assertIn('p.id===pv.me ? imSelfLink() : personAv(p.name)', html)
-        self.assertIn('class="person" href="#/me/profile"', html)
+        self.assertIn('class="my-person" href="#/me/profile"', html)
         self.assertIn('id="my-avatar-link" href="#/me/profile/avatar"', html)
         start = html.index("const mySections=")
         routes = html[start:html.index("document.addEventListener", start)]
         back = html[html.index("function myRemember()"):html.index("function myReturn()")]
         subprocess.run(["node", "-e", routes + back + """
 const assert = require("node:assert/strict");
-for (const key of ["profile","profile/avatar","favorites","ai","notifications","appearance","about"])
+for (const key of ["profile","profile/avatar","favorites","ai","notifications","about"])
   assert(mySections.has(key));
 const location = {hash:"#/space/chat/w1",replace:hash=>location.hash=hash};
 const current = {view:"chats"};
@@ -68,35 +65,37 @@ current.section="account";myBack();assert.equal(location.hash,"#/me");
 assert.equal(calls,1);
 """], check=True)
 
-    def test_profile_preferences(self):
+    def test_live_answer_shows_while_writing(self):
+        """正在写的回答要画在消息区里：时间、其他话题这些附加的内容不能把它顶掉。"""
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
-        script = html[html.index("function myKey("):html.index("function myTheme(")]
-        script += html[html.index("function myCanInsert("):html.index("function myStar(")]
-        subprocess.run(["node", "-e", script + """
-const assert = require("node:assert/strict"), storage = new Map();
-const localStorage = {getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
-let owner="m1/one";
-const imAvatarOwner=()=>owner, opcMe=()=>"默认名", current={im:true};
-const detail={agent:"a"}, imGroup=c=>!!c.group, input={value:"草稿",dispatchEvent(){},focus(){}};
-const $=()=>input;
-assert(myWrite("name","昵称"));
-assert(myWrite("ai",{ids:["a"],call:"小李",style:"简洁"}));
-assert(myWrite("stars",[{text:"收藏"}]));
-for(const other of ["m2/one","m1/two"]){
-  owner=other;
-  assert.equal(myName(),"默认名");
-  assert.deepEqual(myStars(),[]);
-  assert(!myCanInsert());
+        stamp = html[html.index("function imStamp("):html.index("function imFilePage(")]
+        draw = html[html.index("function drawThread(){"):html.index("// 消息区按块重画")]
+        subprocess.run(["node", "-e", stamp + draw + """
+const assert = require("node:assert/strict");
+let blocks;
+const t = {querySelectorAll: () => [], scrollHeight: 0};
+const $ = () => t, followBottom = () => false, EMBED = false, EMBED_IN = false, SHOW_RECENT = 60, current = {im: true};
+const esc = s => s, chapPill = () => "", recHtml = r => r.text, bgHtml = () => "", drawToc = () => {}, imTopicBar = () => {};
+const patchThread = (_, b) => { blocks = b.filter(Boolean); }, liveHtml = () => detail.progress ? "LIVE" : "";
+const now = Date.now() / 1000;
+const detail = {log: [{type: "user", at: now - 9000, text: "一"}, {type: "answer", at: now - 8990, text: "二"},
+                      {type: "user", at: now, text: "三"}], progress: {steps: []}};
+const threadOrder = log => ({order: log.map((_, i) => i), liveAt: log.length});
+for (const im of [true, false]) {
+  current.im = im; drawThread();
+  assert.equal(blocks.filter(b => b === "LIVE").length, 1);
+  assert.ok(blocks.indexOf("LIVE") > blocks.findIndex(b => b.includes("三")));
+  assert.equal(blocks.join("").split("im-time").length - 1, im ? 2 : 0);   // 开头一个，隔了很久再聊又一个
 }
-owner="m1/one";
-assert.equal(myName(),"昵称");
-assert.equal(myStars()[0].text,"收藏");
-detail.group=true;myInsert();assert.equal(input.value,"草稿");
-detail.group=false;detail.agent="b";myInsert();assert.equal(input.value,"草稿");
-detail.agent="a";myInsert();myInsert();
-assert.equal(input.value.split("小李").length,2);
-assert(input.value.endsWith("草稿"));
 """], check=True)
+
+    def test_same_theme_and_composer(self):
+        """消息页用全站的配色和输入框，不另写一套深色，也不改输入框的高度。"""
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
+        self.assertNotIn("prefers-color-scheme", html)
+        css = html[html.index("/* ========== 个人空间：消息和「我的」"):html.index("</style>", html.index("个人空间：消息和「我的」"))]
+        for rule in ("#grip", "textarea", ".box", ".send"):
+            self.assertNotIn(".im " + rule, css)
 
     def test_contacts(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
@@ -106,7 +105,7 @@ const assert = require("node:assert/strict");
 const current = {}, detail = null, working = c => c.busy, joinedOf = c => c.people_role === "in";
 const S = {agents:[{id:"a",name:"Assistant"},{id:"b",name:"No messages"}],
            chats:[{id:"w2",agent:"a",unread:true,last_active:"2026-01-02"}]};
-const esc = s => s, myName = () => "小林", agentOf = id => S.agents.find(a=>a.id===id);
+const esc = s => s, myName = () => "小林", EMBED = false, agentOf = id => S.agents.find(a=>a.id===id);
 const seal = a => "<i>"+a.id+"</i>";
 assert.deepEqual(imContacts(),[]);
 IM.rows = [

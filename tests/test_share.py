@@ -89,17 +89,30 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(len(self.req("GET", path)[1]["rows"]), 1)
 
     def test_personal_avatar(self):
-        path = "/api/space/avatar"
+        path, me = "/api/space/avatar", "/api/space/me"
         photo = "/9j/4AAQSkZJRgABAQEAAP/Z"
+        got = lambda **k: self.req("GET", me, **k)[1]["avatar"]
         self.assertEqual(self.req("POST", path, {"avatar": photo}), (200, {"avatar": photo}))
-        self.assertEqual(self.req("GET", path, guest=None), (200, {"avatar": ""}))
-        self.assertEqual(self.req("GET", path, guest="a2"), (200, {"avatar": ""}))
+        self.assertEqual(got(guest=None), "")
+        self.assertEqual(got(guest="a2"), "")
         for val in (None, "////", "bad!", "x"*100000):
             self.assertEqual(self.req("POST", path, {"avatar": val})[0], 400)
-        self.assertEqual(self.req("GET", path), (200, {"avatar": photo}))
+        self.assertEqual(got(), photo)
         self.assertNotIn("avatar", self.req("GET", "/api/space")[1])
         self.assertEqual(self.req("POST", path, {"avatar": ""}), (200, {"avatar": ""}))
-        self.assertEqual(self.req("GET", path), (200, {"avatar": ""}))
+        self.assertEqual(got(), "")
+
+    def test_my_profile(self):
+        me = "/api/space/me"
+        self.assertEqual(self.req("POST", me, {"nick": " 阿  琼 "})[1]["nick"], "阿 琼")
+        d = self.req("POST", me, {"ai": {"call": "小李", "work": "  ", "other": "x"}})[1]
+        self.assertEqual((d["nick"], d["ai"]), ("阿 琼", {"call": "小李"}))        # 只改传了的那项
+        item = {"key": "k1", "chat": "w-1", "msg": "3", "title": "周报", "text": "先说结论"}
+        self.assertEqual(self.req("POST", "/api/space/star", {"item": item})[1]["stars"][0]["text"], "先说结论")
+        self.assertEqual(len(self.req("POST", "/api/space/star", {"item": item})[1]["stars"]), 1)
+        self.assertEqual(self.req("POST", "/api/space/star", {"item": {"key": "k2"}})[0], 400)
+        self.assertEqual(self.req("GET", me, guest=None)[1], {"avatar": "", "nick": "", "ai": {}, "stars": []})
+        self.assertEqual(self.req("POST", "/api/space/star", {"item": {"key": "k1"}, "on": False})[1], {"stars": []})
 
     def test_transfer_roundtrip(self):
         from urllib.parse import urlencode

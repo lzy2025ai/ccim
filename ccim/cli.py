@@ -1079,6 +1079,20 @@ def cmd_web(args):
     platform.open_in_browser()
 
 
+def cmd_console(args):
+    from . import console
+    if args.serve:
+        return console.serve(args.port)
+    if args.stop:
+        print("验收台已关掉。" if console.stop() else "验收台没在运行。")
+        return
+    u = console.ensure(args.port)
+    print(f"验收台：{u}")
+    if not args.no_open:
+        import webbrowser
+        webbrowser.open(u)
+
+
 def cmd_join(args):
     """加入另一台电脑（#13）：在一个网页里管理几台电脑的 Agent。
     已经加入了这个总控就不再配对，只确认在运行（#175，新电脑接入脚本每次都会来这一步）。"""
@@ -1278,6 +1292,12 @@ def parser():
     s = sub.add_parser("try", help="开发 ccim 时用：验收某个需求时把开发版切到它的工作目录上（ccim try 40），ccim try main 切回")
     s.add_argument("what", nargs="?", help="需求编号、分支名或工作目录；main 切回；不写就列出能试的")
     s.set_defaults(fn=cmd_try)
+    s = sub.add_parser("console", help="开发 ccim 时用：打开验收台，几个需求同时试用、验收、上线，ccim 重启时它不受影响")
+    s.add_argument("--port", type=int, default=8960, help="端口（默认 8960，被占用就往后找）")
+    s.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
+    s.add_argument("--stop", action="store_true", help="关掉验收台（正在试用的不受影响）")
+    s.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    s.set_defaults(fn=cmd_console)
     s = sub.add_parser("promote", help="验收通过后：把最新的 main 装成稳定版，逐个升级跑稳定版的项目")
     s.add_argument("--wait", action="store_true", help="在 ccim 的对话里也等它做完再返回")
     s.set_defaults(fn=cmd_promote)

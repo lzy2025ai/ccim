@@ -14,7 +14,7 @@ Agent 的对话用 Agent 的 Bridge（工作目录、角色、默认模型）；
 
 安全：只监听 127.0.0.1；Host 必须是本机地址（挡 DNS rebinding）；接口要带 X-CCIM 头（别的网站跨域发不过来）。
 """
-import asyncio, base64, glob, hashlib, json, logging, marshal, os, queue, re, shutil, subprocess, sys, threading, time, uuid
+import asyncio, base64, copy, glob, hashlib, json, logging, marshal, os, queue, re, shutil, subprocess, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -148,6 +148,10 @@ FORK_COPY = ("user", "answer", "file", "chatlog", "note", "mention")   # 分叉�
 # 分叉出来的对话（#507）：第一次发消息时带一次，免得把原对话没做完的事当成自己的、动了整个目录打断那边
 FORK_NOTE = ("（平台自动附上的：你是从「{title}」分出来的对话。分叉之前的内容是那边的历史，里面没做完的事归那边，"
              "除非用户在这里让你接着做。那边可能还在同一个目录里干活：提交、推送、切分支、stash、重启服务前先问用户。）\n\n")
+# 临时 Agent 单独聊出来的（#855）：第一次发消息时带一次，之前每轮提示里的限制不再适用
+SOLO_NOTE = ("（平台自动附上的：现在是用户和你单独聊，不在「{title}」里了，那边看不到这里说的。之前消息里写的「独立回答」、"
+             "不改原文件和没有某些工具的说明不再适用，能做什么以现在实际有的工具为准。"
+             "那边可能还在同一个目录里干活：提交、推送、切分支、stash、重启服务前先问用户。）\n\n")
 # 侧边对话里被 @ 的 Agent（#290）：和侧边对话一样能动手；大一点的活可以新开自己的对话去做
 SIDE_AT_ROLE = ("\n\n## 在侧边对话里被 @\n"
                 "用户在某个对话旁边开了侧边对话，在侧边对话里 @ 了你。消息前面括号里是平台附上的主对话和侧边对话的内容，"
@@ -1864,17 +1868,24 @@ class Platform:
             return self._catch_up(cid, prev)
         if m.get("busy") and not force:
             raise Problem("它正在回答群里的问题，等它答完再私聊。")
-        if not agents.get(m.get("agent")):
+        solo = bool(m.get("multi") and m.get("temp") and not m.get("agent"))   # 临时 Agent（#855）：接着它自己的底座、模型
+        if not solo and not agents.get(m.get("agent")):
             raise Problem("这个对话的 Agent 已经删掉了。")
         sid = m.get(registry.sid_key(self._effective(m)["base"]))
+        if solo and not sid:
+            raise Problem("它还没有回答，没法单独聊。")
         of = m["mention_of"]
-        new = self.new_chat(agent=m["agent"])
+        new = self.new_chat(temp=dict(m["temp"])) if solo else self.new_chat(agent=m["agent"])
         chats = self.chats()
         rec, old = chats[new], chats[cid]
+        if solo:
+            rec["fork_note"] = True
+            if not m["temp"].get("dir"):      # 没选目录：接着用它原来的临时目录（会话记录按目录存）
+                rec["temp"]["scratch"] = m["temp"].get("scratch") or cid
         if sid:
             rec["fork_from"] = sid
         if m.get("title") and m["title"] != (chats.get(of) or {}).get("title"):   # 子对话的标题默认就是群聊的
-            rec["title"] = m["title"]
+            rec["title"] = m["title"].removeprefix("多模型 · ") if solo else m["title"]
         rec["split_from"] = of
         if of not in chats:                   # 群在别的电脑上（#873）：记下群名和在哪台，「从 xx 单独聊出来」能显示、能跳
             rec["split_title"] = m.get("title") or "群聊"
@@ -1912,6 +1923,13 @@ class Platform:
         log.info("子对话 %s 另开成独立对话 %s", cid, new)
         return new
 
+    def solo_chat(self, cid):
+        """临时 Agent 的回答点「单独聊」（#855）：打开和它的独立对话，没有就从它的子会话分一个。"""
+        m = self.meta(cid)
+        if not (m.get("mention_of") and m.get("multi") and m.get("temp")):
+            raise Problem("找不到这份回答。")
+        return {"id": self.split_sub(cid)}
+
     def private_of(self, cid):
         """群成员的子会话（#873）：用户和它在这个群里私聊过的独立对话，没有返回 None。
         记在子会话的 split_to；之前分叉出来、没记的，找同一个群分出来的这个 Agent 的对话里最近的那个。"""
@@ -1922,6 +1940,8 @@ class Platform:
         to = chats.get(m.get("split_to") or "")
         if to and to.get("agent") == m.get("agent") and not to.get("mention_of"):
             return m["split_to"]
+        if not m.get("agent"):                # 临时 Agent 没有编号，按群找会认成别的临时 Agent
+            return None
         olds = [(x.get("last_active") or "", c) for c, x in chats.items()
                 if x.get("split_from") == m["mention_of"] and x.get("agent") == m.get("agent") and not x.get("mention_of")]
         return max(olds)[1] if olds else None
@@ -2502,13 +2522,23 @@ class Platform:
 
     def _fork_note(self, cid, m):
         """分叉出来的对话第一次发消息时的说明（#507），带过就清掉标记。"""
-        p = m.get("parent") or ""
+        p = m.get("parent") or m.get("split_from") or ""
         title = (self.chats().get(p) or {}).get("title") or m.get("fork_title") or "原对话"
         chats = self.chats()
         if cid in chats:
             chats[cid].pop("fork_note", None)
             self.store.write(chats)
-        return FORK_NOTE.format(title=title)
+        if not m.get("split_from") or m.get("parent"):
+            return FORK_NOTE.format(title=title)
+        note = SOLO_NOTE.format(title=title)
+        if self._effective(m)["base"] not in ("claude", "codex"):   # 别的底座会话不能分：把之前的问答写给它
+            from .mentions import CONTEXT_LIMIT
+            rows = [r for r in self.channel.logs.read(cid) if r.get("type") in ("user", "answer") and (r.get("text") or "").strip()]
+            if rows and rows[-1]["type"] == "user":   # 刚发的这一句，后面本来就有
+                rows.pop()
+            old = "\n\n".join(("用户：" if r["type"] == "user" else "你：") + r["text"].strip() for r in rows)
+            note += f"（之前的对话：）\n{old[-CONTEXT_LIMIT:]}\n\n——\n\n" if old else ""
+        return note
 
     def _side_news(self, cid):
         """主对话发消息时带上的（#476）：它的侧边对话（和在里面被 @ 的）上次之后改了哪些文件、跑了哪些命令，正在做的也带上。
@@ -3540,7 +3570,7 @@ class Platform:
 
     def set_chapter(self, cid, key, name):
         """章节（#25）：key 是消息的「类型:时间」，name 为空就取消。"""
-        if not isinstance(key, str) or not re.fullmatch(r"(user|answer|note):[\d.]+", key):
+        if not isinstance(key, str) or not re.fullmatch(r"(user|answer|note|mention):[\d.]+", key):
             raise Problem("找不到这条消息。")
         name = " ".join((name or "").split())[:40]
         if cid.startswith("x:"):
@@ -3988,6 +4018,8 @@ class Platform:
         chats = self.chats()
         if new in chats:
             chats[new].update(fork_note=True, fork_upto=sum(1 for r in rows[:index + 1] if r.get("type") in FORK_COPY))
+            if m.get("cwd"):                  # 在别的目录干活的：会话记录按目录存，换了目录接不上
+                chats[new]["cwd"] = m["cwd"]
             chats[new]["fork_row"] = rows[index].get("at")   # 原对话里从哪条回答分的：Codex 没有 fork_at，靠它在原回答下标出来
             if todo:
                 tt = " ".join(str(title or "").split())[:60]
@@ -3995,10 +4027,33 @@ class Platform:
             if t and not t.get("dir"):        # 没选目录的临时对话：接着用原来那个临时目录（会话记录按目录存）
                 chats[new]["temp"]["scratch"] = t.get("scratch") or cid
             self.store.write(chats)
+            self._fork_group(cid, new)
         for r in rows[:index + 1]:
             if r.get("type") in FORK_COPY:
                 self.channel.logs.append(new, r)      # 带着 fork：在新对话里也能从之前的回答再分
         return {"id": new}
+
+    def _fork_group(self, cid, new):
+        """群聊分叉出来还是群聊（#855）：成员、群聊说明和各成员在这个群里的模型设置带过去。
+        成员在新群里另开子会话，第一次被 @ 时补上之前的内容。"""
+        chats = self.chats()
+        m, rec = chats[cid], chats[new]
+        ms = [a for a in m.get("members") or [] if a != m.get("agent")]
+        if not ms:
+            return
+        rec["members"] = ms
+        for k in ("note", "note_at", "member_set", "kbs", "kb_dirs"):
+            if m.get(k):
+                rec[k] = copy.deepcopy(m[k])
+        self.store.write(chats)
+        for aid in ms:
+            old = self.chats().get(self.mentions._active(cid, aid)) or {}
+            own = {k: old[k] for k in ("model", "effort") if old.get(k)}
+            if own and agents.get(aid):
+                sub = self.mentions._ensure(new, aid, self.chat_view(new).get("dir"), m.get("title") or "群聊")
+                chats = self.chats()
+                chats[sub].update(own)
+                self.store.write(chats)
 
     def handoff_prep(self, cid, kind):
         """转到微信 / 飞书接着聊（#212）之前：找到 Agent 接的那个渠道，算出要接上的会话和位置。"""
@@ -4819,6 +4874,7 @@ def _handler(pf):
                 "/api/ws/put": lambda: pf.ws_call(b("chat"), workspace.put, os.path.join(registry.pdir(pf.home), "uploads"),
                                                   b("key"), b("path") or "", b("name")),
                 "/api/chat/chapter": lambda: pf.call(pf.set_chapter, b("id"), b("key"), b("name")),
+                "/api/chat/solo": lambda: pf.call(pf.solo_chat, b("id")),
                 "/api/chat/fork": lambda: pf.call(pf.fork_chat, b("id"), b("index"), b("src") or "log", b("at"), b("title"), bool(b("todo"))),
                 "/api/chat/turn_revert": lambda: pf.turn_call(turnsnap.revert, b("id"), b("turn"), b("files") or None,
                                                               bool(b("force")), bool(b("dry_run"))),

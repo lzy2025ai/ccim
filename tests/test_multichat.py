@@ -30,9 +30,11 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         self.log = pf.channel.logs
         self.calls = []
 
-        def submit(chat, task):
+        def submit(chat, task, *args):
             self.calls.append((chat, str(task)))
-            task.finish("ok", "答案 " + chat.chat_id)
+            if hasattr(task, "finish"):       # 用户直接发的是普通文字，没有要等的结果
+                task.finish("ok", "答案 " + chat.chat_id)
+            return 0
 
         self.enterContext(patch.object(session.Chat, "submit", submit))
 
@@ -283,3 +285,79 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         await self.send([SONNET], append="u1")
         self.assertNotIn("仅给作者看的段落", self.calls[-1][1])
         self.assertIn("如何改写？", self.calls[-1][1])
+
+    async def test_solo_chat(self):
+        for target, key in ((SONNET, "session_id"), ({"base": "codex", "model": "gpt-5.4"}, "codex_session_id"), ({"base": "kimi"}, "kimi_session_id")):
+            with self.subTest(base=target["base"]):
+                sub, other = (await self.send([target, OPUS], text="怎么看"))["chats"]
+                self.log.append(sub, {"type": "user", "id": "u-s", "text": "怎么看"})
+                self.log.append(sub, {"type": "answer", "text": "我的看法"})
+                with self.assertRaises(platform.Problem):         # 没有会话可接
+                    self.pf.solo_chat(sub)
+                chats = self.pf.chats()
+                chats[sub][key] = "sid"
+                chats[other]["session_id"] = "sid2"
+                self.pf.store.write(chats)
+                new = self.pf.solo_chat(sub)["id"]
+                m = self.pf.meta(new)
+                self.assertEqual((m["temp"]["base"], m["temp"]["model"]), (target["base"], target.get("model")))
+                self.assertEqual((m["fork_from"], m["temp"]["scratch"], m["split_from"]), ("sid", sub, "t"))
+                self.assertEqual(m["title"], "怎么看")
+                self.assertNotIn("multi", m)                      # 工具不再按临时 Agent 限制
+                self.assertNotIn("mention_of", m)
+                self.assertEqual(self.pf.bridges.get("temp:" + sub).path, self.pf._bridge(new).path)
+                self.assertEqual(self.pf.solo_chat(sub)["id"], new)   # 再点打开同一个
+                self.assertNotEqual(self.pf.solo_chat(other)["id"], new)   # 别的临时 Agent 各开各的
+                await self.pf.send(new, "展开说说")
+                first = self.calls[-1][1]
+                self.assertIn("单独聊", first)
+                self.assertEqual("我的看法" in first, target["base"] == "kimi")   # 会话分不了的底座把之前的问答写给它
+                await self.pf.send(new, "继续")
+                self.assertNotIn("单独聊", self.calls[-1][1])
+        with self.assertRaises(platform.Problem):
+            self.pf.solo_chat("t")
+
+    async def test_follow_copied_answer_in_fork(self):
+        sub = (await self.send([SONNET, OPUS], text="怎么看"))["chats"][0]
+        self.log.append("t", {"type": "answer", "text": "主回答", "fork": {"sid": "s", "at": "x"}})
+        chats = self.pf.chats()
+        chats["t"]["session_id"] = "s"
+        self.pf.store.write(chats)
+        new = self.pf.fork_chat("t", len(self.log.read("t")) - 1)["id"]
+        await self.send([{"sub": sub}], text="只在原来那边问的")
+        out = await multichat.send(self.pf, dict(id=new, text="再说说", targets=[{"sub": sub}]))
+        await asyncio.gather(*self.pf.background)
+        chat, prompt = self.calls[-1]
+        self.assertNotEqual(out["chats"][0], sub)
+        self.assertEqual(self.pf.meta(out["chats"][0])["mention_of"], new)
+        self.assertEqual(chat.b.entry["model"], "sonnet")
+        self.assertIn("你此前收到的问题：怎么看", prompt)
+        self.assertIn("答案 " + sub, prompt)
+        self.assertNotIn("只在原来那边问的", prompt)
+        await multichat.send(self.pf, dict(id=new, text="继续", targets=[{"sub": out["chats"][0]}]))
+        await asyncio.gather(*self.pf.background)
+        self.assertNotIn("你此前收到的问题", self.calls[-1][1])
+
+    async def test_mention_chapter(self):
+        await self.send([OPUS, SONNET], text="怎么看")
+        r = self.log.read("t")[1]
+        key = f"mention:{r['at']}"
+        self.assertEqual(self.pf.set_chapter("t", key, "结论")["chapters"], {key: "结论"})
+        self.assertEqual(self.pf.set_chapter("t", key, "")["chapters"], {})
+
+    async def test_fork_group_keeps_members(self):
+        agents.all_agents.return_value["editor"] = {"name": "编辑", **SONNET}
+        chats = self.pf.chats()
+        chats["g"] = {"type": "p2p", "agent": "writer", "members": ["editor"], "note": "说中文", "note_at": 1.0,
+                      "note_seen": {"editor": 2.0}, "session_id": "s1", "cwd": self.pf.home}
+        chats["m-g-editor"] = {"type": "p2p", "agent": "editor", "mention_of": "g", "model": "opus", "session_id": "s2"}
+        self.pf.store.write(chats)
+        self.log.append("g", {"type": "user", "id": "u1", "text": "开始"})
+        self.log.append("g", {"type": "answer", "text": "好", "fork": {"sid": "s1", "at": "x"}})
+        new = self.pf.fork_chat("g", 1)["id"]
+        m = self.pf.meta(new)
+        self.assertEqual((m["members"], m["note"], m["cwd"]), (["editor"], "说中文", self.pf.home))
+        self.assertNotIn("note_seen", m)
+        self.assertEqual(self.pf.meta(f"m-{new}-editor")["model"], "opus")
+        self.assertNotIn("session_id", self.pf.meta(f"m-{new}-editor"))   # 成员在新群里从头看，不接旧会话
+        self.assertEqual(self.pf.meta("g")["members"], ["editor"])

@@ -5197,7 +5197,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
  #roster .rline{min-height:53px;border-bottom:1px solid var(--line);font-size:15.5px}
  #roster .rline svg{width:21px}
  #roster .recent{font-size:0;margin:0}
- #roster .recent h3{margin:0;height:52px;font-weight:500}
+ #roster .recent{display:none}
  #roster .ractions{margin-top:16px}
  #roster .ractions :is(a,button){height:47px;font-size:16px}
 }
@@ -5276,20 +5276,37 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
  #roster article h2 b{font-size:14px}
 }
 
-/* 有新回复、出错停下的，和等确认分开 */
-#roster .rstate:is(.s4,.s5) i{background:var(--zhu)}
-#roster .rstate:is(.s4,.s5){color:#b8402c}
-#roster .rgo.rnew{background:#fdeae5;border-color:transparent;color:#b8402c}
 #roster p.none{color:var(--quiet)}
 @media(max-width:760px){
   #roster p.phone.none{display:flex;align-items:center;gap:5px}
   #roster p.phone.none svg{width:15px}
-  #roster .rnew svg{display:none}
 }
-@media(prefers-color-scheme:dark){
-  #roster .rstate:is(.s4,.s5){color:#ff9d8a}
-  #roster .rgo.rnew{background:#4a2a25;color:#ffab9a}
+/* 数值照原稿 */
+#roster{--tint:.14}
+#roster .rhistory{color:var(--ink)}
+.ag-in .list .udot{background:#ee9d13}
+@media(max-width:760px){
+  #roster .rmeta .rstate{font-weight:400}
+  #roster .rmeta .rstate i{width:6px;height:6px}
+  #roster .rgo{font-weight:550;letter-spacing:.2px}
+  #roster .rgo svg{width:17px}
+  #roster .now{padding:14px 16px;background:radial-gradient(var(--dot) .65px,transparent .8px) 0 0/7px 7px,var(--pin)}
+  #roster .info .rmorebtn{color:var(--ink)}
+  #roster .now .rstate{font-size:14px;font-weight:600}
+  #roster .now .rstate i{width:8px;height:8px}
+  #roster .now time{font-size:13px}
+  #roster .now a{margin-top:8px;font-size:16px;font-weight:550}
+  #roster .rline{position:relative;border-bottom:0;height:53px;min-height:53px;color:var(--ink)}
+  #roster .rline+.rline:before{content:"";position:absolute;top:0;left:32px;right:0;height:1px;background:var(--line)}
+  #roster .rline>svg:first-child{color:var(--muted);margin-right:2px}
+  #roster .rline>svg:last-child{width:16px;color:var(--quiet)}
+  #roster .rdrawer .rline>span{display:block;max-width:62%;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #roster .rdrawer .rline>span:has(img,.btag){display:flex}
+  #roster .attrs{margin-bottom:0}
+  #roster .ractions :is(a,button){border-radius:13px}
+  #roster .ractions svg{width:20px}
 }
+@media(min-width:761px){#roster .rline>svg:last-child,#roster .rline.rall{display:none}}
 .rail #nav-me .rail-me{background:#e8dbcb;color:#594536}
 /* 手机上点进一个 Agent：对话列表和总览、消息页一个样子 */
 @media(max-width:760px){
@@ -13474,6 +13491,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 const rosterIcons={
+  "clock-counter-clockwise": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/></svg>",
   "arrow-right": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z\"/></svg>",
   "caret-down": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/></svg>",
   "caret-right": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/></svg>",
@@ -13531,16 +13549,22 @@ function rosterMenu(e,type){
 }
 function rosterStatus(a){
   if(machineOf(a.machine||S.me)?.online===false) return 3;
-  const w=waiting().filter(c=>c.agent===a.id);                 // 等确认 > 出错停下 > 有新回复 > 在干活
-  return w.some(c=>c.attention==="ask")?2:w.some(c=>c.attention==="err")?5:w.length||waitOf(a.id)?4:a.busy?1:0;
+  const w=waiting().filter(c=>c.agent===a.id);   // 要你处理的（等批准、出错停下）才算待确认；只是有新回复不变色，点「对话」直接到那条
+  return w.some(c=>c.attention==="ask"||c.attention==="err")?2:a.busy?1:0;
 }
 function rosterTime(a){
   if(!a.last_active) return "";
   const mins=Math.floor((Date.now()-Date.parse(a.last_active.replace(" ","T")))/60000);
   return mins<1?"刚刚":mins<60?mins+" 分钟前":mins<1440?Math.floor(mins/60)+" 小时前":when(a.last_active);
 }
+function rosterWhen(a,s,pre=""){
+  const c=s===1&&(S.chats||[]).filter(c=>c.agent===a.id&&c.busy&&c.since).sort((x,y)=>x.since-y.since)[0];
+  if(!c) return a.last_active?pre+rosterTime(a):"";
+  const m=Math.max(1,Math.floor((Date.now()/1000-c.since)/60));
+  return "已运行 "+(m<60?m+" 分钟":Math.floor(m/60)+" 小时"+(m%60?" "+m%60+" 分":""));
+}
 function rosterState(s){
-  return `<span class="rstate s${s}"><i></i>${["空闲","工作中","待确认","电脑离线","新回复","出错了"][s]}</span>`;
+  return `<span class="rstate s${s}"><i></i>${["空闲","工作中","待确认","电脑离线"][s]}</span>`;
 }
 function rosterChannels(a){
   return [...new Set((a.channels||[]).map(c=>c.kind))].map(k=>{
@@ -13559,7 +13583,7 @@ function rosterClose(){
   history.replaceState(null,"","#/agents");route();
 }
 function rosterTalk(id){
-  const w=waiting().filter(c=>c.agent===id), c=w.find(c=>c.attention==="ask")||w[0];
+  const w=waiting().filter(c=>c.agent===id), c=w.find(c=>c.attention==="ask")||w.find(c=>c.attention==="err")||w[0];
   location.hash=staffLink(id,c?.id);
 }
 function rosterMore(a){
@@ -13579,33 +13603,34 @@ function agentCard(a){
       <div class="rmeta"><span class="phone">${rosterState(s)}<em></em></span>${baseTag(base,a.machine)}${channels?"<em></em>"+channels:""}${a.app?"<em></em>"+esc(a.app.name):a.shared?"<em></em>共享":""}</div>
     </div>${rosterMore(a)}</div>
     <p class="wide${a.role?"":" none"}" title="${esc(role)}">${esc(role)}</p><div class="rpath" title="${esc(dir)}">${ri("folder-simple")}<span>${esc(label)}</span></div>
-    <footer><span class="wide">${rosterState(s)}</span><time title="最近活跃">${s===3?"":rosterTime(a)}</time>
-    ${s===3?"":`<button class="rgo ${s===2?"rwait":s>3?"rnew":""}" onclick="rosterTalk(${id})">${s===2?"去确认"+ri("arrow-right"):s>3?"去看看"+ri("arrow-right"):ri("chat-circle-dots")+"对话"}</button>`}</footer></article>`;
+    <footer><span class="wide">${rosterState(s)}</span><time>${s===3?"":rosterWhen(a,s)}</time>
+    ${s===3?"":`<button class="rgo ${s===2?"rwait":""}" onclick="rosterTalk(${id})">${s===2?"去确认"+ri("arrow-right"):ri("chat-circle-dots")+"对话"}</button>`}</footer></article>`;
 }
 function rosterDrawer(a){
   const s=rosterStatus(a), id=q(a.id), url=staffLink(a.id);
-  const line=(icon,label,val)=>`<div class="rline">${ri(icon)}${label}<span>${val}</span></div>`;
+  const line=(icon,label,val,href,cls="")=>`<a class="rline ${cls}" href="${href}">${ri(icon)}${label}<span>${val}</span>${ri("caret-right")}</a>`, set=url+"/settings";
   const rows=roster.pending?.id===a.id?roster.pending.rows:null;
   const latest=rows?.filter(c=>!c.project && !c.side_of && (!c.schedule||c.listed) && !c.external && !c.task_of).slice(0,3);
-  const task=waiting().find(c=>c.agent===a.id)||rows?.find(c=>c.busy);
-  const text=rosterWaits(s)?(task?.title||"有对话等你处理"):s===1?(a.doing||task?.title||"正在处理任务"):"";
+  const w=waiting().filter(c=>c.agent===a.id), run=(S.chats||[]).find(c=>c.agent===a.id&&c.busy)||rows?.find(c=>c.busy);
+  const task=s===2?w.find(c=>c.attention==="ask")||w[0]:s===1?run:w[0];   // 空闲但有没看的回复：写上是哪个对话
+  const text=s===2?(task?.title||"有对话等你处理"):s===1?(task?.title||a.doing||"正在处理任务"):task?.title||"";
   return `<button class="veil" onclick="rosterClose()" aria-label="关闭详情"></button>
   <section class="rdrawer" aria-label="Agent 详情">
     <div class="cap">Agent 详情${rosterMore(a)}<button aria-label="关闭详情" onclick="rosterClose()">${ri("x")}</button></div>
     <div class="info">${seal(a,"",false)}<div><h2>${esc(a.name)} ${a.pinned?ri("star"):""}</h2><p>${esc(a.role||"还没写角色说明")}</p></div>${rosterMore(a)}</div>
-    <div class="now"><div>${rosterState(s)}<time>${a.last_active?"最近活跃 "+rosterTime(a):""}</time></div>
+    <div class="now"><div>${rosterState(s)}<time>${rosterWhen(a,s,"最近活跃 ")}</time></div>
     ${text?`<a href="${staffLink(a.id,task?.id)}">${esc(text)} ${ri("caret-right")}</a>`:""}</div>
-    <div class="attrs">${line("desktop","所在电脑",esc(machineOf(a.machine||S.me)?.name||"本机"))}
-      ${line("folder-simple","工作目录",esc(a.dir?tilde(a.dir,a.machine):"自己的工作区"))}
-      ${line("cpu","AI 底座",baseTag(a.base||"claude",a.machine))}
-      ${line("plugs-connected","已接入",rosterChannels(a)||"仅网页")}</div>
-    ${s===3?"":`<div class="recent"><h3><a href="${url}">历史对话<span>全部 ${ri("caret-right")}</span></a></h3>
+    <div class="attrs">${line("desktop","所在电脑",esc(machineOf(a.machine||S.me)?.name||"本机"),"#/settings/machines")}
+      ${line("folder-simple","工作目录",esc(a.dir?tilde(a.dir,a.machine):"自己的工作区"),set)}
+      ${line("cpu","AI 底座",baseTag(a.base||"claude",a.machine),set)}
+      ${line("plugs-connected","已接入",rosterChannels(a)||"仅网页",set)}
+      ${s===3?"":line("clock-counter-clockwise","历史对话","",url,"rall")}</div>
+    ${s===3?"":`<div class="recent"><h3><a href="${url}">最近对话<span>全部 ${ri("caret-right")}</span></a></h3>
       ${latest?.map(c=>`<a class="rhistory" href="${staffLink(a.id,c.id)}">${ri("chat-circle")}<b>${esc(c.title||"新对话")}</b><time>${when(c.last_active)}</time></a>`).join("") || (rows?"暂无近期对话":roster.pending?.failed?"暂时无法读取对话":"正在加载…")}</div>`}
     <div class="ractions">${s===3?"":`<a href="${url}/settings" onclick="agentTab='${a.shared?'overview':'edit'}'">${ri("pencil-simple")}${a.shared?"查看设置":"编辑"}</a>
     <button class="rprimary" onclick="startAgent(${id})">${ri("chat-circle-dots")}发起对话</button>`}</div>
   </section>`;
 }
-const rosterWaits=s=>s===2||s>3;
 const rosterOverlay = matchMedia("(max-width:1260px)");
 rosterOverlay.addEventListener("change",()=>{
   if(current.employee && $("#roster .rbody")) $("#roster .rbody").inert=rosterOverlay.matches;
@@ -13627,8 +13652,8 @@ function rosterFilter(){
   const machines=rosterMachines().filter(m=>machineTab==="all"||machineTab===m.id);
   const rows=projAgents().filter(a=>machines.some(m=>m.id===(a.machine||S.me)) && (!roster.base||(a.base||"claude")===roster.base) &&
     (!needle||[a.name,a.role,a.dir,a.app?.name].some(v=>v?.toLowerCase().includes(needle))));
-  const sets=[rows, rows.filter(a=>a.pinned), rows.filter(a=>rosterStatus(a)===1),rows.filter(a=>rosterWaits(rosterStatus(a)))];
-  $("#roster .rtabs").innerHTML=sets.map((list,i)=>`<button aria-pressed="${+roster.tab===i}" onclick="rosterPick('tab',${i})">${["全部","置顶","工作中","等你"][i]} <small>${list.length}</small></button>`).join("");
+  const sets=[rows, rows.filter(a=>a.pinned), rows.filter(a=>rosterStatus(a)===1),rows.filter(a=>rosterStatus(a)===2)];
+  $("#roster .rtabs").innerHTML=sets.map((list,i)=>`<button aria-pressed="${+roster.tab===i}" onclick="rosterPick('tab',${i})">${["全部","置顶","工作中","待确认"][i]} <small>${list.length}</small></button>`).join("");
   const filtered=sets[roster.tab].sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(roster.sort==="name"?a.name.localeCompare(b.name,"zh"):(b.last_active||"").localeCompare(a.last_active||"")));
   const box=$("#roster .rlist");
   box.innerHTML=machines.map(m=>{

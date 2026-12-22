@@ -10568,6 +10568,12 @@ function includeMain(answers, mid, follow){
   const button=follow ? `<div class="mm-acts"><button class="btn sm" onclick="insertAt([mainRecipient()])">单独追问</button></div>` : "";
   answers.unshift(`<i class="anc" id="rec-${i}"></i>${chapPill(r,i)}${answerHtml(r,i,"log",header)}${button}`);
 }
+async function mmSolo(sub){   // 临时 Agent 单独聊（#855）：点过的打开上次那个
+  const {id} = await act(() => api("/api/chat/solo", {id: sub}, mmMachine()));
+  await loadState();
+  quietOpen = id;
+  location.hash = "#/chats/" + encodeURIComponent(id);
+}
 function mmGroup(mid){
   const rows = mmRows(mid);
   if (!rows.length) return "";
@@ -10575,10 +10581,13 @@ function mmGroup(mid){
     const live = original ? null : liveOfMention(r), link = `${q(mid)},${q(t.sub)}`;
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
       : `<button class="btn sm" onclick="mmFollow(${link})">单独追问</button>`;
+    const say = !original && r.text && r.state !== "queued";
+    const chap = say && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
+    const solo = say && mmAllowed() && !t.agent && r.chat && r.state === "done" ? `<button class="link" onclick="mmSolo(${q(r.chat)})" title="和它另开一个对话接着聊，不影响这里">单独聊</button>` : "";
     return `<section class="mm-col">
-      <div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
+      ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}
-      <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}</div>
+      <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${solo}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
     </section>`;
   });
   includeMain(answers, mid, mmAllowed());

@@ -47,6 +47,16 @@ def _original_answer(rows, q):
             return r
 
 
+def _copied(rows, sub):
+    """分叉时带过来的回答（#855）：它在这里没有自己的会话，把带过来的问答写给它。这里没有它的回答就返回空。"""
+    out = []
+    for r in rows:
+        if r.get("type") == "mention" and r.get("chat") == sub and r.get("text"):
+            q = next((x for x in rows if x.get("type") == "user" and x.get("id") == r.get("msg")), {})
+            out.append(f"你此前收到的问题：{q.get('text') or ''}{_files_note(q.get('files') or [])}\n你此前的回答：{r['text']}\n")
+    return "".join(out) + "本次追问：\n" if out else ""
+
+
 def _new_sub(chats, cid, target, title, now, folder=None):
     sub = f"m-{cid}-multi-{uuid.uuid4().hex[:12]}"
     data = {"type": "p2p", "mention_of": cid, "multi": target, "created": now, "last_active": now,
@@ -120,6 +130,12 @@ async def send(pf, body, account=None):
         seed = ""
         if sub:
             child = chats.get(sub) if isinstance(sub, str) else None
+            if child and not append and child.get("mention_of") != cid and child.get("multi"):   # 分叉出来的群聊：回答是从原来那边带过来的
+                seed = _copied(log.read(cid), sub)
+                if seed:
+                    t = _target(child["multi"])
+                    sub = _new_sub(chats, cid, t, text, now, folder=pf.chat_view(cid).get("dir") if own else None)
+                    child = chats[sub]
             if append or not child or child.get("mention_of") != cid or not child.get("multi"):
                 raise ValueError("找不到这份回答，请重新选择。")
             t = _target(child["multi"])

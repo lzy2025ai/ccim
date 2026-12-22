@@ -1241,6 +1241,18 @@ class Platform:
             for c in b.chats.values():
                 c.reconnect = True
 
+    def mate_chat(self, aid):
+        """项目 Agent 转为 AI 员工（#900）：最近那个对话放进个人空间接着聊，别的原样留着。已经在个人空间聊过的不动。"""
+        chats = self.chats()
+        mine = [(cid, m) for cid, m in chats.items() if m.get("agent") == aid and board_mod.top_level(m, cid)
+                and not any(m.get(k) for k in ("archived", "hidden", "members", "people", "company", "staff", "schedule", "pocket", "app", "temp"))]
+        if any(m.get("space_chat") for _, m in mine):
+            return
+        old = [(m.get("last_active") or "", cid) for cid, m in mine if (board_mod.summary(self.channel.logs, cid) or {}).get("ever_direct")]
+        if old:
+            chats[max(old)[1]]["space_chat"] = True
+            self.store.write(chats)
+
     def agent_chats(self, aid, keys=None, channels=False):
         """改 Agent 的这些设置会影响到的对话（#387）：聊过、没完成、没单独设置这几项（keys 为空就不看这条）。
         channels：连它接的飞书、微信里聊过的一起数（只读，由它们的进程自己照办）。"""
@@ -5569,6 +5581,8 @@ def save_agent(pf, aid, fields, acct=None):
             pf.call(pf.apply_agent, aid, keys, before, apply != "new")
         if bool(a.get("chrome")) != bool(before.get("chrome")) or (a.get("role") or "") != (before.get("role") or ""):
             pf.call(pf.relaunch_agent, aid)
+        if a.get("mate") and not before.get("mate"):
+            pf.call(pf.mate_chat, aid)
     else:
         a = agents.create(**fields)
         if src:

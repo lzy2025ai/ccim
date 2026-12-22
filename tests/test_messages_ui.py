@@ -31,7 +31,7 @@ for (const hash of ["#/space/", "#/space/chat/w1", "#/space/note/a?vault=v1", "#
     def test_phone_navigation(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         rail = html.split('<nav class="rail"', 1)[1].split("</nav>", 1)[0]
-        for key, label in [("space", "消息"), ("chats", "对话"), ("agents", "员工")]:
+        for key, label in [("space", "消息"), ("chats", "对话"), ("agents", "Agent")]:
             tab = rail.split(f'data-nav="{key}"', 1)[1].split("</a>", 1)[0]
             self.assertIn(f"</svg>{label}</span>", tab.split('class="rail-phone"', 1)[1])
         self.assertIn('</svg>我的<span', rail.split('id="nav-more"', 1)[1])
@@ -119,6 +119,21 @@ const api = async (path, b) => { sent.push([path, b.id]); }, confirmBox = async 
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         self.assertIn('current.im ? "ccim.imInputH" : "ccim.inputH"', html)
         self.assertEqual(html.count('"ccim.inputH"'), 2)       # 取键名的地方，和刚打开网页时的初值
+
+    def test_book_groups(self):
+        """通讯录：AI 员工在前、项目 Agent 在后；员工不在项目 Agent 页里；搜索认名字、岗位、文件夹。"""
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
+        code = html[html.index("const imWhere="):html.index("const imSub=")] + html[html.index("const projAgents ="):html.index("const agentOf =")]
+        subprocess.run(["node", "-e", code + """
+const assert = require("node:assert/strict"), tilde = p => p;
+const S = {agents: [{id: "p1", name: "商城", dir: "~/work/shop"}, {id: "m1", name: "阿文", mate: true, post: "写作", last_active: "2026-01-01"},
+  {id: "m2", name: "小琼", mate: true, last_active: "2026-01-02"}, {id: "x", name: "应用里的", app: {id: "a"}}, {id: "p2", name: "想法", pinned: true}]};
+const ids = t => imBookGroups(t).map(g => g.map(a => a.id).join());
+assert.deepEqual(ids(""), ["m2,m1", "p2,p1"]);
+assert.deepEqual(ids("写作"), ["m1", ""]);
+assert.deepEqual(ids("shop"), ["", "p1"]);
+assert.deepEqual(projAgents().map(a => a.id), ["p1", "x", "p2"]);
+"""], check=True)
 
     def test_contacts(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()

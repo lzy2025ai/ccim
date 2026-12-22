@@ -22,7 +22,7 @@ AVATARS = ("01-navigator", "02-coder", "03-designer", "04-writer", "05-researche
            "25-dragon", "26-whale", "27-axolotl", "28-hedgehog",
            "29-mushroom", "30-cloud", "31-sun", "32-catbot")
 FIELDS = ("name", "seal", "color", "avatar", "base", "model", "effort", "role", "dir", "pinned", "chrome", "skills_off",
-          "account", "staff", "app")   # account：共享电脑上访客建的（#154）；staff：一人公司的员工（#470），不出现在 AI 员工页；app：在哪个应用里建的（#616）
+          "account", "staff", "app", "mate", "post")   # mate：个人空间里的 AI 员工，post 是岗位（#900）； account：共享电脑上访客建的（#154）；staff：一人公司的员工（#470），不出现在 AI 员工页；app：在哪个应用里建的（#616）
 SYNCED = {"base": "agent", "model": "model", "effort": "effort", "role": "role", "chrome": "chrome"}   # Agent 字段 → 登记里的字段
 
 
@@ -93,7 +93,7 @@ def clean(fields):
         out["dir"] = os.path.realpath(os.path.expanduser(out["dir"]))
     if "base" in out and out["base"] not in registry.BASES:
         out["base"] = "claude"
-    for k in ("pinned", "chrome", "staff"):
+    for k in ("pinned", "chrome", "staff", "mate"):
         if k in out:
             out[k] = bool(out[k])
     if "skills_off" in out:                   # 平台 Skill 里这个 Agent 不挂的（#101）
@@ -105,6 +105,8 @@ def clean(fields):
         aid = re.sub(r"[^\w.-]", "", str(v.get("id") or ""))[:64]
         name = " ".join(str(v.get("name") or "").split())[:40]
         out["app"] = {"id": aid, "name": name or aid} if re.match(r"\w", aid) else None
+    if "post" in out:
+        out["post"] = " ".join(str(out["post"] or "").split())[:20] or None
     if "avatar" in out:
         out["avatar"] = out["avatar"] if isinstance(out["avatar"], str) and out["avatar"] in AVATARS else None
     return out

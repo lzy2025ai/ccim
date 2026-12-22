@@ -4998,6 +4998,77 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
   .im #thread .mm-acts .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
 }
+/* ---- 通讯录、员工资料、创建员工（#900） ---- */
+.im-switch{display:flex;align-items:baseline;gap:16px;margin-right:auto;min-width:0;white-space:nowrap}
+.im-switch h1{margin:0!important}
+.im-switch a{font-size:18px;font-weight:650;color:var(--faint);text-decoration:none}
+.im-switch a:hover{color:var(--muted)}
+.im-group-h{display:flex;align-items:center;gap:6px;padding:16px 10px 6px;font-size:13px;font-weight:650;color:var(--muted)}
+.im-group-h em{font-style:normal;font-weight:500;color:var(--faint)}
+.im-group-h button{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--ink)}
+.im-group-h button svg{width:14px;height:14px}
+.im-none{margin:4px 10px 10px;font-size:13.5px;color:var(--faint)}
+.im-info small.im-sub{display:flex;align-items:center;gap:5px;overflow:hidden}
+.im-sub>svg{width:14px;height:14px;flex:none;color:var(--faint)}
+.im-sub>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-search+#im-rows{padding-top:0}
+.im-card-page{flex:1;min-height:0;overflow:auto;display:flex;padding:24px;background:color-mix(in srgb,var(--panel) 52%,transparent)}
+#im-card{margin:auto;width:min(560px,100%);padding:30px 32px 22px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink)}
+.im-card-top{display:flex;align-items:center;gap:20px}
+.im-card-top .seal,#mate-av .seal{width:84px;height:84px;border-radius:24px;font-size:28px;flex:none}
+.im-card-top h2{margin:0 0 4px;font-size:24px;font-weight:800;overflow-wrap:anywhere}
+.im-card-top p{margin:0;font-size:14px;line-height:1.6;color:var(--muted)}
+.im-card-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:22px 0 20px}
+.im-card-acts .btn{padding:9px 18px}
+#im-card section{border-top:1px solid var(--line);padding:16px 0 12px}
+#im-card h3{margin:0 0 8px;font-size:13px;font-weight:650;color:var(--muted)}
+.im-role{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.7}
+.im-kv{display:flex;justify-content:space-between;gap:20px;padding:5px 0;font-size:14.5px}
+.im-kv span{flex:none;color:var(--muted)}
+.im-kv b{font-weight:500;text-align:right;overflow-wrap:anywhere}
+.im-kv a{color:inherit}
+#im-agents h4{margin:10px 8px 4px;font-size:12.5px;font-weight:650;color:var(--muted)}
+.dialog:has(#mate-form){display:flex;flex-direction:column;width:min(500px,95vw);max-height:90dvh}
+.dialog:has(#mate-form) .body{overflow:auto;min-height:0}
+#mate-form{display:flex;flex-direction:column}
+#mate-form>label,.mate-who label{font-size:13.5px;font-weight:650}
+.mate-who{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.mate-who label{flex:1;display:grid;gap:7px}
+#mate-av .seal{width:74px;height:74px;border-radius:21px}
+#mate-avs{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:18px;padding:2px}
+#mate-avs button{width:42px;height:42px;border-radius:12px;line-height:0}
+#mate-avs img{width:100%;height:100%;border-radius:12px}
+#mate-avs button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+#mate-avs .add{display:grid;place-items:center;border:1.5px dashed var(--line-strong);color:var(--muted)}
+#mate-avs .add svg{width:16px;height:16px}
+.mate-posts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.mate-posts button{padding:7px 13px;border:1px solid var(--line-strong);border-radius:10px;font-size:13.5px;font-weight:600}
+.mate-posts button:hover{border-color:var(--muted)}
+.mate-posts button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+#mate-post{margin-bottom:10px}
+#mate-form :is(.input,.textarea){width:100%}
+#mate-adv{display:flex;align-items:center;margin-top:16px;padding:13px 0 4px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+#mate-adv b{margin:0 8px 0 auto;font-weight:600;color:var(--ink)}
+#mate-adv svg{width:14px;height:14px;transition:transform .15s}
+#mate-adv[aria-expanded=true] svg{transform:rotate(90deg)}
+#mate-more{margin-top:10px}
+.rail a[data-nav=agents]{white-space:nowrap}
+@media(min-width:761px){.rail a[data-nav=agents]{font-size:11.5px;letter-spacing:-.2px}}
+@media(max-width:760px){
+  .im-top .im-logo+.im-switch{margin-left:6px}
+  .im-switch a{font-size:20px}
+  .im-group-h{padding-inline:14px}
+  .im-none{margin-inline:14px}
+  .im-card-page{padding:52px 0 0;background:var(--panel)}
+  #im-card{margin:0;width:100%;border:0;border-radius:0;padding:8px 20px 24px}
+  .dialog:has(#mate-form) :is(.input,.textarea){font-size:16px}
+}
+@media(prefers-color-scheme:dark){
+  body:has(.app.im) .dialog:has(#mate-form){--panel:#212225;--sunk:#303236;--line:#393b3f;--line-strong:#46484d;--ink:#f2f2f2;--ink-2:#e0e0e0;--muted:#b2b4bc;--faint:#9699a2;background:var(--panel);color:var(--ink);color-scheme:dark}
+  body:has(.app.im) .dialog:has(#mate-form) :is(.input,.textarea,.btn,.icon-btn,.dd-btn){background:var(--sunk);border-color:var(--line-strong);color:var(--ink);box-shadow:none}
+  body:has(.app.im) .dialog:has(#mate-form) footer .btn.primary,.im .im-card-acts .btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .im .im-card-acts :is(.btn:not(.primary),.icon-btn){background:var(--sunk);color:var(--ink);border-color:var(--line-strong);box-shadow:none}
+}
 /* 文件传输助手 */
 .im #im-files .im-file{display:flex;align-items:center;gap:12px;width:320px;max-width:100%;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none}
 .im-file>span{flex:1;min-width:0}
@@ -5023,7 +5094,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
     <button class="unfold" title="展开列表" onclick="toggleList(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 10l2 2-2 2"/></svg>列表</button>
     <a href="#/chats" data-nav="chats"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 4z"/></svg>对话</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.3a9 9 0 0 1-3-.5l-3.7 1.6.9-3.1A6.1 6.1 0 0 1 2 8.8c0-3.7 3.4-6.5 7.5-6.5 3.9 0 7 2.4 7.5 5.7"/><path d="M22 14c0-3.3-2.8-5.7-6.4-5.7S9.2 10.7 9.2 14s2.9 5.6 6.4 5.6q1.2 0 2.3-.3l3.3 1.6-.9-3.1Q22 16.3 22 14Z"/></svg>对话</span></a>
     <a href="#/schedules" data-nav="schedules" class="has-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>定时<span class="nbadge" id="nav-sched-n" hidden></span></a>
-    <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>AI 员工</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>员工</span></a>
+    <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>项目 Agent</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>Agent</span></a>
     <a href="#/kb" data-nav="kb" class="mi" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h5"/></svg>知识库</a>
     <!-- 应用入口先关掉（#482），应用在对话右侧照常打开；重新开启时去掉这层注释 -->
     <!--<a href="#/apps" data-nav="apps" class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>应用</a>-->
@@ -5313,7 +5384,7 @@ const USE_NAMES = {
   "chats": "对话列表", "chats.chat": "打开对话", "chats.new": "新对话",
   "schedules.feed": "定时页的动态", "schedules.task": "打开定时任务", "schedules.runs": "定时任务的运行记录", "schedules.edit": "新建或编辑定时任务",
   "board": "任务面板概览", "board.feed": "任务面板的动态", "board.day": "任务面板某一天", "board.desk": "总台",
-  "agents": "AI 员工总览", "agents.agent": "打开某个 AI 员工", "agents.settings": "AI 员工设置", "agents.new": "新建 AI 员工",
+  "agents": "项目 Agent 总览", "agents.agent": "打开某个 Agent", "agents.settings": "Agent 设置", "agents.new": "新建项目 Agent",
   "opc": "一人公司", "space": "个人空间", "board.todo": "任务面板的待办", "space.note": "个人空间的笔记",
   "act.todo": "回答转成待办", "act.chat_todo": "对话加到待办", "feed.todo": "动态加到待办", "kb": "知识库", "apps": "应用", "skills": "共享 Skill", "projects": "项目",
   "settings": "设置", "settings.dev": "开发页", "settings.machines": "电脑", "settings.accounts": "账号", "settings.apps": "应用", "settings.chats": "对话设置", "settings.models": "模型",
@@ -5877,7 +5948,7 @@ async function fetchState(quiet){
   try { tdWin()?.pkState(); } catch {}
 }
 function afterState(){
-  if (!S._split) {                       // 一人公司的员工（#470）不在 AI 员工里：单独放，别处的选择、列表都看不到它们
+  if (!S._split) {                       // 一人公司的员工（#470）：单独放，别处的选择、列表都看不到它们
     S.staff = (S.agents || []).filter(a => a.staff); S.agents = (S.agents || []).filter(a => !a.staff); S._split = true;
   }
   if(!EMBED && imPortrait.owner!==imAvatarOwner()) {
@@ -6125,6 +6196,7 @@ function searchRows(){
   for (const c of MORE.found || []) if (!seen.has(c.id)) { seen.add(c.id); local.push(c); }
   return local.sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
 }
+const projAgents = () => S.agents.filter(a => !a.mate);   // 个人空间里的 AI 员工（#900）不在「项目 Agent」页里；@、拉人、定时照常能选到它
 const agentOf = id => S.agents.find(a => a.id === id) || (S.staff || []).find(a => a.id === id) || ((detail && detail.people_view || {}).agents || []).find(a => a.id === id);   // 被拉进别人的群（#419）：群里的 Agent 不在自己的列表里
 const multi = () => (S.machines || []).length > 1;
 const machineOf = id => (S.machines || []).find(m => m.id === id);
@@ -6649,7 +6721,7 @@ document.addEventListener("touchend",e=>{
 
 // 消息是同一批网页对话的联系人视图。每个话题仍由原来的 chat id 收发、审批和恢复草稿。
 const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:false, pending:false};
-const imHome = "#/space/";
+const imHome = "#/space/", imBook = "#/space/contacts";
 const imUrl = id => imHome + "chat/" + encodeURIComponent(id);
 // 保留试用期的旧链接及定位参数。笔记、待办等原有子路径仍由各自的路由处理。
 function imCanonical(hash){
@@ -6887,14 +6959,149 @@ function imWelcome(){
       <button onclick="imNewAgent()"><i>${ICON.plus}</i>创建员工${ICON.chev}</button>
     </div></div>`;
 }
+const imAddIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10.2"/><path d="M7.2 12h9.6M12 7.2v9.6"/></svg>';
+function imTop(){
+  const book=current.view==="contacts";
+  const tab=(on,t,href)=>on?`<h1>${t}</h1>`:`<a href="${href}">${t}</a>`;
+  return `<div class="im-top"><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg><nav class="im-switch" aria-label="消息和通讯录">${tab(!book,"消息",imHome)}${tab(book,"通讯录",imBook)}</nav>
+      <button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
+      <button aria-label="新建" title="新建" onclick="imAdd(event)">${imAddIcon}</button></div>`;
+}
+// ---- 通讯录（#900）：AI 员工在前，项目 Agent 在后 ----
+const imWhere=a=>a.dir?tilde(a.dir,a.machine).split("/").filter(Boolean).pop():"";
+const imPost=a=>a.post || (a.role||"").trim().split("\n")[0] || (a.mate?"还没写岗位":"");
+function imBookGroups(term=""){
+  const hit=a=>[a.name,a.post,imWhere(a)].some(x=>(x||"").toLowerCase().includes(term));
+  const rows=S.agents.filter(a=>!a.app && hit(a)).sort((x,y)=>Number(!!y.pinned)-Number(!!x.pinned) || (y.last_active||"").localeCompare(x.last_active||""));
+  return [rows.filter(a=>a.mate),rows.filter(a=>!a.mate)];
+}
+const imSub=a=>a.mate?esc(imPost(a)):imWhere(a)?ICON.folder+`<span>${esc(imWhere(a))}</span>`:esc(imPost(a)||"没有文件夹");
+function imContactList(){
+  const l=$("#list");
+  if(!$("#im-rows")) l.innerHTML=imTop()+`
+      <label class="im-search">${ICON.search}<input type="search" aria-label="搜索员工和项目" placeholder="搜索员工和项目" value="${esc(IM.find||"")}" oninput="IM.find=this.value;imContactList()"></label><div id="im-rows"></div>`;
+  const term=(IM.find||"").trim().toLowerCase(), [mates,projs]=imBookGroups(term);
+  const row=a=>`<a class="im-contact${current.id===a.id?" active":""}" href="${imBook}/${encodeURIComponent(a.id)}" data-aid="${esc(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">${seal(a,"",false)}<span class="im-info"><strong>${esc(a.name)}</strong><small class="im-sub">${imSub(a)}</small></span></a>`;
+  const group=(t,xs,extra="")=>`<div class="im-group-h">${t} <em>${xs.length}</em>${extra}</div>`+xs.map(row).join("");
+  $("#im-rows").innerHTML=term && !mates.length && !projs.length ? '<p class="empty" role="status">没有找到</p>'
+    : (term&&!mates.length?"":group("AI 员工",mates,`<button onclick="imNewAgent()">${ICON.plus}创建员工</button>`))
+      +(!term&&!mates.length?'<p class="im-none">像同事一样，一个窗口一直聊</p>':"")
+      +(projs.length?group("项目 Agent",projs):"");
+  if(current.id && !document.querySelector(".scrim") && $("#im-card")) imCard();
+}
+const imTalkOf=aid=>imRows().find(t=>t.agent===aid&&!imGroup(t));
+function imTalk(aid){ const c=imTalkOf(aid); c?imOpen(c.id):imCreate(aid); }
+function imCard(){
+  const a=current.id&&agentOf(current.id), main=$("#main");
+  if(!a){
+    main.innerHTML=`<div class="im-start">${ICON.list}选一位看看资料<div><button onclick="imNewAgent()">${ICON.plus}创建员工</button></div></div>`;
+    if(current.id && S.agents.length) location.replace(imBook);
+    return;
+  }
+  const groups=imRows().filter(c=>imGroup(c)&&[c.agent,...(c.members||[])].includes(a.id)), m=machineOf(a.machine||S.me);
+  const days=a.created?Math.max(1,Math.ceil((Date.now()-new Date(a.created.replace(" ","T")))/864e5)):0, own=!a.shared;
+  const kv=(k,v)=>v?`<div class="im-kv"><span>${k}</span><b>${v}</b></div>`:"";
+  main.innerHTML=`<div class="im-card-page"><div id="im-card">
+    <div class="im-card-top">${seal(a,"",false)}<div><h2>${esc(a.name)}</h2><p>${a.mate?`AI 员工${a.post?" · "+esc(a.post):""}`:"项目 Agent"}${days?`<br>${a.mate?`共事 ${days} 天`:`建了 ${days} 天`}`:""}</p></div></div>
+    <div class="im-card-acts"><button class="btn primary" onclick="imTalk(${q(a.id)})">发消息</button><button class="btn" onclick="imPull(event,${q(a.id)})">拉进群聊</button>
+      ${a.mate?(own?`<button class="btn" onclick="mateForm(${q(a.id)})">编辑资料</button>`:""):`<button class="btn" onclick="location.hash='#/agents/'+encodeURIComponent(${q(a.id)})">打开项目</button>`}
+      ${own?`<button class="icon-btn" aria-label="更多" title="更多" onclick="imCardMore(event,${q(a.id)})">${ICON.more}</button>`:""}</div>
+    ${(a.role||"").trim()?`<section><h3>${a.mate?"岗位说明":"角色说明"}</h3><div class="im-role">${esc(a.role.trim())}</div></section>`:""}
+    <section>${kv("文件夹",!a.mate&&a.dir?esc(tilde(a.dir,a.machine)):"")}${kv("模型",esc(a.model?modelName(a.model):BASE[a.base||"claude"]+" 默认"))}${kv("所在电脑",esc(m?.name||""))}${kv("一起在的群",groups.map(c=>`<a href="${imUrl(c.id)}">${esc(c.title||"群聊")}</a>`).join("、"))}</section></div></div>`;
+}
+function imCardMore(e,id){
+  const a=agentOf(id); if(!a) return;
+  pop(e,menuHtml([a.mate&&["chat","以前的对话",`location.hash='#/agents/'+encodeURIComponent(${q(id)})`],
+    ["pin",a.pinned?"取消置顶":"置顶",`pinAgent(${q(id)},${!a.pinned})`],
+    ["swap",a.mate?"转为项目 Agent":"转为 AI 员工",`mateTurn(${q(id)},${!a.mate})`],
+    ["trash","删除",`deleteAgent(${q(id)},${q(a.name)})`,"danger"]]),true);
+}
+function imPull(e,aid){
+  const gs=imRows().filter(c=>imGroup(c)&&!c.readonly&&c.agent!==aid&&!(c.members||[]).includes(aid)).slice(0,12);
+  pop(e,menuHtml([["plus","创建新群聊",`imPullNew(${q(aid)})`],...gs.map(c=>[imGroupSymbol,esc(c.title||"群聊"),`imJoin(${q(c.id)},${q(aid)})`])]),true);
+}
+const imPullNew=aid=>imDirectory(true,{ids:[aid],name:"",icon:imContacts().filter(c=>c.group).length%imBadges.length});
+async function imJoin(cid,aid){
+  await act(()=>api("/api/chat/members",{id:cid,add:[aid]},machineOfChat({id:cid})),"已拉进群聊");
+  await imLoad(); imOpen(cid);
+}
+async function mateTurn(id,on){
+  const a=agentOf(id); if(!a) return;
+  const ok=await confirmBox(on?`把「${a.name}」转为 AI 员工？`:`把「${a.name}」转为项目 Agent？`,
+    on?"以后在个人空间里找它，最近的对话接着聊，其他对话都还在。它接的微信、飞书不受影响。":"它会回到「项目 Agent」里，聊过的都还在。","转过去","primary");
+  if(!ok) return;
+  await act(()=>api("/api/agent/save",{id,fields:{mate:on}},ownerOf(id)));
+  await loadState(); await imLoad();
+  if(!!agentOf(id)?.mate!==on) return toast("它所在的电脑要先升级 ccim");
+  toast(on?"已转为 AI 员工":"已转为项目 Agent");
+  location.hash=on?imBook+"/"+encodeURIComponent(id):"#/agents/"+encodeURIComponent(id);
+}
+// ---- 创建、编辑员工 ----
+const matePosts=[
+  ["私人助理","帮我管日程、记事情、跑腿查东西。回答简短，重要的事主动提醒我。"],
+  ["写作","帮我写文章。先问清楚想说什么，再列提纲，我点头了再写全文。语气像朋友聊天，不用套话。"],
+  ["设计","帮我做视觉和界面设计。先说思路，再出图；一次给两三个不一样的方向让我挑。"],
+  ["资料调研","帮我查资料、做对比。先说结论，再列依据，注明来源；拿不准的直接说拿不准。"],
+  ["陪练","陪我练习。一次只练一小段，先让我试，再指出一两处最该改的。"]
+];
+function mateForm(id,then){
+  closePop();
+  const a=id?agentOf(id):null, f={avatar:a?a.avatar:freeAvatar(),post:a?.post||"",base:a?.base||"claude",model:a?.model||"",effort:a?.effort||"",machine:a?ownerOf(id)||S.me:chatMachines()[0]?.id||S.me,all:false,adv:false};
+  let own=!!a;                                               // 自己写过说明：点岗位不覆盖
+  const hasCodex=()=>(((S.machine_info||{})[f.machine]||{}).codex ?? S.codex);
+  const list=chatMachines().filter(m=>m.online||m.id===f.machine);
+  dialog(a?"编辑资料":"创建员工",`<div id="mate-form">
+    <div class="mate-who"><span id="mate-av"></span><label>名字<input id="mate-name" class="input" maxlength="40" value="${esc(a?a.name:"")}" placeholder="比如：阿文"></label></div>
+    <div id="mate-avs" role="group" aria-label="头像"></div>
+    <label for="mate-post">岗位</label><div class="mate-posts">${matePosts.map(([t],i)=>`<button type="button" data-i="${i}">${t}</button>`).join("")}</div>
+    <input id="mate-post" class="input" maxlength="20" value="${esc(f.post)}" placeholder="或者自己写，比如：公众号写作">
+    <textarea id="mate-role" class="textarea" rows="4" aria-label="岗位说明" placeholder="它负责什么、有什么要求">${esc(a?.role||"")}</textarea>
+    <button type="button" id="mate-adv" aria-expanded="false">模型和所在电脑<b></b>${ICON.chev}</button><div id="mate-more" class="form" hidden></div></div>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="mate-ok">${a?"保存":then?"创建":"创建并开始聊"}</button>`);
+  const role=$("#mate-role"), post=$("#mate-post"), ok=$("#mate-ok"), nm=$("#mate-name");
+  const face=()=>{
+    $("#mate-av").innerHTML=seal({name:nm.value||"新",seal:a?.seal,color:a?.color,avatar:f.avatar},"",false);
+    const first=[...new Set([f.avatar,...AVATARS.map(x=>x[0])])].filter(Boolean);
+    $("#mate-avs").innerHTML=(f.all?AVATARS.map(x=>x[0]):first.slice(0,narrow()?5:7)).map(v=>`<button type="button" data-v="${v}" aria-label="${esc((AVATARS.find(x=>x[0]===v)||[])[1]||"头像")}" aria-pressed="${v===f.avatar}"><img src="/avatars/${v}.webp" alt=""></button>`).join("")
+      +(f.all?"":`<button type="button" class="add" aria-label="更多头像" title="更多头像">${ICON.plus}</button>`);
+  };
+  const marks=()=>document.querySelectorAll(".mate-posts button").forEach(b=>b.setAttribute("aria-pressed",String(matePosts[+b.dataset.i][0]===post.value.trim())));
+  const adv=()=>{
+    $("#mate-adv b").textContent=[f.model?modelName(f.model):BASE[f.base],multi()&&machineOf(f.machine)?.name].filter(Boolean).join(" · ");
+    $("#mate-adv").setAttribute("aria-expanded",String(f.adv));
+    const box=$("#mate-more"); box.hidden=!f.adv; if(!f.adv) return;
+    box.innerHTML=`${multi()&&!a?`<label>在哪台电脑</label><div>${dd("mate-machine",list.map(m=>[m.id,m.name+(m.me?"（这台）":""),""]),f.machine,v=>{ f.machine=v; f.model=""; if(!basesOf(v).includes(f.base)||f.base==="codex"&&!hasCodex()) f.base="claude"; adv(); })}</div>`:""}
+      <label>底座</label><div>${baseChoice("mate-base",basesOf(f.machine),f.base,hasCodex(),b=>{ if(b===f.base) return; f.base=b; f.model=f.effort=""; adv(); },f.machine)}</div>
+      ${noModel(f.base)?"":`<label>模型</label><div>${dd("mate-model",modelOpts(f.base,"跟随全局设置",f.model,f.machine),f.model,v=>{f.model=v;adv();})}</div><label>思考深度</label><div>${dd("mate-effort",effortOpts(f.base,"跟随全局设置"),f.effort,v=>{f.effort=v;})}</div>`}`;
+  };
+  face(); marks(); adv();
+  $("#mate-avs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.v) f.avatar=b.dataset.v; else f.all=true; face(); };
+  document.querySelector(".mate-posts").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const [t,r]=matePosts[+b.dataset.i]; post.value=t; if(!own||!role.value.trim()) role.value=r; marks(); };
+  post.oninput=marks; role.oninput=()=>{ own=!!role.value.trim(); };
+  $("#mate-adv").onclick=()=>{ f.adv=!f.adv; adv(); };
+  if(!narrow()) nm.focus();
+  ok.onclick=async()=>{
+    const name=nm.value.trim(); if(!name){ nm.focus(); return toast("先给它起个名字"); }
+    const fields={name,avatar:f.avatar,post:post.value.trim(),role:role.value.trim(),base:f.base,model:f.model||null,effort:f.effort||null,mate:true};
+    if(!a) fields.seal=autoSeal(name);
+    ok.disabled=true;
+    try {
+      let r=await api("/api/agent/save",{...(a?{id}:{}),fields},f.machine);
+      if(r.confirm==="apply") r=await api("/api/agent/save",{id,fields:{...fields,apply:"live"}},f.machine);   // 一个窗口一直聊：换了模型就从下一句起用
+      await loadState(); closeDialog();
+      if(a){ toast("已保存"); if(current.view==="contacts") imCard(); return; }
+      if(agentOf(r.id) && !agentOf(r.id).mate) return toast("那台电脑的 ccim 要先升级");
+      if(then) return then(r.id);
+      await imLoad(); imCreate(r.id);
+    } catch(e){ toast(e.message); } finally { ok.disabled=false; }
+  };
+}
 function imList(){
   if (current.view==="me") return myUpdate();
   const l = $("#list");
+  if (current.view==="contacts") return imContactList();
   if (!$("#im-rows")) {
-    l.innerHTML = `<div class="im-top"><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg><h1>消息</h1>
-      <button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
-      <button aria-label="创建员工" title="创建员工" onclick="imNewAgent()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6.6" r="4"/><path d="M14.5 14.6A10.5 10.5 0 0 0 9 13c-4.2 0-7.5 2.3-7.5 5.6V20h15v-2m2.7-10v7m-3.5-3.5h7"/></svg></button>
-      <button aria-label="新建" title="新建" onclick="imAdd(event)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10.2"/><path d="M7.2 12h9.6M12 7.2v9.6"/></svg></button></div>
+    l.innerHTML = imTop()+`
       <label class="im-search">${ICON.search}<input type="search" aria-label="搜索联系人、群聊和消息" placeholder="搜索联系人、群聊和消息" value="${esc(IM.query)}" oninput="IM.query=this.value;imList()"></label>
       <div id="im-tabs"></div><div id="im-rows"></div>`;
   }
@@ -6919,7 +7126,7 @@ function imList(){
     const face = imFaces(c)+(online?'<i class="im-presence" role="img" aria-label="员工渠道在线" title="员工渠道在线"></i>':"");
     return `<a class="im-contact${x.pin?" pinned":""}${active?" active":""}" href="${imUrl(id)}" data-im="${esc(id)}" draggable="false" onclick="return imGo(event,${q(id)})" oncontextmenu="imItemMenu(event,${q(id)})">
       ${face}<span class="im-info"><strong>${x.confirm?'<i class="im-dot"></i>':""}${esc(x.name)}</strong>
-      <small>${esc(imPreview(c))}</small></span><span class="im-aside"><span>${esc(when(imTime(c)))}</span>
+      <small class="im-sub">${!x.group&&a&&!a.mate?ICON.folder:""}<span>${esc(imPreview(c))}</span></small></span><span class="im-aside"><span>${esc(when(imTime(c)))}</span>
       ${x.unread?`<b>${x.unread}</b>`:x.topics.some(working)?'<i class="spin" title="正在处理"></i>':x.pin?ICON.pin:""}<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();imItemMenu(event,${q(id)})">${ICON.more}</button></span></a>`;
   }).join("");
   const blank = IM.loading ? "正在加载…" : term ? "没有匹配的消息" :
@@ -6958,7 +7165,7 @@ function imItemMenu(e,id){
     x.pin ? ["pin","取消置顶",`imMark(${q(id)},{pin:null})`] : ["pin","置顶",`imMark(${q(id)},{pin:true})`],
     x.unread && ["check","标为已读",`imRead(${q(id)})`],
     SP.d && [SP_IC.todo,SP.chats.has(c.id)?"完成待办":"加到待办",`chatTodo(${q(c.id)},${!SP.chats.has(c.id)})`],
-    !x.group && agentOf(c.agent) && ["folder","查看员工",`location.hash='#/agents/'+encodeURIComponent(${q(c.agent)})`],
+    !x.group && agentOf(c.agent) && [imGroupSymbol,"查看资料",`location.hash=imBook+"/"+encodeURIComponent(${q(c.agent)})`],
     ["done","标为已完成",`imMark(${q(id)},{archived:true,pin:null})`],
     ["trash",x.group?"删除群聊":"删除聊天",`imDelete(${q(id)})`,"danger"],
   ]));
@@ -7012,37 +7219,33 @@ document.addEventListener("touchmove",()=>clearTimeout(imHold),{passive:true});
 document.addEventListener("touchend",e=>{ clearTimeout(imHold); if(imHeld && e.cancelable) e.preventDefault(); },{passive:false});
 document.addEventListener("touchcancel",()=>clearTimeout(imHold),{passive:true});
 function imAdd(e){
-  pop(e,menuHtml([["chat","发起聊天","imDirectory()"],[imGroupSymbol,"创建群聊","imDirectory(true)"],
+  pop(e,menuHtml([["chat","发起聊天","imDirectory()"],[imGroupSymbol,"创建群聊","imDirectory(true)"],["plus","创建员工","imNewAgent()"],
     "<hr>",["photo","我的头像","myTrack('#/me/profile/avatar');location.hash='#/me/profile/avatar'"],
     ["folder","文件传输助手","imOpen(imFile)"],["kb","打开笔记","location.hash='#/space/note'"]]),true);
 }
-function imNewAgent(again){
-  quickAgent({title:"创建员工",ok:"创建",machine:chatMachines()[0]?.id||S.me,done:async(id,name)=>{
-    closeDialog(); toast(`已创建「${name}」`);
-    if(current.im) { if(again) again(); else imDirectory(); }
-  }});
-}
+function imNewAgent(again){ mateForm(null,again); }
 function imDirectory(group=false, draft={ids:[],name:"",icon:imContacts().filter(c=>c.group).length%imBadges.length}){
   const ids=draft.ids;
   dialog(group?"创建群聊":"发起聊天",`<div id="im-picker">
     ${group?`<label for="im-gname">群名称</label><input id="im-gname" class="input" maxlength="50" value="${esc(draft.name)}" placeholder="例如，产品研发群">
     <div class="im-badges" role="group" aria-label="群头像">${imBadges.map(([name],i)=>`<button aria-label="${name}" data-icon="${i}" aria-pressed="${i===draft.icon}">${imBadge(i)}</button>`).join("")}</div>
     <p id="im-picked" aria-live="polite"></p>`:""}
-    <input id="im-find" type="search" class="input" placeholder="搜索 AI 员工" aria-label="搜索 AI 员工">
+    <input id="im-find" type="search" class="input" placeholder="搜索员工和项目" aria-label="搜索员工和项目">
     <div id="im-agents"></div></div>`,`<button id="im-new-agent">${ICON.plus} 创建员工</button>
     ${group?'<button class="btn primary" id="im-build">创建群聊</button>':""}`);
   const find=$("#im-find"), box=$("#im-agents"), ok=$("#im-build"), name=$("#im-gname");
   const valid=a=>IM.ready?.has(a.machine||S.me);
   const draw=()=>{
     const term=find.value.trim().toLowerCase();
-    box.innerHTML=S.agents.filter(a=>a.name.toLowerCase().includes(term)).map(a=>{
+    const [mates,projs]=imBookGroups(term), first=projs[0];
+    box.innerHTML=[...mates,...projs].map(a=>{
       const i=ids.indexOf(a.id), enabled=valid(a);
-      return `<button data-a="${esc(a.id)}" ${enabled?"":"disabled"} ${group?'aria-pressed="'+(i>=0)+'"':""}>
-        ${seal(a,"sm",false)}<span>${esc(a.name)}${multi()?`<small>${esc(machineOf(a.machine||S.me)?.name||"")}</small>`:""}</span>
+      return (a===mates[0]?'<h4>AI 员工</h4>':a===first?'<h4>项目 Agent</h4>':"")+`<button data-a="${esc(a.id)}" ${enabled?"":"disabled"} ${group?'aria-pressed="'+(i>=0)+'"':""}>
+        ${seal(a,"sm",false)}<span>${esc(a.name)}<small>${esc([a.mate?a.post:imWhere(a),multi()&&machineOf(a.machine||S.me)?.name].filter(Boolean).join(" · "))}</small></span>
         ${!enabled?'<small>电脑不在线</small>':!group?ICON.chev:`<i>${i===0?"群主":i>0?ICON.check:""}</i>`}</button>`;
-    }).join("") || `<p>${term?"没找到这位员工":"还没有 AI 员工，可以先创建一位。"}</p>`;
+    }).join("") || `<p>${term?"没有找到":"还没有员工，可以先创建一位。"}</p>`;
     if(group){
-      $("#im-picked").textContent=ids.length ? `已选 ${ids.length} 位 · ${agentOf(ids[0])?.name} 默认回复` : "至少选两位员工，先选的担任群主";
+      $("#im-picked").textContent=ids.length ? `已选 ${ids.length} 位 · ${agentOf(ids[0])?.name} 默认回复` : "至少选两位，先选的担任群主";
       ok.disabled=!draft.name.trim()||ids.length<2||IM.pending;
     }
   };
@@ -7122,7 +7325,7 @@ function imHead(c,a){
     <button class="icon-btn" id="im-menu" aria-label="更多" onclick="imMore(event)">${ICON.more}</button></div>`;
 }
 function imMore(e){
-  pop(e,menuHtml([["chat","在对话中打开",`location.hash='#/chats/'+encodeURIComponent(${q(detail.id)})`],
+  pop(e,menuHtml([!agentOf(detail.agent)?.mate&&["chat","在对话中打开",`location.hash='#/chats/'+encodeURIComponent(${q(detail.id)})`],
     !imGroup(detail)&&!detail.readonly&& !detail.invite&&["plus","拉人建群","pullMenu({currentTarget:$('#im-menu'),stopPropagation(){}})"],
     ["rename",imGroup(detail)?"重命名群聊":"重命名话题",`renameChat(${q(detail.id)})`],
     !imGroup(detail)&&!detail.readonly&&["swap","换模型","chatModel({currentTarget:$('#im-menu'),stopPropagation(){}})"],
@@ -7142,7 +7345,9 @@ function imTopicBar(){
   const rows=imTopics(detail);
   $("#im-num").textContent=rows.length || 1;
   const caption=$("#im-caption");
-  if(caption) caption.textContent=rows.find(c=>c.id===detail.id)?.title || detail.title || "新话题";
+  const mate=!imGroup(detail)&&agentOf(detail.agent);
+  if(caption&&mate?.mate&&mate.post&&rows.length<2) caption.textContent=mate.post;
+  else if(caption) caption.textContent=rows.find(c=>c.id===detail.id)?.title || detail.title || "新话题";
   const other=rows.filter(c=>c.id!==detail.id&&imStatus(c)).slice(0,3);
   const box=$("#im-other");
   if(box) box.innerHTML=other.map(c=>`<button class="im-track" onclick="imOpen(${q(c.id)})">${working(c)?'<span class="spin"></span>':ICON.chat}<b>${esc(c.title || "新话题")}</b><small>${imStatus(c)}</small>${ICON.chev}</button>`).join("");
@@ -7206,7 +7411,7 @@ function phoneBack(){
   if (linkTrail.length) return linkBack();
   if (current.fromMe || history.state?.myParent?.startsWith("#/space/?filter=ask")) return myBack();
   const v = current.view, id = current.id;
-  const to = current.im ? imHome : v === "agents" ? (current.sub && id !== "new" ? `#/agents/${encodeURIComponent(id)}` : "#/agents")
+  const to = current.view === "contacts" && id ? imBook : current.im ? imHome : v === "agents" ? (current.sub && id !== "new" ? `#/agents/${encodeURIComponent(id)}` : "#/agents")
     : v === "kb" && current.sub ? `#/kb/${encodeURIComponent(id)}`
     : v === "schedules" && id && id.startsWith("edit-") ? `#/schedules/${encodeURIComponent(id.slice(5))}`
     : v === "space" && id === "note" && current.sub ? "#/space/note"
@@ -7224,7 +7429,7 @@ function forgetChat(id){ const l = lastChat(); if (l && (!id || l.id === id)) se
 // 只记从侧栏进来之后在 Agent 页里逛到的：从任务面板、链接临时打开的 Agent 对话不记，也不顶掉原来记的（agentsVisit）
 let agentsViaNav = false, agentsVisit = false;
 // 菜单点击到目标内容准备绘制的下一帧。只用固定名称，忽略过期、切走和后台标签页。
-const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · AI 员工", chats: "菜单 · 对话"};
+const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · 项目 Agent", chats: "菜单 · 对话"};
 let menuClick = null, menuVisit = null;
 document.addEventListener("click", e => {
   const a = e.target.closest?.(".rail a[data-nav]");
@@ -7246,7 +7451,7 @@ function navAgents(e){
   agentsViaNav = true;
   let to = null; try { to = localStorage.getItem("ccim.lastAgents"); } catch {}
   const aid = to && to.startsWith("#/agents/") ? decodeURIComponent(to.split("/")[2] || "") : "";
-  if (!aid || !S.agents.some(x => x.id === aid)) return true;   // 那个 Agent 已经删了：回总览
+  if (!aid || !projAgents().some(x => x.id === aid)) return true;   // 那个 Agent 已经删了：回总览
   e.preventDefault(); location.hash = to; return false;
 }
 function restoreHash(){
@@ -7279,11 +7484,12 @@ function route(){
   const prev = current;
   current = {view: parts[0] || "chats", id: parts[1] ? decodeURIComponent(parts[1]) : null, sub: parts[2] ? decodeURIComponent(parts[2]) : null, tab: parts[3] || null};
   current.fromMe = new URLSearchParams(hq).get("from")==="me";
-  current.im = !EMBED && current.view === "space" && (!current.id || current.id === "chat");
+  current.im = !EMBED && current.view === "space" && (!current.id || current.id === "chat" || current.id === "contacts");
   if (current.im) {
+    const book = current.id === "contacts";
     current.id = current.sub;
     current.sub = null;
-    current.view = current.id === imFile ? "messages" : "chats";
+    current.view = book ? "contacts" : current.id === imFile ? "messages" : "chats";
   }
   if (prev.view==="me" && current.view==="me" && document.querySelector(".my-route")) closeDialog();
   if (prev.view==="me" && current.view!=="me") {
@@ -7304,7 +7510,8 @@ function route(){
     if(!current.id || prev.view==="me"){ IM.query=""; IM.tab=new URLSearchParams(hq).get("filter")==="ask"?"ask":"all"; }
     $("#list").replaceChildren();
   }
-  if (current.im && current.view==="chats" && !current.id && !narrow()) $(".app").classList.remove("list-off");
+  if (current.im && (current.view==="contacts" || current.view==="chats" && !current.id) && !narrow()) $(".app").classList.remove("list-off");
+  if (current.im && prev.im && (current.view==="contacts") !== (prev.view==="contacts")) $("#list").replaceChildren();   // 消息、通讯录两份列表
   if (current.im !== prev.im) imFitPanel();
   if (current.im) {
     if (!prev.im || (current.view==="me" && prev.view!=="me")) { imLoad(); if(current.id===imFile) imFiles(); imLoadPhoto(); }
@@ -7366,13 +7573,14 @@ function route(){
   useView();
   if (current.view !== "projects") proj = null;
   if (current.view !== "schedules") sched = null;
-  if (current.im && (!current.id || current.id === imFile)) $("#main").classList.remove("with-panel");
+  if (current.im && (!current.id || current.id === imFile || current.view === "contacts")) $("#main").classList.remove("with-panel");
   if (current.view==="me") { detail=null; myPage(); }
+  else if (current.view === "contacts") { detail=null; imCard(); }
   else if (current.im && current.id === imFile) { detail=null; imFilePage(); }
   else if (current.im && !current.id) {
     detail=null;
     $("#main").innerHTML=`<div class="im-start">${ICON.chat}选择联系人或群聊
-      <div><button onclick="imDirectory()">${ICON.list}通讯录</button>
+      <div><button onclick="location.hash=imBook">${ICON.list}通讯录</button>
       <button onclick="imOpen(imFile)">${ICON.folder}文件传输助手</button></div></div>`;
   }
   else if (current.view === "projects") { current.id ? openProject(current.id) : renderProjectCards(); }
@@ -7764,6 +7972,7 @@ async function openChat(id){
   if (!current.im && current.view === "chats" && current.id === id && !EMBED) detail.agent && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
   if (detail.staff && current.view === "chats" && opcM(detail.staff)) { location.replace(`#/opc/${encodeURIComponent(detail.staff)}`); return; }   // 员工的窗口在一人公司里（#470）
   if (detail.company && current.view === "chats" && opc()) { location.replace("#/opc/group"); return; }
+  if (!current.im && detail.space_chat && current.view === "chats" && !EMBED && !joinedOf(detail) && agentOf(detail.agent)?.mate) { location.replace(imUrl(id)); return; }   // AI 员工的聊天在个人空间里（#900）
   if (!current.im && detail.agent && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）留在对话页
     history.replaceState(null, "", `#/agents/${encodeURIComponent(detail.agent)}/${encodeURIComponent(id)}`);
     current = {view: "agents", id: detail.agent, sub: id};
@@ -11641,7 +11850,7 @@ function deskMove(e, wid){
   const go = (label, desc, body, a) => `<button role="option" onclick="closePop();deskMoveTo(${q(wid)},${esc(JSON.stringify(body))})"><span class="dk-opt">${seal(a, "xs", false)}<span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span></span></button>`;
   pop(e, (ags.length ? `<div class="sec">交给别人，新开对话</div>` + ags.map(a => go(a.name, "", {agent: a.id}, a)).join("") : "")
     + (chats.length ? `<div class="sec">接着正在跟的对话</div>` + chats.map(c => go(c.title, (agentOf(c.agent) || {}).name || "", {chat: c.id}, agentOf(c.agent))).join("") : "")
-    || `<div class="sec">没有别的 AI 员工</div>`, true);
+    || `<div class="sec">没有别的 Agent</div>`, true);
 }
 async function deskMoveTo(wid, body){
   try { await act(() => api("/api/desk/reassign", {desk: detail.id, card: wid, ...body})); toast("已改派"); } catch {}
@@ -12945,10 +13154,10 @@ function agentCard(a){
     <div class="foot">${st}<span class="grow"></span><span class="when">${when(a.last_active)}</span>${off ? "" : `<span class="go ${wait || a.busy ? "k" : ""}">${wait ? "去处理" : "对话"}</span>`}</div></a>`;
 }
 function agentStats(){                       // AI 员工页顶上的大数字（#612），和对话列表同一种排法；选了某台电脑就只算那台
-  const rows = S.agents.filter(a => machineTab === "all" || !multi() || (a.machine || S.me) === machineTab);
+  const rows = projAgents().filter(a => machineTab === "all" || !multi() || (a.machine || S.me) === machineTab);
   const busy = rows.filter(a => a.busy).length, wait = rows.reduce((n, a) => n + waitOf(a.id), 0);
   const one = (k, a, z) => `<span class="${k ? "" : "zero"}"><b>${k > 99 ? "99+" : k}</b><small>${a}<br>${z}</small></span>`;
-  return `<div class="lstats">${one(rows.length, "个", "员工")}${one(busy, "个", "在干活")}${one(wait, "个对话", "等你")}</div>`;
+  return `<div class="lstats">${one(rows.length, "个", "Agent")}${one(busy, "个", "在干活")}${one(wait, "个对话", "等你")}</div>`;
 }
 // ================= 一人公司（#470） =================
 // 侧栏里独立的入口，像公司 IM：左边公司大群和成员（真人和 AI 员工都是成员），右边聊天。公司只有一个，存在当前那台电脑上（S.opc / S.opcs）。
@@ -13161,14 +13370,14 @@ async function opcSettingsSave(){
 }
 function renderAgentCards(listOnly){
   if (listOnly) return;
-  const rows = S.agents.filter(a => !cardFilter || a.name.toLowerCase().includes(cardFilter))
+  const rows = projAgents().filter(a => !cardFilter || a.name.toLowerCase().includes(cardFilter))
     .sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || ((y.last_active || "") > (x.last_active || "") ? 1 : -1));
   const addable = (S.machines || [{id: S.me, online: true}]).filter(m => m.online && canCreate(m.id) && (machineTab === "all" || !multi() || m.id === machineTab));
-  const body = S.agents.length ? machineSections(rows, agentCard, m => `在「${m.name || "这台电脑"}」上新建 Agent`, newOnAgents)
-    : `<div class="empty" style="margin-top:10vh"><h2>你的 Agent</h2><p>每个 Agent 有自己的角色、底座和工作目录，可以长期用，也可以接到飞书、微信，在手机上找到它。</p>
+  const body = projAgents().length ? machineSections(rows, agentCard, m => `在「${m.name || "这台电脑"}」上新建 Agent`, newOnAgents)
+    : `<div class="empty" style="margin-top:10vh"><h2>项目 Agent</h2><p>一个长期的项目、一个想法，建一个 Agent 来对接。它有自己的角色、底座和工作目录，也可以接到飞书、微信，在手机上找到它。</p>
       ${addable.length ? `<div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">${addable.map(m => `<button class="btn primary" onclick="${newOnAgents(m.id)}">${ICON.plus}${multi() ? `在「${esc(m.name || "这台电脑")}」上新建 Agent` : "新建 Agent"}</button>`).join("")}</div>` : ""}</div>`;
-  $("#main").innerHTML = overviewHtml("AI 员工", S.agents, body, (S.machines || [{id: S.me}]).some(m => canCreate(m.id)) ? "newOn('agents')" : null,
-    S.agents.length ? `<div class="ov-r2">${agentStats()}${machineTabs(S.agents)}</div>` : undefined, "", "ov-agents");
+  $("#main").innerHTML = overviewHtml("项目 Agent", projAgents(), body, (S.machines || [{id: S.me}]).some(m => canCreate(m.id)) ? "newOn('agents')" : null,
+    projAgents().length ? `<div class="ov-r2">${agentStats()}${machineTabs(projAgents())}</div>` : undefined, "", "ov-agents");
 }
 function newOnAgents(mid){ return `newOn('agents',${q(mid)})`; }
 function newOn(view, mid){
@@ -13213,6 +13422,7 @@ function agentMenu(e, id){
     ["edit", "编辑", `agentTab='edit';location.hash=${q("#/agents/" + encodeURIComponent(id) + "/settings")};if(current.sub==='settings')renderAgent(${q(id)})`],
     ["rename", "重命名", `renameAgent(${q(id)})`],
     ["pin", a.pinned ? "取消置顶" : "置顶", `pinAgent(${q(id)},${!a.pinned})`],
+    ["swap", a.mate ? "转为项目 Agent" : "转为 AI 员工", `mateTurn(${q(id)},${!a.mate})`],
     ["trash", "删除", `deleteAgent(${q(id)},${q(a.name)})`, "danger"],
   ]));
 }

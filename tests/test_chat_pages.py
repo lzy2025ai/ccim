@@ -63,6 +63,19 @@ class ChatPageTests(unittest.TestCase):
         rows, more = self.pf.chat_head()
         return [r["id"] for r in rows], more
 
+    def test_agent_becomes_mate(self):
+        """转为 AI 员工（#900）：最近聊过的那个对话进个人空间，群聊、别的对话不动；再转一次不会多放。"""
+        pf, aid = self.pf, self.agent
+        for cid in ("w-201", "w-200"):
+            pf.channel.logs.append(cid, {"type": "user", "text": "你好", "at": time.time()})
+        self.P.save_agent(pf, aid, {"mate": True, "post": " 公众号  写作 "})
+        a = agents.get(aid)
+        self.assertEqual((a["mate"], a["post"]), (True, "公众号 写作"))
+        self.assertEqual([c for c, m in pf.chats().items() if m.get("space_chat")], ["w-201"])
+        self.P.save_agent(pf, aid, {"mate": False})
+        self.P.save_agent(pf, aid, {"mate": True})
+        self.assertEqual([c for c, m in pf.chats().items() if m.get("space_chat")], ["w-201"])
+
     def test_head_keeps_recent_and_resident(self):
         ids, more = self.head()
         recent = [f"w-{i:03d}" for i in range(52) if i != 5][:50]       # 没归档的最近 50 条

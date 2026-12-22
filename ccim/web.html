@@ -4381,38 +4381,13 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
 .ov-r2{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:14px 32px 20px 22px}
 .ov-r2 .lstats{padding:0 0 0 2px}
 .ov-r2 .mtabs{margin:0 0 4px}
-.ov-agents .cgrid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}   /* 大屏一排 5 个，不挤 */
-.acard{border-radius:22px;padding:18px 18px 14px;gap:0;min-height:186px}
-.acard .top{align-items:center}
-.acard .seal{width:48px;height:48px;border-radius:15px}
-.acard .nm{font:800 16.5px/1.3 var(--sans);letter-spacing:-.01em;margin:0 0 5px;padding-right:44px}
-.acard .meta{gap:5px}
-.acard .meta .tag{font-size:11.5px;font-weight:700;padding:1px 7px;line-height:18px}
-.acard .meta .tag.feishu{background:#E6EEFF;color:#2F5BD8}
-.acard .meta .tag.weixin{background:#E2F5E8;color:#1F8A4C}
-.acard .pin{top:16px;right:46px}
-.acard .pin.on{color:#E0A800;right:18px}
-.acard:hover .pin.on{right:46px}
-.acard .more{top:12px;right:12px;width:28px;height:28px;border-radius:50%}
-.acard .role{font-size:13.5px;line-height:1.6;color:#4a4740;margin-top:13px;min-height:43px}
-.acard .role.none{color:#C4BEB3}
-.acard .path{margin-top:8px;font-size:12px;color:var(--faint);font-weight:600}
-.acard .path .kbd{font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-.acard .foot{margin-top:auto;padding-top:12px;gap:8px;font-size:12.5px}
-.acard .role+.path{margin-bottom:12px}
-.acard .when{color:var(--faint);font-weight:600;font-size:12px;white-space:nowrap}
-.acard .go{border:1.5px solid #E2DED6;border-radius:999px;padding:3px 13px;font-weight:700;font-size:12.5px;color:var(--ink);box-shadow:0 2px 0 #E9E5DD;white-space:nowrap}
-.acard .go.k{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:none}
-.acard .grow{flex:1}
 .ast{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap;flex:none}
 .ast.idle{color:var(--faint)} .ast.idle i{width:6px;height:6px;border-radius:50%;background:#CFCAC0}
 .ast.off{color:var(--muted)} .ast.off i{width:6px;height:6px;border-radius:50%;background:#B9B3A8}
 .ast.busy{background:var(--yellow);color:var(--ink);font-weight:700;border-radius:999px;padding:1px 11px 1px 9px;line-height:20px;font-size:12px}
 .ast.busy i{width:7px;height:7px;border-radius:50%;background:var(--ink);animation:livedot 1.4s steps(4) infinite}
 .ast.wait{background:#FFE3DD;color:#C2331A;font-weight:700;border-radius:999px;padding:1px 11px;line-height:20px;font-size:12px}
-.acard.off .role,.acard.off .nm{opacity:.6}
 @media (prefers-reduced-motion:reduce){.ast.busy i{animation:none}}
-@media (hover:none){.acard .pin.on{right:46px}}
 
 /* ---- 共享 Skill（#612，对着视觉稿）：两列卡片，右边 Skill 助手是浮在底色上的白色面板 ---- */
 .skcard{border-radius:22px;padding:18px 20px 14px;gap:0}
@@ -4489,10 +4464,6 @@ html.embed .thread:has(>.pk-empty.side)::before{flex:0 0 0}
   .ov-r2 .mtabs{margin:0;max-width:100%;align-self:flex-start}
   .mtab{padding:6px 12px;font-size:13px}
   .sec-head{margin-left:6px}
-  .acard{min-height:0;padding:16px 16px 12px}
-  .acard .role{min-height:0}
-  .acard .role.none{display:none}
-  .acard .path{margin-bottom:12px}
 }
 
 /* ---- 手机 ---- */
@@ -4998,6 +4969,434 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
   .im #thread .mm-acts .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
 }
+/* ---- 项目 Agent 总览（#900）：电脑上卡片网格 + 右侧详情，手机上紧凑列表 + 底部详情 ---- */
+#roster{--bg:#fff;--ink:#1c1b1b;--muted:#656261;--sec:#736f6c;--quiet:#8d8984;--soft:#f1f0ef;--pin:#fbf8f3;--dot:#87642515;--line:#e9e7e4;--border:#dedbd7;--star:#dd9c18;--green:#248357;--greenDot:#2daa74;--gold:#ac6406;--amber:#ee9d13;--tag:#fff1d6;--nav:#fff;--act:#fff;--surface:#f6f6f5}
+@media(prefers-color-scheme:dark){
+#roster{--bg:#212225;--ink:#f3f3f3;--muted:#c2c3c7;--sec:#b0b2ba;--quiet:#a7a8ae;--soft:#303236;--pin:#2b2c30;--dot:#ffefdc10;--line:#3b3c42;--border:#484a50;--star:#f7bb4b;--green:#75d6a5;--greenDot:#54ca8f;--gold:#ffcd73;--amber:#ffbd48;--tag:#483621;--nav:#191a1d;--act:#303136;--surface:#303236}
+
+}
+
+#roster{--canvas:#f4f2ed;--paper:#efede7;--dots:#dfdbd2;--stroke:#e8e5de;--shadow:0 2px 4px #3a2f1610,0 .5px 1.5px #30240908;--tint:0.105;--dir:#817f79}
+@media(prefers-color-scheme:dark){#roster{--canvas:#191a1d;--paper:#1d1e21;--bg:#25262a;--dots:#343539;--stroke:#38393d;--shadow:0 2px 6px #0002;--tint:.17;--dir:#b1b0af;--soft:#323337}}
+#roster{display:flex;position:relative;flex:1;min-height:0;background:radial-gradient(var(--dots) .8px,transparent .9px) 0 0/18px 18px,var(--canvas);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow:hidden}
+#roster .rbody,#roster section,#roster article,#roster .info{display:flex;flex-direction:column}
+#roster svg,#roster img{display:block;width:18px;height:auto;flex:none}
+#roster .rbody{flex:1;min-width:0;padding:29px 32px 0;overflow:auto;scrollbar-width:none}
+#roster header,#roster .rsearch,#roster .rtoolbar,#roster .rtabs,#roster .rtabs button,#roster .identity,#roster h2,#roster .rmeta,#roster .rpath,#roster footer,#roster .rstate,#roster .cap,#roster .now>div,#roster .now a,#roster .rline,#roster .rline span,#roster .rhistory,#roster h3,#roster h3 span,#roster .ractions{display:flex;align-items:center}
+#roster button{gap:7px;white-space:nowrap;font-size:14px;font-weight:520}
+#roster header{gap:14px}
+#roster h1{font-size:29px;font-weight:770;letter-spacing:.1px;line-height:42px}
+#roster .device{margin-left:4px;padding-left:17px;border-left:1px solid var(--border);height:22px;gap:8px;color:var(--muted)}
+#roster .device span{font-size:11px;color:var(--sec);border:1px solid var(--border);background:var(--canvas);border-radius:6px;padding:1px 5px}
+#roster .device svg:last-child,#roster .rtoolbar button:last-child svg:last-child{width:12px}
+#roster .rsearch,#roster .rprimary{border-radius:12px;height:42px;box-shadow:0 1px 2px #39281209}
+#roster .rsearch{flex:1;max-width:316px;min-width:212px;margin-left:auto;background:var(--bg);border:1px solid var(--stroke);gap:9px;font-size:14px;color:var(--dir);padding:0 12px}
+#roster kbd{font-size:13px;line-height:20px;font-family:inherit;margin-left:auto;background:var(--surface);border-radius:5px;width:21px;text-align:center;border:1px solid var(--line)}
+#roster .rprimary{font-size:14px;background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600}
+#roster .rtoolbar{margin:19px 1px 21px;height:48px;flex:none;gap:22px;border-bottom:1px solid var(--border)}
+#roster .rtabs{height:100%;gap:29px;margin-right:auto}
+#roster .rtabs button{position:relative;gap:7px;font-size:15px;font-weight:500;color:var(--muted);height:100%}
+#roster .rtabs button[aria-pressed=true]{font-weight:700;color:var(--ink)}
+#roster .rtabs button[aria-pressed=true]:after{content:'';position:absolute;bottom:-1px;width:100%;height:3px;border-radius:3px;background:var(--ink)}
+#roster small{font-size:14px;font-variant-numeric:tabular-nums}
+#roster .rtoolbar button{color:var(--muted);gap:6px;font-size:13.5px}
+#roster .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(291px,1fr));gap:16px;padding-bottom:24px}
+#roster article{background:var(--bg);padding:19px 18px 15px;border-radius:18px;box-shadow:var(--shadow);border:1px solid var(--stroke);min-width:0;height:221px}
+#roster .top{background:radial-gradient(ellipse 96% 60% at 4% 0%,rgba(var(--tone),var(--tint)),transparent),var(--bg)}
+
+#roster .identity{gap:12px;height:54px}
+#roster article .seal{width:54px;border-radius:15px}
+#roster .profile{min-width:0}
+#roster h2{font-size:17px;line-height:24px;gap:6px}
+#roster h2 b{font-weight:690;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#roster h2 svg{color:var(--star);width:15px}
+#roster .rmorebtn{margin:-3px -6px 0 auto;color:var(--sec);align-self:flex-start;width:27px;height:28px;flex:none}
+#roster .rmorebtn svg{width:20px}
+#roster .rmeta{gap:4px;font-size:12.5px;color:var(--sec);margin-top:5px;line-height:18px}
+#roster .rmeta img,#roster .rline img{width:15px;border-radius:3px}
+#roster .rmeta em{width:1px;height:11px;background:var(--border);margin:0 4px}
+#roster p{font-size:14px;line-height:21px;margin:17px 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:color-mix(in srgb,var(--ink) 60%,var(--muted))}
+#roster .rpath{font-size:12.5px;gap:6px;color:var(--dir);line-height:19px}
+#roster .rpath svg{width:16px}
+#roster footer{margin-top:auto;border-top:1px solid var(--line);padding-top:12px;gap:9px}
+#roster .rstate{gap:6px;font-size:13px;font-weight:550;color:var(--sec)}
+#roster .rstate i{background:#b7b5b0;width:7px;height:7px;border-radius:50%}
+#roster .s1{color:var(--green)}#roster .s1 i{background:var(--greenDot)}#roster .s2{color:var(--gold)}#roster .s2 i{background:var(--amber)}
+#roster time{font-size:12px;color:var(--dir)}
+#roster .rgo{margin-left:auto;border-radius:10px;height:32px;min-width:76px;border:1px solid var(--border);background:var(--act);font-size:13px;gap:5px;font-weight:600}
+#roster .rgo svg{width:16px}
+#roster .rwait{background:var(--tag);border-color:transparent;color:var(--gold)}
+#roster section{display:none;width:390px;background:var(--bg);box-shadow:-5px 0 22px #30291809;border-left:1px solid var(--border);padding:0 24px 24px}
+#roster.show section{display:flex}
+#roster.show .rbody{padding:29px 24px 0}
+#roster.show .chosen{outline:2px solid #4687be;outline-offset:-1px}
+#roster.show .rsearch{max-width:245px}
+#roster .cap{font-size:17px;font-weight:650;height:76px;gap:20px}
+#roster .cap button:first-child{margin-left:auto}
+#roster .cap svg{width:21px}
+#roster .info{align-items:center;padding:11px 0 24px}
+#roster .info .seal{width:84px;border-radius:23px;margin-bottom:14px}
+#roster .info h2{font-size:23px;line-height:30px}
+#roster .info p{margin:6px 0 0;color:var(--muted)}
+#roster .now{padding:16px;border-radius:13px;background:radial-gradient(var(--dot) .85px,transparent .9px) 0 0/9px 9px,var(--pin)}
+#roster .now time,#roster .now svg,#roster .rline span,#roster .rhistory time,#roster h3 span{margin-left:auto}
+#roster .now a{font-weight:600;margin-top:10px}
+#roster .now svg,#roster h3 svg{color:var(--sec);width:15px}
+#roster .attrs{margin:17px 0 22px;padding-bottom:11px;border-bottom:1px solid var(--line)}
+#roster .rline{font-size:14px;gap:9px;height:44px}
+#roster .rline span,#roster h3 span{font-size:13px;color:var(--sec);gap:6px}
+#roster .rline svg,#roster .rhistory svg{width:18px;color:var(--sec)}
+#roster .rline img{width:16px}
+#roster h3{font-size:16px;margin-bottom:9px}
+#roster h3 span{font-weight:400;gap:2px}
+#roster .rhistory{gap:9px;height:42px}
+#roster .rhistory b{font-size:14px;font-weight:400}
+#roster .ractions{margin-top:auto;gap:12px}
+#roster .ractions button{height:44px;flex:1;border-radius:12px;font-weight:600}
+#roster .ractions button:first-child{border:1px solid var(--border)}
+#roster .identity{position:relative;gap:11px}
+#roster .profile{max-width:calc(100% - 85px)}
+#roster .rmorebtn{position:absolute;right:-5px;top:0;margin:0;width:22px}
+#roster article h2 svg{position:absolute;left:38px;bottom:-3px;border-radius:50%;padding:3px;width:22px;background:var(--bg);box-shadow:0 1px 2px #27200c18}
+#roster article h2 b{letter-spacing:-.12px}
+#roster article{container-type:inline-size}
+#roster .ractions button{flex-basis:0;padding:0}
+#roster section{overflow:auto}
+.app:has(#roster) .brand span,.app:has(#roster) .brand:after{display:none}
+.app:has(#roster) .brand{background:none;padding:0}
+.app:has(#roster) .brand .im-logo{display:block;width:40px;height:40px}
+.app.cards .main:has(#roster){padding:0;box-shadow:none;border-radius:0}
+#roster *{box-sizing:border-box}
+#roster :is(h1,h2,h3,p,button){margin:0}
+#roster button,#roster .ractions a{display:flex;align-items:center;justify-content:center;cursor:pointer}
+#roster a{color:inherit;text-decoration:none}
+#roster button:disabled{cursor:default;opacity:1}
+#roster .rbody{overflow:hidden}
+#roster .rlist{min-height:0;flex:1;overflow:auto;scrollbar-width:thin;padding:2px;margin:-2px}
+#roster article{position:relative;transition:box-shadow .16s ease}
+#roster .hit{position:absolute;inset:0;border-radius:inherit;z-index:1;width:100%;height:100%}
+#roster .rmorebtn,#roster .rgo{z-index:2;position:relative}
+#roster article .rmorebtn{position:absolute}
+#roster .rgo{margin-left:auto}
+#roster .rgrid{padding-bottom:16px}
+#roster .groupTitle{margin:4px 0 14px;color:var(--muted)}
+#roster .blank{margin:12vh auto;text-align:center;color:var(--muted)}
+#roster .blank button{margin:16px auto;color:var(--ink);text-decoration:underline}
+#roster .rmeta,#roster .rpath span,#roster .rhistory b,#roster .device b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#roster .rmeta{min-width:0}
+#roster .btag{background:transparent;font:inherit;display:inline-flex;gap:4px;color:inherit;padding:0;align-items:center;white-space:nowrap;flex:none}
+#roster .btag.bad{color:var(--bad)}
+#roster .btag em{font-style:normal}
+#roster .rmeta img,#roster .rline img{width:15px;height:15px}
+#roster article .seal{width:54px;height:54px;border-radius:15px;flex:none}
+#roster .seal img{width:100%;height:100%;object-fit:cover}
+#roster article p.wide{margin:17px 0 7px}
+#roster .info .seal{height:84px}
+#roster .info h2{justify-content:center;overflow-wrap:anywhere}
+#roster .info p{margin-top:7px;white-space:normal;overflow-wrap:anywhere}
+#roster .cap button:first-of-type{margin-left:auto}
+#roster .cap,#roster .info,#roster .ractions{flex:none}
+#roster .cap .rmorebtn{width:auto;margin-left:auto}
+#roster h3 a{display:flex;align-items:center;width:100%}
+#roster .rline{min-height:44px;height:auto}
+#roster .rline>span{max-width:68%;font-size:13px;overflow-wrap:anywhere;text-align:right;flex-wrap:wrap;justify-content:end}
+#roster .rline .btag{margin-left:0}
+#roster .recent{color:var(--muted);font-size:13px;margin-bottom:16px}
+#roster .recent h3{color:var(--ink);margin-bottom:9px}
+#roster .now a{overflow-wrap:anywhere}
+#roster .ractions a{height:44px;border-radius:12px;border:1px solid var(--border);flex:1;gap:7px;font-size:14px;font-weight:600}
+#roster .ractions .rprimary{border:0}
+#roster .rsearch input{background:none;border:0;outline:none;min-width:0;flex:1;font:inherit;color:var(--ink)}
+#roster .rsearch:focus-within{box-shadow:0 0 0 1px var(--quiet)}
+#roster .device{margin-left:4px;min-width:0}
+#roster .device b{font-weight:500}
+#roster .rfilter.picked{color:var(--green)}
+#roster .phone,#roster .im-logo,#roster .veil,#roster .rsearch button,#roster header .rprimary svg:nth-child(2),#roster .info button{display:none}
+#roster article h2 b{font-size:16.5px}
+#roster .rtabs button{color:var(--muted);font-size:15px}
+#roster .rtabs button[aria-pressed=true]{color:var(--ink)}
+#roster .rtoolbar>button{font-size:13.5px}
+#roster .rdrawer{z-index:3}
+@media(hover:hover){
+ #roster article:hover{box-shadow:0 3px 12px #30240919;border-color:var(--border)}
+ #roster .rgo:hover{background:var(--ink);color:var(--bg)}
+ #roster a:hover,#roster .rmorebtn:hover{color:var(--link)}
+}
+@media(max-width:1260px){
+ #roster .veil{display:block;position:absolute;inset:0;background:#1113;z-index:4}
+ #roster .rdrawer{position:absolute;right:0;inset-block:0;z-index:5}
+}
+@media(min-width:761px) and (max-width:1020px){
+ #roster .rbody,#roster.show .rbody{padding-inline:18px}
+ #roster .device span{display:none}
+ #roster h1{font-size:24px;white-space:nowrap}
+ #roster .rtabs{gap:15px}
+}
+#roster .rtabs{background:none;margin-left:0;padding:0}
+#roster .rtabs button{padding:0;background:none}
+#roster .device{margin-left:4px}
+#roster .identity .rmorebtn{margin:0}
+#roster .rstate{white-space:nowrap}
+#roster time{white-space:nowrap}
+#roster .rmeta em:empty{flex:none}
+@media(max-width:760px){
+ .app.cards .main:has(#roster){padding-bottom:calc(59px + env(safe-area-inset-bottom))}
+ .app:has(#roster.show) .rail{visibility:hidden}
+ .app .rail a[data-nav=agents].on .rail-phone svg{fill:currentColor}
+ #roster{background:var(--bg)}
+ #roster .rbody,#roster.show .rbody{padding:0}
+ #roster header{flex-wrap:wrap;padding:19px 11px 0;gap:0 10px}
+ #roster .im-logo{display:block;width:38px;height:38px}
+ #roster h1{font-size:27px;line-height:44px;margin-right:auto}
+ #roster .device{border:none;padding:0;height:44px;gap:6px;font-size:15px}
+ #roster .device svg:first-child{width:20px}
+ #roster .device b{max-width:22vw}
+ #roster .rsearch input::placeholder{color:var(--sec);opacity:1}
+ #roster .device:has(span) b,#roster .rprimary span,#roster header .rprimary svg:first-child,#roster .rsearch kbd,#roster .rtoolbar>button,#roster .rfilter span{display:none}
+ #roster .device span{padding:0;background:none;font-size:15px;border:0}
+ #roster header .rprimary{height:44px;width:37px;padding:0;background:none;color:var(--muted);box-shadow:none}
+ #roster header .rprimary svg:nth-child(2){display:block;width:29px}
+ #roster header .rsearch,#roster.show header .rsearch{order:5;flex:0 0 100%;max-width:none;height:41px;margin-top:16px;background:var(--soft);color:var(--muted);border:0;box-shadow:none;font-size:16px;padding:0 0 0 15px}
+ #roster .rsearch svg{width:21px}
+ #roster .rsearch button{display:flex;width:48px;height:24px;border-left:1px solid var(--border)}
+ #roster .rtoolbar{height:45px;margin:6px 10px 13px;border-color:var(--line)}
+ #roster .rtabs{justify-content:space-between;gap:0;width:100%}
+ #roster .rtabs button{padding:0 6px;font-size:15.5px;gap:5px}
+ #roster .rlist{padding:0;margin:0;scrollbar-width:none}
+ #roster .rgrid{display:block;padding:0}
+ #roster .groupTitle{padding:6px 13px;margin:0;font-size:13px;background:var(--soft)}
+ #roster article{flex-direction:row;height:85px;border:0;box-shadow:none;padding:0 13px;border-radius:0;align-items:center;gap:9px}
+ #roster article.top{background:radial-gradient(var(--dot) .7px,transparent .8px) 0 0/7px 7px,var(--pin)}
+ #roster article:after{content:"";position:absolute;bottom:0;left:81px;right:12px;height:1px;background:var(--line)}
+ #roster article.top:has(+article:not(.top)):after{left:0;right:0}
+ #roster article .seal{width:55px;height:55px;border-radius:14px}
+ #roster .identity{min-width:0;flex:1;gap:13px}
+ #roster .profile{max-width:calc(100% - 68px)}
+ #roster article h2 b{font-size:17px}
+ #roster article h2 svg{position:static;width:15px;background:none;padding:0;box-shadow:none}
+ #roster .phone{display:flex;align-items:center}
+ #roster p.phone{display:block;margin:2px 0 4px;font-size:14px;line-height:20px;color:var(--muted)}
+ #roster .rmeta{margin:0;line-height:16px;font-size:12px;height:17px}
+ #roster .rmeta img{width:14px;height:14px}
+ #roster .rmeta .phone em{margin-left:8px}
+ #roster .rstate{font-size:12px;gap:5px}
+ #roster footer{margin:0;border:0;padding:0}
+ #roster .rgo{min-width:69px;height:33px;gap:4px;border-radius:18px}
+ #roster .wide,#roster .rpath,#roster footer time,#roster article .rmorebtn,#roster .rwait svg,#roster .cap,#roster .rhistory{display:none}
+ #roster .veil{position:fixed;background:#16161955}
+ #roster .rdrawer{position:fixed;top:auto;width:100%;max-height:93dvh;padding:9px 19px calc(24px + env(safe-area-inset-bottom));border-radius:21px 21px 0 0;border:0}
+ #roster .rdrawer:before{content:"";width:36px;height:4px;flex:none;border-radius:9px;background:var(--border);margin:0 auto 21px}
+ #roster .info{flex-direction:row;gap:14px;padding:0 0 20px}
+ #roster .info .seal{width:62px;height:62px;border-radius:15px;margin:0}
+ #roster .info button{display:flex;margin-left:auto;align-self:flex-start}
+ #roster .info svg{width:24px}
+ #roster .info h2{justify-content:start;font-size:21px}
+ #roster .info h2 svg{width:15px}
+ #roster .info p{margin-top:4px}
+ #roster .attrs{margin:7px 0 0;border:0;padding:0}
+ #roster .rline{min-height:53px;border-bottom:1px solid var(--line);font-size:15.5px}
+ #roster .rline svg{width:21px}
+ #roster .recent{font-size:0;margin:0}
+ #roster .recent{display:none}
+ #roster .ractions{margin-top:16px}
+ #roster .ractions :is(a,button){height:47px;font-size:16px}
+}
+@media(max-width:365px){
+ #roster .rtabs button{font-size:14px;padding:0 2px}
+ #roster .identity{gap:9px}
+ #roster .profile{max-width:calc(100% - 64px)}
+ #roster .rmeta{font-size:11px}
+ #roster article h2 b{font-size:15px}
+ #roster h1{font-size:23px}
+}
+.app.cards .main:has(#roster){margin:0}
+.app:has(#roster) .rail{background:var(--paper)}
+@media(min-width:761px) and (min-height:650px){
+ body:has(#roster) #pocket-fab{right:auto;left:22px;bottom:162px;width:40px;height:40px}
+}
+@media(max-width:760px){body:has(#roster) #pocket-fab{display:none}}
+#roster .cap .rmorebtn{align-self:center;right:auto}
+#roster .rstate.s1 i{background:var(--greenDot)}
+#roster .rstate.s2{color:var(--gold)}
+#roster .rstate.s2 i{background:var(--amber)}
+#roster .identity .rmeta{white-space:nowrap}
+#roster .rmeta .btag em:not(:empty){width:auto;height:auto;font-size:11px;background:none}
+#roster .rdrawer .rline span.btag{max-width:none}
+#roster .rdrawer h3 a{font-size:15px}
+#roster .rbody{container-type:inline-size}
+@container(max-width:910px){#roster article h2 b{font-size:16px}}
+@media(min-width:761px){
+ .app:has(#roster) .rail a.on{background:var(--panel);color:var(--ink)}
+ #roster .rgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr))}
+}
+@media(max-width:760px){
+ .app:has(#roster) .rail{background:var(--panel)}
+ #roster.show .chosen{outline:none}
+ #roster .info .rmorebtn{position:static}
+ #roster .info>div{min-width:0}
+ #roster .info h2{overflow-wrap:anywhere}
+ #roster .rline .btag{font-size:13px}
+}
+@media(prefers-color-scheme:dark){
+ .app:has(#roster),body:has(#roster)>.pop,body:has(#roster) .dialog{--panel:#25262a;--paper:#1d1e21;--ink:#f3f3f3;--muted:#c2c3c7;--line:#3b3c42;--line-strong:#484a50;--sunk:#303236;--pop-hover:#37383d;--ink-2:#ddd;--qing:#eee;color:var(--ink)}
+ .app:has(#roster){background:var(--paper)}
+ .app:has(#roster) .rail a:not(.on){color:#bcbdc2}
+ .app:has(#roster) .rail .nbadge{color:#222}
+ #roster .blogo.mono{filter:none;background:white;border-radius:4px;padding:1px}
+ body:has(#roster)>.pop{background:var(--panel)}
+}
+
+#roster .info p{max-width:100%;white-space:normal}
+#roster .info>div{max-width:100%}
+#roster .rmeta{position:relative}
+#roster .identity{isolation:auto}
+#roster .rdrawer .cap{min-height:64px}
+#roster .now a{white-space:normal;line-height:1.5}
+@media(max-width:760px){
+ #roster .info p{white-space:nowrap}
+ #roster .rdrawer .rline>span{display:flex}
+ #roster .profile{min-width:0}
+ #roster .rbody{container-type:normal}
+}
+#roster .rline .channelName{margin:0}
+#roster .rmeta img{flex:none}
+#roster .rmeta:has(.channelName~.channelName) .channelName{display:none}
+@media(max-width:385px){
+ #roster .rmeta .channelName{display:none}
+ #roster .rmeta em:empty{margin:0 2px}
+ #roster .rmeta .phone em{margin-left:5px}
+}
+@media(max-width:350px){
+ #roster .rmeta .btag{font-size:0;gap:0}
+ #roster .rmeta .btag img{width:16px;height:16px}
+ #roster .rgo{min-width:56px}
+ #roster article{gap:5px;padding:0 10px}
+ #roster .identity{gap:8px}
+ #roster .profile{max-width:calc(100% - 63px)}
+ #roster article h2 b{font-size:14px}
+}
+
+#roster p.none{color:var(--quiet)}
+@media(max-width:760px){
+  #roster p.phone.none{display:flex;align-items:center;gap:5px}
+  #roster p.phone.none svg{width:15px}
+}
+/* 数值照原稿 */
+#roster{--tint:.14}
+#roster .rhistory{color:var(--ink)}
+.ag-in .list .udot{background:#ee9d13}
+@media(max-width:760px){
+  #roster .rmeta .rstate{font-weight:400}
+  #roster .rmeta .rstate i{width:6px;height:6px}
+  #roster .rgo{font-weight:550;letter-spacing:.2px}
+  #roster .rgo svg{width:17px}
+  #roster .now{padding:14px 16px;background:radial-gradient(var(--dot) .65px,transparent .8px) 0 0/7px 7px,var(--pin)}
+  #roster .info .rmorebtn{color:var(--ink)}
+  #roster .now .rstate{font-size:14px;font-weight:600}
+  #roster .now .rstate i{width:8px;height:8px}
+  #roster .now time{font-size:13px}
+  #roster .now a{margin-top:8px;font-size:16px;font-weight:550}
+  #roster .rline{position:relative;border-bottom:0;height:53px;min-height:53px;color:var(--ink)}
+  #roster .rline+.rline:before{content:"";position:absolute;top:0;left:32px;right:0;height:1px;background:var(--line)}
+  #roster .rline>svg:first-child{color:var(--muted);margin-right:2px}
+  #roster .rline>svg:last-child{width:16px;color:var(--quiet)}
+  #roster .rdrawer .rline>span{display:block;max-width:62%;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #roster .rdrawer .rline>span:has(img,.btag){display:flex}
+  #roster .attrs{margin-bottom:0}
+  #roster .ractions :is(a,button){border-radius:13px}
+  #roster .ractions svg{width:20px}
+}
+@media(min-width:761px){#roster .rline>svg:last-child,#roster .rline.rall{display:none}}
+.rail #nav-me .rail-me{background:#e8dbcb;color:#594536}
+/* 手机上点进一个 Agent：对话列表和总览、消息页一个样子 */
+@media(max-width:760px){
+  .ag-in .list{background:var(--panel)}
+  .ag-in .list .list-head{padding:12px 10px 0}
+  .ag-in .list .side-card{margin:0;padding:8px 14px 16px;gap:14px;background:none;box-shadow:none;border:0;border-radius:0;outline:0}
+  .ag-in .list .side-card .seal{width:60px;height:60px;border-radius:16px}
+  .ag-in .list .side-card .nm{font-size:21px;font-weight:800}
+  .ag-in .list .side-card .sub{margin-top:3px;font-size:13.5px}
+  .ag-in .list .side-new{margin:0 14px 10px;width:auto;height:46px;border:0;border-radius:13px;background:var(--ink);color:#fff;box-shadow:none;font-size:15.5px}
+  .ag-in .list .scroll{padding:0 0 16px}
+  .ag-in .list .gcard{margin:0;padding:0;border-radius:0;background:none;box-shadow:none;outline:0}
+  .ag-in .list .gcard>.group{padding:14px 14px 4px;font-size:13px}
+  .ag-in .list .gcard .item{padding:14px;border-radius:0}
+  .ag-in .list .gcard .item.on{background:none}
+  .ag-in .list .gcard .item.ag .title{font-size:16px!important}
+  .ag-in .list .gcard .item+.item{border-top:1px solid var(--line)}
+}
+
+/* ---- 通讯录、员工资料、创建员工（#900） ---- */
+.im-switch{display:flex;align-items:baseline;gap:16px;margin-right:auto;min-width:0;white-space:nowrap}
+.im-switch h1{margin:0!important}
+.im-switch a{font-size:18px;font-weight:650;color:var(--faint);text-decoration:none}
+.im-switch a:hover{color:var(--muted)}
+.im-group-h{display:flex;align-items:center;gap:6px;padding:16px 10px 6px;font-size:13px;font-weight:650;color:var(--muted)}
+.im-group-h em{font-style:normal;font-weight:500;color:var(--faint)}
+.im-group-h button{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--ink)}
+.im-group-h button svg{width:14px;height:14px}
+.im-none{margin:4px 10px 10px;font-size:13.5px;color:var(--faint)}
+.im-info small.im-sub{display:flex;align-items:center;gap:5px;overflow:hidden}
+.im-sub>svg{width:14px;height:14px;flex:none;color:var(--faint)}
+.im-sub>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.im-search+#im-rows{padding-top:0}
+.im-card-page{flex:1;min-height:0;overflow:auto;display:flex;padding:24px;background:color-mix(in srgb,var(--panel) 52%,transparent)}
+#im-card{margin:auto;width:min(560px,100%);padding:30px 32px 22px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink)}
+.im-card-top{display:flex;align-items:center;gap:20px}
+.im-card-top .seal,#mate-av .seal{width:84px;height:84px;border-radius:24px;font-size:28px;flex:none}
+.im-card-top h2{margin:0 0 4px;font-size:24px;font-weight:800;overflow-wrap:anywhere}
+.im-card-top p{margin:0;font-size:14px;line-height:1.6;color:var(--muted)}
+.im-card-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:22px 0 20px}
+.im-card-acts .btn{padding:9px 18px}
+#im-card section{border-top:1px solid var(--line);padding:16px 0 12px}
+#im-card h3{margin:0 0 8px;font-size:13px;font-weight:650;color:var(--muted)}
+.im-role{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.7}
+.im-kv{display:flex;justify-content:space-between;gap:20px;padding:5px 0;font-size:14.5px}
+.im-kv span{flex:none;color:var(--muted)}
+.im-kv b{font-weight:500;text-align:right;overflow-wrap:anywhere}
+.im-kv a{color:inherit}
+#im-agents h4{margin:10px 8px 4px;font-size:12.5px;font-weight:650;color:var(--muted)}
+.dialog:has(#mate-form){display:flex;flex-direction:column;width:min(500px,95vw);max-height:90dvh}
+.dialog:has(#mate-form) .body{overflow:auto;min-height:0}
+#mate-form{display:flex;flex-direction:column}
+#mate-form>label,.mate-who label{font-size:13.5px;font-weight:650}
+.mate-who{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+.mate-who label{flex:1;display:grid;gap:7px}
+#mate-av .seal{width:74px;height:74px;border-radius:21px}
+#mate-avs{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:18px;padding:2px}
+#mate-avs button{width:42px;height:42px;border-radius:12px;line-height:0}
+#mate-avs img{width:100%;height:100%;border-radius:12px}
+#mate-avs button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+#mate-avs .add{display:grid;place-items:center;border:1.5px dashed var(--line-strong);color:var(--muted)}
+#mate-avs .add svg{width:16px;height:16px}
+.mate-posts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.mate-posts button{padding:7px 13px;border:1px solid var(--line-strong);border-radius:10px;font-size:13.5px;font-weight:600}
+.mate-posts button:hover{border-color:var(--muted)}
+.mate-posts button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+#mate-post{margin-bottom:10px}
+#mate-form :is(.input,.textarea){width:100%}
+#mate-adv{display:flex;align-items:center;margin-top:16px;padding:13px 0 4px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+#mate-adv b{margin:0 8px 0 auto;font-weight:600;color:var(--ink)}
+#mate-adv svg{width:14px;height:14px;transition:transform .15s}
+#mate-adv[aria-expanded=true] svg{transform:rotate(90deg)}
+#mate-more{margin-top:10px}
+.rail a[data-nav=agents]{white-space:nowrap}
+@media(min-width:761px){.rail a[data-nav=agents]{font-size:11.5px;letter-spacing:-.2px}}
+@media(max-width:760px){
+  .im-top .im-logo+.im-switch{margin-left:6px}
+  .im-switch a{font-size:20px}
+  .im-group-h{padding-inline:14px}
+  .im-none{margin-inline:14px}
+  .im-card-page{padding:52px 0 0;background:var(--panel)}
+  #im-card{margin:0;width:100%;border:0;border-radius:0;padding:8px 20px 24px}
+  .dialog:has(#mate-form) :is(.input,.textarea){font-size:16px}
+}
+@media(prefers-color-scheme:dark){
+  body:has(.app.im) .dialog:has(#mate-form){--panel:#212225;--sunk:#303236;--line:#393b3f;--line-strong:#46484d;--ink:#f2f2f2;--ink-2:#e0e0e0;--muted:#b2b4bc;--faint:#9699a2;background:var(--panel);color:var(--ink);color-scheme:dark}
+  body:has(.app.im) .dialog:has(#mate-form) :is(.input,.textarea,.btn,.icon-btn,.dd-btn){background:var(--sunk);border-color:var(--line-strong);color:var(--ink);box-shadow:none}
+  body:has(.app.im) .dialog:has(#mate-form) footer .btn.primary,.im .im-card-acts .btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+  .im .im-card-acts :is(.btn:not(.primary),.icon-btn){background:var(--sunk);color:var(--ink);border-color:var(--line-strong);box-shadow:none}
+}
 /* 文件传输助手 */
 .im #im-files .im-file{display:flex;align-items:center;gap:12px;width:320px;max-width:100%;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none}
 .im-file>span{flex:1;min-width:0}
@@ -5023,7 +5422,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
     <button class="unfold" title="展开列表" onclick="toggleList(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 10l2 2-2 2"/></svg>列表</button>
     <a href="#/chats" data-nav="chats"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 4z"/></svg>对话</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.3a9 9 0 0 1-3-.5l-3.7 1.6.9-3.1A6.1 6.1 0 0 1 2 8.8c0-3.7 3.4-6.5 7.5-6.5 3.9 0 7 2.4 7.5 5.7"/><path d="M22 14c0-3.3-2.8-5.7-6.4-5.7S9.2 10.7 9.2 14s2.9 5.6 6.4 5.6q1.2 0 2.3-.3l3.3 1.6-.9-3.1Q22 16.3 22 14Z"/></svg>对话</span></a>
     <a href="#/schedules" data-nav="schedules" class="has-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>定时<span class="nbadge" id="nav-sched-n" hidden></span></a>
-    <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>AI 员工</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>员工</span></a>
+    <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>项目 Agent</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>Agent</span></a>
     <a href="#/kb" data-nav="kb" class="mi" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h5"/></svg>知识库</a>
     <!-- 应用入口先关掉（#482），应用在对话右侧照常打开；重新开启时去掉这层注释 -->
     <!--<a href="#/apps" data-nav="apps" class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>应用</a>-->
@@ -5313,7 +5712,7 @@ const USE_NAMES = {
   "chats": "对话列表", "chats.chat": "打开对话", "chats.new": "新对话",
   "schedules.feed": "定时页的动态", "schedules.task": "打开定时任务", "schedules.runs": "定时任务的运行记录", "schedules.edit": "新建或编辑定时任务",
   "board": "任务面板概览", "board.feed": "任务面板的动态", "board.day": "任务面板某一天", "board.desk": "总台",
-  "agents": "AI 员工总览", "agents.agent": "打开某个 AI 员工", "agents.settings": "AI 员工设置", "agents.new": "新建 AI 员工",
+  "agents": "项目 Agent 总览", "agents.agent": "打开某个 Agent", "agents.settings": "Agent 设置", "agents.new": "新建项目 Agent",
   "opc": "一人公司", "space": "个人空间", "board.todo": "任务面板的待办", "space.note": "个人空间的笔记",
   "act.todo": "回答转成待办", "act.chat_todo": "对话加到待办", "feed.todo": "动态加到待办", "kb": "知识库", "apps": "应用", "skills": "共享 Skill", "projects": "项目",
   "settings": "设置", "settings.dev": "开发页", "settings.machines": "电脑", "settings.accounts": "账号", "settings.apps": "应用", "settings.chats": "对话设置", "settings.models": "模型",
@@ -5877,7 +6276,7 @@ async function fetchState(quiet){
   try { tdWin()?.pkState(); } catch {}
 }
 function afterState(){
-  if (!S._split) {                       // 一人公司的员工（#470）不在 AI 员工里：单独放，别处的选择、列表都看不到它们
+  if (!S._split) {                       // 一人公司的员工（#470）：单独放，别处的选择、列表都看不到它们
     S.staff = (S.agents || []).filter(a => a.staff); S.agents = (S.agents || []).filter(a => !a.staff); S._split = true;
   }
   if(!EMBED && imPortrait.owner!==imAvatarOwner()) {
@@ -6125,6 +6524,7 @@ function searchRows(){
   for (const c of MORE.found || []) if (!seen.has(c.id)) { seen.add(c.id); local.push(c); }
   return local.sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
 }
+const projAgents = () => S.agents.filter(a => !a.mate);   // 个人空间里的 AI 员工（#900）不在「项目 Agent」页里；@、拉人、定时照常能选到它
 const agentOf = id => S.agents.find(a => a.id === id) || (S.staff || []).find(a => a.id === id) || ((detail && detail.people_view || {}).agents || []).find(a => a.id === id);   // 被拉进别人的群（#419）：群里的 Agent 不在自己的列表里
 const multi = () => (S.machines || []).length > 1;
 const machineOf = id => (S.machines || []).find(m => m.id === id);
@@ -6587,7 +6987,7 @@ function myPanel(k){
     <div>当前账号　${esc(opcMe())}</div>
     <label class="my-field">昵称<input id="my-alias" maxlength="32" value="${esc(ME.nick)}" placeholder="${esc(opcMe())}"></label>`,
     ()=>meSave({nick:$("#my-alias").value}));
-  if(k==="moon-stars") return myDialog("外观设置",`<small>用在「消息」和「我的」。</small>`+
+  if(k==="moon-stars") return myDialog("外观设置",`<small>用在个人空间、我的和项目 Agent 页。</small>`+
     Object.entries(mySchemes).map(([key,label])=>`<button class="my-entry" onclick="myScheme('${key}')">${label}<span>${(myRead("scheme")||"light")===key?"✓":""}</span></button>`).join(""));
   if(k==="bell") return myDialog("消息通知",`
     <label><input id="my-badge" type="checkbox" ${myRead("badge")!==false?"checked":""}>导航上显示数字</label>
@@ -6649,7 +7049,7 @@ document.addEventListener("touchend",e=>{
 
 // 消息是同一批网页对话的联系人视图。每个话题仍由原来的 chat id 收发、审批和恢复草稿。
 const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:false, pending:false};
-const imHome = "#/space/";
+const imHome = "#/space/", imBook = "#/space/contacts";
 const imUrl = id => imHome + "chat/" + encodeURIComponent(id);
 // 保留试用期的旧链接及定位参数。笔记、待办等原有子路径仍由各自的路由处理。
 function imCanonical(hash){
@@ -6887,14 +7287,149 @@ function imWelcome(){
       <button onclick="imNewAgent()"><i>${ICON.plus}</i>创建员工${ICON.chev}</button>
     </div></div>`;
 }
+const imAddIcon='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10.2"/><path d="M7.2 12h9.6M12 7.2v9.6"/></svg>';
+function imTop(){
+  const book=current.view==="contacts";
+  const tab=(on,t,href)=>on?`<h1>${t}</h1>`:`<a href="${href}">${t}</a>`;
+  return `<div class="im-top"><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg><nav class="im-switch" aria-label="消息和通讯录">${tab(!book,"消息",imHome)}${tab(book,"通讯录",imBook)}</nav>
+      <button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
+      <button aria-label="新建" title="新建" onclick="imAdd(event)">${imAddIcon}</button></div>`;
+}
+// ---- 通讯录（#900）：AI 员工在前，项目 Agent 在后 ----
+const imWhere=a=>a.dir?tilde(a.dir,a.machine).split("/").filter(Boolean).pop():"";
+const imPost=a=>a.post || (a.role||"").trim().split("\n")[0] || (a.mate?"还没写岗位":"");
+function imBookGroups(term=""){
+  const hit=a=>[a.name,a.post,imWhere(a)].some(x=>(x||"").toLowerCase().includes(term));
+  const rows=S.agents.filter(a=>!a.app && hit(a)).sort((x,y)=>Number(!!y.pinned)-Number(!!x.pinned) || (y.last_active||"").localeCompare(x.last_active||""));
+  return [rows.filter(a=>a.mate),rows.filter(a=>!a.mate)];
+}
+const imSub=a=>a.mate?esc(imPost(a)):imWhere(a)?ICON.folder+`<span>${esc(imWhere(a))}</span>`:esc(imPost(a)||"没有文件夹");
+function imContactList(){
+  const l=$("#list");
+  if(!$("#im-rows")) l.innerHTML=imTop()+`
+      <label class="im-search">${ICON.search}<input type="search" aria-label="搜索员工和项目" placeholder="搜索员工和项目" value="${esc(IM.find||"")}" oninput="IM.find=this.value;imContactList()"></label><div id="im-rows"></div>`;
+  const term=(IM.find||"").trim().toLowerCase(), [mates,projs]=imBookGroups(term);
+  const row=a=>`<a class="im-contact${current.id===a.id?" active":""}" href="${imBook}/${encodeURIComponent(a.id)}" data-aid="${esc(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">${seal(a,"",false)}<span class="im-info"><strong>${esc(a.name)}</strong><small class="im-sub">${imSub(a)}</small></span></a>`;
+  const group=(t,xs,extra="")=>`<div class="im-group-h">${t} <em>${xs.length}</em>${extra}</div>`+xs.map(row).join("");
+  $("#im-rows").innerHTML=term && !mates.length && !projs.length ? '<p class="empty" role="status">没有找到</p>'
+    : (term&&!mates.length?"":group("AI 员工",mates,`<button onclick="imNewAgent()">${ICON.plus}创建员工</button>`))
+      +(!term&&!mates.length?'<p class="im-none">像同事一样，一个窗口一直聊</p>':"")
+      +(projs.length?group("项目 Agent",projs):"");
+  if(current.id && !document.querySelector(".scrim") && $("#im-card")) imCard();
+}
+const imTalkOf=aid=>imRows().find(t=>t.agent===aid&&!imGroup(t));
+function imTalk(aid){ const c=imTalkOf(aid); c?imOpen(c.id):imCreate(aid); }
+function imCard(){
+  const a=current.id&&agentOf(current.id), main=$("#main");
+  if(!a){
+    main.innerHTML=`<div class="im-start">${ICON.list}选一位看看资料<div><button onclick="imNewAgent()">${ICON.plus}创建员工</button></div></div>`;
+    if(current.id && S.agents.length) location.replace(imBook);
+    return;
+  }
+  const groups=imRows().filter(c=>imGroup(c)&&[c.agent,...(c.members||[])].includes(a.id)), m=machineOf(a.machine||S.me);
+  const days=a.created?Math.max(1,Math.ceil((Date.now()-new Date(a.created.replace(" ","T")))/864e5)):0, own=!a.shared;
+  const kv=(k,v)=>v?`<div class="im-kv"><span>${k}</span><b>${v}</b></div>`:"";
+  main.innerHTML=`<div class="im-card-page"><div id="im-card">
+    <div class="im-card-top">${seal(a,"",false)}<div><h2>${esc(a.name)}</h2><p>${a.mate?`AI 员工${a.post?" · "+esc(a.post):""}`:"项目 Agent"}${days?`<br>${a.mate?`共事 ${days} 天`:`建了 ${days} 天`}`:""}</p></div></div>
+    <div class="im-card-acts"><button class="btn primary" onclick="imTalk(${q(a.id)})">发消息</button><button class="btn" onclick="imPull(event,${q(a.id)})">拉进群聊</button>
+      ${a.mate?(own?`<button class="btn" onclick="mateForm(${q(a.id)})">编辑资料</button>`:""):`<button class="btn" onclick="location.hash='#/agents/'+encodeURIComponent(${q(a.id)})">打开项目</button>`}
+      ${own?`<button class="icon-btn" aria-label="更多" title="更多" onclick="imCardMore(event,${q(a.id)})">${ICON.more}</button>`:""}</div>
+    ${(a.role||"").trim()?`<section><h3>${a.mate?"岗位说明":"角色说明"}</h3><div class="im-role">${esc(a.role.trim())}</div></section>`:""}
+    <section>${kv("文件夹",!a.mate&&a.dir?esc(tilde(a.dir,a.machine)):"")}${kv("模型",esc(a.model?modelName(a.model):BASE[a.base||"claude"]+" 默认"))}${kv("所在电脑",esc(m?.name||""))}${kv("一起在的群",groups.map(c=>`<a href="${imUrl(c.id)}">${esc(c.title||"群聊")}</a>`).join("、"))}</section></div></div>`;
+}
+function imCardMore(e,id){
+  const a=agentOf(id); if(!a) return;
+  pop(e,menuHtml([a.mate&&["chat","以前的对话",`location.hash='#/agents/'+encodeURIComponent(${q(id)})`],
+    ["pin",a.pinned?"取消置顶":"置顶",`pinAgent(${q(id)},${!a.pinned})`],
+    ["swap",a.mate?"转为项目 Agent":"转为 AI 员工",`mateTurn(${q(id)},${!a.mate})`],
+    ["trash","删除",`deleteAgent(${q(id)},${q(a.name)})`,"danger"]]),true);
+}
+function imPull(e,aid){
+  const gs=imRows().filter(c=>imGroup(c)&&!c.readonly&&c.agent!==aid&&!(c.members||[]).includes(aid)).slice(0,12);
+  pop(e,menuHtml([["plus","创建新群聊",`imPullNew(${q(aid)})`],...gs.map(c=>[imGroupSymbol,esc(c.title||"群聊"),`imJoin(${q(c.id)},${q(aid)})`])]),true);
+}
+const imPullNew=aid=>imDirectory(true,{ids:[aid],name:"",icon:imContacts().filter(c=>c.group).length%imBadges.length});
+async function imJoin(cid,aid){
+  await act(()=>api("/api/chat/members",{id:cid,add:[aid]},machineOfChat({id:cid})),"已拉进群聊");
+  await imLoad(); imOpen(cid);
+}
+async function mateTurn(id,on){
+  const a=agentOf(id); if(!a) return;
+  const ok=await confirmBox(on?`把「${a.name}」转为 AI 员工？`:`把「${a.name}」转为项目 Agent？`,
+    on?"以后在个人空间里找它，最近的对话接着聊，其他对话都还在。它接的微信、飞书不受影响。":"它会回到「项目 Agent」里，聊过的都还在。","转过去","primary");
+  if(!ok) return;
+  await act(()=>api("/api/agent/save",{id,fields:{mate:on}},ownerOf(id)));
+  await loadState(); await imLoad();
+  if(!!agentOf(id)?.mate!==on) return toast("它所在的电脑要先升级 ccim");
+  toast(on?"已转为 AI 员工":"已转为项目 Agent");
+  location.hash=on?imBook+"/"+encodeURIComponent(id):"#/agents/"+encodeURIComponent(id);
+}
+// ---- 创建、编辑员工 ----
+const matePosts=[
+  ["私人助理","帮我管日程、记事情、跑腿查东西。回答简短，重要的事主动提醒我。"],
+  ["写作","帮我写文章。先问清楚想说什么，再列提纲，我点头了再写全文。语气像朋友聊天，不用套话。"],
+  ["设计","帮我做视觉和界面设计。先说思路，再出图；一次给两三个不一样的方向让我挑。"],
+  ["资料调研","帮我查资料、做对比。先说结论，再列依据，注明来源；拿不准的直接说拿不准。"],
+  ["陪练","陪我练习。一次只练一小段，先让我试，再指出一两处最该改的。"]
+];
+function mateForm(id,then){
+  closePop();
+  const a=id?agentOf(id):null, f={avatar:a?a.avatar:freeAvatar(),post:a?.post||"",base:a?.base||"claude",model:a?.model||"",effort:a?.effort||"",machine:a?ownerOf(id)||S.me:chatMachines()[0]?.id||S.me,all:false,adv:false};
+  let own=!!a;                                               // 自己写过说明：点岗位不覆盖
+  const hasCodex=()=>(((S.machine_info||{})[f.machine]||{}).codex ?? S.codex);
+  const list=chatMachines().filter(m=>m.online||m.id===f.machine);
+  dialog(a?"编辑资料":"创建员工",`<div id="mate-form">
+    <div class="mate-who"><span id="mate-av"></span><label>名字<input id="mate-name" class="input" maxlength="40" value="${esc(a?a.name:"")}" placeholder="比如：阿文"></label></div>
+    <div id="mate-avs" role="group" aria-label="头像"></div>
+    <label for="mate-post">岗位</label><div class="mate-posts">${matePosts.map(([t],i)=>`<button type="button" data-i="${i}">${t}</button>`).join("")}</div>
+    <input id="mate-post" class="input" maxlength="20" value="${esc(f.post)}" placeholder="或者自己写，比如：公众号写作">
+    <textarea id="mate-role" class="textarea" rows="4" aria-label="岗位说明" placeholder="它负责什么、有什么要求">${esc(a?.role||"")}</textarea>
+    <button type="button" id="mate-adv" aria-expanded="false">模型和所在电脑<b></b>${ICON.chev}</button><div id="mate-more" class="form" hidden></div></div>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="mate-ok">${a?"保存":then?"创建":"创建并开始聊"}</button>`);
+  const role=$("#mate-role"), post=$("#mate-post"), ok=$("#mate-ok"), nm=$("#mate-name");
+  const face=()=>{
+    $("#mate-av").innerHTML=seal({name:nm.value||"新",seal:a?.seal,color:a?.color,avatar:f.avatar},"",false);
+    const first=[...new Set([f.avatar,...AVATARS.map(x=>x[0])])].filter(Boolean);
+    $("#mate-avs").innerHTML=(f.all?AVATARS.map(x=>x[0]):first.slice(0,narrow()?5:7)).map(v=>`<button type="button" data-v="${v}" aria-label="${esc((AVATARS.find(x=>x[0]===v)||[])[1]||"头像")}" aria-pressed="${v===f.avatar}"><img src="/avatars/${v}.webp" alt=""></button>`).join("")
+      +(f.all?"":`<button type="button" class="add" aria-label="更多头像" title="更多头像">${ICON.plus}</button>`);
+  };
+  const marks=()=>document.querySelectorAll(".mate-posts button").forEach(b=>b.setAttribute("aria-pressed",String(matePosts[+b.dataset.i][0]===post.value.trim())));
+  const adv=()=>{
+    $("#mate-adv b").textContent=[f.model?modelName(f.model):BASE[f.base],multi()&&machineOf(f.machine)?.name].filter(Boolean).join(" · ");
+    $("#mate-adv").setAttribute("aria-expanded",String(f.adv));
+    const box=$("#mate-more"); box.hidden=!f.adv; if(!f.adv) return;
+    box.innerHTML=`${multi()&&!a?`<label>在哪台电脑</label><div>${dd("mate-machine",list.map(m=>[m.id,m.name+(m.me?"（这台）":""),""]),f.machine,v=>{ f.machine=v; f.model=""; if(!basesOf(v).includes(f.base)||f.base==="codex"&&!hasCodex()) f.base="claude"; adv(); })}</div>`:""}
+      <label>底座</label><div>${baseChoice("mate-base",basesOf(f.machine),f.base,hasCodex(),b=>{ if(b===f.base) return; f.base=b; f.model=f.effort=""; adv(); },f.machine)}</div>
+      ${noModel(f.base)?"":`<label>模型</label><div>${dd("mate-model",modelOpts(f.base,"跟随全局设置",f.model,f.machine),f.model,v=>{f.model=v;adv();})}</div><label>思考深度</label><div>${dd("mate-effort",effortOpts(f.base,"跟随全局设置"),f.effort,v=>{f.effort=v;})}</div>`}`;
+  };
+  face(); marks(); adv();
+  $("#mate-avs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.v) f.avatar=b.dataset.v; else f.all=true; face(); };
+  document.querySelector(".mate-posts").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const [t,r]=matePosts[+b.dataset.i]; post.value=t; if(!own||!role.value.trim()) role.value=r; marks(); };
+  post.oninput=marks; role.oninput=()=>{ own=!!role.value.trim(); };
+  $("#mate-adv").onclick=()=>{ f.adv=!f.adv; adv(); };
+  if(!narrow()) nm.focus();
+  ok.onclick=async()=>{
+    const name=nm.value.trim(); if(!name){ nm.focus(); return toast("先给它起个名字"); }
+    const fields={name,avatar:f.avatar,post:post.value.trim(),role:role.value.trim(),base:f.base,model:f.model||null,effort:f.effort||null,mate:true};
+    if(!a) fields.seal=autoSeal(name);
+    ok.disabled=true;
+    try {
+      let r=await api("/api/agent/save",{...(a?{id}:{}),fields},f.machine);
+      if(r.confirm==="apply") r=await api("/api/agent/save",{id,fields:{...fields,apply:"live"}},f.machine);   // 一个窗口一直聊：换了模型就从下一句起用
+      await loadState(); closeDialog();
+      if(a){ toast("已保存"); if(current.view==="contacts") imCard(); return; }
+      if(agentOf(r.id) && !agentOf(r.id).mate) return toast("那台电脑的 ccim 要先升级");
+      if(then) return then(r.id);
+      await imLoad(); imCreate(r.id);
+    } catch(e){ toast(e.message); } finally { ok.disabled=false; }
+  };
+}
 function imList(){
   if (current.view==="me") return myUpdate();
   const l = $("#list");
+  if (current.view==="contacts") return imContactList();
   if (!$("#im-rows")) {
-    l.innerHTML = `<div class="im-top"><svg class="im-logo" viewBox="0 0 48 48" role="img" aria-label="ccim"><use href="#ccim-mark"/></svg><h1>消息</h1>
-      <button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
-      <button aria-label="创建员工" title="创建员工" onclick="imNewAgent()"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="6.6" r="4"/><path d="M14.5 14.6A10.5 10.5 0 0 0 9 13c-4.2 0-7.5 2.3-7.5 5.6V20h15v-2m2.7-10v7m-3.5-3.5h7"/></svg></button>
-      <button aria-label="新建" title="新建" onclick="imAdd(event)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10.2"/><path d="M7.2 12h9.6M12 7.2v9.6"/></svg></button></div>
+    l.innerHTML = imTop()+`
       <label class="im-search">${ICON.search}<input type="search" aria-label="搜索联系人、群聊和消息" placeholder="搜索联系人、群聊和消息" value="${esc(IM.query)}" oninput="IM.query=this.value;imList()"></label>
       <div id="im-tabs"></div><div id="im-rows"></div>`;
   }
@@ -6919,7 +7454,7 @@ function imList(){
     const face = imFaces(c)+(online?'<i class="im-presence" role="img" aria-label="员工渠道在线" title="员工渠道在线"></i>':"");
     return `<a class="im-contact${x.pin?" pinned":""}${active?" active":""}" href="${imUrl(id)}" data-im="${esc(id)}" draggable="false" onclick="return imGo(event,${q(id)})" oncontextmenu="imItemMenu(event,${q(id)})">
       ${face}<span class="im-info"><strong>${x.confirm?'<i class="im-dot"></i>':""}${esc(x.name)}</strong>
-      <small>${esc(imPreview(c))}</small></span><span class="im-aside"><span>${esc(when(imTime(c)))}</span>
+      <small class="im-sub">${!x.group&&a&&!a.mate?ICON.folder:""}<span>${esc(imPreview(c))}</span></small></span><span class="im-aside"><span>${esc(when(imTime(c)))}</span>
       ${x.unread?`<b>${x.unread}</b>`:x.topics.some(working)?'<i class="spin" title="正在处理"></i>':x.pin?ICON.pin:""}<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();imItemMenu(event,${q(id)})">${ICON.more}</button></span></a>`;
   }).join("");
   const blank = IM.loading ? "正在加载…" : term ? "没有匹配的消息" :
@@ -6958,7 +7493,7 @@ function imItemMenu(e,id){
     x.pin ? ["pin","取消置顶",`imMark(${q(id)},{pin:null})`] : ["pin","置顶",`imMark(${q(id)},{pin:true})`],
     x.unread && ["check","标为已读",`imRead(${q(id)})`],
     SP.d && [SP_IC.todo,SP.chats.has(c.id)?"完成待办":"加到待办",`chatTodo(${q(c.id)},${!SP.chats.has(c.id)})`],
-    !x.group && agentOf(c.agent) && ["folder","查看员工",`location.hash='#/agents/'+encodeURIComponent(${q(c.agent)})`],
+    !x.group && agentOf(c.agent) && [imGroupSymbol,"查看资料",`location.hash=imBook+"/"+encodeURIComponent(${q(c.agent)})`],
     ["done","标为已完成",`imMark(${q(id)},{archived:true,pin:null})`],
     ["trash",x.group?"删除群聊":"删除聊天",`imDelete(${q(id)})`,"danger"],
   ]));
@@ -7012,37 +7547,33 @@ document.addEventListener("touchmove",()=>clearTimeout(imHold),{passive:true});
 document.addEventListener("touchend",e=>{ clearTimeout(imHold); if(imHeld && e.cancelable) e.preventDefault(); },{passive:false});
 document.addEventListener("touchcancel",()=>clearTimeout(imHold),{passive:true});
 function imAdd(e){
-  pop(e,menuHtml([["chat","发起聊天","imDirectory()"],[imGroupSymbol,"创建群聊","imDirectory(true)"],
+  pop(e,menuHtml([["chat","发起聊天","imDirectory()"],[imGroupSymbol,"创建群聊","imDirectory(true)"],["plus","创建员工","imNewAgent()"],
     "<hr>",["photo","我的头像","myTrack('#/me/profile/avatar');location.hash='#/me/profile/avatar'"],
     ["folder","文件传输助手","imOpen(imFile)"],["kb","打开笔记","location.hash='#/space/note'"]]),true);
 }
-function imNewAgent(again){
-  quickAgent({title:"创建员工",ok:"创建",machine:chatMachines()[0]?.id||S.me,done:async(id,name)=>{
-    closeDialog(); toast(`已创建「${name}」`);
-    if(current.im) { if(again) again(); else imDirectory(); }
-  }});
-}
+function imNewAgent(again){ mateForm(null,again); }
 function imDirectory(group=false, draft={ids:[],name:"",icon:imContacts().filter(c=>c.group).length%imBadges.length}){
   const ids=draft.ids;
   dialog(group?"创建群聊":"发起聊天",`<div id="im-picker">
     ${group?`<label for="im-gname">群名称</label><input id="im-gname" class="input" maxlength="50" value="${esc(draft.name)}" placeholder="例如，产品研发群">
     <div class="im-badges" role="group" aria-label="群头像">${imBadges.map(([name],i)=>`<button aria-label="${name}" data-icon="${i}" aria-pressed="${i===draft.icon}">${imBadge(i)}</button>`).join("")}</div>
     <p id="im-picked" aria-live="polite"></p>`:""}
-    <input id="im-find" type="search" class="input" placeholder="搜索 AI 员工" aria-label="搜索 AI 员工">
+    <input id="im-find" type="search" class="input" placeholder="搜索员工和项目" aria-label="搜索员工和项目">
     <div id="im-agents"></div></div>`,`<button id="im-new-agent">${ICON.plus} 创建员工</button>
     ${group?'<button class="btn primary" id="im-build">创建群聊</button>':""}`);
   const find=$("#im-find"), box=$("#im-agents"), ok=$("#im-build"), name=$("#im-gname");
   const valid=a=>IM.ready?.has(a.machine||S.me);
   const draw=()=>{
     const term=find.value.trim().toLowerCase();
-    box.innerHTML=S.agents.filter(a=>a.name.toLowerCase().includes(term)).map(a=>{
+    const [mates,projs]=imBookGroups(term), first=projs[0];
+    box.innerHTML=[...mates,...projs].map(a=>{
       const i=ids.indexOf(a.id), enabled=valid(a);
-      return `<button data-a="${esc(a.id)}" ${enabled?"":"disabled"} ${group?'aria-pressed="'+(i>=0)+'"':""}>
-        ${seal(a,"sm",false)}<span>${esc(a.name)}${multi()?`<small>${esc(machineOf(a.machine||S.me)?.name||"")}</small>`:""}</span>
+      return (a===mates[0]?'<h4>AI 员工</h4>':a===first?'<h4>项目 Agent</h4>':"")+`<button data-a="${esc(a.id)}" ${enabled?"":"disabled"} ${group?'aria-pressed="'+(i>=0)+'"':""}>
+        ${seal(a,"sm",false)}<span>${esc(a.name)}<small>${esc([a.mate?a.post:imWhere(a),multi()&&machineOf(a.machine||S.me)?.name].filter(Boolean).join(" · "))}</small></span>
         ${!enabled?'<small>电脑不在线</small>':!group?ICON.chev:`<i>${i===0?"群主":i>0?ICON.check:""}</i>`}</button>`;
-    }).join("") || `<p>${term?"没找到这位员工":"还没有 AI 员工，可以先创建一位。"}</p>`;
+    }).join("") || `<p>${term?"没有找到":"还没有员工，可以先创建一位。"}</p>`;
     if(group){
-      $("#im-picked").textContent=ids.length ? `已选 ${ids.length} 位 · ${agentOf(ids[0])?.name} 默认回复` : "至少选两位员工，先选的担任群主";
+      $("#im-picked").textContent=ids.length ? `已选 ${ids.length} 位 · ${agentOf(ids[0])?.name} 默认回复` : "至少选两位，先选的担任群主";
       ok.disabled=!draft.name.trim()||ids.length<2||IM.pending;
     }
   };
@@ -7122,7 +7653,7 @@ function imHead(c,a){
     <button class="icon-btn" id="im-menu" aria-label="更多" onclick="imMore(event)">${ICON.more}</button></div>`;
 }
 function imMore(e){
-  pop(e,menuHtml([["chat","在对话中打开",`location.hash='#/chats/'+encodeURIComponent(${q(detail.id)})`],
+  pop(e,menuHtml([!agentOf(detail.agent)?.mate&&["chat","在对话中打开",`location.hash='#/chats/'+encodeURIComponent(${q(detail.id)})`],
     !imGroup(detail)&&!detail.readonly&& !detail.invite&&["plus","拉人建群","pullMenu({currentTarget:$('#im-menu'),stopPropagation(){}})"],
     ["rename",imGroup(detail)?"重命名群聊":"重命名话题",`renameChat(${q(detail.id)})`],
     !imGroup(detail)&&!detail.readonly&&["swap","换模型","chatModel({currentTarget:$('#im-menu'),stopPropagation(){}})"],
@@ -7142,7 +7673,9 @@ function imTopicBar(){
   const rows=imTopics(detail);
   $("#im-num").textContent=rows.length || 1;
   const caption=$("#im-caption");
-  if(caption) caption.textContent=rows.find(c=>c.id===detail.id)?.title || detail.title || "新话题";
+  const mate=!imGroup(detail)&&agentOf(detail.agent);
+  if(caption&&mate?.mate&&mate.post&&rows.length<2) caption.textContent=mate.post;
+  else if(caption) caption.textContent=rows.find(c=>c.id===detail.id)?.title || detail.title || "新话题";
   const other=rows.filter(c=>c.id!==detail.id&&imStatus(c)).slice(0,3);
   const box=$("#im-other");
   if(box) box.innerHTML=other.map(c=>`<button class="im-track" onclick="imOpen(${q(c.id)})">${working(c)?'<span class="spin"></span>':ICON.chat}<b>${esc(c.title || "新话题")}</b><small>${imStatus(c)}</small>${ICON.chev}</button>`).join("");
@@ -7206,7 +7739,7 @@ function phoneBack(){
   if (linkTrail.length) return linkBack();
   if (current.fromMe || history.state?.myParent?.startsWith("#/space/?filter=ask")) return myBack();
   const v = current.view, id = current.id;
-  const to = current.im ? imHome : v === "agents" ? (current.sub && id !== "new" ? `#/agents/${encodeURIComponent(id)}` : "#/agents")
+  const to = current.view === "contacts" && id ? imBook : current.im ? imHome : v === "agents" ? (current.sub && id !== "new" ? `#/agents/${encodeURIComponent(id)}` : "#/agents")
     : v === "kb" && current.sub ? `#/kb/${encodeURIComponent(id)}`
     : v === "schedules" && id && id.startsWith("edit-") ? `#/schedules/${encodeURIComponent(id.slice(5))}`
     : v === "space" && id === "note" && current.sub ? "#/space/note"
@@ -7224,7 +7757,7 @@ function forgetChat(id){ const l = lastChat(); if (l && (!id || l.id === id)) se
 // 只记从侧栏进来之后在 Agent 页里逛到的：从任务面板、链接临时打开的 Agent 对话不记，也不顶掉原来记的（agentsVisit）
 let agentsViaNav = false, agentsVisit = false;
 // 菜单点击到目标内容准备绘制的下一帧。只用固定名称，忽略过期、切走和后台标签页。
-const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · AI 员工", chats: "菜单 · 对话"};
+const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · 项目 Agent", chats: "菜单 · 对话"};
 let menuClick = null, menuVisit = null;
 document.addEventListener("click", e => {
   const a = e.target.closest?.(".rail a[data-nav]");
@@ -7246,7 +7779,7 @@ function navAgents(e){
   agentsViaNav = true;
   let to = null; try { to = localStorage.getItem("ccim.lastAgents"); } catch {}
   const aid = to && to.startsWith("#/agents/") ? decodeURIComponent(to.split("/")[2] || "") : "";
-  if (!aid || !S.agents.some(x => x.id === aid)) return true;   // 那个 Agent 已经删了：回总览
+  if (!aid || !projAgents().some(x => x.id === aid)) return true;   // 那个 Agent 已经删了：回总览
   e.preventDefault(); location.hash = to; return false;
 }
 function restoreHash(){
@@ -7278,12 +7811,14 @@ function route(){
   const parts = hpath.slice(2).split("/");
   const prev = current;
   current = {view: parts[0] || "chats", id: parts[1] ? decodeURIComponent(parts[1]) : null, sub: parts[2] ? decodeURIComponent(parts[2]) : null, tab: parts[3] || null};
+  current.employee = current.view==="agents" && !current.id && new URLSearchParams(hq).get("employee");
   current.fromMe = new URLSearchParams(hq).get("from")==="me";
-  current.im = !EMBED && current.view === "space" && (!current.id || current.id === "chat");
+  current.im = !EMBED && current.view === "space" && (!current.id || current.id === "chat" || current.id === "contacts");
   if (current.im) {
+    const book = current.id === "contacts";
     current.id = current.sub;
     current.sub = null;
-    current.view = current.id === imFile ? "messages" : "chats";
+    current.view = book ? "contacts" : current.id === imFile ? "messages" : "chats";
   }
   if (prev.view==="me" && current.view==="me" && document.querySelector(".my-route")) closeDialog();
   if (prev.view==="me" && current.view!=="me") {
@@ -7299,12 +7834,14 @@ function route(){
   if(current.section!=="avatar" && current.section!=="account") myAliasDraft=null;
   $(".app").classList.toggle("me-page",current.view==="me");
   $(".app").classList.toggle("im", current.im);
-  if (current.im) myTheme();
+  $(".app").classList.toggle("ag-in", current.view==="agents" && !!current.id && current.id!=="new");
+  if (current.im || current.view==="agents") myTheme();
   if (current.im && current.view!=="me" && (prev.view==="me" || current.fromMe || prev.fromMe)) {
     if(!current.id || prev.view==="me"){ IM.query=""; IM.tab=new URLSearchParams(hq).get("filter")==="ask"?"ask":"all"; }
     $("#list").replaceChildren();
   }
-  if (current.im && current.view==="chats" && !current.id && !narrow()) $(".app").classList.remove("list-off");
+  if (current.im && (current.view==="contacts" || current.view==="chats" && !current.id) && !narrow()) $(".app").classList.remove("list-off");
+  if (current.im && prev.im && (current.view==="contacts") !== (prev.view==="contacts")) $("#list").replaceChildren();   // 消息、通讯录两份列表
   if (current.im !== prev.im) imFitPanel();
   if (current.im) {
     if (!prev.im || (current.view==="me" && prev.view!=="me")) { imLoad(); if(current.id===imFile) imFiles(); imLoadPhoto(); }
@@ -7366,13 +7903,14 @@ function route(){
   useView();
   if (current.view !== "projects") proj = null;
   if (current.view !== "schedules") sched = null;
-  if (current.im && (!current.id || current.id === imFile)) $("#main").classList.remove("with-panel");
+  if (current.im && (!current.id || current.id === imFile || current.view === "contacts")) $("#main").classList.remove("with-panel");
   if (current.view==="me") { detail=null; myPage(); }
+  else if (current.view === "contacts") { detail=null; imCard(); }
   else if (current.im && current.id === imFile) { detail=null; imFilePage(); }
   else if (current.im && !current.id) {
     detail=null;
     $("#main").innerHTML=`<div class="im-start">${ICON.chat}选择联系人或群聊
-      <div><button onclick="imDirectory()">${ICON.list}通讯录</button>
+      <div><button onclick="location.hash=imBook">${ICON.list}通讯录</button>
       <button onclick="imOpen(imFile)">${ICON.folder}文件传输助手</button></div></div>`;
   }
   else if (current.view === "projects") { current.id ? openProject(current.id) : renderProjectCards(); }
@@ -7764,6 +8302,7 @@ async function openChat(id){
   if (!current.im && current.view === "chats" && current.id === id && !EMBED) detail.agent && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
   if (detail.staff && current.view === "chats" && opcM(detail.staff)) { location.replace(`#/opc/${encodeURIComponent(detail.staff)}`); return; }   // 员工的窗口在一人公司里（#470）
   if (detail.company && current.view === "chats" && opc()) { location.replace("#/opc/group"); return; }
+  if (!current.im && detail.space_chat && current.view === "chats" && !EMBED && !joinedOf(detail) && agentOf(detail.agent)?.mate) { location.replace(imUrl(id)); return; }   // AI 员工的聊天在个人空间里（#900）
   if (!current.im && detail.agent && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）留在对话页
     history.replaceState(null, "", `#/agents/${encodeURIComponent(detail.agent)}/${encodeURIComponent(id)}`);
     current = {view: "agents", id: detail.agent, sub: id};
@@ -11641,7 +12180,7 @@ function deskMove(e, wid){
   const go = (label, desc, body, a) => `<button role="option" onclick="closePop();deskMoveTo(${q(wid)},${esc(JSON.stringify(body))})"><span class="dk-opt">${seal(a, "xs", false)}<span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span></span></button>`;
   pop(e, (ags.length ? `<div class="sec">交给别人，新开对话</div>` + ags.map(a => go(a.name, "", {agent: a.id}, a)).join("") : "")
     + (chats.length ? `<div class="sec">接着正在跟的对话</div>` + chats.map(c => go(c.title, (agentOf(c.agent) || {}).name || "", {chat: c.id}, agentOf(c.agent))).join("") : "")
-    || `<div class="sec">没有别的 AI 员工</div>`, true);
+    || `<div class="sec">没有别的 Agent</div>`, true);
 }
 async function deskMoveTo(wid, body){
   try { await act(() => api("/api/desk/reassign", {desk: detail.id, card: wid, ...body})); toast("已改派"); } catch {}
@@ -12928,28 +13467,234 @@ function overviewHtml(title, items, body, newJs, tabs, extra, cls){
       ${extra || ""}${newJs ? `<button class="btn primary" onclick="${newJs}">${ICON.plus}新建${/^[A-Za-z]/.test(title) ? " " : ""}${title.startsWith("Agent") ? "Agent" : title}</button>` : ""}</div>
     ${tabs ?? machineTabs(items)}<div class="ov-body">${body}</div></div>`;
 }
+/* Phosphor Icons
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+const rosterIcons={
+  "clock-counter-clockwise": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/></svg>",
+  "arrow-right": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z\"/></svg>",
+  "caret-down": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/></svg>",
+  "caret-right": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/></svg>",
+  "chat-circle": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/></svg>",
+  "chat-circle-dots": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128ZM84,116a12,12,0,1,0,12,12A12,12,0,0,0,84,116Zm88,0a12,12,0,1,0,12,12A12,12,0,0,0,172,116Zm60,12A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z\"/></svg>",
+  "check": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/></svg>",
+  "cpu": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M152,96H104a8,8,0,0,0-8,8v48a8,8,0,0,0,8,8h48a8,8,0,0,0,8-8V104A8,8,0,0,0,152,96Zm-8,48H112V112h32Zm88,0H216V112h16a8,8,0,0,0,0-16H216V56a16,16,0,0,0-16-16H160V24a8,8,0,0,0-16,0V40H112V24a8,8,0,0,0-16,0V40H56A16,16,0,0,0,40,56V96H24a8,8,0,0,0,0,16H40v32H24a8,8,0,0,0,0,16H40v40a16,16,0,0,0,16,16H96v16a8,8,0,0,0,16,0V216h32v16a8,8,0,0,0,16,0V216h40a16,16,0,0,0,16-16V160h16a8,8,0,0,0,0-16Zm-32,56H56V56H200v95.87s0,.09,0,.13,0,.09,0,.13V200Z\"/></svg>",
+  "desktop": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M208,40H48A24,24,0,0,0,24,64V176a24,24,0,0,0,24,24h72v16H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V200h72a24,24,0,0,0,24-24V64A24,24,0,0,0,208,40ZM48,56H208a8,8,0,0,1,8,8v80H40V64A8,8,0,0,1,48,56ZM208,184H48a8,8,0,0,1-8-8V160H216v16A8,8,0,0,1,208,184Z\"/></svg>",
+  "dots-three": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z\"/></svg>",
+  "folder-simple": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M216,72H130.67L102.93,51.2a16.12,16.12,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V200a16,16,0,0,0,16,16H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72Zm0,128H40V64H93.33L123.2,86.4A8,8,0,0,0,128,88h88Z\"/></svg>",
+  "magnifying-glass": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/></svg>",
+  "pencil-simple": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/></svg>",
+  "plugs-connected": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M237.66,18.34a8,8,0,0,0-11.32,0l-52.4,52.41-5.37-5.38a32.05,32.05,0,0,0-45.26,0L100,88.69l-6.34-6.35A8,8,0,0,0,82.34,93.66L88.69,100,65.37,123.31a32,32,0,0,0,0,45.26l5.38,5.37-52.41,52.4a8,8,0,0,0,11.32,11.32l52.4-52.41,5.37,5.38a32,32,0,0,0,45.26,0L156,167.31l6.34,6.35a8,8,0,0,0,11.32-11.32L167.31,156l23.32-23.31a32,32,0,0,0,0-45.26l-5.38-5.37,52.41-52.4A8,8,0,0,0,237.66,18.34Zm-116.29,161a16,16,0,0,1-22.62,0L76.69,157.25a16,16,0,0,1,0-22.62L100,111.31,144.69,156Zm57.94-57.94L156,144.69,111.31,100l23.32-23.31a16,16,0,0,1,22.62,0l22.06,22A16,16,0,0,1,179.31,121.37ZM88.57,35A8,8,0,0,1,103.43,29l8,20A8,8,0,0,1,96.57,55ZM24.57,93A8,8,0,0,1,35,88.57l20,8A8,8,0,0,1,49,111.43l-20-8A8,8,0,0,1,24.57,93ZM231.43,163a8,8,0,0,1-10.4,4.46l-20-8A8,8,0,1,1,207,144.57l20,8A8,8,0,0,1,231.43,163Zm-64,58.06A8,8,0,0,1,152.57,227l-8-20A8,8,0,0,1,159.43,201Z\"/></svg>",
+  "plus": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z\"/></svg>",
+  "plus-circle": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48-88a8,8,0,0,1-8,8H136v32a8,8,0,0,1-16,0V136H88a8,8,0,0,1,0-16h32V88a8,8,0,0,1,16,0v32h32A8,8,0,0,1,176,128Z\"/></svg>",
+  "sliders-horizontal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M40,88H73a32,32,0,0,0,62,0h81a8,8,0,0,0,0-16H135a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16Zm64-24A16,16,0,1,1,88,80,16,16,0,0,1,104,64ZM216,168H199a32,32,0,0,0-62,0H40a8,8,0,0,0,0,16h97a32,32,0,0,0,62,0h17a8,8,0,0,0,0-16Zm-48,24a16,16,0,1,1,16-16A16,16,0,0,1,168,192Z\"/></svg>",
+  "sort-descending": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M40,128a8,8,0,0,1,8-8h72a8,8,0,0,1,0,16H48A8,8,0,0,1,40,128Zm8-56h56a8,8,0,0,0,0-16H48a8,8,0,0,0,0,16ZM184,184H48a8,8,0,0,0,0,16H184a8,8,0,0,0,0-16ZM229.66,82.34l-40-40a8,8,0,0,0-11.32,0l-40,40a8,8,0,0,0,11.32,11.32L176,67.31V144a8,8,0,0,0,16,0V67.31l26.34,26.35a8,8,0,0,0,11.32-11.32Z\"/></svg>",
+  "star": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z\"/></svg>",
+  "x": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\" fill=\"currentColor\"><path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/></svg>"
+};
+// 总览只保留筛选状态。详情用 hash 参数，原有对话和设置地址不变。
+const roster = {tab:0, text:"", sort:"last", base:"", scroll:0, key:"", pending:null};
+const ri = (name) => rosterIcons[name] || "";
+const staffLink = (id, sub) => "#/agents/"+encodeURIComponent(id)+(sub?"/"+encodeURIComponent(sub):"");
+function rosterMachines(){
+  return S.machines?.length ? S.machines : [{id:S.me,name:"本机",online:true}];
+}
+function rosterPick(k,v){
+  if(k==="machine"){
+    machineTab=v;
+    try { localStorage.setItem("ccim.machineTab",v); } catch {}
+    roster.base="";
+  } else roster[k]=v;
+  roster.scroll=0;
+  if(current.employee) rosterClose();
+  else renderAgentCards();
+}
+function rosterMenu(e,type){
+  const option=(k,v,label,active)=>[active?ri("check"):"",esc(label),`rosterPick('${k}',${q(v)})`];
+  const machines=rosterMachines();
+  let items;
+  if(type==="add" || type==="machine"){
+    const add=type==="add";
+    items=machines.filter(m=>!add || (m.online!==false && canCreate(m.id))).map(m=>{
+      const name=(m.name||"本机")+(m.online===false?" · 离线":"");
+      return add?[ri("desktop"),"在 "+esc(name)+" 上新建",newOnAgents(m.id)]:option("machine",m.id,name,machineTab===m.id);
+    });
+    if(!add) items.unshift(option("machine","all","所有电脑",machineTab==="all"));
+  } else {
+    const sorts=[["last","最近活跃"],["name","按名称排序"]].map(([v,t])=>option("sort",v,t,roster.sort===v));
+    const bases=[...new Set(projAgents().map(a=>a.base||"claude"))];
+    items=type==="sort"?sorts:[option("base","","全部底座",!roster.base),...bases.map(b=>option("base",b,BASE[b]||b,b===roster.base)),...(narrow()?["<hr>",...sorts]:[])];
+  }
+  pop(e,menuHtml(items),true);
+}
+function rosterStatus(a){
+  if(machineOf(a.machine||S.me)?.online===false) return 3;
+  const w=waiting().filter(c=>c.agent===a.id);   // 要你处理的（等批准、出错停下）才算待确认；只是有新回复不变色，点「对话」直接到那条
+  return w.some(c=>c.attention==="ask"||c.attention==="err")?2:a.busy?1:0;
+}
+function rosterTime(a){
+  if(!a.last_active) return "";
+  const mins=Math.floor((Date.now()-Date.parse(a.last_active.replace(" ","T")))/60000);
+  return mins<1?"刚刚":mins<60?mins+" 分钟前":mins<1440?Math.floor(mins/60)+" 小时前":when(a.last_active);
+}
+function rosterWhen(a,s,pre=""){
+  const c=s===1&&(S.chats||[]).filter(c=>c.agent===a.id&&c.busy&&c.since).sort((x,y)=>x.since-y.since)[0];
+  if(!c) return a.last_active?pre+rosterTime(a):"";
+  const m=Math.max(1,Math.floor((Date.now()/1000-c.since)/60));
+  return "已运行 "+(m<60?m+" 分钟":Math.floor(m/60)+" 小时"+(m%60?" "+m%60+" 分":""));
+}
+function rosterState(s){
+  return `<span class="rstate s${s}"><i></i>${["空闲","工作中","待确认","电脑离线"][s]}</span>`;
+}
+function rosterChannels(a){
+  return [...new Set((a.channels||[]).map(c=>c.kind))].map(k=>{
+    const name={feishu:"飞书",weixin:"微信",wecom:"企业微信"}[k];
+    return name?`<img src="/src-${k}.png" alt="${name}" title="${name}"><span class="channelName">${name}</span>`:esc(k);
+  }).join(" ");
+}
+function rosterOpen(id){
+  if(current.employee===id) return rosterClose();
+  const hash="#/agents?employee="+encodeURIComponent(id);
+  if(current.employee){ history.replaceState(history.state,"",hash);route(); }
+  else { history.pushState({roster:true},"",hash);route(); }
+}
+function rosterClose(){
+  if(history.state?.roster){history.back();return;}
+  history.replaceState(null,"","#/agents");route();
+}
+function rosterTalk(id){
+  const w=waiting().filter(c=>c.agent===id), c=w.find(c=>c.attention==="ask")||w.find(c=>c.attention==="err")||w[0];
+  location.hash=staffLink(id,c?.id);
+}
+function rosterMore(a){
+  return a.shared?"":`<button class="rmorebtn" aria-label="更多操作" onclick="agentMenu(event,${q(a.id)})">${ri("dots-three")}</button>`;
+}
 function agentCard(a){
-  // 卡片底部只说一件事（#612）：离线 > 有对话等你 > 在干活 > 空闲（#678）；要处理的那张按钮是黑色
-  const off = (machineOf(a.machine || S.me) || {online: true}).online === false, wait = waitOf(a.id);
-  const st = off ? `<span class="ast off"><i></i>电脑离线</span>`
-    : wait ? `<span class="ast wait">${wait} 个对话等你</span>`
-    : a.busy ? `<span class="ast busy"><i></i>在干活</span>`
-    : `<span class="ast idle"><i></i>空闲</span>`;
-  const ch = (a.channels || []).map(c => `<span class="tag ${c.kind === "weixin" ? "weixin" : "feishu"}">${c.kind === "weixin" ? "微信" : "飞书"}</span>`).join("");
-  return `<a class="ccard acard ${off ? "off" : ""}" data-aid="${esc(a.id)}" href="#/agents/${encodeURIComponent(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">
-    ${a.shared ? "" : `<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();agentMenu(event,${q(a.id)})">${ICON.more}</button>
-    <button class="pin ${a.pinned ? "on" : ""}" aria-label="${a.pinned ? "取消置顶" : "置顶"}" title="${a.pinned ? "取消置顶" : "置顶"}" onclick="event.preventDefault();event.stopPropagation();pinAgent(${q(a.id)},${!a.pinned})">${ICON.star}</button>`}
-    <div class="top">${seal(a, "", false)}<div class="t"><div class="nm">${esc(a.name)}</div><div class="meta">${baseTag(a.base || "claude", a.machine)}${a.app ? `<span class="tag">${esc(a.app.name)}</span>` : ""}${a.shared ? `<span class="tag">共享</span>` : ""}${ch}</div></div></div>
-    <div class="role ${a.role ? "" : "none"}">${esc(a.role || "还没写角色说明")}</div>
-    ${a.dir ? `<span class="path"><span class="kbd">${esc(tilde(a.dir, a.machine))}</span></span>` : `<span class="path none">自己的工作区</span>`}
-    <div class="foot">${st}<span class="grow"></span><span class="when">${when(a.last_active)}</span>${off ? "" : `<span class="go ${wait || a.busy ? "k" : ""}">${wait ? "去处理" : "对话"}</span>`}</div></a>`;
+  const s=rosterStatus(a), id=q(a.id), channels=rosterChannels(a), base=a.base||"claude";
+  const dir=a.dir?tilde(a.dir,a.machine):"自己的工作区";
+  const label=dir.replace(/^~\/Desktop\//,"").split(/[\\/]/).filter(Boolean).slice(-2).join(" / ")||dir;
+  const tone=({ "26-whale":"37,141,234","22-red-panda":"227,126,48","13-spark":"249,181,29","19-raccoon":"84,141,207"})[a.avatar]||"210,164,85";
+  const role=a.role||"还没写角色说明";
+  return `<article class="acard ${a.pinned?"top":""} ${current.employee===a.id?"chosen":""}" data-aid="${esc(a.id)}" style="--tone:${tone}" oncontextmenu="agentMenu(event,${id})">
+    <button class="hit" aria-label="查看 ${esc(a.name)} 详情" onclick="rosterOpen(${id})"></button>
+    <div class="identity">${seal(a,"",false)}<div class="profile">
+      <h2><b title="${esc(a.name)}">${esc(a.name)}</b>${a.pinned?ri("star"):""}</h2>
+      <p class="phone${a.role?"":" none"}" title="${esc(role)}">${a.role?esc(role):ri("folder-simple")+esc(label)}</p>
+      <div class="rmeta"><span class="phone">${rosterState(s)}<em></em></span>${baseTag(base,a.machine)}${channels?"<em></em>"+channels:""}${a.app?"<em></em>"+esc(a.app.name):a.shared?"<em></em>共享":""}</div>
+    </div>${rosterMore(a)}</div>
+    <p class="wide${a.role?"":" none"}" title="${esc(role)}">${esc(role)}</p><div class="rpath" title="${esc(dir)}">${ri("folder-simple")}<span>${esc(label)}</span></div>
+    <footer><span class="wide">${rosterState(s)}</span><time>${s===3?"":rosterWhen(a,s)}</time>
+    ${s===3?"":`<button class="rgo ${s===2?"rwait":""}" onclick="rosterTalk(${id})">${s===2?"去确认"+ri("arrow-right"):ri("chat-circle-dots")+"对话"}</button>`}</footer></article>`;
 }
-function agentStats(){                       // AI 员工页顶上的大数字（#612），和对话列表同一种排法；选了某台电脑就只算那台
-  const rows = S.agents.filter(a => machineTab === "all" || !multi() || (a.machine || S.me) === machineTab);
-  const busy = rows.filter(a => a.busy).length, wait = rows.reduce((n, a) => n + waitOf(a.id), 0);
-  const one = (k, a, z) => `<span class="${k ? "" : "zero"}"><b>${k > 99 ? "99+" : k}</b><small>${a}<br>${z}</small></span>`;
-  return `<div class="lstats">${one(rows.length, "个", "员工")}${one(busy, "个", "在干活")}${one(wait, "个对话", "等你")}</div>`;
+function rosterDrawer(a){
+  const s=rosterStatus(a), id=q(a.id), url=staffLink(a.id);
+  const line=(icon,label,val,href,cls="")=>`<a class="rline ${cls}" href="${href}">${ri(icon)}${label}<span>${val}</span>${ri("caret-right")}</a>`, set=url+"/settings";
+  const rows=roster.pending?.id===a.id?roster.pending.rows:null;
+  const latest=rows?.filter(c=>!c.project && !c.side_of && (!c.schedule||c.listed) && !c.external && !c.task_of).slice(0,3);
+  const w=waiting().filter(c=>c.agent===a.id), run=(S.chats||[]).find(c=>c.agent===a.id&&c.busy)||rows?.find(c=>c.busy);
+  const task=s===2?w.find(c=>c.attention==="ask")||w[0]:s===1?run:w[0];   // 空闲但有没看的回复：写上是哪个对话
+  const text=s===2?(task?.title||"有对话等你处理"):s===1?(task?.title||a.doing||"正在处理任务"):task?.title||"";
+  return `<button class="veil" onclick="rosterClose()" aria-label="关闭详情"></button>
+  <section class="rdrawer" aria-label="Agent 详情">
+    <div class="cap">Agent 详情${rosterMore(a)}<button aria-label="关闭详情" onclick="rosterClose()">${ri("x")}</button></div>
+    <div class="info">${seal(a,"",false)}<div><h2>${esc(a.name)} ${a.pinned?ri("star"):""}</h2><p>${esc(a.role||"还没写角色说明")}</p></div>${rosterMore(a)}</div>
+    <div class="now"><div>${rosterState(s)}<time>${rosterWhen(a,s,"最近活跃 ")}</time></div>
+    ${text?`<a href="${staffLink(a.id,task?.id)}">${esc(text)} ${ri("caret-right")}</a>`:""}</div>
+    <div class="attrs">${line("desktop","所在电脑",esc(machineOf(a.machine||S.me)?.name||"本机"),"#/settings/machines")}
+      ${line("folder-simple","工作目录",esc(a.dir?tilde(a.dir,a.machine):"自己的工作区"),set)}
+      ${line("cpu","AI 底座",baseTag(a.base||"claude",a.machine),set)}
+      ${line("plugs-connected","已接入",rosterChannels(a)||"仅网页",set)}
+      ${s===3?"":line("clock-counter-clockwise","历史对话","",url,"rall")}</div>
+    ${s===3?"":`<div class="recent"><h3><a href="${url}">最近对话<span>全部 ${ri("caret-right")}</span></a></h3>
+      ${latest?.map(c=>`<a class="rhistory" href="${staffLink(a.id,c.id)}">${ri("chat-circle")}<b>${esc(c.title||"新对话")}</b><time>${when(c.last_active)}</time></a>`).join("") || (rows?"暂无近期对话":roster.pending?.failed?"暂时无法读取对话":"正在加载…")}</div>`}
+    <div class="ractions">${s===3?"":`<a href="${url}/settings" onclick="agentTab='${a.shared?'overview':'edit'}'">${ri("pencil-simple")}${a.shared?"查看设置":"编辑"}</a>
+    <button class="rprimary" onclick="startAgent(${id})">${ri("chat-circle-dots")}发起对话</button>`}</div>
+  </section>`;
 }
+const rosterOverlay = matchMedia("(max-width:1260px)");
+rosterOverlay.addEventListener("change",()=>{
+  if(current.employee && $("#roster .rbody")) $("#roster .rbody").inert=rosterOverlay.matches;
+});
+function rosterLoad(a){
+  if(!a||rosterStatus(a)===3){roster.pending=null;return;}
+  const sig=agentSig(a.id);
+  if(roster.pending?.sig===sig && roster.pending.id===a.id && Date.now()-roster.pending.at<60000) return;
+  const req=roster.pending={id:a.id,sig,at:Date.now()};
+  api0("/api/agent?id="+encodeURIComponent(a.id),undefined,a.machine||S.me)
+    .then(data=>req.rows=data.chats||[],()=>req.failed=true)
+    .then(()=>{
+      if(roster.pending!==req||current.employee!==a.id||!$("#roster .rdrawer")) return;
+      renderAgentCards();
+    });
+}
+function rosterFilter(){
+  const needle=roster.text.trim().toLowerCase();
+  const machines=rosterMachines().filter(m=>machineTab==="all"||machineTab===m.id);
+  const rows=projAgents().filter(a=>machines.some(m=>m.id===(a.machine||S.me)) && (!roster.base||(a.base||"claude")===roster.base) &&
+    (!needle||[a.name,a.role,a.dir,a.app?.name].some(v=>v?.toLowerCase().includes(needle))));
+  const sets=[rows, rows.filter(a=>a.pinned), rows.filter(a=>rosterStatus(a)===1),rows.filter(a=>rosterStatus(a)===2)];
+  $("#roster .rtabs").innerHTML=sets.map((list,i)=>`<button aria-pressed="${+roster.tab===i}" onclick="rosterPick('tab',${i})">${["全部","置顶","工作中","待确认"][i]} <small>${list.length}</small></button>`).join("");
+  const filtered=sets[roster.tab].sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(roster.sort==="name"?a.name.localeCompare(b.name,"zh"):(b.last_active||"").localeCompare(a.last_active||"")));
+  const box=$("#roster .rlist");
+  box.innerHTML=machines.map(m=>{
+    const cards=filtered.filter(a=>(a.machine||S.me)===m.id);
+    if(!cards.length) return "";
+    return (machines.length>1?`<h3 class="groupTitle">${esc(m.name)} · ${cards.length}${m.online===false?" · 离线":""}</h3>`:"")+`<div class="rgrid">${cards.map(agentCard).join("")}</div>`;
+  }).join("") || `<div class="blank">${projAgents().length?"没有符合条件的 Agent":"还没有项目 Agent"}${projAgents().length?`<button onclick="roster.text='';roster.tab=0;rosterPick('machine','all')">看全部</button>`:""}</div>`;
+  box.scrollTop=roster.scroll;
+  box.onscroll=()=>{if(box.isConnected) roster.scroll=box.scrollTop;};
+}
+function renderAgentCards(listOnly){
+  if(listOnly && !$("#roster")) return;
+  const machines=rosterMachines();
+  if(machineTab!=="all"&&!machines.some(m=>m.id===machineTab)) machineTab="all";
+  const machine=machines.length===1?machines[0]:machineOf(machineTab);
+  const choices=machines.filter(m=>(!machine||m===machine)&&m.online!==false&&canCreate(m.id));
+  const a=projAgents().find(x=>x.id===current.employee);
+  const key=JSON.stringify([Math.floor(Date.now()/60000),projAgents(),machines,waiting().map(c=>[c.id,c.title]),a&&agentSig(a.id)]);
+  if(listOnly && roster.key===key) return;
+  roster.key=key;
+  rosterLoad(a);
+  const old=$("#roster input"), focused=old&&old===document.activeElement, pos=old?.selectionStart;
+  const top=$("#roster .rdrawer")?.scrollTop||0;
+  const filter=`<button aria-label="筛选" class="rfilter ${roster.base?'picked':''}" onclick="rosterMenu(event,'base')">${ri("sliders-horizontal")}<span>${esc(BASE[roster.base]||roster.base||"筛选")}</span></button>`;
+  $("#main").innerHTML=`<div id="roster" class="${a?"show":""}">
+    <div class="rbody" ${a&&innerWidth<=1260?"inert":""}>
+    <header><svg class="im-logo" viewBox="0 0 48 48"><use href="#ccim-mark"/></svg><h1>项目 Agent</h1>
+    <button class="device" ${machines.length<2?"disabled":""} onclick="rosterMenu(event,'machine')">${ri("desktop")}<b>${esc(machine?.name||(machine?"本机":"所有电脑"))}</b>${machine?.id===S.me&&!S.hub?'<span>本机</span>':""}${machines.length>1?ri("caret-down"):""}</button>
+    <div class="rsearch">${ri("magnifying-glass")}<input type="search" placeholder="搜索名字、职责或文件夹" value="${esc(roster.text)}" oninput="roster.text=this.value;roster.scroll=0;rosterFilter()"><kbd>/</kbd>${filter}</div>
+    ${choices.length?`<button class="rprimary" aria-label="新建项目 Agent" onclick="${choices.length===1?newOnAgents(choices[0].id):"rosterMenu(event,'add')"}">${ri("plus")}${ri("plus-circle")}<span>新建项目 Agent</span></button>`:""}</header>
+    <div class="rtoolbar"><div class="rtabs"></div>${filter}<button onclick="rosterMenu(event,'sort')">${ri("sort-descending")}${roster.sort==="name"?"按名称排序":"最近活跃"}${ri("caret-down")}</button></div>
+    <div class="rlist"></div></div>${a?rosterDrawer(a):""}</div>`;
+  rosterFilter();
+  if(a) $("#roster .rdrawer").scrollTop=top;
+  if(focused){ const input=$("#roster input"); input.focus();input.setSelectionRange(pos,pos); }
+}
+document.addEventListener("keydown",e=>{
+  if(!$("#roster")||$(".pop")||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.target.closest("input,textarea,[contenteditable]")) return;
+  if(e.key==="/"&&!current.employee){e.preventDefault();$("#roster input").focus();}
+  if(e.key==="Escape"&&current.employee) rosterClose();
+});
 // ================= 一人公司（#470） =================
 // 侧栏里独立的入口，像公司 IM：左边公司大群和成员（真人和 AI 员工都是成员），右边聊天。公司只有一个，存在当前那台电脑上（S.opc / S.opcs）。
 // 路由 #/opc[/group | /org | /<成员>]。员工背后是带 staff 的 Agent（S.staff，不在 AI 员工页），每人一个固定的对话窗口。
@@ -13159,17 +13904,6 @@ async function opcSettingsSave(){
   await act(() => api("/api/opc/save", {fields: {name, rules: $("#os-rules").value}}, S.me), "已保存");
   closeDialog(); await loadState(); route();
 }
-function renderAgentCards(listOnly){
-  if (listOnly) return;
-  const rows = S.agents.filter(a => !cardFilter || a.name.toLowerCase().includes(cardFilter))
-    .sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || ((y.last_active || "") > (x.last_active || "") ? 1 : -1));
-  const addable = (S.machines || [{id: S.me, online: true}]).filter(m => m.online && canCreate(m.id) && (machineTab === "all" || !multi() || m.id === machineTab));
-  const body = S.agents.length ? machineSections(rows, agentCard, m => `在「${m.name || "这台电脑"}」上新建 Agent`, newOnAgents)
-    : `<div class="empty" style="margin-top:10vh"><h2>你的 Agent</h2><p>每个 Agent 有自己的角色、底座和工作目录，可以长期用，也可以接到飞书、微信，在手机上找到它。</p>
-      ${addable.length ? `<div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">${addable.map(m => `<button class="btn primary" onclick="${newOnAgents(m.id)}">${ICON.plus}${multi() ? `在「${esc(m.name || "这台电脑")}」上新建 Agent` : "新建 Agent"}</button>`).join("")}</div>` : ""}</div>`;
-  $("#main").innerHTML = overviewHtml("AI 员工", S.agents, body, (S.machines || [{id: S.me}]).some(m => canCreate(m.id)) ? "newOn('agents')" : null,
-    S.agents.length ? `<div class="ov-r2">${agentStats()}${machineTabs(S.agents)}</div>` : undefined, "", "ov-agents");
-}
 function newOnAgents(mid){ return `newOn('agents',${q(mid)})`; }
 function newOn(view, mid){
   const m = mid || (machineTab !== "all" && (machineOf(machineTab) || {}).online ? machineTab : S.me);
@@ -13213,6 +13947,7 @@ function agentMenu(e, id){
     ["edit", "编辑", `agentTab='edit';location.hash=${q("#/agents/" + encodeURIComponent(id) + "/settings")};if(current.sub==='settings')renderAgent(${q(id)})`],
     ["rename", "重命名", `renameAgent(${q(id)})`],
     ["pin", a.pinned ? "取消置顶" : "置顶", `pinAgent(${q(id)},${!a.pinned})`],
+    ["swap", a.mate ? "转为项目 Agent" : "转为 AI 员工", `mateTurn(${q(id)},${!a.mate})`],
     ["trash", "删除", `deleteAgent(${q(id)},${q(a.name)})`, "danger"],
   ]));
 }

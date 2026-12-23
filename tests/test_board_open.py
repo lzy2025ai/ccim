@@ -49,7 +49,7 @@ const assert = require('node:assert/strict');
 const REASON = {}, boardReply = null, BSEL = null;
 const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null;
 const limit = {until:20, text:"额度用完了，07:00 后自动继续"};
-const c = {id:"g", title:"群聊", agent:"a", members:["b","d"], limit, answered:false};
+const c = {id:"g", title:"群聊", ask:"好的，按这版改吧", agent:"a", members:["b","d"], limit, answered:false};
 const row=boardRow(c,"work");
 assert(row.includes('href="#/g"') && row.includes('>群聊<') && row.includes('>a<'));
 assert(!row.includes("额度") && !row.includes("07:00") && !row.includes('class="bring"'));
@@ -60,6 +60,14 @@ assert.equal(mixed,boardRow({...c,crew,limit:null},"work"));
 assert(mixed.includes("运行测试") && mixed.includes(">b<"));
 const resumed=boardRow({...c,busy:true,doing:"继续测试"},"work");
 assert(resumed.includes('class="bring"') && resumed.includes("继续测试"));
+for (const html of [row, mixed, resumed]) {
+  assert(html.includes(">群聊<") && !html.includes(c.ask));
+}
+const solo = {...c, members:[], limit:null, busy:true, title:"整理文档", ask:"继续"};
+assert.equal(boardRow(solo,"work"),boardRow({...solo,ask:"换了一条消息"},"work"));
+assert(boardRow(solo,"work").includes(">整理文档<"));
+assert(boardRow({...solo,title:""},"work").includes(">继续<"));
+assert(boardRow({...solo,issue:{n:1,title:"修正目录"}},"work").includes(">#1 修正目录<"));
 """], check=True)
 
     def test_ask_while_busy(self):

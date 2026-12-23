@@ -171,7 +171,11 @@ def _summarize(rows):
             if not (r.get("sched") or r.get("from_chat")):    # 沟通了几轮（#390）：只数你自己发的，定时任务、别的对话转来的不算
                 s["rounds"] += 1
         elif t == "answer" or (t == "mention" and r.get("state") in ("done", "error")):
-            s["answer_at"], s["answer_state"] = r.get("done_at") or r.get("at") or 0, r.get("state")
+            # 群成员的回复合并在最初 @ 的位置，可能在群主报额度用完以后才答完。
+            finished = r.get("done_at") or r.get("at") or 0
+            if finished < s["answer_at"]:
+                continue
+            s["answer_at"], s["answer_state"] = finished, r.get("state")
             s["last_by"] = r.get("agent") if t == "mention" else None   # 最后回答的是群里哪个成员（#192）
         if t == "card":
             s["pending"] = bool(r.get("buttons"))
@@ -180,13 +184,19 @@ def _summarize(rows):
     return s
 
 
+def waiting_for_quota(meta, summ):
+    """群主等额度时，后答完的群成员仍有自己的结果。群主的额度报错本身不算回答。"""
+    lim = meta.get("limit")
+    return bool(lim) and not (summ.get("last_by") and summ.get("answer_at", 0) > (lim.get("at") or 0))
+
+
 def attention(meta, summ):
     """这个对话要不要你出手：ask（等批准）/ err（出错停下）/ done（回答完了没看）/ None。"""
     if not summ or meta.get("archived"):
         return None
     if summ.get("pending"):
         return "ask"
-    if meta.get("busy") or summ.get("feed_last") or meta.get("limit"):   # 动态里回复的那几轮（#520）：等批准的照常算，回答不算；
+    if meta.get("busy") or summ.get("feed_last") or waiting_for_quota(meta, summ):   # 动态里回复的那几轮（#520）：等批准的照常算，回答不算；
         return None                                                     # 在等额度刷新后自动接着做的（#563）不用你出手
     if summ.get("answer_at", 0) > max(meta.get("seen_at") or 0, meta.get("dismissed_at") or 0):
         return "err" if summ.get("answer_state") == "error" else "done"
@@ -201,7 +211,7 @@ def unread(meta, summ):
 def answered(meta, summ):
     """算不算「等你处理」里的回答过（#390）：定时任务每次到点都会回答，它自己的对话你没说过话的不算；
     发到普通对话、群聊里的，最近一条是定时任务发的也不算，你在里面回了话才算。"""
-    if meta.get("limit"):                         # 在等额度刷新后自动接着做（#563）
+    if waiting_for_quota(meta, summ):
         return False
     if meta.get("staff") or meta.get("company"):   # 一人公司里员工的窗口、大群一直开着（#470）：有没看的回答才算
         return unread(meta, summ)
@@ -462,10 +472,13 @@ def overview(pf, keep=None, acct=None, here=None):
         marks = pf._board_marks(cid, m) if kind and not m.get("archived") else {}
         crew = marks.get("crew") or []
         att = marks.get("attention")
+        if not m.get("archived"):
+            if isinstance(m.get("limit"), dict) and not m.get("busy"):
+                busy.append(head(cid, m) + "，" + limits.text(m["limit"].get("until") or 0))
+            for member in marks.get("limited_crew", []):
+                busy.append(head(cid, m) + f"，群里的{who(member['agent'])}" + member["text"])
         if att == "ask":
             wait.append((now, head(cid, m) + "，等你批准"))
-        elif isinstance(m.get("limit"), dict):    # 额度用完，等刷新后自动接着做（#563）
-            busy.append(head(cid, m) + "，" + limits.text(m["limit"].get("until") or 0))
         elif m.get("busy") or crew:
             line = head(cid, m)
             if m.get("busy"):

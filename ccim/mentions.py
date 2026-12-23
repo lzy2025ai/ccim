@@ -64,8 +64,9 @@ class Mentions:
     def sub(cid, aid):
         return f"m-{cid}-{aid}"
 
-    def _active(self, cid, aid):
-        chats = self.pf.chats_view() if hasattr(self.pf, "chats_view") else self.pf.chats()
+    def _active(self, cid, aid, chats=None):
+        if chats is None:
+            chats = self.pf.chats_view() if hasattr(self.pf, "chats_view") else self.pf.chats()
         sub = ((chats.get(cid) or {}).get("work_members") or {}).get(aid)
         if sub and (chats.get(sub) or {}).get("mention_of") == cid and chats[sub].get("agent") == aid:
             return sub
@@ -639,7 +640,7 @@ class Mentions:
         self.running.add(rid)
         self.where[rid] = (cid, rec.get("agent"), sub)
         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": rid, "state": "queued",
-                                                                     "text": "", "done_at": None}))
+                                                                     "text": "", "done_at": None, "limit": None}))
         t = asyncio.create_task(self._run(cid, rid, sub, None, None, "", task=task))
         self.pf.background.add(t)
         t.add_done_callback(self.pf.background.discard)
@@ -749,16 +750,36 @@ class Mentions:
                for aid in m.get("members") or [] if aid != m.get("agent")}
         return {k: v for k, v in out.items() if v}
 
-    def crew(self, cid):
-        """这个群聊里被 @ 了、正在干活（或排着队）的成员：[{agent, doing}]，按开始的先后。"""
+    def crew(self, cid, group=None):
+        """这个群聊里被 @ 了、正在干活或排队的成员。等额度时带 limit，其他时候带 doing。"""
         for rid in [r for r in self.where if r not in self.running]:
             self.where.pop(rid, None)
         out, seen = [], set()
         for rid, (c, aid, sub) in self.where.items():
             if c == cid and aid not in seen:
                 seen.add(aid)
-                steps = (self.pf.channel.progress_of.get(sub) or {}).get("steps") or [None]
-                out.append({"agent": aid, "doing": steps[-1]})
+                # 用实际子对话（可能是工作副本）判断它在执行还是等额度，保留排队关系供恢复时使用。
+                m = self.pf.chats_view().get(sub) or {}
+                if m.get("limit") and not m.get("busy"):
+                    out.append({"agent": aid, "limit": m["limit"]})
+                else:
+                    steps = (self.pf.channel.progress_of.get(sub) or {}).get("steps") or [None]
+                    out.append({"agent": aid, "doing": steps[-1]})
+        # 重启后 where 已清空，子对话的等待状态仍在。只找这个群的本机成员，私聊单列。
+        if not group or not group.get("members"):
+            return out
+        chats = self.pf.chats_view()
+        for aid in group["members"]:
+            if aid in seen:
+                continue
+            sub = self._active(cid, aid, chats)
+            m = chats.get(sub) or {}
+            if (m.get("mention_of") == cid and m.get("agent") == aid and m.get("limit") and not m.get("busy")
+                    and not (m.get("archived") or m.get("side_at") or m.get("remote_project"))):
+                from . import board
+                if not board.summary(self.pf.channel.logs, sub).get("direct"):
+                    out.append({"agent": aid, "limit": m["limit"]})
+                    seen.add(aid)
         return out
 
     def busy(self, cid, aid):

@@ -4508,7 +4508,7 @@ html.ws-dark #box .send{color:var(--panel)}
 .app.im .main{margin:0;border-radius:0;box-shadow:none;background:transparent}
 .im .list,.im .im-head,.im .composer{background:var(--panel);color:var(--ink)}
 .im .list{padding-inline:0;border-right:1px solid var(--line)}
-.im .rail a.on{background:var(--panel);color:var(--ink)}
+@media(max-width:760px){.im .rail a.on{background:var(--panel);color:var(--ink)}}   /* 电脑上和别的页一样是黑底（#900） */
 .rail .brand::after{display:none}
 .im .rail{background:var(--paper)}
 .rail .brand{font-size:0;background:none;padding:0}
@@ -5232,7 +5232,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 #roster .rbody{container-type:inline-size}
 @container(max-width:910px){#roster article h2 b{font-size:16px}}
 @media(min-width:761px){
- .app:has(#roster) .rail a.on{background:var(--panel);color:var(--ink)}
  #roster .rgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr))}
 }
 @media(max-width:760px){
@@ -5248,6 +5247,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
  .app:has(#roster){background:var(--paper)}
  body:has(:is(#roster,.app.im))>.pop button .ck{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231C2026' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}   /* 圆底变白，勾要换成深色 */
  .app:has(#roster) .rail a:not(.on){color:#bcbdc2}
+ @media(min-width:761px){.app:is(.im,:has(#roster)) .rail a.on{background:var(--panel);color:var(--ink)}}   /* 深色时 --ink 是白的，选中用浅一点的底 */
  .app:has(#roster) .rail .nbadge{color:#222}
  #roster .blogo.mono{filter:none;background:white;border-radius:4px;padding:1px}
  body:has(#roster)>.pop{background:var(--panel)}

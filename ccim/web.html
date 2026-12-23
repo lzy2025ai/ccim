@@ -11632,7 +11632,7 @@ function runFor(c){                    // 这一轮跑了多久：[数字, 单�
   return min < 60 ? [min, "分钟"] : min < 1440 ? [Math.floor(min / 60), "小时"] : [Math.floor(min / 1440), "天"];
 }
 function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 Agent 分组下面，不再画头像和 Agent 名（#548）
-  // 一行两层：左边「你说的话 / Agent 汇报的进度」，右边「时间 / 哪台电脑」（#119）
+  // 正在干活用对话标题，避免后续消息覆盖任务名；没有标题时才回退到用户消息。
   // 群聊：头像和名字用在干活的、或最后回答的那个成员（#192）
   const crew = c.crew || [], byCrew = kind === "work" && !c.busy && crew.length;
   // 额度暂停的任务留在原来的行里；没有人执行时不显示转圈和执行进度。
@@ -11647,6 +11647,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const plain = kind === "wait" && !c.issue && !!c.brief;
   // 上面一行是 Agent 名字、下面灰字是汇报；挂在 Agent 分组下的，名字已在组头上，只留灰字汇报
   const said = c.issue ? `#${c.issue.n} ${c.issue.title || c.title}`      // 在做某个需求（#157）：用 issue 编号和标题
+    : kind === "work" && c.title ? c.title
     : plain ? (a ? a.name : c.title)
     : c.ask && !c.ask.startsWith("/") ? c.ask : c.title;                   // 最后一句是斜杠命令时用标题
   const prog = paused ? "" : plain ? esc(c.brief)

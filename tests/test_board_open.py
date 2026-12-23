@@ -43,23 +43,31 @@ class BoardOpenTests(unittest.TestCase):
             src = f.read()
         self.assertNotIn('sec("等待额度刷新"', src)
         js = "\n".join(re.search(r"^const " + key + r" = .*?;", src, re.M).group(0)
-                       for key in ("working", "bgRun", "activeNow", "quotaPending", "crewIds"))
-        js += src[src.index("function quotaWaits("):src.index("let boardReply = null;")]
+                       for key in ("working", "bgRun", "activeNow", "quotaPending"))
+        js += src[src.index("function workMember("):src.index("let boardReply = null;")]
         subprocess.run(["node", "-e", js + """
 const assert = require('node:assert/strict');
-const ICON = {clock:'🕒'}, REASON = {}, boardReply = null;
+const myIcon = {clock:'🕒'}, ICON = {chev:'>',star:'*'}, imGroupSymbol='group ', REASON = {}, boardReply = null;
 const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null;
 const limit = {until:20, text:"额度用完了，07:00 后自动继续"};
-const c = {id:"g", title:"群聊", agent:"a", limit, answered:false};
+const c = {id:"g", title:"群聊", agent:"a", members:["b","d"], limit, answered:false};
 const row=boardRow(c,"work");
 assert(row.includes('href="#/g"') && row.includes('>a<') && row.includes('等待额度刷新'));
-assert(row.includes('07:00 后自动继续') && !row.includes('class="bring"'));
+assert(row.includes('07:00 后自动继续') && !row.includes('class="minispin"'));
 const mixed=boardRow({...c,crew:[{agent:"b",doing:"运行测试"}],limited_crew:[{...limit,agent:"d"}]},"work");
 assert.equal(mixed.match(/<a /g).length,1);
+assert(mixed.includes(">群聊</strong>") && mixed.includes("group 3 人"));
+assert.equal(mixed.match(/class="work-member/g).length,3);
+assert.equal(mixed.match(/class="minispin"/g).length,1);
+assert.equal(mixed.match(/🕒/g).length,2);
 assert.equal(mixed.match(/等待额度刷新/g).length,2);
-assert(mixed.includes("运行测试") && mixed.includes('>d<') && mixed.includes('class="bring"'));
+assert(mixed.indexOf("运行测试") < mixed.indexOf("等待额度刷新"));
+assert(mixed.includes("运行测试") && mixed.includes('>d<'));
 const resumed=boardRow({...c,busy:true,doing:"继续测试"},"work");
 assert(!resumed.includes("等待额度刷新") && resumed.includes("继续测试"));
+const both=boardRow({...c,busy:true,doing:"写代码",crew:[{agent:"b",doing:"测试"}]},"work");
+assert.equal(both.match(/class="minispin"/g).length,2);
+assert(both.includes("写代码") && both.includes("测试") && !both.includes(">d<"));
 """], check=True)
 
     def test_ask_while_busy(self):

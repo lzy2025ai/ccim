@@ -10,7 +10,8 @@ HTML = os.path.join(os.path.dirname(__file__), "..", "ccim", "web.html")
 
 
 def classify(chats):
-    src = open(HTML, encoding="utf8").read()
+    with open(HTML, encoding="utf8") as f:
+        src = f.read()
     defs = [re.search(p, src, re.S | re.M).group(0) for p in
             (r"^const working = .*?;$", r"^const schedTurn = .*?;$", r"^const showTag = .*?;",
              r"^const bgRun = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$")]
@@ -26,6 +27,31 @@ console.log(JSON.stringify({json.dumps(chats, ensure_ascii=False)}.map(c => ({{
 class BoardOpenTests(unittest.TestCase):
     def check(self, chat, wait, work, tag):
         self.assertEqual(classify([chat])[0], {"wait": wait, "work": work, "tag": tag}, chat)
+
+    def test_quota_section(self):
+        with open(HTML, encoding="utf8") as f:
+            src = f.read()
+        js = re.search(r"^const schedTurn = .*?;", src, re.M).group(0)
+        js += src[src.index("function quotaWaits("):src.index("function boardRow(")]
+        subprocess.run(["node", "-e", js + """
+const assert = require('node:assert/strict');
+const limit = {until:20, text:"额度用完了，07:00 后自动继续"};
+const c = {id:"g", title:"群聊", agent:"a", limit, answered:false};
+const active = {...c, crew:[{agent:"b"}]};
+const done = {...c, last_by:"b", answered:true};
+const sub = {...c, limit:null, limited_crew:[{...limit,agent:"b",until:10}]};
+assert.deepEqual(quotaWaits([c,sub]).map(r=>r.agent), ["b","a"]);
+assert.equal(quotaWaits([active]).length,1);
+assert.equal(quotaWaits([done]).length,1);
+assert.deepEqual(quotaWaits([{...c,busy:true},{...c,archived:true},{...c,sched_turn:true},{...c,limit:null}]),[]);
+const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s;
+const row=quotaRow(quotaWaits([sub])[0]);
+assert(row.includes('href="#/g"') && row.includes('>b<') && row.includes(limit.text));
+"""], check=True)
+        limit = {"until": 20}
+        self.check({"limit": limit, "answered": False}, False, False, False)
+        self.check({"limit": limit, "crew": [{"agent": "b"}]}, False, True, False)
+        self.check({"limit": limit, "answered": True, "last_by": "b"}, True, False, False)
 
     def test_ask_while_busy(self):
         self.check({"busy": True, "attention": "ask", "answered": True}, True, False, True)

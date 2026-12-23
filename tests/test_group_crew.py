@@ -14,6 +14,7 @@ class CrewTests(unittest.TestCase):
         self.logs = Logs(self.dir.name)
         self.pf = object.__new__(Platform)
         self.pf.channel = SimpleNamespace(logs=self.logs, progress_of={})
+        self.pf.chats_view = lambda: {}
         self.pf.mentions = Mentions(self.pf)
 
     def tearDown(self):
@@ -41,7 +42,7 @@ class CrewTests(unittest.TestCase):
     def test_member_answer_is_last_by_and_working_hides_attention(self):
         cid = "w-g"
         self.logs.append(cid, {"type": "user", "text": "@ccim 看下"})
-        self.logs.append(cid, {"type": "answer", "state": "done", "text": "群主说的"})
+        self.logs.append(cid, {"type": "answer", "state": "done", "text": "群主说的", "at": 4})
         self.logs.append(cid, {"type": "mention", "id": "9:ccim", "agent": "ccim", "state": "done", "text": "成员说的", "done_at": 5})
         marks = self.pf._board_marks(cid, {})
         self.assertEqual(marks["last_by"], "ccim")

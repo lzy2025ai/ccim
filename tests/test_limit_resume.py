@@ -191,6 +191,27 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sub[-1][0], "w-a")
 
 
+    async def test_wake_reconnects_group_after_restart(self):
+        from ccim.mentions import Mentions
+        pf = self.pf
+        pf.background = set()
+        pf.bridges = {}
+        pf.mentions = Mentions(pf)
+        self.meta["g"] = {"members": ["dev"]}
+        self.meta["w-b"].update(mention_of="g", agent="dev")
+        self.logs.append("w-b", {"type": "user", "from_chat": "g"})
+        self.logs.append("g", {"type": "mention", "id": "r", "chat": "w-b", "agent": "dev",
+                               "state": "queued", "limit": {"until": 1}})
+        pf.wake_limited(0)
+        self.assertEqual(len(self.sub), 1)
+        self.assertEqual(self.sub[0][1].group, "g")
+        self.assertIsNone(self.logs.read("g")[-1]["limit"])
+        self.sub[0][1].finish("ok", "处理好了")
+        await asyncio.gather(*pf.background)
+        row = self.logs.read("g")[-1]
+        self.assertEqual((row["state"], row["text"]), ("done", "处理好了"))
+        self.assertEqual(len(self.sub), 1)
+
     async def test_wake_clears_group_line(self):
         self.meta["g"] = {}
         self.logs.append("g", {"type": "mention", "id": "m1:dev", "state": "queued", "limit": {"until": 1, "text": "x"}})

@@ -68,6 +68,64 @@ class DirectSubBoardTests(unittest.TestCase):
         self.pf.store.write(chats)
         self.assertNotIn(self.sub, self.head_ids())
 
+    def test_limit_keeps_seen_group_and_later_member_answer(self):
+        logs = self.pf.channel.logs
+        chats = self.pf.chats()
+        aid = chats[self.sub]["agent"]
+        chats[self.group].update(limit={"at": 10, "until": 100}, seen_at=15)
+        self.pf.store.write(chats)
+        logs.append(self.group, {"type": "mention", "id": "r", "state": "queued", "agent": aid, "at": 8})
+        logs.append(self.group, {"type": "answer", "state": "error", "at": 11})
+        row = self.head_ids()[self.group]
+        self.assertEqual(row["limit"]["until"], 100)
+        self.assertFalse(row["answered"])
+        self.assertIsNone(row["attention"])
+        logs.append(self.group, {"type": "mention", "id": "r", "state": "done", "agent": aid, "done_at": 20})
+        row = self.head_ids()[self.group]
+        self.assertEqual(row["last_by"], aid)
+        self.assertTrue(row["answered"])
+        self.assertEqual(row["attention"], "done")
+        self.assertIn("后自动继续", row["limit"]["text"])
+
+    def test_parked_member_and_resume(self):
+        chats = self.pf.chats()
+        aid = chats[self.sub]["agent"]
+        chats[self.sub]["limit"] = {"at": 10, "until": 100}
+        chats[self.group]["work_members"] = {chats[self.sub]["agent"]: self.sub}
+        self.pf.store.write(chats)
+        logs = self.pf.channel.logs
+        logs.append(self.sub, {"type": "user", "from_chat": self.group})
+        logs.append(self.group, {"type": "answer", "at": 5})
+        # 进程刚启动，没有内存里的派发记录，等待条目也应在。
+        self.assertEqual(self.head_ids()[self.group]["limited_crew"][0]["agent"], aid)
+        self.pf.mentions.running.add("r")
+        self.pf.mentions.where["r"] = (self.group, aid, self.sub)
+        rows = self.head_ids()
+        self.assertNotIn(self.sub, rows)
+        row = rows[self.group]
+        self.assertFalse(row["answered"])
+        self.assertEqual(row["crew"], [])
+        self.assertEqual(row["limited_crew"][0]["agent"], aid)
+        self.assertEqual(row["limited_crew"][0]["until"], 100)
+        logs.append(self.group, {"type": "answer", "at": 20})
+        self.assertTrue(self.head_ids()[self.group]["answered"])
+        chats[self.sub].pop("limit")
+        chats[self.sub]["busy"] = True
+        self.pf.store.write(chats)
+        row = self.head_ids()[self.group]
+        self.assertNotIn("limited_crew", row)
+        self.assertEqual(row["crew"][0]["agent"], aid)
+
+    def test_direct_turn_waiting_for_quota(self):
+        self.pf.channel.logs.append(self.sub, {"type": "user", "text": "私下问"})
+        chats = self.pf.chats()
+        chats[self.sub]["limit"] = {"at": 10, "until": 100}
+        chats[self.group]["work_members"] = {chats[self.sub]["agent"]: self.sub}
+        self.pf.store.write(chats)
+        rows = self.head_ids()
+        self.assertEqual(rows[self.sub]["limit"]["until"], 100)
+        self.assertNotIn("limited_crew", rows.get(self.group, {}))
+
     def test_group_turn_not_listed(self):
         self.pf.channel.logs.append(self.sub, {"type": "user", "id": "u1", "text": "@成员助手 看看", "from_chat": self.group})
         self.set_busy(True)

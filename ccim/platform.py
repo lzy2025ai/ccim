@@ -1188,12 +1188,20 @@ class Platform:
         if not kind:                           # 群里 @ 它的那一轮：只在群聊里提示，子对话不重复
             return {"attention": None, "unread": False, "ask": ""}
         rounds = summ.get("rounds") or 0
-        crew = self.mentions.crew(cid)         # 群里被 @ 的成员在干活：和主 Agent 在干活一样，先不算等你处理（#192）
+        members = self.mentions.crew(cid, m)
+        crew = [x for x in members if not x.get("limit")]
+        paused = [x for x in members if x.get("limit")]
+        # 只剩成员在等额度时，别把上次回答重新列成待处理。此后其他人的新回答照常显示。
+        stale = any((x["limit"].get("at") or 0) >= summ.get("answer_at", 0) for x in paused)
         sched = bool(summ.get("sched_last"))   # 定时任务发起的那一轮（#447）：任务面板不算，你在里面回了话才算
         att = board_mod.attention(m, summ)
-        return {"attention": None if crew and att != "ask" else att, "unread": board_mod.unread(m, summ),
-                "ask": board_mod.ask_preview(summ.get("last_user")), "last_by": summ.get("last_by"), "crew": crew,
-                "rounds": rounds, "answered": board_mod.answered(m, summ), "sched_turn": sched}
+        marks = {"attention": None if (crew or stale) and att != "ask" else att, "unread": board_mod.unread(m, summ),
+                 "ask": board_mod.ask_preview(summ.get("last_user")), "last_by": summ.get("last_by"), "crew": crew,
+                 "rounds": rounds, "answered": not stale and board_mod.answered(m, summ), "sched_turn": sched}
+        if paused:
+            marks["limited_crew"] = [{"agent": x["agent"], "until": x["limit"].get("until"),
+                                      "text": limits.text(x["limit"].get("until") or 0)} for x in paused]
+        return marks
 
 
     def dismiss(self, cid):
@@ -1489,7 +1497,13 @@ class Platform:
             return False
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
-        c.submit(Task(limits.RESUME))
+        task = Task(limits.RESUME)
+        c.submit(task)
+        m = chats[cid]
+        if (m.get("mention_of") and not (m.get("side_at") or m.get("remote_project"))
+                and not board_mod.summary(self.channel.logs, cid).get("direct")):
+            # 重启会丢掉内存里等结果的任务。只把原群接到这次唤醒上，已有的监听由 resumed 跳过。
+            self.mentions.resumed(cid, task)
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
                 g = self.mentions.where[rid][0]
@@ -3264,13 +3278,13 @@ class Platform:
     def _hot(self, t, summaries):
         """一直带在整体状态里的：置顶、星标、在干活 / 卡住 / 群里有人在干活、等你处理、没看过的回答。"""
         m = t[2] if t[2] is not None else t[3]
-        if m.get("pin") is not None or m.get("busy"):
+        if m.get("pin") is not None or m.get("busy") or m.get("limit"):
             return True
         if t[2] is None:
             return False
         if (m.get("staff") or m.get("company")) and not m.get("archived"):   # 一人公司的窗口、大群：成员列表和架构图要它的最新一句（#470）
             return True
-        if self._stall(t[1]) or self.mentions.crew(t[1]):
+        if self._stall(t[1]) or self.mentions.crew(t[1], m):
             return True
         summ = summaries[t[1]] = board_mod.summary(self.channel.logs, t[1])
         return bool(board_mod.attention(m, summ) or board_mod.unread(m, summ))
@@ -3343,7 +3357,7 @@ class Platform:
             if not m.get("mention_of") or m.get("archived") or not ok(cid, m.get("agent")):
                 continue
             summ = board_mod.summary(self.channel.logs, cid)
-            if board_mod.board_kind(self.channel.logs, cid, m, summ) == "direct" and (m.get("busy") or self._stall(cid) or board_mod.attention(m, summ)):
+            if board_mod.board_kind(self.channel.logs, cid, m, summ) == "direct" and (m.get("busy") or m.get("limit") or self._stall(cid) or board_mod.attention(m, summ)):
                 out.append((cid, m, summ))
         return out
 

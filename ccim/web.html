@@ -1527,7 +1527,12 @@ html.ws-dark .blogo.mono,html.pk-dark .blogo.mono{filter:invert(1)}
 .pop .desc.bad{color:var(--bad)}
 .chip>.blogo,.seg button>.blogo{margin-right:6px}
 .select>.blogo{margin-right:-2px}
-.select>.blogo+span{flex:1;min-width:0;text-align:left}
+.select>.blogo+span,.select>svg:first-child+span{flex:1;min-width:0;text-align:left}
+.select>svg:first-child{width:17px;height:17px}
+.pop button>svg:first-child:has(+span>div){width:19px;height:19px;color:var(--muted)}
+.seg button>svg:first-child{width:16px;height:16px;margin:-2px 6px 0 0;vertical-align:middle}
+.m-ic{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:11px;background:var(--sunk);color:var(--ink-2)}
+.m-ic svg{width:20px;height:20px}
 .mo-logo .blogo{width:24px;height:24px}
 /* 电脑概况（#751）：六列网格，窄了变一列 */
 .dev-page .dev-body{max-width:1080px}
@@ -3296,6 +3301,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .set-page .sect>h3:has(input,.search,button){position:static;display:flex;align-items:center;gap:12px;font-size:15.5px;color:var(--ink);padding:16px 0 6px}
 .set-page .sect .mem{padding:14px 0!important;border-bottom:0}
 .set-page .sect .mem+.mem{border-top:1px solid var(--line)}
+@media (max-width:760px){.set-page .sect .mem:has(>.m-ic){flex-wrap:wrap;justify-content:flex-end} .set-page .mem>.m-ic+.t{flex:1 1 150px!important}}   /* 电脑列表：右边放不下时换行，别把名字挤没 */
 .set-page .sect .mem .title{font-size:15.5px;font-weight:800}
 .set-page .sect .mem .sub{font-size:12.5px;margin-top:3px}
 .set-page .sect>p{margin:16px 0 12px}
@@ -4969,7 +4975,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
   .im #thread .mm-acts .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
 }
-/* ---- 项目 Agent 总览（#900）：电脑上卡片网格 + 右侧详情，手机上紧凑列表 + 底部详情 ---- */
+/* ---- AI 员工总览（#900）：电脑上卡片网格 + 右侧详情，手机上紧凑列表 + 底部详情 ---- */
 #roster{--bg:#fff;--ink:#1c1b1b;--muted:#656261;--sec:#736f6c;--quiet:#8d8984;--soft:#f1f0ef;--pin:#fbf8f3;--dot:#87642515;--line:#e9e7e4;--border:#dedbd7;--star:#dd9c18;--green:#248357;--greenDot:#2daa74;--gold:#ac6406;--amber:#ee9d13;--tag:#fff1d6;--nav:#fff;--act:#fff;--surface:#f6f6f5}
 @media(prefers-color-scheme:dark){
 #roster{--bg:#212225;--ink:#f3f3f3;--muted:#c2c3c7;--sec:#b0b2ba;--quiet:#a7a8ae;--soft:#303236;--pin:#2b2c30;--dot:#ffefdc10;--line:#3b3c42;--border:#484a50;--star:#f7bb4b;--green:#75d6a5;--greenDot:#54ca8f;--gold:#ffcd73;--amber:#ffbd48;--tag:#483621;--nav:#191a1d;--act:#303136;--surface:#303236}
@@ -5240,6 +5246,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 @media(prefers-color-scheme:dark){
  .app:has(#roster),body:has(#roster)>.pop,body:has(#roster) .dialog{--panel:#25262a;--paper:#1d1e21;--ink:#f3f3f3;--muted:#c2c3c7;--line:#3b3c42;--line-strong:#484a50;--sunk:#303236;--pop-hover:#37383d;--ink-2:#ddd;--qing:#eee;color:var(--ink)}
  .app:has(#roster){background:var(--paper)}
+ body:has(:is(#roster,.app.im))>.pop button .ck{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231C2026' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/11px no-repeat}   /* 圆底变白，勾要换成深色 */
  .app:has(#roster) .rail a:not(.on){color:#bcbdc2}
  .app:has(#roster) .rail .nbadge{color:#222}
  #roster .blogo.mono{filter:none;background:white;border-radius:4px;padding:1px}
@@ -5422,7 +5429,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
     <button class="unfold" title="展开列表" onclick="toggleList(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M13 10l2 2-2 2"/></svg>列表</button>
     <a href="#/chats" data-nav="chats"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 4z"/></svg>对话</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.3a9 9 0 0 1-3-.5l-3.7 1.6.9-3.1A6.1 6.1 0 0 1 2 8.8c0-3.7 3.4-6.5 7.5-6.5 3.9 0 7 2.4 7.5 5.7"/><path d="M22 14c0-3.3-2.8-5.7-6.4-5.7S9.2 10.7 9.2 14s2.9 5.6 6.4 5.6q1.2 0 2.3-.3l3.3 1.6-.9-3.1Q22 16.3 22 14Z"/></svg>对话</span></a>
     <a href="#/schedules" data-nav="schedules" class="has-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>定时<span class="nbadge" id="nav-sched-n" hidden></span></a>
-    <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>项目 Agent</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>Agent</span></a>
+    <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>AI 员工</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>员工</span></a>
     <a href="#/kb" data-nav="kb" class="mi" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h5"/></svg>知识库</a>
     <!-- 应用入口先关掉（#482），应用在对话右侧照常打开；重新开启时去掉这层注释 -->
     <!--<a href="#/apps" data-nav="apps" class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>应用</a>-->
@@ -5587,6 +5594,9 @@ const ICON = {
   up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>',
   down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>',
+  laptop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="5" width="15" height="10.5" rx="1.8"/><path d="M2.5 19h19"/></svg>',
+  server:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="7" rx="1.8"/><rect x="3.5" y="13" width="17" height="7" rx="1.8"/><path d="M7.2 7.5h.01M7.2 16.5h.01M11 7.5h5.5M11 16.5h5.5"/></svg>',
+  devices:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8.5V6.3A1.8 1.8 0 0 0 18.2 4.5H4.8A1.8 1.8 0 0 0 3 6.3V14a1.8 1.8 0 0 0 1.8 1.8H11M8 19.5h3"/><rect x="14.5" y="11.5" width="7" height="8" rx="1.5"/></svg>',
   monitor:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   star:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z"/></svg>',
@@ -5712,7 +5722,7 @@ const USE_NAMES = {
   "chats": "对话列表", "chats.chat": "打开对话", "chats.new": "新对话",
   "schedules.feed": "定时页的动态", "schedules.task": "打开定时任务", "schedules.runs": "定时任务的运行记录", "schedules.edit": "新建或编辑定时任务",
   "board": "任务面板概览", "board.feed": "任务面板的动态", "board.day": "任务面板某一天", "board.desk": "总台",
-  "agents": "项目 Agent 总览", "agents.agent": "打开某个 Agent", "agents.settings": "Agent 设置", "agents.new": "新建项目 Agent",
+  "agents": "AI 员工总览", "agents.agent": "打开某个 Agent", "agents.settings": "Agent 设置", "agents.new": "新建员工",
   "opc": "一人公司", "space": "个人空间", "board.todo": "任务面板的待办", "space.note": "个人空间的笔记",
   "act.todo": "回答转成待办", "act.chat_todo": "对话加到待办", "feed.todo": "动态加到待办", "kb": "知识库", "apps": "应用", "skills": "共享 Skill", "projects": "项目",
   "settings": "设置", "settings.dev": "开发页", "settings.machines": "电脑", "settings.accounts": "账号", "settings.apps": "应用", "settings.chats": "对话设置", "settings.models": "模型",
@@ -6217,7 +6227,9 @@ function openDD(e, id){
 }
 function pickDD(id, v){
   const d = DD[id]; d.value = v; closePop();
-  document.querySelector(`#dd-${id} span`).textContent = (d.opts.find(o => o[0] === v) || [v, v])[1];
+  const o = d.opts.find(o => o[0] === v) || [v, v], btn = document.querySelector(`#dd-${id}`);
+  btn.querySelector("span").textContent = o[1];
+  if (o[5] && btn.firstElementChild.tagName === "svg") btn.firstElementChild.outerHTML = o[5];   // 设备图标跟着换
   d.onpick && d.onpick(v);
 }
 function modelOpts(base, followLabel, cur, machine){
@@ -6524,13 +6536,20 @@ function searchRows(){
   for (const c of MORE.found || []) if (!seen.has(c.id)) { seen.add(c.id); local.push(c); }
   return local.sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
 }
-const projAgents = () => S.agents.filter(a => !a.mate);   // 个人空间里的 AI 员工（#900）不在「项目 Agent」页里；@、拉人、定时照常能选到它
+const projAgents = () => S.agents.filter(a => !a.mate);   // 个人空间里的 AI 员工（#900）不在「AI 员工」页里；@、拉人、定时照常能选到它
 const agentOf = id => S.agents.find(a => a.id === id) || (S.staff || []).find(a => a.id === id) || ((detail && detail.people_view || {}).agents || []).find(a => a.id === id);   // 被拉进别人的群（#419）：群里的 Agent 不在自己的列表里
 const multi = () => (S.machines || []).length > 1;
 const machineOf = id => (S.machines || []).find(m => m.id === id);
 const sharedM = id => !!(machineOf(id) || {}).shared;     // 别人共享给我的电脑（#154）：只能用自己的那块
 const guestOf = id => ((S.machine_info || {})[id] || {}).guest || {};
 const hasDsh = id => !!(((S.machine_info || {})[id] || {}).dsh ?? S.dsh ?? {}).ready;
+// 选电脑的列表里的设备图标（#900）：系统只报 mac / linux / windows，是不是笔记本看名字（MacBook 默认会带在电脑名里）；离线又没缓存时 Linux 也看名字
+function machineIcon(m){
+  const os = osOf(m.id), name = m.name || "";
+  if (/book|laptop|笔记本/i.test(name)) return ICON.laptop;
+  return os === "linux" || !os && /ubuntu|debian|centos|linux|server|服务器/i.test(name) ? ICON.server : ICON.monitor;
+}
+const machineOpt = (m, desc) => [m.id, (m.name || "本机") + (m.me ? "（这台）" : ""), desc || "",,, machineIcon(m)];   // dd / optList 的一项
 const osOf = id => (((S.machine_info || {})[id || S.me] || {}).os) || (!isRemote(id) ? S.os : null);
 const basesOf = id => noCodex(id) ? ["claude"] : ["claude", "codex"].concat(!sharedM(id) && hasDsh(id) ? ["dsh"] : [],
   sharedM(id) ? [] : ACP_BASES.filter(b => ((basesInfo(id) || {})[b] || {}).installed));
@@ -6987,7 +7006,7 @@ function myPanel(k){
     <div>当前账号　${esc(opcMe())}</div>
     <label class="my-field">昵称<input id="my-alias" maxlength="32" value="${esc(ME.nick)}" placeholder="${esc(opcMe())}"></label>`,
     ()=>meSave({nick:$("#my-alias").value}));
-  if(k==="moon-stars") return myDialog("外观设置",`<small>用在个人空间、我的和项目 Agent 页。</small>`+
+  if(k==="moon-stars") return myDialog("外观设置",`<small>用在个人空间、我的和 AI 员工页。</small>`+
     Object.entries(mySchemes).map(([key,label])=>`<button class="my-entry" onclick="myScheme('${key}')">${label}<span>${(myRead("scheme")||"light")===key?"✓":""}</span></button>`).join(""));
   if(k==="bell") return myDialog("消息通知",`
     <label><input id="my-badge" type="checkbox" ${myRead("badge")!==false?"checked":""}>导航上显示数字</label>
@@ -7295,7 +7314,7 @@ function imTop(){
       <button class="fold" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button>
       <button aria-label="新建" title="新建" onclick="imAdd(event)">${imAddIcon}</button></div>`;
 }
-// ---- 通讯录（#900）：AI 员工在前，项目 Agent 在后 ----
+// ---- 通讯录（#900）：个人员工（带 mate 的，在个人空间里建）在前，项目员工（「AI 员工」页里的）在后 ----
 const imWhere=a=>a.dir?tilde(a.dir,a.machine).split("/").filter(Boolean).pop():"";
 const imPost=a=>a.post || (a.role||"").trim().split("\n")[0] || (a.mate?"还没写岗位":"");
 function imBookGroups(term=""){
@@ -7312,9 +7331,9 @@ function imContactList(){
   const row=a=>`<a class="im-contact${current.id===a.id?" active":""}" href="${imBook}/${encodeURIComponent(a.id)}" data-aid="${esc(a.id)}" oncontextmenu="agentMenu(event,${q(a.id)})">${seal(a,"",false)}<span class="im-info"><strong>${esc(a.name)}</strong><small class="im-sub">${imSub(a)}</small></span></a>`;
   const group=(t,xs,extra="")=>`<div class="im-group-h">${t} <em>${xs.length}</em>${extra}</div>`+xs.map(row).join("");
   $("#im-rows").innerHTML=term && !mates.length && !projs.length ? '<p class="empty" role="status">没有找到</p>'
-    : (term&&!mates.length?"":group("AI 员工",mates,`<button onclick="imNewAgent()">${ICON.plus}创建员工</button>`))
+    : (term&&!mates.length?"":group("个人员工",mates,`<button onclick="imNewAgent()">${ICON.plus}创建员工</button>`))
       +(!term&&!mates.length?'<p class="im-none">像同事一样，一个窗口一直聊</p>':"")
-      +(projs.length?group("项目 Agent",projs):"");
+      +(projs.length?group("项目员工",projs):"");
   if(current.id && !document.querySelector(".scrim") && $("#im-card")) imCard();
 }
 const imTalkOf=aid=>imRows().find(t=>t.agent===aid&&!imGroup(t));
@@ -7330,7 +7349,7 @@ function imCard(){
   const days=a.created?Math.max(1,Math.ceil((Date.now()-new Date(a.created.replace(" ","T")))/864e5)):0, own=!a.shared;
   const kv=(k,v)=>v?`<div class="im-kv"><span>${k}</span><b>${v}</b></div>`:"";
   main.innerHTML=`<div class="im-card-page"><div id="im-card">
-    <div class="im-card-top">${seal(a,"",false)}<div><h2>${esc(a.name)}</h2><p>${a.mate?`AI 员工${a.post?" · "+esc(a.post):""}`:"项目 Agent"}${days?`<br>${a.mate?`共事 ${days} 天`:`建了 ${days} 天`}`:""}</p></div></div>
+    <div class="im-card-top">${seal(a,"",false)}<div><h2>${esc(a.name)}</h2><p>${a.mate?`个人员工${a.post?" · "+esc(a.post):""}`:"项目员工"}${days?`<br>${a.mate?`共事 ${days} 天`:`建了 ${days} 天`}`:""}</p></div></div>
     <div class="im-card-acts"><button class="btn primary" onclick="imTalk(${q(a.id)})">发消息</button><button class="btn" onclick="imPull(event,${q(a.id)})">拉进群聊</button>
       ${a.mate?(own?`<button class="btn" onclick="mateForm(${q(a.id)})">编辑资料</button>`:""):`<button class="btn" onclick="location.hash='#/agents/'+encodeURIComponent(${q(a.id)})">打开项目</button>`}
       ${own?`<button class="icon-btn" aria-label="更多" title="更多" onclick="imCardMore(event,${q(a.id)})">${ICON.more}</button>`:""}</div>
@@ -7341,7 +7360,7 @@ function imCardMore(e,id){
   const a=agentOf(id); if(!a) return;
   pop(e,menuHtml([a.mate&&["chat","以前的对话",`location.hash='#/agents/'+encodeURIComponent(${q(id)})`],
     ["pin",a.pinned?"取消置顶":"置顶",`pinAgent(${q(id)},${!a.pinned})`],
-    ["swap",a.mate?"转为项目 Agent":"转为 AI 员工",`mateTurn(${q(id)},${!a.mate})`],
+    ["swap",a.mate?"转为项目员工":"转为个人员工",`mateTurn(${q(id)},${!a.mate})`],
     ["trash","删除",`deleteAgent(${q(id)},${q(a.name)})`,"danger"]]),true);
 }
 function imPull(e,aid){
@@ -7355,13 +7374,13 @@ async function imJoin(cid,aid){
 }
 async function mateTurn(id,on){
   const a=agentOf(id); if(!a) return;
-  const ok=await confirmBox(on?`把「${a.name}」转为 AI 员工？`:`把「${a.name}」转为项目 Agent？`,
-    on?"以后在个人空间里找它，最近的对话接着聊，其他对话都还在。它接的微信、飞书不受影响。":"它会回到「项目 Agent」里，聊过的都还在。","转过去","primary");
+  const ok=await confirmBox(on?`把「${a.name}」转为个人员工？`:`把「${a.name}」转为项目员工？`,
+    on?"以后在个人空间里找它，最近的对话接着聊，其他对话都还在。它接的微信、飞书不受影响。":"它会回到「AI 员工」页，聊过的都还在。","转过去","primary");
   if(!ok) return;
   await act(()=>api("/api/agent/save",{id,fields:{mate:on}},ownerOf(id)));
   await loadState(); await imLoad();
   if(!!agentOf(id)?.mate!==on) return toast("它所在的电脑要先升级 ccim");
-  toast(on?"已转为 AI 员工":"已转为项目 Agent");
+  toast(on?"已转为个人员工":"已转为项目员工");
   location.hash=on?imBook+"/"+encodeURIComponent(id):"#/agents/"+encodeURIComponent(id);
 }
 // ---- 创建、编辑员工 ----
@@ -7398,7 +7417,7 @@ function mateForm(id,then){
     $("#mate-adv b").textContent=[f.model?modelName(f.model):BASE[f.base],multi()&&machineOf(f.machine)?.name].filter(Boolean).join(" · ");
     $("#mate-adv").setAttribute("aria-expanded",String(f.adv));
     const box=$("#mate-more"); box.hidden=!f.adv; if(!f.adv) return;
-    box.innerHTML=`${multi()&&!a?`<label>在哪台电脑</label><div>${dd("mate-machine",list.map(m=>[m.id,m.name+(m.me?"（这台）":""),""]),f.machine,v=>{ f.machine=v; f.model=""; if(!basesOf(v).includes(f.base)||f.base==="codex"&&!hasCodex()) f.base="claude"; adv(); })}</div>`:""}
+    box.innerHTML=`${multi()&&!a?`<label>在哪台电脑</label><div>${dd("mate-machine",list.map(m=>machineOpt(m)),f.machine,v=>{ f.machine=v; f.model=""; if(!basesOf(v).includes(f.base)||f.base==="codex"&&!hasCodex()) f.base="claude"; adv(); })}</div>`:""}
       <label>底座</label><div>${baseChoice("mate-base",basesOf(f.machine),f.base,hasCodex(),b=>{ if(b===f.base) return; f.base=b; f.model=f.effort=""; adv(); },f.machine)}</div>
       ${noModel(f.base)?"":`<label>模型</label><div>${dd("mate-model",modelOpts(f.base,"跟随全局设置",f.model,f.machine),f.model,v=>{f.model=v;adv();})}</div><label>思考深度</label><div>${dd("mate-effort",effortOpts(f.base,"跟随全局设置"),f.effort,v=>{f.effort=v;})}</div>`}`;
   };
@@ -7568,7 +7587,7 @@ function imDirectory(group=false, draft={ids:[],name:"",icon:imContacts().filter
     const [mates,projs]=imBookGroups(term), first=projs[0];
     box.innerHTML=[...mates,...projs].map(a=>{
       const i=ids.indexOf(a.id), enabled=valid(a);
-      return (a===mates[0]?'<h4>AI 员工</h4>':a===first?'<h4>项目 Agent</h4>':"")+`<button data-a="${esc(a.id)}" ${enabled?"":"disabled"} ${group?'aria-pressed="'+(i>=0)+'"':""}>
+      return (a===mates[0]?'<h4>个人员工</h4>':a===first?'<h4>项目员工</h4>':"")+`<button data-a="${esc(a.id)}" ${enabled?"":"disabled"} ${group?'aria-pressed="'+(i>=0)+'"':""}>
         ${seal(a,"sm",false)}<span>${esc(a.name)}<small>${esc([a.mate?a.post:imWhere(a),multi()&&machineOf(a.machine||S.me)?.name].filter(Boolean).join(" · "))}</small></span>
         ${!enabled?'<small>电脑不在线</small>':!group?ICON.chev:`<i>${i===0?"群主":i>0?ICON.check:""}</i>`}</button>`;
     }).join("") || `<p>${term?"没有找到":"还没有员工，可以先创建一位。"}</p>`;
@@ -7757,7 +7776,7 @@ function forgetChat(id){ const l = lastChat(); if (l && (!id || l.id === id)) se
 // 只记从侧栏进来之后在 Agent 页里逛到的：从任务面板、链接临时打开的 Agent 对话不记，也不顶掉原来记的（agentsVisit）
 let agentsViaNav = false, agentsVisit = false;
 // 菜单点击到目标内容准备绘制的下一帧。只用固定名称，忽略过期、切走和后台标签页。
-const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · 项目 Agent", chats: "菜单 · 对话"};
+const menuNames = {board: "菜单 · 任务面板首屏", schedules: "菜单 · 定时", agents: "菜单 · AI 员工", chats: "菜单 · 对话"};
 let menuClick = null, menuVisit = null;
 document.addEventListener("click", e => {
   const a = e.target.closest?.(".rail a[data-nav]");
@@ -8257,7 +8276,7 @@ function srcTag(src){
   return `<span class="tag ${cls}">${esc(src)}</span>`;
 }
 function renderChatEmpty(){
-  $("#main").innerHTML = `<div class="empty"><h2>和 Agent 一起干活</h2><p>${(S.machines || [{id: S.me}]).every(m => noCodex(m.id)) ? "开个新对话就能开始" : "选好 Claude Code 或 Codex 就能开始"}；想找某个 Agent，去 Agent 页。</p>
+  $("#main").innerHTML = `<div class="empty"><h2>和 Agent 一起干活</h2><p>${(S.machines || [{id: S.me}]).every(m => noCodex(m.id)) ? "开个新对话就能开始" : "选好 Claude Code 或 Codex 就能开始"}；想找某个 Agent，去「AI 员工」页。</p>
     <a class="btn primary" href="#/chats/new" style="text-decoration:none">${ICON.plus}新对话</a></div>`;
 }
 
@@ -11117,7 +11136,7 @@ function renderNewChat(){
     <div class="newchat">
       <h2>新对话</h2>
       <div class="where-row">
-        ${multi() ? `<button class="wchip" onclick="pickMachine(event)" title="在哪台电脑上干活">${ICON.monitor}<span>${esc((machineOf(d.machine) || {}).name || "")}</span>${ICON.down}</button>` : ""}
+        ${multi() ? `<button class="wchip" onclick="pickMachine(event)" title="在哪台电脑上干活">${machineIcon(machineOf(d.machine) || {id: d.machine})}<span>${esc((machineOf(d.machine) || {}).name || "")}</span>${ICON.down}</button>` : ""}
         <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "不选工作目录"}</span>${ICON.down}</button>
         ${d.base === "claude" && kbEnabled() ? `${(d.kbs || []).map(k => `<span class="wchip kbm">${ICON.kb}<span>${esc(kbName(k))}</span><button aria-label="取下" onclick="draft.kbs=draft.kbs.filter(x=>x!==${q(k)});renderNewChat()">${ICON.x}</button></span>`).join("")}
         <button class="wchip add" onclick="pickKbs(event,true)">${ICON.plus}<span>挂知识库</span></button>` : ""}
@@ -11186,7 +11205,7 @@ function popKeys(p){   // 弹出列表能用键盘选：上下移动、回车选
   });
 }
 function pickMachine(e){
-  pop(e, `<div class="sec">在哪台电脑上</div>` + S.machines.map(m => `<button ${m.online ? "" : "disabled"} onclick="draft.machine=${q(m.id)};draft.dir='';draft.model='';closePop();renderNewChat()"><span><div>${esc(m.name)}${m.me ? "（这台）" : ""}</div>${m.online ? "" : `<div class="desc">离线</div>`}</span>${draft.machine === m.id ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
+  pop(e, `<div class="sec">在哪台电脑上</div>` + S.machines.map(m => `<button class="bopt" ${m.online ? "" : "disabled"} onclick="draft.machine=${q(m.id)};draft.dir='';draft.model='';closePop();renderNewChat()">${machineIcon(m)}<span><div>${esc(m.name)}${m.me ? "（这台）" : ""}</div>${m.online ? "" : `<div class="desc">离线</div>`}</span>${draft.machine === m.id ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
 }
 async function pickDir(e){
   const anchor = e.currentTarget, ev = {currentTarget: anchor, stopPropagation(){}};
@@ -12731,10 +12750,10 @@ function skcWhere(){   // 标题下面那行：在哪台电脑、什么模型；
 }
 function skcMenu(e){
   const ck = on => on ? `<span class="ck">✓</span>` : "";
-  const row = (fn, label, desc, on) => `<button onclick="closePop();${fn}"><span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span>${ck(on)}</button>`;
+  const row = (fn, label, desc, on, ic) => `<button onclick="closePop();${fn}">${ic || ""}<span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span>${ck(on)}</button>`;
   const ms = (S.machines || []).filter(m => m.online !== false);
   const curM = SKC.model_custom ? SKC.model : "", curE = SKC.effort_custom ? SKC.effort : "";
-  pop(e, (multi() ? `<div class="sec">在哪台电脑</div>` + ms.map(m => row(`skcUse(${q(m.id)})`, m.name + (m.me ? "（这台）" : ""), m.hub ? "总控" : "", m.id === SKC.mid)).join("") : "")
+  pop(e, (multi() ? `<div class="sec">在哪台电脑</div>` + ms.map(m => row(`skcUse(${q(m.id)})`, m.name + (m.me ? "（这台）" : ""), m.hub ? "总控" : "", m.id === SKC.mid, machineIcon(m))).join("") : "")
     + `<div class="sec">模型</div>` + modelOpts("claude", "跟随默认设置", curM, SKC.mid).map(([v, n, d]) => row(`skcSet('model',${q(v)})`, n, d, (curM || "") === v)).join("")
     + `<div class="sec">思考深度</div>` + effortOpts("claude", "跟随默认设置").map(([v, n, d]) => row(`skcSet('effort',${q(v)})`, n, d, (curE || "") === v)).join(""), true);
 }
@@ -13134,7 +13153,7 @@ function installSkill(tab){
   } else {
     const ms = (S.machines || []).filter(m => m.online);
     window._skFrom = window._skFrom && ms.some(m => m.id === window._skFrom) ? window._skFrom : S.me;
-    b.innerHTML = `${ms.length > 1 ? `<div style="margin-bottom:10px">${dd("sk-machine", ms.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), window._skFrom, v => { window._skFrom = v; installSkill("local"); })}</div>` : ""}
+    b.innerHTML = `${ms.length > 1 ? `<div style="margin-bottom:10px">${dd("sk-machine", ms.map(m => machineOpt(m)), window._skFrom, v => { window._skFrom = v; installSkill("local"); })}</div>` : ""}
       <div id="sk-local"><div class="doc-loading">…</div></div>`;
     loadLocalSkills(window._skFrom);
   }
@@ -13540,20 +13559,13 @@ function rosterPick(k,v){
 }
 function rosterMenu(e,type){
   const option=(k,v,label,active)=>[active?ri("check"):"",esc(label),`rosterPick('${k}',${q(v)})`];
-  const machines=rosterMachines();
-  let items;
-  if(type==="add" || type==="machine"){
-    const add=type==="add";
-    items=machines.filter(m=>!add || (m.online!==false && canCreate(m.id))).map(m=>{
-      const name=(m.name||"本机")+(m.online===false?" · 离线":"");
-      return add?[ri("desktop"),"在 "+esc(name)+" 上新建",newOnAgents(m.id)]:option("machine",m.id,name,machineTab===m.id);
-    });
-    if(!add) items.unshift(option("machine","all","所有电脑",machineTab==="all"));
-  } else {
-    const sorts=[["last","最近活跃"],["name","按名称排序"]].map(([v,t])=>option("sort",v,t,roster.sort===v));
-    const bases=[...new Set(projAgents().map(a=>a.base||"claude"))];
-    items=type==="sort"?sorts:[option("base","","全部底座",!roster.base),...bases.map(b=>option("base",b,BASE[b]||b,b===roster.base)),...(narrow()?["<hr>",...sorts]:[])];
+  if(type==="machine"){
+    const opts=[["all","所有电脑","",,,ICON.devices],...rosterMachines().map(m=>machineOpt(m,m.online===false?"离线":""))];
+    return void pop(e,optList(opts,machineTab,v=>`closePop();rosterPick('machine',${q(v)})`),true);
   }
+  const sorts=[["last","最近活跃"],["name","按名称排序"]].map(([v,t])=>option("sort",v,t,roster.sort===v));
+  const bases=[...new Set(projAgents().map(a=>a.base||"claude"))];
+  const items=type==="sort"?sorts:[option("base","","全部底座",!roster.base),...bases.map(b=>option("base",b,BASE[b]||b,b===roster.base)),...(narrow()?["<hr>",...sorts]:[])];
   pop(e,menuHtml(items),true);
 }
 function rosterStatus(a){
@@ -13624,8 +13636,8 @@ function rosterDrawer(a){
   const task=s===2?w.find(c=>c.attention==="ask")||w[0]:s===1?run:w[0];   // 空闲但有没看的回复：写上是哪个对话
   const text=s===2?(task?.title||"有对话等你处理"):s===1?(task?.title||a.doing||"正在处理任务"):task?.title||"";
   return `<button class="veil" onclick="rosterClose()" aria-label="关闭详情"></button>
-  <section class="rdrawer" aria-label="Agent 详情">
-    <div class="cap">Agent 详情${rosterMore(a)}<button aria-label="关闭详情" onclick="rosterClose()">${ri("x")}</button></div>
+  <section class="rdrawer" aria-label="员工详情">
+    <div class="cap">员工详情${rosterMore(a)}<button aria-label="关闭详情" onclick="rosterClose()">${ri("x")}</button></div>
     <div class="info">${seal(a,"",false)}<div><h2>${esc(a.name)} ${a.pinned?ri("star"):""}</h2><p>${esc(a.role||"还没写角色说明")}</p></div>${rosterMore(a)}</div>
     <div class="now"><div>${rosterState(s)}<time>${rosterWhen(a,s,"最近活跃 ")}</time></div>
     ${text?`<a href="${staffLink(a.id,task?.id)}">${esc(text)} ${ri("caret-right")}</a>`:""}</div>
@@ -13669,7 +13681,7 @@ function rosterFilter(){
     const cards=filtered.filter(a=>(a.machine||S.me)===m.id);
     if(!cards.length) return "";
     return (machines.length>1?`<h3 class="groupTitle">${esc(m.name)} · ${cards.length}${m.online===false?" · 离线":""}</h3>`:"")+`<div class="rgrid">${cards.map(agentCard).join("")}</div>`;
-  }).join("") || `<div class="blank">${projAgents().length?"没有符合条件的 Agent":"还没有项目 Agent"}${projAgents().length?`<button onclick="roster.text='';roster.tab=0;rosterPick('machine','all')">看全部</button>`:""}</div>`;
+  }).join("") || `<div class="blank">${projAgents().length?"没有符合条件的员工":"还没有员工"}${projAgents().length?`<button onclick="roster.text='';roster.tab=0;rosterPick('machine','all')">看全部</button>`:""}</div>`;
   box.scrollTop=roster.scroll;
   box.onscroll=()=>{if(box.isConnected) roster.scroll=box.scrollTop;};
 }
@@ -13689,10 +13701,10 @@ function renderAgentCards(listOnly){
   const filter=`<button aria-label="筛选" class="rfilter ${roster.base?'picked':''}" onclick="rosterMenu(event,'base')">${ri("sliders-horizontal")}<span>${esc(BASE[roster.base]||roster.base||"筛选")}</span></button>`;
   $("#main").innerHTML=`<div id="roster" class="${a?"show":""}">
     <div class="rbody" ${a&&innerWidth<=1260?"inert":""}>
-    <header><svg class="im-logo" viewBox="0 0 48 48"><use href="#ccim-mark"/></svg><h1>项目 Agent</h1>
-    <button class="device" ${machines.length<2?"disabled":""} onclick="rosterMenu(event,'machine')">${ri("desktop")}<b>${esc(machine?.name||(machine?"本机":"所有电脑"))}</b>${machine?.id===S.me&&!S.hub?'<span>本机</span>':""}${machines.length>1?ri("caret-down"):""}</button>
+    <header><svg class="im-logo" viewBox="0 0 48 48"><use href="#ccim-mark"/></svg><h1>AI 员工</h1>
+    <button class="device" ${machines.length<2?"disabled":""} onclick="rosterMenu(event,'machine')">${machine?machineIcon(machine):ICON.devices}<b>${esc(machine?.name||(machine?"本机":"所有电脑"))}</b>${machine?.id===S.me&&!S.hub?'<span>本机</span>':""}${machines.length>1?ri("caret-down"):""}</button>
     <div class="rsearch">${ri("magnifying-glass")}<input type="search" placeholder="搜索名字、职责或文件夹" value="${esc(roster.text)}" oninput="roster.text=this.value;roster.scroll=0;rosterFilter()"><kbd>/</kbd>${filter}</div>
-    ${choices.length?`<button class="rprimary" aria-label="新建项目 Agent" onclick="${choices.length===1?newOnAgents(choices[0].id):"rosterMenu(event,'add')"}">${ri("plus")}${ri("plus-circle")}<span>新建项目 Agent</span></button>`:""}</header>
+    ${choices.length?`<button class="rprimary" aria-label="新建员工" onclick="${newOnAgents((choices.find(m=>m.id===S.me)||choices[0]).id)}">${ri("plus")}${ri("plus-circle")}<span>新建员工</span></button>`:""}</header>
     <div class="rtoolbar"><div class="rtabs"></div>${filter}<button onclick="rosterMenu(event,'sort')">${ri("sort-descending")}${roster.sort==="name"?"按名称排序":"最近活跃"}${ri("caret-down")}</button></div>
     <div class="rlist"></div></div>${a?rosterDrawer(a):""}</div>`;
   rosterFilter();
@@ -13956,7 +13968,7 @@ function agentMenu(e, id){
     ["edit", "编辑", `agentTab='edit';location.hash=${q("#/agents/" + encodeURIComponent(id) + "/settings")};if(current.sub==='settings')renderAgent(${q(id)})`],
     ["rename", "重命名", `renameAgent(${q(id)})`],
     ["pin", a.pinned ? "取消置顶" : "置顶", `pinAgent(${q(id)},${!a.pinned})`],
-    ["swap", a.mate ? "转为项目 Agent" : "转为 AI 员工", `mateTurn(${q(id)},${!a.mate})`],
+    ["swap", a.mate ? "转为项目员工" : "转为个人员工", `mateTurn(${q(id)},${!a.mate})`],
     ["trash", "删除", `deleteAgent(${q(id)},${q(a.name)})`, "danger"],
   ]));
 }
@@ -14215,7 +14227,7 @@ function formHtml(a){
   fd._autoDir = !a && sharedM(fd.machine) && !fd._dirSet;   // 共享给我的电脑：默认在共享文件夹里给它建一个同名的
   if (fd._autoDir) fd.dir = autoDir();
   const hasCodex = ((S.machine_info || {})[fd.machine] || {}).codex ?? S.codex;
-  const machineRow = !a && multi() ? `<label>在哪台电脑</label><div>${dd("f-machine", S.machines.filter(m => canCreate(m.id)).map(m => [m.id, m.name + (m.me ? "（这台）" : ""), m.online ? "" : "离线，连上后才能在它上面建"]), fd.machine,
+  const machineRow = !a && multi() ? `<label>在哪台电脑</label><div>${dd("f-machine", S.machines.filter(m => canCreate(m.id)).map(m => machineOpt(m, m.online ? "" : "离线，连上后才能在它上面建")), fd.machine,
     v => { fd.machine = v; ctxMachine = v; fd.dir = ""; fd.model = ""; if ((fd.base === "codex" && !((S.machine_info || {})[v] || {}).codex) || (fd.base !== "codex" && !basesOf(v).includes(fd.base || "claude"))) fd.base = "claude"; redrawForm(); })}</div>` : "";
   fd._sealSet = fd._sealSet ?? !!(a && a.seal);
   return `<div class="form">${machineRow}
@@ -14238,7 +14250,7 @@ function formHtml(a){
     <label for="f-dir">工作目录</label><div><div class="row"><input id="f-dir" class="input" style="flex:1" value="${esc(tilde(fd.dir))}" placeholder="${fd.from_chat && !fd._hadDir ? "不填就用这个对话的文件夹，里面的文件都在" : "不填也行"}" oninput="fd.dir=this.value;fd._dirSet=true;fd._autoDir=false"><button class="btn" onclick="chooseFolder(p => {fd.dir = p; fd._dirSet = true; fd._autoDir = false; $('#f-dir').value = tilde(p);}, fd.machine)">${ICON.folder}选择…</button></div>
       <div class="help">它在这个目录里读写文件、跑命令。${sharedM(fd.machine) ? "" : "不填的话，它有一个自己的工作区，适合写作、调研这类不碰代码的活。"}</div></div>
     <span></span><div class="row" style="margin-top:6px">
-      <button class="btn primary" onclick="saveAgent(${a ? `${q(a.id)}` : "null"})">${a ? "保存" : "新建 Agent"}</button>
+      <button class="btn primary" onclick="saveAgent(${a ? `${q(a.id)}` : "null"})">${a ? "保存" : fd.from_chat ? "新建 Agent" : "新建员工"}</button>
       ${a ? `<button class="btn danger" style="margin-left:auto" onclick="deleteAgent(${q(a.id)},${q(a.name)})">删除这个 Agent</button>` : ""}</div>
   </div>`;
 }
@@ -14317,7 +14329,7 @@ function renderAgentForm(){
   const from = agentDraftFrom && agentDraftFrom.from_chat ? agentDraftFrom : null;
   $("#main").innerHTML = `<div class="agent-page"><div class="agent-top"><div class="grow">${from
       ? `<h2>保存为 Agent</h2><div class="role">保存后，「${esc(from.from_title || "这个对话")}」归到它名下，可以接着聊。</div>`
-      : `<h2>新建 Agent</h2><div class="role">给它起个名字、写清楚它负责什么。建好后可以直接对话，也可以接到飞书、微信。</div>`}</div></div>
+      : `<h2>新建员工</h2><div class="role">给它起个名字、写清楚它负责什么。建好后可以直接对话，也可以接到飞书、微信。</div>`}</div></div>
     <div class="pane">${formHtml(null)}</div></div>`;
   $("#f-name").focus();
 }
@@ -14492,7 +14504,7 @@ function svRecent(e) {
 function svPick() {
   const machines = S.machines || [];
   dialog("选择笔记文件夹", `<div class="dirs"><div class="dir-list">${machines.map(m =>
-    `<button class="dir" ${m.online ? "" : "disabled"} onclick="closeDialog();svPickOn(${q(m.id)})">${ICON.monitor}<span>${esc(m.name)}${m.online ? "" : `<em>离线</em>`}</span>${ICON.chev}</button>`
+    `<button class="dir" ${m.online ? "" : "disabled"} onclick="closeDialog();svPickOn(${q(m.id)})">${machineIcon(m)}<span>${esc(m.name)}${m.online ? "" : `<em>离线</em>`}</span>${ICON.chev}</button>`
   ).join("") || `<div class="dir-none">${ICON.monitor}<span>还没有电脑连上来</span></div>`}</div></div>`);
 }
 function svPickOn(machine) {
@@ -15457,9 +15469,9 @@ function renderMachines(){
     <div class="role">把电脑加进来，各台电脑的 Agent、对话、定时任务都在这里管。活还是在各自的电脑上干，文件不会传到别的电脑。</div>
     ${latestOf() ? `<div class="role" style="margin-top:4px">最新版本 ${esc(latestOf())}</div>` : ""}</div></div>
     <div class="pane">
-      <div class="sect">${ms.map(m => m.shared ? `<div class="mem" style="padding:10px 0">
+      <div class="sect">${ms.map(m => m.shared ? `<div class="mem" style="padding:10px 0"><span class="m-ic">${machineIcon(m)}</span>
         <span class="t" style="flex:1;min-width:0"><span class="title">${esc(m.name)}</span><span class="sub">共享给你的电脑</span></span>
-        <span class="status ${m.online ? "on" : ""}" style="margin-right:12px"><i></i>${m.online ? "在线" : "离线"}</span></div>` : `<div class="mem" style="padding:10px 0">
+        <span class="status ${m.online ? "on" : ""}" style="margin-right:12px"><i></i>${m.online ? "在线" : "离线"}</span></div>` : `<div class="mem" style="padding:10px 0"><span class="m-ic">${machineIcon(m)}</span>
         <a class="t mlink" href="${devHref(m.id)}" style="flex:1;min-width:0"><span class="title">${esc(m.name)}${m.me ? `<span class="muted" style="font-weight:400">（这台）</span>` : ""}</span>
         <span class="sub">${m.hub ? "总控" : "加入的电脑"}${verLine(m)}${sharedTo(m)}</span></a>
         ${upgradeBox(m)}${permChip(m)}${baseChip(m)}
@@ -16595,7 +16607,7 @@ async function renderSettings(){
   const [cm, ce] = D.claude || [], [xm, xe] = D.codex || [];
   const ro = sharedM(gsMachine);            // 共享给我的电脑：主人设的，只能看（#154）
   const show = (v, dflt) => `<div class="select ro">${esc(v || dflt)}</div>`;
-  const pick = multi() ? `<div class="sect"><h3>哪台电脑</h3><div class="seg">${ms.map(m => `<button class="${m.id === gsMachine ? "on" : ""}" aria-pressed="${m.id === gsMachine}" onclick="gsMachine=${q(m.id)};renderSettings()">${esc(m.name)}${m.me && !S.hub ? "（这台）" : ""}</button>`).join("")}</div></div>` : "";
+  const pick = multi() ? `<div class="sect"><h3>哪台电脑</h3><div class="seg">${ms.map(m => `<button class="${m.id === gsMachine ? "on" : ""}" aria-pressed="${m.id === gsMachine}" onclick="gsMachine=${q(m.id)};renderSettings()">${machineIcon(m)}${esc(m.name)}${m.me && !S.hub ? "（这台）" : ""}</button>`).join("")}</div></div>` : "";
   $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>默认模型和思考深度</h2>
     <div class="role">${ro ? "Agent 和对话里没单独设置时用这里的。" : "Agent 和对话里没单独设置时用这里的。这里也不设，就跟随 Claude Code、Codex 自己的设置，和你在终端里用的一致。"}</div></div></div>
     <div class="pane">${pick}${ro ? `<div class="sect"><h3>Claude Code</h3><div class="form">
@@ -16903,7 +16915,7 @@ function quickAgent(opts){
   }, machine);
   const machines = S.machines.filter(m => m.online || m.id === machine);
   dialog(opts.title, `<div class="form">
-      ${multi() && !opts.fixedMachine ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => [m.id, m.name + (m.me ? "（这台）" : ""), ""]), machine, v => {
+      ${multi() && !opts.fixedMachine ? `<label>在哪台电脑</label><div>${dd("q-machine", machines.map(m => machineOpt(m)), machine, v => {
         if (v === machine) return;
         machine = v; model = "";
         if ((base === "codex" && !hasCodex()) || (base !== "codex" && !basesOf(machine).includes(base))) { base = "claude"; effort = ""; }
@@ -16942,7 +16954,7 @@ function newProject(m0){
     const name = $("#np-name") ? $("#np-name").value : "";
     const mine = [...S.agents].sort((x, y) => ((y.machine || S.me) === machine ? 1 : 0) - ((x.machine || S.me) === machine ? 1 : 0));   // 同一台的排前面，别的电脑上的也能拉
     dialog("新建项目", `<div class="form">
-      ${multi() ? `<label>在哪台电脑</label><div class="seg">${S.machines.map(m => `<button class="${machine === m.id ? "on" : ""}" ${m.online ? "" : "disabled"} data-machine="${esc(m.id)}">${esc(m.name)}</button>`).join("")}</div>` : ""}
+      ${multi() ? `<label>在哪台电脑</label><div class="seg">${S.machines.map(m => `<button class="${machine === m.id ? "on" : ""}" ${m.online ? "" : "disabled"} data-machine="${esc(m.id)}">${machineIcon(m)}${esc(m.name)}</button>`).join("")}</div>` : ""}
       <label for="np-name">名字</label><input id="np-name" class="input" placeholder="比如：官网改版" value="${esc(name)}">
       <label>工作目录</label><div><div class="row"><input id="np-dir" class="input" style="flex:1" placeholder="不填也行" value="${esc(tilde(dir, machine))}"><button class="btn" id="np-pick">${ICON.folder}选择…</button></div>
         <div class="help">填了的话，拉进来的 Agent 都在这个目录里干活；不填就各在各的工作区。</div></div>

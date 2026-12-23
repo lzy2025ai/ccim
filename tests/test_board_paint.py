@@ -65,11 +65,11 @@ class BoardPaintTests(unittest.TestCase):
 
     def test_doing_is_plain_text(self):            # 执行步骤是灰字，不套键帽（#903）
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
-        row = html[html.index("function workMember("):html.index("function boardRow(")]
+        row = html[html.index("function boardRow("):html.index("let boardReply = null;")]
         self.assertNotIn("kbd", row)
         self.assertIn('<span class="bdoing">${esc(doing)}</span>', row)
         self.assertIn("个任务在跑${c.bg[0].desc ? `：${esc(c.bg[0].desc)}` : \"\"}</span>", row)
-        self.assertNotIn('class="bside"', row)
+        self.assertIn(".brow.work .bside:has(>.bwho:empty){display:none}", html)
 
     def test_frame_sync_keeps_unchanged_nodes(self):
         self.run_js(r"""

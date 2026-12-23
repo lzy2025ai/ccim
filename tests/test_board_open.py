@@ -14,7 +14,8 @@ def classify(chats):
         src = f.read()
     defs = [re.search(p, src, re.S | re.M).group(0) for p in
             (r"^const working = .*?;$", r"^const schedTurn = .*?;$", r"^const showTag = .*?;",
-             r"^const bgRun = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$")]
+             r"^const bgRun = .*?;", r"^const activeNow = .*?;", r"^const quotaPending = .*?;",
+             r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$")]
     work = re.search(r"const work = tops\.filter\((.*?)\)\.sort", src).group(1)
     js = "\n".join(defs) + f"""
 const work = {work};
@@ -28,30 +29,38 @@ class BoardOpenTests(unittest.TestCase):
     def check(self, chat, wait, work, tag):
         self.assertEqual(classify([chat])[0], {"wait": wait, "work": work, "tag": tag}, chat)
 
-    def test_quota_section(self):
+    def test_waiting_for_quota_counts_as_work(self):
+        limit = {"until": 20}
+        self.check({"limit": limit, "answered": False}, False, True, False)
+        self.check({"limited_crew": [{"agent": "b", **limit}], "answered": False}, False, True, False)
+        self.check({"limit": limit, "crew": [{"agent": "b"}]}, False, True, False)
+        self.check({"limit": limit, "answered": True, "last_by": "b", "attention": "done"}, True, True, True)
+        self.check({"limit": limit, "archived": True}, False, False, False)
+        self.check({"limit": limit, "sched_turn": True}, False, False, False)
+
+    def test_quota_inline_with_active_crew(self):
         with open(HTML, encoding="utf8") as f:
             src = f.read()
-        js = re.search(r"^const schedTurn = .*?;", src, re.M).group(0)
-        js += src[src.index("function quotaWaits("):src.index("function boardRow(")]
+        self.assertNotIn('sec("等待额度刷新"', src)
+        js = "\n".join(re.search(r"^const " + key + r" = .*?;", src, re.M).group(0)
+                       for key in ("working", "bgRun", "activeNow", "quotaPending", "crewIds"))
+        js += src[src.index("function quotaWaits("):src.index("let boardReply = null;")]
         subprocess.run(["node", "-e", js + """
 const assert = require('node:assert/strict');
+const ICON = {clock:'🕒'}, REASON = {}, boardReply = null;
+const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null;
 const limit = {until:20, text:"额度用完了，07:00 后自动继续"};
 const c = {id:"g", title:"群聊", agent:"a", limit, answered:false};
-const active = {...c, crew:[{agent:"b"}]};
-const done = {...c, last_by:"b", answered:true};
-const sub = {...c, limit:null, limited_crew:[{...limit,agent:"b",until:10}]};
-assert.deepEqual(quotaWaits([c,sub]).map(r=>r.agent), ["b","a"]);
-assert.equal(quotaWaits([active]).length,1);
-assert.equal(quotaWaits([done]).length,1);
-assert.deepEqual(quotaWaits([{...c,busy:true},{...c,archived:true},{...c,sched_turn:true},{...c,limit:null}]),[]);
-const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s;
-const row=quotaRow(quotaWaits([sub])[0]);
-assert(row.includes('href="#/g"') && row.includes('>b<') && row.includes(limit.text));
+const row=boardRow(c,"work");
+assert(row.includes('href="#/g"') && row.includes('>a<') && row.includes('等待额度刷新'));
+assert(row.includes('07:00 后自动继续') && !row.includes('class="bring"'));
+const mixed=boardRow({...c,crew:[{agent:"b",doing:"运行测试"}],limited_crew:[{...limit,agent:"d"}]},"work");
+assert.equal(mixed.match(/<a /g).length,1);
+assert.equal(mixed.match(/等待额度刷新/g).length,2);
+assert(mixed.includes("运行测试") && mixed.includes('>d<') && mixed.includes('class="bring"'));
+const resumed=boardRow({...c,busy:true,doing:"继续测试"},"work");
+assert(!resumed.includes("等待额度刷新") && resumed.includes("继续测试"));
 """], check=True)
-        limit = {"until": 20}
-        self.check({"limit": limit, "answered": False}, False, False, False)
-        self.check({"limit": limit, "crew": [{"agent": "b"}]}, False, True, False)
-        self.check({"limit": limit, "answered": True, "last_by": "b"}, True, False, False)
 
     def test_ask_while_busy(self):
         self.check({"busy": True, "attention": "ask", "answered": True}, True, False, True)

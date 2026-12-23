@@ -3167,8 +3167,11 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .bstate.stuck{color:var(--stuck-ink);font-weight:600}
 .brow.work .bround{width:auto}
 .brow.work.quota-wait{grid-template-columns:auto minmax(0,1fr)}
-.brow.quota-wait .bprog{flex-wrap:wrap;gap:3px 8px;white-space:normal}
-.brow.quota-wait .bagent{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.brow.work .quota-line{flex-wrap:wrap;gap:4px 8px;white-space:normal}
+.quota-line .bagent{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.quota-status{display:inline-flex;align-items:center;white-space:nowrap;color:var(--stuck-ink);background:var(--stuck-soft);
+  font-size:12px;font-weight:600;line-height:20px;padding:0 7px;border-radius:6px}
+.quota-status svg{width:14px;height:14px}
 .brow.work .bside:empty{display:none}
 .brow.work .bwho{color:var(--faint)}
 /* 等你处理：每个 Agent 一张白卡片；组里的记录和 Agent 名字对齐，新回答的红点放在左边的空白里 */
@@ -11503,7 +11506,10 @@ const onBoard = c => isTop(c) || !!(c.mention_of && c.direct);
 const schedTurn = c => !!c.sched_turn && c.attention !== "ask";
 // 一轮答完、后台还有任务在跑的（#646）：跑完会接着回复，算在干活，不进「等你处理」；等批准、出错停下的照旧等你
 const bgRun = c => !working(c) && !!(c.bg || []).length && c.attention !== "ask" && c.attention !== "err";
-const busyNow = c => (working(c) && !c.attention || bgRun(c)) && !schedTurn(c);   // 任务面板「正在干活」、角标同一口径
+const activeNow = c => working(c) && !c.attention || bgRun(c);
+// 等额度仍计入正在干活，但不改 working(c)，以免挡住群里其他人的新回答。
+const quotaPending = c => !!(c.limit && !c.busy || c.limited_crew?.length);
+const busyNow = c => !c.archived && !schedTurn(c) && (activeNow(c) || quotaPending(c));   // 任务面板「正在干活」、角标同一口径
 // 正开着的对话（网页在前台）回答完了就算看过，不进「等你处理」（#88）
 // 切到任务面板等别的页面时 detail 还留着，要看路由上是不是正显示着这个对话（#92）
 const viewing = id => !!detail && detail.id === id && document.visibilityState === "visible"
@@ -11632,23 +11638,25 @@ function runFor(c){                    // 这一轮跑了多久：[数字, 单�
   const min = Math.max(1, Math.floor((Date.now() / 1000 - c.since) / 60));
   return min < 60 ? [min, "分钟"] : min < 1440 ? [Math.floor(min / 60), "小时"] : [Math.floor(min / 1440), "天"];
 }
-// 等额度的是某个执行者。同群其他人可以同时在干活或刚答完，点等待记录仍回到原群。
-function quotaWaits(tops){
-  const rows = [];
-  for (const c of tops) {
-    if (schedTurn(c) || c.archived) continue;
-    if (c.limit && !c.busy) rows.push({c, agent:c.agent, limit:c.limit});
-    for (const member of c.limited_crew || []) rows.push({c, agent:member.agent, limit:member});
-  }
-  return rows.sort((a,b) => a.limit.until - b.limit.until);
+// 同一群只占一行。在做的成员保留实时步骤，等额度的成员各写一条恢复时间。
+function quotaWaits(c){
+  const waits = [...(c.limited_crew || [])];
+  if (c.limit && !c.busy) waits.unshift({...c.limit, agent:c.agent});
+  return waits;
 }
-function quotaRow({c,agent,limit}){
-  const a = agent && agentOf(agent), name = a?.name || (agent === c.agent ? c.agent_name : "群成员");
-  return `<a class="brow work quota-wait" data-k="${esc(c.id)}:${esc(agent || "")}" href="${boardHref(c)}">
-    <span class="bico">${iconOf(c,a,"sm")}</span><span class="bmain"><span class="btitle">${esc(c.title)}</span>
-    <span class="bprog">${name ? `<span class="bagent">${esc(name)}</span>` : ""}${esc(limit.text)}</span></span></a>`;
+function quotaLine(c, {agent,text}){
+  const name = agentOf(agent)?.name || (agent === c.agent ? c.agent_name : "群成员");
+  return `<span class="bprog quota-line">${name ? `<span class="bagent">${esc(name)}</span>` : ""}
+    <span class="quota-status">${ICON.clock}等待额度刷新</span><span>${esc((text || "").replace(/^额度用完了，/, ""))}</span></span>`;
 }
 function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 Agent 分组下面，不再画头像和 Agent 名（#548）
+  const paused = kind === "work" && quotaPending(c) ? quotaWaits(c) : [];
+  const quota = paused.map(x => quotaLine(c, x)).join("");
+  if (paused.length && !activeNow(c)) {
+    const a = agentOf(paused[0].agent);
+    return `<a class="brow work quota-wait" data-k="${esc(c.id)}" href="${boardHref(c)}">
+      <span class="bico">${iconOf(c,a,"sm")}</span><span class="bmain"><span class="btitle">${esc(c.title)}</span>${quota}</span></a>`;
+  }
   // 一行两层：左边「你说的话 / Agent 汇报的进度」，右边「时间 / 哪台电脑」（#119）
   // 群聊：头像和名字用在干活的、或最后回答的那个成员（#192）
   const crew = c.crew || [], byCrew = kind === "work" && !c.busy && crew.length;
@@ -11682,7 +11690,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const round = ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
   const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, a, "sm")}${dot}</span>`}
     <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
-    <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${esc(a.name)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}</span></span>
+    <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${esc(a.name)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}</span>${quota}</span>
     ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
   if (!replying) return row;
   return `<div class="bitem">${row}<div class="breply"><textarea class="textarea" id="br-text" rows="2" placeholder="回复${esc(a ? a.name : "")}" aria-label="回复"
@@ -12360,7 +12368,6 @@ async function renderBoard(quick, fromStats = false){
   const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
   const wait = tops.filter(isOpen).sort((a, b) => rank(a) - rank(b)
     || (old ? cmp(openAt(a), openAt(b)) : cmp(b.last_active || "", a.last_active || "")));
-  const paused = quotaWaits(tops);
   const work = tops.filter(busyNow).sort((a, b) => (b.pin != null) - (a.pin != null));
   const st = boardStats || {heat: {}, agents: {}};
   const ags = Object.entries(st.agents || {}).filter(([id, v]) => agentOf(id) && v[agTab]).sort((a, b) => b[1][agTab] - a[1][agTab]).slice(0, 6);
@@ -12378,7 +12385,6 @@ async function renderBoard(quick, fromStats = false){
     <div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
       ${work.length ? sec("正在干活", "var(--warn)", work.length, `<div class="bwork">${work.map(c => boardRow(c, "work")).join("")}</div>`) : ""}
-      ${paused.length ? sec("等待额度刷新", "var(--warn)", paused.length, `<div class="bwork">${paused.map(quotaRow).join("")}</div>`, "quota-waits") : ""}
       ${sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
     </div><div class="bright">
       <div class="bcard"><h2>活跃度<span class="sp"></span><small>点一天查看</small></h2>${boardStats ? heatHtml(st.heat || {}, st.today, st.done || {}) : `<p class="bempty">…</p>`}</div>

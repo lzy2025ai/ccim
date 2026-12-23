@@ -31,7 +31,7 @@ for (const hash of ["#/space/", "#/space/chat/w1", "#/space/note/a?vault=v1", "#
     def test_phone_navigation(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         rail = html.split('<nav class="rail"', 1)[1].split("</nav>", 1)[0]
-        for key, label in [("space", "消息"), ("chats", "对话"), ("agents", "Agent")]:
+        for key, label in [("space", "消息"), ("chats", "对话"), ("agents", "员工")]:
             tab = rail.split(f'data-nav="{key}"', 1)[1].split("</a>", 1)[0]
             self.assertIn(f"</svg>{label}</span>", tab.split('class="rail-phone"', 1)[1])
         self.assertIn('</svg>我的<span', rail.split('id="nav-more"', 1)[1])
@@ -121,7 +121,7 @@ const api = async (path, b) => { sent.push([path, b.id]); }, confirmBox = async 
         self.assertEqual(html.count('"ccim.inputH"'), 2)       # 取键名的地方，和刚打开网页时的初值
 
     def test_roster_status(self):
-        """项目 Agent 卡片：等批准、出错停下的才算待确认，只有新回复时状态不变；点按钮先去等批准的那个。"""
+        """员工卡片：等批准、出错停下的才算待确认，只有新回复时状态不变；点按钮先去等批准的那个。"""
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         code = html[html.index("function rosterStatus("):html.index("function rosterTime(")] + html[html.index("function rosterTalk("):html.index("function rosterMore(")]
         subprocess.run(["node", "-e", code + """
@@ -138,8 +138,37 @@ rosterTalk("a"); assert.equal(location.hash, "a/3");
 off = true; assert.equal(st({}), 3);
 """], check=True)
 
+    def test_machine_icon(self):
+        """选电脑的列表：MacBook 是笔记本，Linux 是服务器，其余台式机；离线、不知道系统时 Linux 看名字。"""
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
+        code = html[html.index("function machineIcon("):html.index("const osOf =")]
+        subprocess.run(["node", "-e", code + """
+const assert = require("node:assert/strict"), os = {a: "mac", b: "mac", c: "linux", d: "linux", w: "windows"};
+const osOf = id => os[id] || null, ICON = {laptop: "laptop", server: "server", monitor: "monitor"};
+const icon = (id, name) => machineIcon({id, name});
+assert.equal(icon("a", "小林的MacBook Pro"), "laptop");
+assert.equal(icon("b", "Mac mini"), "monitor");
+assert.equal(icon("w", "办公室"), "monitor");
+assert.equal(icon("c", "VM-0-5"), "server");
+assert.equal(icon("x", "VM-0-5-ubuntu"), "server");
+assert.equal(icon("x", undefined), "monitor");
+const opt = machineOpt({id: "a", name: "MacBook", me: true}, "离线");
+assert.deepEqual([opt[0], opt[1], opt[2], opt[5]], ["a", "MacBook（这台）", "离线", "laptop"]);
+"""], check=True)
+
+    def test_new_staff_goes_straight(self):
+        """点「新建员工」直接进新建页：看全部电脑时默认这台，这台不能建就用第一台能建的。"""
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
+        button = html.split('aria-label="新建员工" onclick="${', 1)[1].split('}">', 1)[0]
+        self.assertNotIn("rosterMenu", button)
+        subprocess.run(["node", "-e", "const pick = (S, choices) => " + button + """;
+const assert = require("node:assert/strict"), newOnAgents = id => id;
+assert.equal(pick({me: "b"}, [{id: "a"}, {id: "b"}]), "b");
+assert.equal(pick({me: "x"}, [{id: "a"}, {id: "b"}]), "a");
+"""], check=True)
+
     def test_book_groups(self):
-        """通讯录：AI 员工在前、项目 Agent 在后；员工不在项目 Agent 页里；搜索认名字、岗位、文件夹。"""
+        """通讯录：个人员工在前、项目员工在后；个人员工不在「AI 员工」页里；搜索认名字、岗位、文件夹。"""
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text()
         code = html[html.index("const imWhere="):html.index("const imSub=")] + html[html.index("const projAgents ="):html.index("const agentOf =")]
         subprocess.run(["node", "-e", code + """

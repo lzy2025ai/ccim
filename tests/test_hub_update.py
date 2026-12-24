@@ -36,6 +36,16 @@ class NeedsRestartTests(unittest.TestCase):
     def test_syntax(self):
         self.assertEqual(subprocess.run(["bash", "-n", SCRIPT]).returncode, 0)
 
+    def test_upload_wait_outlasts_the_sender(self):
+        """服务器读上传的限时要比发起方每次 ssh 的限时长：短了的话，线路慢时每次都在传到一半被掐断。"""
+        import re
+        root = os.path.dirname(os.path.dirname(SCRIPT))
+        with open(SCRIPT, encoding="utf-8") as f:
+            server = int(re.search(r"^timeout (\d+) head ", f.read(), re.M).group(1))
+        with open(os.path.join(root, ".github", "workflows", "deploy.yml"), encoding="utf-8") as f:
+            sender = int(re.search(r"timeout (\d+) ssh ", f.read()).group(1))
+        self.assertGreater(server, sender)
+
     def test_same_code_keeps_running(self):
         self.assertFalse(self.restart())
 

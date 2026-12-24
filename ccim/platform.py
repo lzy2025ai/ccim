@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, origin, people, perf, rowpush, share, tokens, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rowpush, share, tokens, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -2541,18 +2541,24 @@ class Platform:
         chats = self.chats()
         if cid in chats:
             chats[cid].pop("fork_note", None)
+            chats[cid].pop("fork_text", None)
             self.store.write(chats)
         if not m.get("split_from") or m.get("parent"):
-            return FORK_NOTE.format(title=title)
+            return FORK_NOTE.format(title=title) + (self._old_talk(cid) if m.get("fork_text") else "")
         note = SOLO_NOTE.format(title=title)
         if self._effective(m)["base"] not in ("claude", "codex"):   # 别的底座会话不能分：把之前的问答写给它
-            from .mentions import CONTEXT_LIMIT
-            rows = [r for r in self.channel.logs.read(cid) if r.get("type") in ("user", "answer") and (r.get("text") or "").strip()]
-            if rows and rows[-1]["type"] == "user":   # 刚发的这一句，后面本来就有
-                rows.pop()
-            old = "\n\n".join(("用户：" if r["type"] == "user" else "你：") + r["text"].strip() for r in rows)
-            note += f"（之前的对话：）\n{old[-CONTEXT_LIMIT:]}\n\n——\n\n" if old else ""
+            note += self._old_talk(cid)
         return note
+
+    def _old_talk(self, cid):
+        """会话接不上时，把这个对话里它自己之前的问答写成文字。只交给别人的问题不算（群聊背景里另外有）。"""
+        from .mentions import CONTEXT_LIMIT
+        rows = [r for r in self.channel.logs.read(cid) if r.get("type") in ("user", "answer") and (r.get("text") or "").strip()
+                and (r.get("call") or not (r.get("to") or r.get("multi")))]
+        if rows and rows[-1]["type"] == "user":   # 刚发的这一句，后面本来就有
+            rows.pop()
+        old = "\n\n".join(("用户：" if r["type"] == "user" else "你：") + r["text"].strip() for r in rows)
+        return f"（之前的对话：）\n{old[-CONTEXT_LIMIT:]}\n\n——\n\n" if old else ""
 
     def _side_news(self, cid):
         """主对话发消息时带上的（#476）：它的侧边对话（和在里面被 @ 的）上次之后改了哪些文件、跑了哪些命令，正在做的也带上。
@@ -3261,7 +3267,8 @@ class Platform:
             if c.get("parent") != cid or c.get("hidden"):
                 continue
             out.append({"id": k, "title": c.get("title") or self._fork_title(k, c) or "新对话",
-                        "uuid": c.get("fork_at"), "row": c.get("fork_row"), "created": c.get("created")})
+                        "uuid": None if c.get("fork_mention") else c.get("fork_at"),   # 从临时 Agent 的回答分的：fork_at 是主会话的位置，不是那条回答
+                        "row": c.get("fork_row"), "created": c.get("created")})
         out.sort(key=lambda f: f.get("created") or "")
         return out
 
@@ -4021,10 +4028,13 @@ class Platform:
         hit = [i for i, r in enumerate(rows) if r.get("type") == kind and abs((r.get("at") or 0) - at) < 1e-3]
         return min(hit, key=lambda i: abs(i - index) if isinstance(index, int) else 0) if hit else index
 
-    def fork_chat(self, cid, index, src="log", at=None, title=None, todo=False):
+    def fork_chat(self, cid, index, src="log", at=None, title=None, todo=False, mention=None):
         """从这个对话的第 index 条回答分出一个新对话：之前的内容带过去，之后两边各聊各的。
+        mention：从临时 Agent 的这份回答分（记录的 id）。
         todo：待办里回复、原对话已经往后聊了（#667），分出来的叫待办的标题、列表里标「待办」。
         src=earlier：从接着聊之前（终端、桌面端里）的回答分；终端、桌面端的对话（x:）直接按记录里的编号分。"""
+        if mention:
+            return self._fork_mention(cid, mention)
         if cid.startswith("x:") or src == "earlier":
             return self._fork_history(cid, index)
         m = self.meta(cid)
@@ -4049,26 +4059,62 @@ class Platform:
             raise Problem("这条回答之后的内容分不开，只能从最后一条回答分叉。")
         if not sid:
             raise Problem("这个对话还没开始，没法分叉。")
+        extra = {}
+        if todo:
+            tt = " ".join(str(title or "").split())[:60]
+            extra = {"todo_of": True, **({"title": tt, "title_set": True} if tt else {})}
+        return {"id": self._fork_new(cid, m, rows, range(index + 1), rows[index], sid, at, extra)[0]}
+
+    def _fork_new(self, cid, m, rows, keep, row, sid, at, extra):
+        """建分叉出来的对话：keep 是带过去的记录（rows 的下标），row 是从哪条回答分的。
+        返回 (新对话, {原来的临时 Agent 子会话: 新的})。"""
         t = m.get("temp")
+        # 还没答完的 @ 不带：结果只会回到原对话，带过来就一直停在「正在处理」
+        kept = [i for i in keep if rows[i].get("type") in FORK_COPY
+                and not (rows[i]["type"] == "mention" and rows[i].get("state") == "queued")]
         # 标题留空：分出来以后的第一句话当标题
         new = self.new_chat(agent=m.get("agent"), temp=dict(t) if t else None, fork_from=sid, fork_at=at, parent=cid)
+        subs = {}
         chats = self.chats()
         if new in chats:
-            chats[new].update(fork_note=True, fork_upto=sum(1 for r in rows[:index + 1] if r.get("type") in FORK_COPY))
+            chats[new].update(extra, fork_note=True, fork_upto=len(kept))
             if m.get("cwd"):                  # 在别的目录干活的：会话记录按目录存，换了目录接不上
                 chats[new]["cwd"] = m["cwd"]
-            chats[new]["fork_row"] = rows[index].get("at")   # 原对话里从哪条回答分的：Codex 没有 fork_at，靠它在原回答下标出来
-            if todo:
-                tt = " ".join(str(title or "").split())[:60]
-                chats[new].update(todo_of=True, **({"title": tt, "title_set": True} if tt else {}))
+            chats[new]["fork_row"] = row.get("at")   # 原对话里从哪条回答分的：Codex 没有 fork_at，靠它在原回答下标出来
             if t and not t.get("dir"):        # 没选目录的临时对话：接着用原来那个临时目录（会话记录按目录存）
                 chats[new]["temp"]["scratch"] = t.get("scratch") or cid
+            subs = multichat.fork_subs(self, chats, new, rows, kept)
             self.store.write(chats)
             self._fork_group(cid, new)
-        for r in rows[:index + 1]:
-            if r.get("type") in FORK_COPY:
-                self.channel.logs.append(new, r)      # 带着 fork：在新对话里也能从之前的回答再分
-        return {"id": new}
+        for i in kept:                        # 带着 fork：在新对话里也能从之前的回答再分
+            self.channel.logs.append(new, multichat.moved(rows[i], subs))
+        return new, subs
+
+    def _fork_mention(self, cid, rid):
+        """从临时 Agent 的回答分叉（#855）：分出来还是这个对话（群还是群），内容截到这一问为止；
+        主会话接到这一问之前它自己的最后一条回答，临时 Agent 各接自己到这一问的会话。"""
+        m = self.meta(cid)
+        rows = self.channel.logs.read(cid)
+        row = next((r for r in rows if r.get("type") == "mention" and r.get("id") == rid), None)
+        if not row or not row.get("multi") or row.get("state") != "done" or m.get("mention_of") or m.get("side_of"):
+            raise Problem("找不到这条回答。")
+        keep = multichat.round_rows(rows, row)
+        if not keep:
+            raise Problem("找不到这条回答对应的问题。")
+        base = self._effective(m)["base"]
+        main = [i for i, r in enumerate(rows) if r.get("type") == "answer" and not r.get("run_chat")]
+        mine = [i for i in main if i in set(keep)]
+        sid = at = None
+        extra = {"fork_mention": True}
+        f = next((rows[i]["fork"] for i in reversed(mine) if (rows[i].get("fork") or {}).get("at")), None)
+        if f and base == "claude":
+            sid, at = f.get("sid") or m.get(registry.sid_key(base)), f["at"]
+        elif mine and base == "codex" and mine[-1] == main[-1] and not m.get("busy"):
+            sid = m.get(registry.sid_key(base))
+        if mine and not sid:                  # 会话截不到这里：把之前的问答写给它
+            extra["fork_text"] = True
+        new, subs = self._fork_new(cid, m, rows, keep, row, sid, at, extra)
+        return {"id": new, "sub": subs.get(row.get("chat"))}
 
     def _fork_group(self, cid, new):
         """群聊分叉出来还是群聊（#855）：成员、群聊说明和各成员在这个群里的模型设置带过去。
@@ -4912,7 +4958,7 @@ def _handler(pf):
                                                   b("key"), b("path") or "", b("name")),
                 "/api/chat/chapter": lambda: pf.call(pf.set_chapter, b("id"), b("key"), b("name")),
                 "/api/chat/solo": lambda: pf.call(pf.solo_chat, b("id")),
-                "/api/chat/fork": lambda: pf.call(pf.fork_chat, b("id"), b("index"), b("src") or "log", b("at"), b("title"), bool(b("todo"))),
+                "/api/chat/fork": lambda: pf.call(pf.fork_chat, b("id"), b("index"), b("src") or "log", b("at"), b("title"), bool(b("todo")), b("mention")),
                 "/api/chat/turn_revert": lambda: pf.turn_call(turnsnap.revert, b("id"), b("turn"), b("files") or None,
                                                               bool(b("force")), bool(b("dry_run"))),
                 "/api/chat/rewind_preview": lambda: pf.run(pf.rewind_preview(b("id"), b("index"), b("at")), timeout=90),

@@ -1357,7 +1357,7 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
   .temp-dialog footer .btn{padding-inline:9px}
 }
 .mm-hint,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
-.mm-who,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
+.mm-who,.mm-acts,.mm-foot{display:flex;align-items:center;gap:9px}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-pill{display:inline-flex;align-items:center;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px}   /* × 收在胶囊里，和其他收件人标签一样 */
 .mm-who{font-size:13px;min-height:34px;min-width:0;padding:0 4px 0 12px}
@@ -1376,9 +1376,8 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-acts{margin-top:auto;padding-top:14px;gap:15px;flex-wrap:wrap}
 .mm-acts .msg-acts{margin:0;flex-wrap:wrap}
 .mm-acts button,.mm-foot button{min-height:36px;font-size:13px}
-.mm-foot{justify-content:space-between;flex-wrap:wrap;margin-top:6px}
-.mm-foot button{color:var(--ink-2);padding:0 5px;gap:4px}
-.mm-foot button:hover{color:var(--ink)}
+.mm-foot{margin-top:12px}
+.mg-one + .mm-foot{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}   /* 上下排时和最后一位的按钮分开 */
 .mg-view{display:flex;justify-content:flex-end;margin-bottom:6px}
 .mg-one + .mg-one{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .compare .col.chosen{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
@@ -4973,7 +4972,8 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im #thread .seg button{color:var(--muted)}
   .im #thread .seg button.on{background:var(--line-strong);color:var(--ink)}
   .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
-  .im #thread .mm-acts .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
+  .im #thread :is(.mm-acts,.mm-foot) .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
+  .im #thread .mm-acts .link{color:var(--ink)}
 }
 /* ---- AI 员工总览（#900）：电脑上卡片网格 + 右侧详情，手机上紧凑列表 + 底部详情 ---- */
 #roster{--bg:#fff;--ink:#1c1b1b;--muted:#656261;--sec:#736f6c;--quiet:#8d8984;--soft:#f1f0ef;--pin:#fbf8f3;--dot:#87642515;--line:#e9e7e4;--border:#dedbd7;--star:#dd9c18;--green:#248357;--greenDot:#2daa74;--gold:#ac6406;--amber:#ee9d13;--tag:#fff1d6;--nav:#fff;--act:#fff;--surface:#f6f6f5}
@@ -10584,14 +10584,18 @@ function includeMain(answers, mid, follow){
   const r=detail.log[i], a=mainRecipient();
   const avatar=detail.agent ? avHov(a,seal(a,"sm",false)) : baseLogo(detail.base);
   const header=`<div class="from-row">${avatar}<b>${esc(a.name)}</b>${detail.agent ? baseTag(detail.base,ctxMachine,false) : ""}${stateLabel(r)}</div>`;
-  const button=follow ? `<div class="mm-acts"><button class="btn sm" onclick="insertAt([mainRecipient()])">单独追问</button></div>` : "";
+  const button=follow ? `<div class="mm-acts"><button class="btn sm" onclick="insertAt([mainRecipient()])">继续追问</button></div>` : "";
   answers.unshift(`<i class="anc" id="rec-${i}"></i>${chapPill(r,i)}${answerHtml(r,i,"log",header)}${button}`);
 }
-async function mmSolo(sub){   // 临时 Agent 单独聊（#855）：点过的打开上次那个
-  const {id} = await act(() => api("/api/chat/solo", {id: sub}, mmMachine()));
+async function mmFork(rid){   // 从临时 Agent 的回答分叉（#855）：分出来还是这个对话，输入框先选好它
+  useMark("act.fork");
+  const from = detail;
+  const {id, sub} = await act(() => api("/api/chat/fork", {id: from.id, mention: rid}, mmMachine()), "已分叉，在新对话里接着聊");
+  const t = from.log.find(r => r.id === rid)?.target;
+  if (sub && t) mmChoices.set(id, [{...t, sub}]);
   await loadState();
   quietOpen = id;
-  location.hash = "#/chats/" + encodeURIComponent(id);
+  location.hash = chatHash(from, id);
 }
 function mmGroup(mid){
   const rows = mmRows(mid);
@@ -10599,19 +10603,20 @@ function mmGroup(mid){
   const answers = rows.map(({t,r,i,original}) => {
     const live = original ? null : liveOfMention(r), link = `${q(mid)},${q(t.sub)}`;
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
-      : `<button class="btn sm" onclick="mmFollow(${link})">单独追问</button>`;
+      : `<button class="btn sm" onclick="mmFollow(${link})">继续追问</button>`;
     const say = !original && r.text && r.state !== "queued";
     const chap = say && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
-    const solo = say && mmAllowed() && !t.agent && r.chat && r.state === "done" ? `<button class="link" onclick="mmSolo(${q(r.chat)})" title="和它另开一个对话接着聊，不影响这里">单独聊</button>` : "";
+    const fork = say && mmAllowed() && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
     return `<section class="mm-col">
       ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}
-      <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${solo}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
+      <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${fork}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
+      ${original ? "" : forkMarks(r)}
     </section>`;
   });
   includeMain(answers, mid, mmAllowed());
   const count = rows.length + Number(detail.log.some(r=>r.id===mid && r.call));
-  const foot = mmAllowed() && count>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${count}</button></div>` : "";
+  const foot = mmAllowed() && count>1 ? `<div class="mm-foot"><button class="btn sm" onclick="mmFollow(${q(mid)})">一起追问</button></div>` : "";
   return answerGroup(mid, answers, foot, true);
 }
 // 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
@@ -10625,28 +10630,33 @@ function mentionGroup(mid){
   if (detail.log.some(r=>r.id===mid && r.call)) ids.unshift(detail.agent || "__main__");
   const follow = ids.length>1 && !EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
   const answers = rs.map(([r,i]) => mentionOne(r,i) + (follow ?
-    `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">单独追问</button></div>` : ""));
+    `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">继续追问</button></div>` : ""));
   includeMain(answers, mid, follow);
-  const foot = follow ? `<div class="mm-foot"><button onclick="insertAt([${ids.map(id=>id==="__main__" ? "mainRecipient()" : `agentOf(${q(id)})`).join(",")}].filter(Boolean))">再问这 ${ids.length} 位</button></div>` : "";
+  const foot = follow ? `<div class="mm-foot"><button class="btn sm" onclick="insertAt([${ids.map(id=>id==="__main__" ? "mainRecipient()" : `agentOf(${q(id)})`).join(",")}].filter(Boolean))">一起追问</button></div>` : "";
   return answerGroup(mid, answers, foot);
 }
 function answerGroup(mid, answers, foot="", multi=false){
   const attrs = multi ? ` id="mm-${esc(mid)}" data-mid="${esc(mid)}"` : "";
   const cls = multi ? " mm-group" : "";
   if (answers.length===1) return `<div class="msg${cls}"${attrs}>${answers[0]}${foot}</div>`;   // 只有一位：和普通回答一样宽，并排对比时才放宽
-  // 几个人的回答（#331）：默认上下排，宽屏上可以切成并排对比，记住每组的选择；挂件、手机上一直上下排
-  const side = !EMBED && !narrow() && sideBySide().includes(mid);
-  const sw = EMBED || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,${q(mid)},false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,${q(mid)},true)">并排</button></span></div>`;
+  // 几个人的回答（#331）：宽屏上可以切成并排对比，记住上次选的，所有对话一样；挂件、手机上一直上下排
+  const side = !EMBED && !narrow() && sideBySide();
+  const sw = EMBED || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,true)">并排</button></span></div>`;
   const body = side ? `<div class="compare">${answers.map(x => `<div class="col">${x}</div>`).join("")}</div>`
     : answers.map(x => `<div class="mg-one">${x}</div>`).join("");
-  return `<div class="msg${side ? " wide" : ""}${cls}"${attrs}>${sw}${body}${foot}</div>`;
+  return `<div class="msg${side ? " wide" : ""}${cls}"${attrs} data-group="${esc(mid)}">${sw}${body}${foot}</div>`;
 }
 const SBS = "ccim.sideBySide";
-function sideBySide(){ try { return JSON.parse(localStorage.getItem(SBS) || "[]"); } catch { return []; } }
-function setSideBySide(btn, mid, on){   // 只换这一组，不重画整个对话（滚动位置不动）
-  const l = sideBySide().filter(x => x !== mid);
-  try { localStorage.setItem(SBS, JSON.stringify(on ? [...l, mid].slice(-300) : l)); } catch {}
-  const el = btn.closest(".msg"); if (el) el.outerHTML = el.classList.contains("mm-group") ? mmGroup(mid) : mentionGroup(mid);
+function sideBySide(){   // 以前存的是一组组消息编号：最后一次切过并排的算选了并排
+  try { const v = localStorage.getItem(SBS); return v === "1" || !!v && v.startsWith("[") && v !== "[]"; } catch { return false; }
+}
+function setSideBySide(btn, on){   // 这一页的几组一起换；点的这组留在原来的位置，不因为上面的变高变矮而跳走
+  try { localStorage.setItem(SBS, on ? "1" : "0"); } catch {}
+  const groups = [...document.querySelectorAll("#thread .msg[data-group]")], at = groups.indexOf(btn.closest(".msg"));
+  const box = $("#thread"), top = at < 0 ? 0 : groups[at].getBoundingClientRect().top;
+  for (const el of groups) el.outerHTML = el.classList.contains("mm-group") ? mmGroup(el.dataset.group) : mentionGroup(el.dataset.group);
+  const now = document.querySelectorAll("#thread .msg[data-group]")[at];
+  if (now) box.scrollTop += now.getBoundingClientRect().top - top;
 }
 async function stopMention(rid){ await act(() => api("/api/chat/mention/stop", {rid}), "正在停下"); }
 function msgText(src, i){ return ((src === "earlier" ? detail.earlier : src === "elsewhere" ? detail.elsewhere : detail.log)[i] || {}).text || ""; }

@@ -81,22 +81,33 @@ const narrow=()=>phone, q=JSON.stringify, esc=s=>s;
 const localStorage={getItem(k){return this[k]},setItem(k,v){this[k]=v}};
 const mentionGroup=id=>answerGroup(id,["a","b"],"follow");
 const mmGroup=id=>answerGroup(id,["a","b","c"],"follow",true);
-for (const render of [mentionGroup, mmGroup]){
-  const el={classList:{contains:()=>render===mmGroup}}, btn={closest:()=>el};
+let els=[];
+const box={scrollTop:100}, $=()=>box, document={querySelectorAll:()=>els};
+const fake=(id,mm,top)=>({dataset:{group:id},classList:{contains:()=>mm},getBoundingClientRect:()=>({top:top()})});
+for (const [render, mm] of [[mentionGroup,false], [mmGroup,true]]){
+  let shift=0;
+  els=[fake("x",mm,()=>0), fake("y",mm,()=>50+shift)];
+  Object.defineProperty(els[0],"outerHTML",{set(v){this.html=v; shift=-30}});   // 上面那组变矮，下面的跟着上移
   assert.match(render("x"),/class="on"[^>]*>上下/);
   assert.match(render("x"),/class="mg-one">a.*class="mg-one">b/);
-  setSideBySide(btn,"x",true);
-  assert.equal(el.outerHTML,render("x"));
-  assert.match(el.outerHTML,/class="compare".*follow/);
-  assert.doesNotMatch(render("y"),/class="compare"/);
+  box.scrollTop=100;
+  setSideBySide({closest:()=>els[1]},true);
+  assert.equal(box.scrollTop,70);                 // 点的那组留在原处
+  assert.equal(els[0].html,render("x"));          // 这一页的几组一起换
+  assert.equal(els[1].outerHTML,render("y"));
+  assert.match(render("以后的"),/class="compare".*follow/);   // 记住了，下一次也是并排
   phone=true;
   assert.doesNotMatch(render("x"),/mg-view|compare/);
   phone=false; EMBED=true;
   assert.doesNotMatch(render("x"),/mg-view|compare/);
   EMBED=false;
-  setSideBySide(btn,"x",false);
-  assert.match(el.outerHTML,/class="mg-one"/);
+  setSideBySide({closest:()=>els[1]},false);
+  assert.match(render("以后的"),/class="mg-one"/);
 }
+localStorage.setItem(SBS,'["u-1"]');              // 以前按组存的
+assert.equal(sideBySide(),true);
+localStorage.setItem(SBS,'[]');
+assert.equal(sideBySide(),false);
 assert.doesNotMatch(answerGroup("x",["one"]),/mg-view|compare/);
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)

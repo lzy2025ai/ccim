@@ -412,7 +412,7 @@ def filter_state(pf, st, acct):
     st["schedules"] = [s for s in st.get("schedules") or [] if of_schedule(pf, s) == acct]
     if acct:
         g = guest(acct)
-        st["opc"] = None                      # 一人公司只给电脑主人（#470）
+        st.pop("owner_name", None)            # 主人的名字不给访客
         st["global"] = {k: v for k, v in (st.get("global") or {}).items()     # 主人设的默认模型，只给它看（#154）
                         if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "ctx_tip", "tags")}
         from . import translate

@@ -8,7 +8,7 @@
 """
 import os, time
 
-from . import agents, handoff, history, registry, share
+from . import agents, board, handoff, history, registry, share
 from .groups import members
 
 TERMINAL = 100                                # 终端、桌面端的对话最多看最近这么多个
@@ -38,6 +38,11 @@ def _ext_log(base, sid, cwd):
     return rows
 
 
+def _retired(chats, m):
+    """一人公司（已下线）留下的对话，和大群里被 @ 的子对话：不在搜的范围里。"""
+    return board.retired(m) or board.retired(chats.get(m.get("mention_of") or "") or {})
+
+
 def sources(pf, aid, acct):
     """{编号: (标题, 在哪, 读记录的函数, 说话的人, 补充说明, 最近时间)}。编号：网页对话的编号，或 x:<会话>。"""
     owners = share.owner_map(pf)
@@ -48,7 +53,7 @@ def sources(pf, aid, acct):
     out = {}
     pick = []
     for cid, m in chats.items():
-        if owners.get(cid) != acct or m.get("helper") or m.get("side_of"):
+        if owners.get(cid) != acct or m.get("helper") or m.get("side_of") or _retired(chats, m):
             continue
         outer = m.get("mention_of")
         if m.get("agent") == aid and outer and outer in chats:
@@ -106,7 +111,7 @@ def _everyone(pf, acct, owners, chats):
     """总台搜的范围：这个账号所有的网页对话（私聊、群聊、定时任务），群里被 @ 的内容在外层群聊里都有。"""
     out = {}
     for cid, m in chats.items():
-        if owners.get(cid) != acct or m.get("helper") or m.get("side_of") or m.get("mention_of") or m.get("project"):
+        if owners.get(cid) != acct or m.get("helper") or m.get("side_of") or m.get("mention_of") or m.get("project") or board.retired(m):
             continue
         ms = members(m)
         where = "群聊" if ms else "定时任务" if m.get("schedule") else "网页对话"

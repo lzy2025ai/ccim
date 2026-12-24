@@ -236,7 +236,7 @@ class PerfTests(unittest.TestCase):
             time.sleep(0.05)
         state, board, mark = rows["GET /api/state"], rows["GET /api/board"], rows["POST /api/chat/mark"]
         self.assertEqual(state["w"], 0)
-        for k in ("chats", "agents", "schedules", "opc", "ccim", "bases", "models", "filter", "json", "send"):
+        for k in ("chats", "agents", "schedules", "ccim", "bases", "models", "filter", "json", "send"):
             self.assertIn(k, state["parts"])
         for k in ("summaries", "owners", "count", "tokens", "done", "json"):
             self.assertIn(k, board["parts"])

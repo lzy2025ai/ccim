@@ -38,14 +38,14 @@ def _problem(text):
 def can_dispatch(m):
     """这个对话的 Agent 能不能往外派任务：和 Agent 的私聊、它当群主的群聊；不是侧边对话、子对话、任务对话、访客的。"""
     return bool(m.get("agent")) and not any(m.get(k) for k in (
-        "mention_of", "side_of", "side_at", "remote_project", "project", "dispatched_from", "company", "staff", "account", "helper"))
+        "mention_of", "side_of", "side_at", "remote_project", "project", "dispatched_from", "account", "helper"))
 
 
 def takes(pf, aid, machine=None):
     """这个 Agent 能不能接任务。machine：它在哪台电脑，不写就是本机的。"""
     a = agents.get(aid)
     if a:
-        return not a.get("staff")
+        return True
     return bool(machine) and CAP in ((pf.peers.cache.get(machine) or {}).get("caps") or [])
 
 
@@ -89,7 +89,7 @@ def dispatch(pf, src, text, title=None, agent=None, depth=1, again=None):
     sm = pf.meta(src)
     aid = agent or sm.get("agent")
     a = agents.get(aid) if aid else None
-    if not sm.get("agent") or sm.get("remote_project") or sm.get("dispatched_from") or not a or a.get("staff"):
+    if not sm.get("agent") or sm.get("remote_project") or sm.get("dispatched_from") or not a:
         raise _problem("这里不能新开对话去做。" if not a or not sm.get("agent") else "只能交给这台电脑上的 Agent。")
     title = _title(title, text)
     wid = "k-" + uuid.uuid4().hex[:10]

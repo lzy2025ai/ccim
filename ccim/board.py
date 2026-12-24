@@ -213,15 +213,20 @@ def answered(meta, summ):
     发到普通对话、群聊里的，最近一条是定时任务发的也不算，你在里面回了话才算。"""
     if waiting_for_quota(meta, summ):
         return False
-    if meta.get("staff") or meta.get("company"):   # 一人公司里员工的窗口、大群一直开着（#470）：有没看的回答才算
-        return unread(meta, summ)
     return (bool(summ.get("answer_at")) and not summ.get("sched_last")
             and not (meta.get("schedule") and not summ.get("rounds")))
+
+
+def retired(meta):
+    """一人公司（#470，已下线 #945）留下的对话：大群（company）、和员工的固定窗口（staff）。数据原样留着，不进各个列表。"""
+    return bool(meta.get("company") or meta.get("staff"))
 
 
 def top_level(meta, cid):
     """进不进各个列表（对话列表、Agent 页、任务面板、应用的历史）。bg_task：应用开的后台任务对话，应用取消标记后才列（#819）。
     project：老的项目留下的对话（编号 p- 开头）。项目已经拿掉（#935），这些对话还在磁盘上，一直不列。"""
+    if retired(meta):
+        return False
     return not (meta.get("mention_of") or meta.get("bg_task") or meta.get("project") or meta.get("helper") or meta.get("side_of")
                 or (meta.get("schedule") and not listed(cid, meta)))
 

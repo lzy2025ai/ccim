@@ -210,15 +210,19 @@ class PeerFasterTests(unittest.TestCase):
         out = p.merged_state({"agents": [], "chats": [], "projects": [], "schedules": []})
         self.assertEqual([c["id"] for c in out["chats"]], ["new"])
 
-    def test_opc_kept_per_machine(self):
-        """服务器上打开时：各台电脑的一人公司都带上，按电脑分开（#470）。"""
+    def test_owner_name_kept_per_machine(self):
+        """各台电脑主人的名字按电脑带上（#945）：网页上没有账号名时拿当前那台的当「当前账号」；旧版本的电脑放在 opc.me 里。"""
         p = peers.Peers(fake_pf())
         p.me = {"id": "me", "name": "这台"}
-        p.machines = lambda account=None: [{"id": "me", "me": True, "online": True}, {"id": "m2", "me": False, "online": True}]
-        p.cache = {"m2": {"opc": {"name": "接单公司", "members": []}}}
-        p.cache_at = {"m2": time.time()}
-        out = p.merged_state({"agents": [], "chats": [], "projects": [], "schedules": []})
-        self.assertEqual(out["opcs"]["m2"], {"name": "接单公司", "members": []})
+        p.machines = lambda account=None: [{"id": "me", "me": True, "online": True}, {"id": "m2", "me": False, "online": True},
+                                           {"id": "m3", "me": False, "online": True}, {"id": "m4", "me": False, "online": True}]
+        p.cache = {"m2": {"owner_name": "小林"}, "m3": {"opc": {"name": "接单公司", "members": [], "me": "老王"}}, "m4": {"opc": None}}
+        p.cache_at = {"m2": time.time(), "m3": time.time(), "m4": time.time()}
+        out = p.merged_state({"agents": [], "chats": [], "projects": [], "schedules": [], "owner_name": "我自己"})
+        info = out["machine_info"]
+        self.assertEqual((info["m2"]["owner_name"], info["m3"]["owner_name"], info["m4"]["owner_name"]), ("小林", "老王", None))
+        self.assertEqual(out["owner_name"], "我自己")          # 这台的原样留在最外层
+        self.assertNotIn("opcs", out)
 
 
 if __name__ == "__main__":

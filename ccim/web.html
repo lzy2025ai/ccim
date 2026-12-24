@@ -2999,6 +2999,11 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .chat-head>.chaticon svg{width:22px;height:22px}
 .chat-head .name{font-size:19px;font-weight:800;letter-spacing:-.01em}
 .chat-head .meta{gap:6px;margin-top:5px}
+/* 第二行和左边 Agent 卡片的小字一个样子（#952）：名字、点、文件夹，同一种字体；名字移上去才有下划线 */
+.chat-head .meta>a.muted{font-weight:600;color:var(--ink-2);text-decoration:none}
+.chat-head .meta>a.muted:hover{text-decoration:underline;text-underline-offset:3px}
+.chat-head .meta>.path{flex:0 1 auto;min-width:0;max-width:520px;font:400 13px/1.4 var(--song);color:var(--muted)}
+.chat-head .meta>a.muted+.path::before{content:"·";margin-right:6px}
 .chat-head .meta>span.muted,.chat-head .meta>.tag{font-size:12px!important;font-weight:600;background:#F3F0EA;color:#5f5b53;border-radius:7px;padding:1px 8px}
 .chat-head>.icon-btn{width:38px;height:38px;border-radius:50%;border:1.5px solid #E2DED6;background:#fff;color:var(--ink)}
 .chat-head>.icon-btn.on{background:#fff;color:var(--ink)}
@@ -9051,7 +9056,7 @@ function drawChat(){
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
         ${co || st ? "" : `${headMach(c, a)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${a && current.view === "agents" ? "" : chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
-        ${co || st || !c.dir ? "" : `<span class="path">${esc(tilde(c.dir))}</span>`}</div></div>
+        ${co || st || !c.dir ? "" : `<span class="path" title="${esc(tilde(c.dir))}">${esc(tilde(c.dir))}</span>`}</div></div>
       ${wsHead(c)}
       ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
       ${groupHead(c)}

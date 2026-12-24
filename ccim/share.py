@@ -5,13 +5,13 @@ X-Account-Share（主人给它的权限：agents 能用哪些主人的 Agent、o
 只有经总控转来的（X-From-Peer）才认。每次来都记到平台 state 的 guests（飞书、微信的进程、会话都读这里）。被共享的人（下面叫「访客」）：
 - 只能调 GUEST_GET / GUEST_POST 里的接口，其余一律拒绝（设备管理、管理员权限、升级、全局设置、平台 Skill 管理……）
 - 东西按账号分：Agent 记 account；对话记 meta 的 account（没有就跟着它的 Agent；@ 子对话跟着主对话，定时任务的对话跟着任务）；
-  定时任务记 account（没有就跟着交给的 Agent / 对话）；知识库记在 _lib.json。访客只看得到、只改得了自己的；主人看不到访客的
+  定时任务记 account（没有就跟着交给的 Agent / 对话）。访客只看得到、只改得了自己的；主人看不到访客的
 - 主人共享给它的 Agent：能开自己的对话、拉进自己的群聊，改不了设置、不能接飞书微信；对话里不给「看别的对话」「转交」
 - 自己建的 Agent、临时对话都在共享文件夹里（默认 ~/.ccim/shared/<账号名>，主人可以指定）
 - 推送带 _a（对话属于哪个访客），总控据此只推给那个账号
 
 访客的会话仍以这台电脑主人的系统用户身份运行，靠 Claude Code 自己的隔离圈住（`fence`）：命令行开沙箱（macOS 系统级，不许绕过），
-读写文件的工具用权限规则；主目录里只留共享文件夹、这个会话的工作目录（共享的 Agent 在它自己的目录干活）、平台 Skill、它自己的知识库。
+读写文件的工具用权限规则；主目录里只留共享文件夹、这个会话的工作目录（共享的 Agent 在它自己的目录干活）、平台 Skill。
 网络不限。这是防越界，不等于单独的系统用户。Codex 的沙箱只拦写不拦读，主人勾了才给用，用时强制 workspace-write。
 """
 import json, os, re, time
@@ -20,17 +20,16 @@ from . import agents, registry
 
 GUEST_GET = {
     "/api/state", "/api/chat", "/api/chat/sig", "/api/doc", "/api/agent", "/api/agent/recent", "/api/schedule", "/api/schedule/list", "/api/schedule/feed",
-    "/api/kb", "/api/kb/lib", "/api/kb/entry", "/api/kb/search", "/api/skills", "/api/skills/detail", "/api/skills/file",
+    "/api/skills", "/api/skills/detail", "/api/skills/file",
     "/api/agent/skills", "/api/agent/skill", "/api/agent/skill/file", "/api/board", "/api/board/day", "/api/dirs", "/api/file", "/api/file/part",
     "/api/job", "/api/logs", "/api/skills/market", "/api/ws/ls", "/api/chat/people",
     "/api/space", "/api/space/me",
 }
 GUEST_POST = {
     "/api/upload", "/api/voice/prepare", "/api/voice/transcribe", "/api/voice/chunk", "/api/voice/polish", "/api/chat/new", "/api/chat/send", "/api/chat/stop", "/api/chat/skip", "/api/chat/action", "/api/chat/set",
-    "/api/chat/delete", "/api/chat/mark", "/api/chat/seen", "/api/chat/dismiss", "/api/chat/kbs", "/api/chat/chapter",
+    "/api/chat/delete", "/api/chat/mark", "/api/chat/seen", "/api/chat/dismiss", "/api/chat/chapter",
     "/api/chat/fork", "/api/chat/rewind_preview", "/api/chat/rewind", "/api/chat/members", "/api/chat/note",
     "/api/chat/mention", "/api/chat/mention/stop", "/api/doc/save",
-    "/api/kb/lib/save", "/api/kb/lib/delete", "/api/kb/entry/save", "/api/kb/entry/delete", "/api/kb/entry/move",
     "/api/agent/save", "/api/agent/delete", "/api/agent/pin", "/api/agent/draft",
     "/api/schedule/save", "/api/schedule/toggle", "/api/schedule/seen", "/api/schedule/delete", "/api/schedule/run", "/api/schedule/try",
     "/api/schedule/reply", "/api/schedule/seen_all", "/api/schedule/star", "/api/schedule/bring", "/api/schedule/seen_upto", "/api/schedule/hide",
@@ -232,16 +231,6 @@ def _usable_agent(acct, aid):
         raise Denied("找不到这个 Agent。")
 
 
-def _mine_lib(acct, lib):
-    from . import kb
-    try:
-        info = kb._read_lib(lib or "")
-    except ValueError:
-        info = None
-    if not info or (info.get("account") or None) != acct:
-        raise Denied("找不到这个知识库。")
-
-
 def _base_ok(acct, aid=None, base=None):
     base = base or (agents.get(aid or "") or {}).get("base") or "claude"
     if base == "dsh" or base in registry.ACP_BASES or (base == "codex" and not codex_ok(acct)):
@@ -267,10 +256,6 @@ def check(pf, acct, method, path, q, body):
         elif path == "/api/schedule":
             if of_schedule(pf, pf.schedules.all().get(q.get("id") or "")) != acct:
                 raise Denied("找不到这个定时任务。")
-        elif path == "/api/kb/lib":
-            _mine_lib(acct, q.get("id"))
-        elif path == "/api/kb/entry":
-            _mine_lib(acct, q.get("lib"))
         elif path == "/api/logs":
             _mine_proc(acct, q.get("proc"))
         elif path == "/api/job":
@@ -323,18 +308,8 @@ def check(pf, acct, method, path, q, body):
         else:
             for aid in b.get("to") or []:
                 _usable_agent(acct, aid)
-    elif path == "/api/chat/kbs":
-        for lib in b.get("kbs") or []:
-            _mine_lib(acct, lib)
     elif path in ("/api/doc/save", "/api/agent/draft") or path.startswith("/api/ws/"):
         _mine_chat(pf, acct, b.get("chat"))
-    elif path in ("/api/kb/lib/save", "/api/kb/lib/delete"):
-        if b.get("id"):
-            _mine_lib(acct, b["id"])
-    elif path.startswith("/api/kb/entry/"):
-        _mine_lib(acct, b.get("lib"))
-        if path == "/api/kb/entry/move":
-            _mine_lib(acct, b.get("to"))
     elif path in ("/api/agent/save", "/api/agent/delete", "/api/agent/pin"):
         if b.get("id"):
             _mine_agent(acct, b["id"])
@@ -430,7 +405,7 @@ def filter_state(pf, st, acct):
         g = guest(acct)
         st["opc"] = None                      # 一人公司只给电脑主人（#470）
         st["global"] = {k: v for k, v in (st.get("global") or {}).items()     # 主人设的默认模型，只给它看（#154）
-                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags")}   # kb：知识库开关跟着主人（#477）
+                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "ctx_tip", "tags")}
         st["ccim"] = {k: v for k, v in (st.get("ccim") or {}).items() if k != "dev"}   # 开发页只给电脑主人
         st.pop("perms", None)
         st.pop("bases", None)
@@ -464,10 +439,6 @@ def filter_agent_chats(pf, view, acct):
     return view_agent(view, acct)
 
 
-def filter_libs(libs, acct):
-    return [x for x in libs if (x.get("account") or None) == acct]
-
-
 def tag(pf, ev):
     """推送带上它属于哪个访客（_a），总控只推给那个账号。"""
     try:
@@ -497,12 +468,10 @@ SANDBOX = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedC
 
 
 def allowed_dirs(acct, cwd=None):
-    """访客的会话能读写的地方：共享文件夹、它自己 Agent 的目录、这个会话的工作目录、平台 Skill、它自己的知识库。"""
-    from . import kb
+    """访客的会话能读写的地方：共享文件夹、它自己 Agent 的目录、这个会话的工作目录、平台 Skill。"""
     sk = os.path.join(registry.HOME, "skills")      # 主人的平台 Skill、会话挂的插件目录、它自己装的那份（别的访客的不给）
     out = [root(acct), cwd, os.path.join(sk, "lib"), os.path.join(sk, "views"), os.path.join(sk, "guests", acct)]
     out += [a.get("dir") for a in agents.all_agents().values() if of_agent(a) == acct]
-    out += [os.path.join(kb.root(), x["id"]) for x in (kb.libs() if kb.enabled() else []) if (x.get("account") or None) == acct]
     return sorted({os.path.realpath(p) for p in out if p})
 
 

@@ -23,7 +23,6 @@ from .peers import Server, post_changes_state
 from .lazy import Lazy
 from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rowpush, share, tokens, uselog, voice, workspace
 from . import apps as apps_mod
-from . import kb as kb_mod
 from . import skills as skills_mod
 from . import board as board_mod
 from . import opc
@@ -123,6 +122,8 @@ HELPERS = {"skills": {"title": "Skill 助手", "role": (
     "- 用户消息开头括号里是他在页面上正看着的 Skill 和文件，「这个」一般就指它。\n"
     "- 回答用中文，简短。")},
            desk_mod.KIND: {"title": desk_mod.TITLE, "role": desk_mod.ROLE}}   # 总台（#543，实验）
+# 平台 Skill 改了，叫别的电脑马上来同步的接口。后一个是老名字：还没升级的电脑只认它、也只会发它
+SYNC_NOW = ("/api/skills/sync_now", "/api/kb/sync_now")
 # 以用户的身份操作对话、派活、在别的电脑上执行的接口（#714）：Agent 运行的命令发来的一律拒绝，
 # Agent 要做这些走它自己的工具（send_to_chat、ask_agent、run_on_machine 等），那里有范围限制、用户看得到
 # 接入的应用带着登记时拿到的凭据（X-CCIM-App）来的按应用处理，不查（#724）；登记、断开应用也在这里，Agent 不能自己登记一个应用来拿凭据
@@ -1032,7 +1033,7 @@ class Platform:
         self.schedules = Schedules(self)
         self.mentions = Mentions(self)
         self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
-        skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
+        skills_mod.ON_CHANGE.append(lambda: (self.skills_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
         from . import devpanel                # 开发页（#156）：只在跑开发版的电脑上有
         self.dev = devpanel.Dev(self) if devpanel.enabled() else None
@@ -1105,8 +1106,7 @@ class Platform:
         self.background.add(asyncio.ensure_future(self._limit_loop()))
         if self.dev:
             threading.Thread(target=self._dev_loop, daemon=True).start()
-        channel.kbs_of = lambda cid: (self.chats().get(cid) or {}).get("kbs") or []   # 挂在对话上的知识库（#27）
-        channel.kb_dirs_of = self.kb_dirs_of                                           # 挂在对话上的文件夹（#851）
+        channel.kb_dirs_of = self.kb_dirs_of      # 挂在对话上的文件夹（#851）
         from . import board                   # 任务面板（#48）：每轮回答完更新一句话进度
         def on_answer(cid):
             self._doc_agent_vers(cid)
@@ -1119,48 +1119,48 @@ class Platform:
                 m.setdefault("seen_at", time.time())
             self.store.write(chats)
             registry.write_state(self.home, board_seen_init=True)
-        self.kb_wake = threading.Event()
-        threading.Thread(target=self._kb_sync_loop, daemon=True).start()
+        self.sync_wake = threading.Event()
+        threading.Thread(target=self._skill_sync_loop, daemon=True).start()
         threading.Thread(target=self._diary_flush_loop, daemon=True).start()   # 暂存的日记补写（#376）
         tokens.start()                        # 任务面板的 Token 用量（#240），第一次要读一会儿，放后台
         channel.events.tag = lambda ev: share.tag(self, ev)
 
-    # ----- 知识库（#27） -----
+    # ----- 平台 Skill 在几台电脑之间同步（#101） -----
 
-    def _kb_sync_loop(self):
-        """问在线的其他电脑要知识库、平台 Skill（#101）的清单，比自己新的拉过来。每 30 秒一次，有改动时马上一次。"""
-        from . import kb
+    def _skill_sync_loop(self):
+        """问在线的其他电脑要平台 Skill 的清单，比自己新的拉过来。每 30 秒一次，有改动时马上一次。"""
         time.sleep(15)
         while True:
             for m in self.peers.machines():
                 if m["me"] or not m.get("online"):
                     continue
-                for mod, base, what, ev in ((kb, "/api/kb", "知识库", "kb"), (skills_mod, "/api/skills", "Skill", "skills")):
-                    try:
-                        st, _, data = self.peers.forward(m["id"], "GET", base + "/manifest", b"", {})
-                        if st != 200:
-                            continue
-                        pull, drop, tombs = mod.wanted(json.loads(data))
-                        contents = {}
-                        if pull:
-                            st, _, data = self.peers.forward(m["id"], "POST", base + "/export", json.dumps({"keys": pull}).encode(),
-                                                             {"Content-Type": "application/json"})
-                            contents = json.loads(data) if st == 200 else {}
-                        if mod.apply(contents, drop, tombs):
-                            log.info("%s从「%s」同步了 %d 项，删了 %d 项", what, m["name"], len(contents), len(drop))
-                            self.channel.events.publish({"type": ev, "chat": None})
-                    except Exception:
-                        log.debug("%s同步出错（%s）", what, m.get("name"), exc_info=True)
-            self.kb_wake.wait(30)
-            self.kb_wake.clear()
+                try:
+                    st, _, data = self.peers.forward(m["id"], "GET", "/api/skills/manifest", b"", {})
+                    if st != 200:
+                        continue
+                    pull, drop, tombs = skills_mod.wanted(json.loads(data))
+                    contents = {}
+                    if pull:
+                        st, _, data = self.peers.forward(m["id"], "POST", "/api/skills/export", json.dumps({"keys": pull}).encode(),
+                                                         {"Content-Type": "application/json"})
+                        contents = json.loads(data) if st == 200 else {}
+                    if skills_mod.apply(contents, drop, tombs):
+                        log.info("Skill从「%s」同步了 %d 项，删了 %d 项", m["name"], len(contents), len(drop))
+                        self.channel.events.publish({"type": "skills", "chat": None})
+                except Exception:
+                    log.debug("Skill同步出错（%s）", m.get("name"), exc_info=True)
+            self.sync_wake.wait(30)
+            self.sync_wake.clear()
 
-    def kb_changed(self):
-        """这台电脑上改了知识库：叫在线的其他电脑马上来拉。"""
+    def skills_changed(self):
+        """这台电脑上改了平台 Skill：叫在线的其他电脑马上来拉。"""
         def go():
             for m in self.peers.machines():
                 if not m["me"] and m.get("online"):
                     try:
-                        self.peers.forward(m["id"], "POST", "/api/kb/sync_now", b"{}", {"Content-Type": "application/json"})
+                        for path in SYNC_NOW:
+                            if self.peers.forward(m["id"], "POST", path, b"{}", {"Content-Type": "application/json"})[0] == 200:
+                                break
                     except Exception:
                         pass
         threading.Thread(target=go, daemon=True).start()
@@ -1356,23 +1356,9 @@ class Platform:
         role = role.partition("：")[2].strip() if role.startswith("角色说明") else role
         return {"name": " ".join(name.split()).strip("「」\"'“”")[:20], "role": role[:2000]}
 
-    def set_kbs(self, cid, ids):
-        from . import kb
-        ids = [x for x in (ids or []) if kb.dirs([x])][:8]
-        chats = self.chats()
-        if cid not in chats:
-            raise Problem("找不到这个对话。")
-        chats[cid]["kbs"] = ids
-        self.store.write(chats)
-        try:
-            self._bridge(cid).chat(cid, "p2p").reconnect = True     # 下一条消息开始带上
-        except Problem:
-            pass
-        return {"kbs": ids}
-
     def set_kb_dir(self, cid, path, label=None, count=None, prompt=None, remove=False):
         """把工作目录里的一个文件夹挂到对话上当知识库（#851，应用发来的）：同一个 path 再挂就更新，remove 取下。
-        不受知识库总开关（#477）影响。挂上、取下后下一条消息起生效。"""
+        挂上、取下后下一条消息起生效。"""
         chats = self.chats()
         if cid not in chats:
             raise Problem("找不到这个对话。")
@@ -1426,16 +1412,6 @@ class Platform:
             if os.path.isdir(full):
                 out.append((x.get("label") or os.path.basename(full), full, x.get("prompt") or ""))
         return out
-
-    def set_kb_on(self, on):
-        """知识库开关（#477），每台电脑各存一份。挂了知识库、正开着的对话下一条消息起重连，按新开关带不带知识库。"""
-        registry.set_global(kb="on" if on else None)
-        mounted = {cid for cid, m in self.chats().items() if m.get("kbs")}
-        for b in list(self.bridges.values()):
-            for addr, c in list(b.chats.items()):
-                if addr in mounted:
-                    c.reconnect = True
-        return {"kb": on}
 
     # ----- 已完成的对话到期清理（#26；#369 以前叫归档） -----
 
@@ -1903,7 +1879,7 @@ class Platform:
             rec["split_title"] = m.get("title") or "群聊"
             if m.get("mention_machine"):
                 rec["split_machine"] = m["mention_machine"]
-        for k in ("cwd", "kbs", "kb_dirs", "members", "note", "note_at", "note_seen", "mention_seen"):
+        for k in ("cwd", "kb_dirs", "members", "note", "note_at", "note_seen", "mention_seen"):
             if m.get(k):
                 rec[k] = m[k]
         if isinstance(m.get("ctx_upto"), dict):   # 子对话自己当过群聊（老版本）：各人看到哪
@@ -2452,7 +2428,7 @@ class Platform:
             rec.update(fork_from=fork, fork_at=at)
         if t and not t.get("dir"):            # 没选目录的临时对话：用原来那个临时目录（会话记录按目录存）
             rec["temp"]["scratch"] = t.get("scratch") or cid
-        for k in ("cwd", "kbs", "kb_dirs"):
+        for k in ("cwd", "kb_dirs"):
             if m.get(k):
                 rec[k] = m[k]
         self.store.write(chats)
@@ -3145,7 +3121,7 @@ class Platform:
                 "listed": listed(cid, m), "company": m.get("company"), "staff": m.get("staff"), "pocket": bool(m.get("pocket")), "review": bool(m.get("review")), "review_span": board_mod.span(m),
                 "origin_source": m.get("source"),
                 "parent": m.get("parent") or ("x:" + m["origin"] if m.get("origin") and not self._linked(m) else None),
-                **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kbs": m.get("kbs") or [], "kb_dirs": m.get("kb_dirs") or [],
+                **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kb_dirs": m.get("kb_dirs") or [],
                 **self._board_marks(cid, m, summ), "issue": self._issue(cid, m, summ),
                 "brief": m.get("brief"), "doing": ((self.channel.progress_of.get(cid) or {}).get("steps") or [None])[-1],
                 "since": int(self.channel.turn_t0[cid]) if m.get("busy") and cid in self.channel.turn_t0 else None,   # 任务面板显示这一轮跑了多久（#659）
@@ -4124,7 +4100,7 @@ class Platform:
         if not ms:
             return
         rec["members"] = ms
-        for k in ("note", "note_at", "member_set", "kbs", "kb_dirs"):
+        for k in ("note", "note_at", "member_set", "kb_dirs"):
             if m.get(k):
                 rec[k] = copy.deepcopy(m[k])
         self.store.write(chats)
@@ -4728,12 +4704,6 @@ def _handler(pf):
             routes = {
                 "/api/state": lambda: shared_state(pf, acct, bool(q.get("local")), encoded=True),
                 "/api/dirs": lambda: list_dirs(q.get("path") or "", share.root(acct) if acct else None),
-                "/api/kb": lambda: {"libs": share.filter_libs(kb_mod.libs(), acct)},
-                "/api/kb/lib": lambda: kb_mod.lib_detail(q.get("id", "")),
-                "/api/kb/entry": lambda: kb_mod.entry(q.get("lib", ""), q.get("id", "")),
-                "/api/kb/search": lambda: {"results": [r for r in kb_mod.search(q.get("q", ""))
-                                                       if r["lib"] in {x["id"] for x in share.filter_libs(kb_mod.libs(), acct)}]},
-                "/api/kb/manifest": lambda: kb_mod.manifest(),
                 "/api/skills": lambda: {"skills": skills_mod.view_listing()},
                 "/api/skills/detail": lambda: skills_mod.detail(q.get("name", "")),
                 "/api/skills/local": lambda: {"skills": skills_mod.local_list()},
@@ -4892,13 +4862,7 @@ def _handler(pf):
                 "/api/chat/delete": lambda: with_head(pf, acct, b("have"), pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
                                                       else pf.run(pf.delete_chat(b("id")))),
                 "/api/chat/mark": lambda: with_head(pf, acct, b("have"), pf.call(pf.mark_chat, b("id"), b("changes"))),
-                "/api/kb/lib/save": lambda: kb_write(pf, kb_mod.save_lib, b("id"), b("name"), b("desc") or "", b("color"), acct),
-                "/api/kb/lib/delete": lambda: kb_write(pf, kb_mod.delete_lib, b("id")),
-                "/api/kb/entry/save": lambda: kb_write(pf, kb_mod.save_entry, b("lib"), b("id"), b("title"), b("content"), b("source")),
-                "/api/kb/entry/delete": lambda: kb_write(pf, kb_mod.delete_entry, b("lib"), b("id")),
-                "/api/kb/entry/move": lambda: kb_write(pf, kb_mod.move_entry, b("lib"), b("id"), b("to")),
-                "/api/kb/export": lambda: kb_mod.export(b("keys")),
-                "/api/kb/sync_now": lambda: (pf.kb_wake.set(), {})[1],
+                **{p: lambda: (pf.sync_wake.set(), {})[1] for p in SYNC_NOW},
                 "/api/skills/install": lambda: skill_write(pf, install_skill, pf, body),
                 "/api/skills/toggle": lambda: skill_write(pf, skills_mod.set_disabled, b("name"), not b("on")),
                 "/api/skills/agents": lambda: skill_write(pf, skills_mod.set_agents, b("name"), b("agents") or []),
@@ -4913,7 +4877,6 @@ def _handler(pf):
                 "/api/chat/people": lambda: pf.run(pf.set_people(b("id"), people.me(acct), add=b("add") or [], remove=b("remove") or [])),
                 "/api/chat/join": lambda: pf.run(pf.set_people(b("id"), people.me(acct), join=bool(b("accept")))),
                 "/api/chat/dismiss": lambda: pf.call(pf.dismiss, b("id")),
-                "/api/chat/kbs": lambda: pf.call(pf.set_kbs, b("id"), b("kbs")),
                 "/api/chat/kb_dir": lambda: pf.call(pf.set_kb_dir, b("id"), b("path"), b("label"), b("count"), b("prompt"), bool(b("remove"))),
                 "/api/voice/prepare": lambda: voice.ENGINE.prepare(),
                 "/api/voice/polish": lambda: pf.run(voice.polish(str(b("text") or ""), str(b("context") or ""), bool(b("light"))), 120),
@@ -4923,7 +4886,6 @@ def _handler(pf):
                 "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
                 "/api/auto_tags": lambda: tags_mod.set_auto(bool(b("on"))),
                 "/api/workspace": lambda: set_workspace(bool(b("on"))),
-                "/api/kb_on": lambda: pf.call(pf.set_kb_on, bool(b("on"))),
                 "/api/diary_cards": lambda: set_diary_cards(bool(b("on"))),
                 "/api/diary_style": lambda: set_diary_style(str(b("value") or "")),
                 # 日记存在哪台电脑（#376）：add / query 是飞书、微信的进程和别的电脑转来的（here），open 在这台上打开日记文件夹
@@ -5779,15 +5741,6 @@ def start_upgrade(force):
         return {"job": upgrade.start()}
     except ValueError as e:
         raise Problem(str(e))
-
-
-def kb_write(pf, fn, *args):
-    try:
-        r = fn(*args)
-    except ValueError as e:
-        raise Problem(str(e))
-    pf.kb_changed()
-    return r
 
 
 def archive_days(config=None):

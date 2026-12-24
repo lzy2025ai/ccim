@@ -14,7 +14,7 @@
 | 平台.md | 智能体平台（`ccim web`）：`agents.py`、`platform.py`、`web.py`、`web.html`、`history.py`；对话列表、分叉、退回、章节、已完成（以前叫归档）、侧边对话、任务面板 `board.py`、管理员权限 `admin.py`、应用 `apps.py`、语音输入 `voice.py`、一人公司 `opc.py` |
 | 协作.md | 群聊 `groups.py`、@ 其他 Agent `mentions.py`（含 ask_agent）、搜对话 `search.py`、对话之间转交 send_to_chat；老的项目拿掉后留下什么 |
 | 定时任务.md | `schedules.py` 和 `ccim schedule` |
-| 知识库与Skill.md | `kb.py`、`skills.py`（平台 Skill、Agent 本地 Skill、Skill 助手、市场） |
+| Skill.md | `skills.py`（平台 Skill、Agent 本地 Skill、Skill 助手、市场）；知识库拿掉后留下什么 |
 | 文档与文件.md | `docs.py` 文档预览和公众号排版、`workspace.py` 工作区、`filesend.py`、`devices.py` 设备管理 |
 | 多台电脑与账号.md | `peers.py` 多台电脑、`hubserver.py` 服务器总控、`share.py` 账号与共享 |
 | 运行与升级.md | `runtime.py` 稳定版 / 开发版、`upgrade.py`、`onboard.py` + `join.sh` 新电脑接入 |

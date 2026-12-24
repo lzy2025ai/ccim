@@ -751,26 +751,12 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .sync{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ok)}
 .sync i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
 .sync.part{color:var(--muted)} .sync.part i{background:var(--faint)}
-.item.entry .sub2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;color:var(--muted)}
-.kb-read{max-width:820px;margin:0 auto;padding:26px 32px 40px;overflow:auto;height:100%}
-.kb-top{display:flex;align-items:center;gap:10px}
-.kb-top h2{font:600 20px/1.35 var(--song);margin:0;min-width:0}
-.kb-top .grow{flex:1}
-.kb-read .src{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);margin:6px 0 18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.kb-read .src a{color:var(--qing);display:inline-flex;align-items:center;gap:4px;text-decoration:none}
-.kb-read .src svg{width:13px;height:13px}
-.kb-read .gone{text-decoration:line-through;color:var(--faint)}
-.kb-hits{padding:0 0 32px;display:grid;gap:8px;max-width:900px}
-.kb-hit{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit}
-.kb-hit b{margin-right:8px} .kb-hit p{margin:4px 0 0;font-size:13px;color:var(--muted)}
 .kbrow{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}
 .kbrow:empty{display:none}
 .kbm{display:inline-flex;align-items:center;gap:5px;padding:2px 6px 2px 8px;border-radius:7px;background:var(--qing-soft);color:var(--qing);font-size:12.5px}
 .kbm svg{width:13px;height:13px}
 .kbm button{display:inline-flex;opacity:.6;padding:2px}
 .kbm button:hover{opacity:1}
-.wchip.kbm{background:var(--qing-soft);border-color:#C8D6E6;color:var(--qing)}
-.wchip.add{border-style:dashed;color:var(--muted)}
 .seltool{position:fixed;z-index:25;display:flex;gap:2px;background:var(--ink);color:#fff;border-radius:8px;padding:3px;font-size:12.5px;box-shadow:0 8px 20px rgba(0,0,0,.18)}
 .seltool button{padding:4px 9px;border-radius:6px;display:inline-flex;gap:5px;align-items:center;color:#fff}
 .seltool button:hover{background:rgba(255,255,255,.14)}
@@ -789,7 +775,7 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .invite-bar{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel, #fff);font-size:14px}
 .invite-bar .grow{flex:1}
 .composer.pk-draft .opts{opacity:.45;pointer-events:none}   /* 侧边对话还在建：先能打字，建好了再用这些（#490） */
-.composer.member #chip-model,.composer.member #chip-effort,.composer.member #chip-perm,.composer.member .chip[onclick^="pickKbs"],.composer.member .mfx{display:none!important}
+.composer.member #chip-model,.composer.member #chip-effort,.composer.member #chip-perm,.composer.member .mfx{display:none!important}
 .msg.me>div{max-width:80%;min-width:0;display:flex;flex-direction:column;align-items:flex-end}
 .bubble{background:var(--sunk);padding:9px 14px;border-radius:14px 14px 4px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg:not(.me)>.bubble{display:inline-block;max-width:80%;margin-top:6px;border-radius:14px 14px 14px 4px}
@@ -5381,7 +5367,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
     <a href="#/chats" data-nav="chats"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H9l-5 4z"/></svg>对话</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.3a9 9 0 0 1-3-.5l-3.7 1.6.9-3.1A6.1 6.1 0 0 1 2 8.8c0-3.7 3.4-6.5 7.5-6.5 3.9 0 7 2.4 7.5 5.7"/><path d="M22 14c0-3.3-2.8-5.7-6.4-5.7S9.2 10.7 9.2 14s2.9 5.6 6.4 5.6q1.2 0 2.3-.3l3.3 1.6-.9-3.1Q22 16.3 22 14Z"/></svg>对话</span></a>
     <a href="#/schedules" data-nav="schedules" class="has-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>定时<span class="nbadge" id="nav-sched-n" hidden></span></a>
     <a href="#/agents" data-nav="agents" onclick="return navAgents(event)"><span class="rail-wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/></svg>AI 员工</span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3.6"/><circle cx="17.5" cy="8" r="2.8"/><path d="M1.7 20v-1.4c0-3.5 3.4-5.6 7.3-5.6s7.3 2.1 7.3 5.6V20ZM16.7 13q5.5 0 5.5 5.3h-3"/></svg>员工</span></a>
-    <a href="#/kb" data-nav="kb" class="mi" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h5"/></svg>知识库</a>
     <!-- 应用入口先关掉（#482），应用在对话右侧照常打开；重新开启时去掉这层注释 -->
     <!--<a href="#/apps" data-nav="apps" class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>应用</a>-->
     <a href="#/skills" data-nav="skills" class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L12 15.4 7 18.2l1.2-5.6L4 8.8l5.6-.6z"/></svg>共享 Skill</a>
@@ -5675,7 +5660,7 @@ const USE_NAMES = {
   "board": "任务面板概览", "board.feed": "任务面板的动态", "board.day": "任务面板某一天", "board.desk": "总台",
   "agents": "AI 员工总览", "agents.agent": "打开某个 Agent", "agents.settings": "Agent 设置", "agents.new": "新建员工",
   "opc": "一人公司", "space": "个人空间", "board.todo": "任务面板的待办", "space.note": "个人空间的笔记",
-  "act.todo": "回答转成待办", "act.chat_todo": "对话加到待办", "feed.todo": "动态加到待办", "kb": "知识库", "apps": "应用", "skills": "共享 Skill",
+  "act.todo": "回答转成待办", "act.chat_todo": "对话加到待办", "feed.todo": "动态加到待办", "apps": "应用", "skills": "共享 Skill",
   "settings": "设置", "settings.dev": "开发页", "settings.machines": "电脑", "settings.accounts": "账号", "settings.apps": "应用", "settings.chats": "对话设置", "settings.models": "模型",
   "act.send": "发消息", "act.voice": "语音输入", "act.fork": "分叉", "act.rewind": "退回", "act.side": "侧边对话", "act.ws": "工作区", "act.board_reply": "在任务面板里回复",
   "feed.reply": "动态里回复", "feed.star": "动态里收藏", "feed.star_tab": "看收藏的动态", "feed.go_chat": "动态去对话回复", "feed.hide": "动态里不显示某条", "feed.at": "动态回复里 @ Agent", "feed.new_pill": "点「N 条新动态」", "feed.top": "回到顶部",
@@ -6261,7 +6246,6 @@ function afterState(){
       clearTimeout(window._asT); window._asT = setTimeout(() => fetchAgentSide(aid, true), 300);
     }
   }
-  drawKbNav();
   drawNotices();
   seeOpen(); renderList(); drawAttention();
   if (EMBED_APP) appBarDraw();            // 置顶标签上的「在干活」跟着整体状态变（#778）
@@ -6597,7 +6581,7 @@ function saveFile(ev, a){
 const stallSeen = new Set();
 // 这些推送只动对话里的内容、或者上面已经就地改好 / 各自会刷新，列表用不着整份重取（#256）
 const STATUS_EVENTS = new Set(["bg", "brief"]);   // 对话的状态，不是记录，下面另外处理
-const LOCAL_EVENTS = new Set(["bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills", "kb"]);
+const LOCAL_EVENTS = new Set(["bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills"]);
 let esFails = 0;                  // 推送连续连不上几次了：重连间隔 5、10、20…秒，最长 1 分钟
 function connectEvents(again){
   const es = new EventSource("/api/events");
@@ -6727,7 +6711,6 @@ function onEvent(ev){
     if (ev.type === "ctx") { const c = chatById(ev.chat); if (c) c.ctx = ev.ctx; }
     if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }
-    if (ev.type === "kb" && current.view === "kb") { clearTimeout(window._kt); window._kt = setTimeout(() => { kbCache = null; route(); }, 400); }
     if (ev.type === "progress" && ev.state === "working") { const c = S.chats.find(x => x.id === ev.chat); if ((c ? !c.busy : unlisted(ev.chat)) && !rowsComing(ev)) refreshSoon(); }
     else if (!LOCAL_EVENTS.has(ev.type) && !rowsComing(ev)) refreshSoon();
 }
@@ -6751,7 +6734,6 @@ function portrait(){ return innerWidth > 760 && innerWidth <= 900; }
 function phoneMain(){
   if (!current.id) return false;
   if (current.view === "agents" && current.id !== "new") return !!current.sub;   // 进了 Agent 先看它的对话列表
-  if (current.view === "kb") return !!current.sub;                                 // 进了知识库先看条目列表
   return true;
 }
 // 列表收起时的气泡（#220）：竖屏、手机上指着找回列表的按钮；关掉或点过那个按钮就不再出现
@@ -6899,8 +6881,7 @@ function myPage(){
   const back=history.state?.myParent?.startsWith("#/space/chat/") && !current.section;
   const quick=[["folder-open","我的文件",imUrl(imFile)+"?from=me"],["star","我的收藏","#/me/favorites"],["notebook","我的笔记","#/space/note?from=me"],["check-circle","待我确认",imHome+"?filter=ask&from=me"]];
   const groups=[
-    [["monitor","我的电脑","#/settings/machines"],["clock","定时任务","#/schedules"],["kanban","任务面板","#/board"],["puzzle-piece","Skill 库","#/skills"],
-      ...(kbEnabled()?[["notebook","知识库","#/kb"]]:[])],
+    [["monitor","我的电脑","#/settings/machines"],["clock","定时任务","#/schedules"],["kanban","任务面板","#/board"],["puzzle-piece","Skill 库","#/skills"]],
     [["sparkle","AI 个性化","#/me/ai"],["bell","消息通知","#/me/notifications"],["moon-stars","外观设置","#/me/appearance"],["info","关于 ccim","#/me/about"]]
   ];
   const row=([ic,label,href])=>{
@@ -7702,7 +7683,6 @@ function phoneBack(){
   if (current.fromMe || history.state?.myParent?.startsWith("#/space/?filter=ask")) return myBack();
   const v = current.view, id = current.id;
   const to = current.view === "contacts" && id ? imBook : current.im ? imHome : v === "agents" ? (current.sub && id !== "new" ? `#/agents/${encodeURIComponent(id)}` : "#/agents")
-    : v === "kb" && current.sub ? `#/kb/${encodeURIComponent(id)}`
     : v === "schedules" && id && id.startsWith("edit-") ? `#/schedules/${encodeURIComponent(id.slice(5))}`
     : v === "space" && id === "note" && current.sub ? "#/space/note"
     : `#/${v}`;
@@ -7761,7 +7741,7 @@ function route(){
   }
   if (EMBED && location.hash === SIDE_WARM) return;   // 提前建好的侧边对话页（#484）：等外层 pkGo 再打开对话
   lastRestore = null;
-  if (/^#\/kb(\/|\?|$)/.test(location.hash) && !kbEnabled()) history.replaceState(null, "", "#/chats");   // 设置里关了知识库（#477）
+  if (/^#\/kb(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/chats");   // 知识库拿掉了（#948）
   if (/^#?\/?(chats\/?)?$/.test(location.hash)) { const to = restoreHash(); if (to) history.replaceState(null, "", to); }
   if (location.hash === "#/chats/new") forgetChat();
   if (/^#\/tower(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/board");   // 塔台拿掉了（#543）
@@ -7841,8 +7821,8 @@ function route(){
   else if (!current.id || current.id === "new" || current.view === "settings") ctxMachine = S.me;   // 隐藏的子对话：沿用打开它的那台
   if (current.view === "chats" && current.id === "new" && draft.machine) ctxMachine = draft.machine;
   if (current.id === "new" && current.view !== "chats" && machineTab !== "all" && (machineOf(machineTab) || {}).online) ctxMachine = machineTab;   // 新建：默认建在当前标签那台
-  // Agent、知识库没选中具体哪个时是卡片总览，不要中间那一列
-  document.querySelector(".app").classList.toggle("cards", (current.view === "agents" || current.view === "kb") && (!current.id || current.id === "new")
+  // Agent 没选中具体哪个时是卡片总览，不要中间那一列
+  document.querySelector(".app").classList.toggle("cards", current.view === "agents" && (!current.id || current.id === "new")
     || current.view === "skills" || current.view === "board" || current.view === "apps" || current.view === "space" || current.view === "me");
   document.querySelector(".app").classList.toggle("sched-right", current.view === "schedules" && !narrow());
   document.querySelector(".app").classList.toggle("sched-feed", current.view === "schedules" && current.id === "feed");   // 手机上动态页顶上有「动态 | 任务」，不要返回箭头（#608）
@@ -7891,7 +7871,6 @@ function route(){
     else if (narrow()) renderAgentSide();
     else openAgentLatest(current.id);
   }
-  else if (current.view === "kb") { if (!current.id) renderKbCards(); else openKb(current.id, current.sub); }
   else if (current.view === "apps") current.id ? openApp(current.id, current.sub) : renderApps();
   else if (current.view === "board") renderBoard();
   else if (current.view === "skills") renderSkills();
@@ -7924,8 +7903,8 @@ function linkBack(){
 addEventListener("hashchange", () => { if (!linkNav) linkTrail = []; linkNav = false; });   // 别的方式离开了就不再记着
 addEventListener("hashchange", ()=>{myRemember();route();});
 // 列表每次都整个重画（点对话、状态推送、Agent 的对话拉回来），滚动区域是新建的，会回到顶上。
-// 滚动时记下位置，重画后在绘制前放回去；换了一个列表（另一个 Agent、另一个库）才从顶上开始（#45）
-const listKey = () => current.view === "agents" || current.view === "kb" ? current.view + ":" + (current.id || "") : current.view;
+// 滚动时记下位置，重画后在绘制前放回去；换了一个列表（另一个 Agent）才从顶上开始（#45）
+const listKey = () => current.view === "agents" ? current.view + ":" + (current.id || "") : current.view;
 let listScroll = {key: null, top: 0};
 function watchListScroll(){
   const list = $("#list"); if (!list) return;
@@ -7941,7 +7920,6 @@ function renderList(){
   if (EMBED) return;   // 嵌入页里列表是藏起来的（html.embed .list）：不画（#924），每次状态变化都重画一份看不见的很费
   if (current.im) return imList();
   if (current.view === "board" || current.view === "skills" || current.view === "apps" || current.view === "space") return;
-  if (current.view === "kb") { if (current.id) renderKbList(); return; }
   if (current.view === "agents") { if (current.id && current.id !== "new") renderAgentSide(); else if (!current.id) renderAgentCards(true); }
   else if (current.view === "schedules") renderScheduleList();
   else if (current.view === "opc") renderOpcSide();
@@ -8394,7 +8372,6 @@ function msgActs(src, i, r){
   const btns = [`<button onclick="copyMsg(this,${ref})" title="复制">${ICON.copy}复制</button>`];
   if (r.type === "answer") btns.push(`<button onclick="quoteMsg(this,${ref})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (EMBED_SIDE && r.type === "answer" && r.text) btns.push(`<button onclick="quoteMain(this,${ref})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
-  if (r.type === "answer" && r.text && kbEnabled()) btns.push(`<button onclick="saveToKb(${ref})" title="以后可以在知识库里找到，也能挂到对话里用">${ICON.save}存到知识库</button>`);
   const more = r.type === "answer" && r.text && detail && detail.id ? msgMoreBtn(src, i) : "";   // 「⋯」：转成待办（#542）
   if (notCreator()) return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;   // 被拉进群的人（#419）：分叉、退回这些只有建群的人能做
   if (!EMBED_APP && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
@@ -9071,7 +9048,7 @@ function drawChat(){
         <div class="ta-wrap" id="ta-wrap"><textarea id="input" rows="${current.im?1:2}" aria-label="输入消息"></textarea>
           <button class="icon-btn" id="ta-size" hidden onclick="toggleInput()"></button></div>
         <div class="bar"><div class="opts">${EMBED ? `
-          <button class="icon-btn" aria-label="添加" title="添加" onclick="embedAdd(event)">${ICON.plus}</button>
+          <button class="icon-btn" aria-label="添加" title="添加" onclick="pickFiles(event)">${ICON.plus}</button>
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
           ${c.readonly ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
           ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button><button class="chip dir" id="chip-dir" hidden onclick="appDirPick()"></button>` : ""}
@@ -9082,8 +9059,7 @@ function drawChat(){
           <button class="chip" id="chip-model" onclick="chatModel(event)"></button>
           <button class="chip" id="chip-effort" onclick="chatEffort(event)"></button>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>
-          ${c.readonly ? "" : `<button class="chip" id="chip-at" aria-label="@ Agent" onclick="chatAt(event)">${current.im ? ICON.at : ""}@ Agent${ICON.down}</button>`}
-          ${c.readonly || c.base !== "claude" || !kbEnabled() ? "" : `<button class="chip" onclick="pickKbs(event)">${ICON.kb}知识库${ICON.down}</button>`}`}</div>
+          ${c.readonly ? "" : `<button class="chip" id="chip-at" aria-label="@ Agent" onclick="chatAt(event)">${current.im ? ICON.at : ""}@ Agent${ICON.down}</button>`}`}</div>
           ${c.readonly ? "" : micBtn("input")}
           <button class="ctx-ring" id="ctx-ring" hidden onclick="ctxPop(event)"></button>
           <button class="send" id="send"></button>
@@ -9094,7 +9070,7 @@ function drawChat(){
   wsMount(c);
   drawThread(); drawComposerState(); drawPending(); drawChatRcpt(); drawKbRow(); drawQuotes(); gripInput();
   if (notCreator() || c.company) document.querySelector(".composer")?.classList.add("member");
-  if (c.draft) document.querySelector(".composer")?.classList.add("pk-draft");   // 模型、知识库这些设置归建群的人（#419）；公司大群自己不回答（#454）
+  if (c.draft) document.querySelector(".composer")?.classList.add("pk-draft");   // 模型这些设置归建群的人（#419）；公司大群自己不回答（#454）
   if (c.invite) { inviteBar(c); return; }
   const head = document.querySelector(".chat-head");   // 成员栏从头部下面开始：头部高度变了（换行、窗口变宽窄）跟着变
   if (head) { window._headRO?.disconnect(); window._headRO = new ResizeObserver(() => $("#main").style.setProperty("--head-h", head.offsetHeight + "px")); window._headRO.observe(head); }
@@ -10502,7 +10478,7 @@ async function mmSend(text,files){
   if (!mmAllowed()) return toast("临时 Agent 仅在本机的临时对话可用");
   if (picked.length>6) return toast("同一题最多 6 位");
   if (/^\/worktree(?:\s|$)/.test(text)) return toast("请给项目中的已有 Agent 使用 /worktree");
-  if (chatRefs.length || (src ? src.kbs : draft.base==="claude" && draft.kbs)?.length) return toast("多模型只带问题和附件，请先取下知识库或引用的对话");
+  if (chatRefs.length) return toast("多模型只带问题和附件，请先取下引用的对话");
   mmPending.add(key);
   const input = $("#input").value;
   try {
@@ -10714,14 +10690,6 @@ const isImg = name => /\.(png|jpe?g|gif|webp|svg)$/i.test(name || "");
 const isVideo = name => /\.(mp4|m4v|mov|webm)$/i.test(name || "");
 const isAudio = name => /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(name || "");
 // Android 的浏览器：不限类型的选择框直接进文件管理器，只收图片视频才打开相册，所以先问选哪个（#234）
-function embedAdd(e){   // 右下角助理里（#294）：文件和知识库收在一个 + 里
-  const kb = !detail.readonly && detail.base === "claude" && kbEnabled();
-  if (!kb) return pickFiles(e);
-  const pp = pop(e, `<button data-k="file"><span class="mic">${ICON.clip}</span>图片或文件</button><button data-k="kb"><span class="mic">${ICON.kb}</span>知识库</button>`);
-  const at = {currentTarget: e.currentTarget, stopPropagation(){}};
-  pp.querySelector('[data-k="file"]').onclick = () => { closePop(); pickFiles(at); };
-  pp.querySelector('[data-k="kb"]').onclick = () => { closePop(); pickKbs(at); };
-}
 function pickFiles(e){
   const inp = $("#fileinput");
   if (!/Android/i.test(navigator.userAgent)) { inp.removeAttribute("accept"); return inp.click(); }
@@ -11095,8 +11063,6 @@ function renderNewChat(){
       <div class="where-row">
         ${multi() ? `<button class="wchip" onclick="pickMachine(event)" title="在哪台电脑上干活">${machineIcon(machineOf(d.machine) || {id: d.machine})}<span>${esc((machineOf(d.machine) || {}).name || "")}</span>${ICON.down}</button>` : ""}
         <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "不选工作目录"}</span>${ICON.down}</button>
-        ${d.base === "claude" && kbEnabled() ? `${(d.kbs || []).map(k => `<span class="wchip kbm">${ICON.kb}<span>${esc(kbName(k))}</span><button aria-label="取下" onclick="draft.kbs=draft.kbs.filter(x=>x!==${q(k)});renderNewChat()">${ICON.x}</button></span>`).join("")}
-        <button class="wchip add" onclick="pickKbs(event,true)">${ICON.plus}<span>挂知识库</span></button>` : ""}
       </div>
       <div class="composer" style="margin:0;padding:0">
         <div class="box" id="box">
@@ -11258,7 +11224,6 @@ async function startTemp0(v, files){
   if (isReview(v) && to.length) return startReviewWith(to[0], v, files);   // 选了 Agent：就是和它的对话（#364）
   const m = draft.machine || S.me;
   const {id} = await act(() => api("/api/chat/new", {temp: {base: draft.base, model: draft.model, effort: draft.effort, dir: draft.dir}}, m));
-  if (draft.base === "claude" && kbEnabled() && (draft.kbs || []).length) { await act(() => api("/api/chat/kbs", {id, kbs: draft.kbs}, m)); draft.kbs = []; }
   closePop();
   await act(() => to.length ? api("/api/chat/mention", {id, text: v, files, to}, m) : api("/api/chat/send", {id, text: v, files}, m));
   pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags");
@@ -12649,6 +12614,12 @@ function skillSrc(s){
   return x.type === "github" ? `GitHub · ${x.url.replace(/^https?:\/\/github\.com\//, "")}` : x.type === "local" && x.agent ? `${x.agent} 分享的` : x.type === "assistant" ? "Skill 助手写的" : x.type === "local" ? `从「${x.machine || "电脑"}」导入` : `上传${x.file ? ` · ${x.file}` : ""}`;
 }
 function skillMark(big){ return `<span class="kbmark ${big ? "lg" : ""}" style="background:var(--dai)">${ICON.star}</span>`; }
+function syncLine(){
+  const ms = (S.machines || []).filter(m => !m.hub || !S.hub);
+  if (!multi()) return "";
+  const on = ms.filter(m => m.online).length;
+  return `<span class="sync ${on < ms.length ? "part" : ""}"><i></i>${on < ms.length ? `${on} / ${ms.length} 台电脑在线，其余连上后同步` : `${ms.length} 台电脑已同步`}</span>`;
+}
 // Skill 卡片的图标（#612）：名字开头两个字母的键帽，一眼能对上号；中文名取第一个字
 function skillKey(name){
   const n = String(name || "");
@@ -13172,86 +13143,9 @@ function skillRows(){   // Agent 设置里：挂哪些平台 Skill
       onclick="fd.skills_off=${off.has(s.name) ? `(fd.skills_off||[]).filter(x=>x!==${q(s.name)})` : `[...(fd.skills_off||[]),${q(s.name)}]`};redrawForm()">${off.has(s.name) ? "" : ICON.check}${esc(s.name)}</button>`).join("")}</div>`;
 }
 
-// ================= 知识库（#27） =================
-const kbEnabled = () => (S.global || {}).kb === "on";   // 设置里打开了才露出来（#477），默认关
-function drawKbNav(){
-  const a = document.querySelector('.rail a[data-nav="kb"]'); if (a) a.hidden = !kbEnabled();
-  if (!kbEnabled() && current.view === "kb") location.hash = "#/chats";
-}
-let kbCache = null, kbOpen = null, kbFilter = "";
-const KB_COLORS = {qing: "var(--qing)", zhe: "var(--zhe)", lu: "var(--lu)", zhu: "var(--zhu)", dai: "var(--dai)", huang: "var(--huang)"};
-const kbApi = (path, body) => api(path, body, S.me);       // 每台电脑都有一份完整的，读写本机这份，自动同步到其他电脑
-async function kbLibs(){ if (!kbCache) kbCache = (await kbApi("/api/kb")).libs; return kbCache; }
-function kbName(id){ return ((kbCache || []).find(l => l.id === id) || {}).name || "知识库"; }
-function kbMark(l, big){ return `<span class="kbmark ${big ? "lg" : ""}" style="background:${KB_COLORS[l.color] || "var(--qing)"}">${ICON.kb}</span>`; }
-function syncLine(){
-  const ms = (S.machines || []).filter(m => !m.hub || !S.hub);
-  if (!multi()) return "";
-  const on = ms.filter(m => m.online).length;
-  return `<span class="sync ${on < ms.length ? "part" : ""}"><i></i>${on < ms.length ? `${on} / ${ms.length} 台电脑在线，其余连上后同步` : `${ms.length} 台电脑已同步`}</span>`;
-}
-async function renderKbCards(){
-  let libs = [];
-  try { libs = await kbLibs(); } catch (e) { $("#main").innerHTML = `<div class="empty"><h2>打不开知识库</h2><p>${esc(e.message)}</p></div>`; return; }
-  if (current.view !== "kb" || current.id) return;
-  const hits = kbFilter ? (await kbApi(`/api/kb/search?q=${encodeURIComponent(kbFilter)}`)).results : null;
-  const body = hits ? (hits.length ? `<div class="kb-hits">${hits.map(h => `<a class="kb-hit" href="#/kb/${encodeURIComponent(h.lib)}/${encodeURIComponent(h.id)}"><b>${esc(h.title)}</b><span class="muted">${esc(h.lib_name)}</span><p>${esc(h.preview)}</p></a>`).join("")}</div>` : `<p class="muted" style="padding:0 32px">没有找到。</p>`)
-    : `<div class="cgrid">${libs.map(l => `<a class="ccard" href="#/kb/${encodeURIComponent(l.id)}">
-        <div class="top">${kbMark(l)}<div class="t"><div class="nm">${esc(l.name)}</div></div></div>
-        <div class="role">${esc(l.desc || "")}</div>
-        <div class="foot"><span class="grow">${l.count} 条</span><span>${l.updated ? when(stamp(l.updated)) + " 更新" : ""}</span><span class="go">打开</span></div></a>`).join("")}
-      <button class="ccard add" onclick="editKb()">${ICON.plus}新建知识库</button></div>`;
-  $("#main").innerHTML = `<div class="overview"><div class="ov-head"><h1>知识库</h1><span class="grow"></span>
-      <label class="search">${ICON.search}<input placeholder="搜索所有知识库" aria-label="搜索所有知识库" value="${esc(kbFilter)}" onchange="kbFilter=this.value.trim();renderKbCards()" onkeydown="if(event.key==='Enter'){kbFilter=this.value.trim();renderKbCards()}"></label>
-      <button class="btn primary" onclick="editKb()">${ICON.plus}新建知识库</button></div>
-    ${list.length ? `<div class="ov-r2"><div class="lstats"><span><b>${list.length}</b><small>个<br>Skill</small></span></div>${syncLine()}</div>` : `<div class="ov-sub">${syncLine()}</div>`}
-    <div class="ov-body">${body}</div></div>`;
-}
-async function openKb(lib, eid){
-  try { kbOpen = await kbApi(`/api/kb/lib?id=${encodeURIComponent(lib)}`); }
-  catch (e) { $("#main").innerHTML = `<div class="empty"><h2>找不到这个知识库</h2><p>${esc(e.message)}</p></div>`; renderKbList(); return; }
-  renderKbList();
-  const pick = eid || (!narrow() && kbOpen.entries[0] && kbOpen.entries[0].id);
-  if (!pick) {
-    $("#main").innerHTML = `<div class="empty"><h2>${esc(kbOpen.name)}</h2><p>${esc(kbOpen.desc || "")}</p><p class="muted">在对话里点回答下面的「存到知识库」，存进来的内容会出现在这里。</p>
-      <button class="btn primary" onclick="chatWithKb(${q(lib)})">和这个知识库对话</button></div>`;
-    return;
-  }
-  let e;
-  try { e = await kbApi(`/api/kb/entry?lib=${encodeURIComponent(lib)}&id=${encodeURIComponent(pick)}`); }
-  catch (err) { $("#main").innerHTML = `<div class="empty"><h2>找不到这一条</h2><p>${esc(err.message)}</p></div>`; return; }
-  const s = e.source || {};
-  $("#main").innerHTML = `<div class="kb-read">
-    <div class="kb-top"><h2>${esc(e.title)}</h2><span class="grow"></span>
-      <button class="btn primary" onclick="chatWithKb(${q(lib)})">和这个知识库对话</button>
-      <button class="icon-btn" aria-label="更多" onclick="entryMenu(event,${q(lib)},${q(e.id)})">${ICON.more}</button></div>
-    <div class="src" id="kb-src">${s.chat ? `来自 <a href="#" onclick="event.preventDefault();openSource(${q(JSON.stringify(s))})">${ICON.link}${esc([s.agent_name, `「${s.chat_title || "对话"}」`].filter(Boolean).join(" · "))}</a>` : "手动添加"}
-      ${s.machine && multi() ? `<span>· ${esc((machineOf(s.machine) || {}).name || "")}</span>` : ""}<span>· ${when(stamp(e.created || e.updated))} 存</span></div>
-    <div class="answer">${md(e.content)}</div></div>`;
-  if (s.chat) checkSource(s);
-}
-function renderKbList(){
-  const l = kbOpen && kbOpen.id === current.id ? kbOpen : null;
-  $("#list").innerHTML = `<div class="list-head"><a class="back" href="#/kb">${ICON.left}所有知识库</a><button class="fold" style="margin-left:auto" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button></div>
-    ${l ? `<div class="side-card">${kbMark(l)}<div class="t"><div class="nm">${esc(l.name)}</div><div class="sub">${l.entries.length} 条${l.desc ? " · " + esc(l.desc) : ""}</div></div>
-      <button class="icon-btn" aria-label="更多操作" onclick="kbMenu(event,${q(l.id)})">${ICON.more}</button></div>
-    <button class="side-new" onclick="chatWithKb(${q(l.id)})">${ICON.plus}和这个知识库对话</button>
-    <div class="scroll">${l.entries.length ? l.entries.map(e => `<a class="item entry ${current.sub === e.id || (!current.sub && !narrow() && l.entries[0].id === e.id) ? "on" : ""}" href="#/kb/${encodeURIComponent(l.id)}/${encodeURIComponent(e.id)}" style="text-decoration:none;color:inherit">
-      <span class="t"><span class="title">${esc(e.title)}</span><span class="sub2">${esc(e.preview)}</span><span class="sub">${when(stamp(e.created || e.updated))}${e.source && e.source.chat_title ? ` · 来自「${esc(e.source.chat_title)}」` : ""}</span></span></a>`).join("")
-      : `<p class="muted" style="padding:10px">还没有内容。</p>`}</div>` : `<div class="loading">…</div>`}`;
-}
-async function checkSource(s){        // 原对话还在不在
-  try { await api(`/api/chat?id=${encodeURIComponent(s.chat)}`, undefined, s.machine || S.me); }
-  catch { const el = $("#kb-src a"); if (el) el.outerHTML = `<span class="gone">${esc(`「${s.chat_title || "对话"}」`)}</span><span>原对话已删除</span>`; }
-}
-function openSource(js){
-  const s = JSON.parse(js);
-  jumpTo = {chat: s.chat, at: s.at};
-  if (s.machine) ctxMachine = s.machine;
-  location.hash = s.agent ? `#/agents/${encodeURIComponent(s.agent)}/${encodeURIComponent(s.chat)}` : `#/chats/${encodeURIComponent(s.chat)}`;
-}
+// ================= 对话里：定位到某一条、选中一段、应用挂的文件夹 =================
 let jumpTo = null;
-function doJump(){                     // 从知识库、日记回到原对话：滚到存的那条，闪一下（找不到就只打开对话）
+function doJump(){                     // 从日记回到原对话：滚到存的那条，闪一下（找不到就只打开对话）
   if (!jumpTo || !detail || detail.id !== jumpTo.chat) return;
   const rid = jumpTo.rid, i = detail.log.findIndex(r => rid ? r.id === rid : r.at === jumpTo.at);
   jumpTo = null;
@@ -13269,109 +13163,7 @@ function doJump(){                     // 从知识库、日记回到原对话�
   const m = el.nextElementSibling && el.nextElementSibling.classList.contains("chap") ? el.nextElementSibling.nextElementSibling : el.nextElementSibling;
   if (m) { m.classList.add("flash"); setTimeout(() => m.classList.remove("flash"), 1600); }
 }
-function editKb(lib){
-  const l = lib ? (kbCache || []).find(x => x.id === lib) || kbOpen : null;
-  dialog(l ? "编辑知识库" : "新建知识库", `<div class="form" style="grid-template-columns:1fr"><label for="kb-name">名字</label><input id="kb-name" class="input" maxlength="40" value="${esc(l ? l.name : "")}" placeholder="比如：官网改版、踩坑记录">
-    <label for="kb-desc">说明</label><input id="kb-desc" class="input" maxlength="200" value="${esc(l ? l.desc || "" : "")}" placeholder="放些什么（可以不填）"></div>`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="saveKb(${q(lib || "")})">${l ? "保存" : "新建"}</button>`);
-  $("#kb-name").focus();
-}
-async function saveKb(lib){
-  const name = $("#kb-name").value.trim();
-  if (!name) return $("#kb-name").focus();
-  const r = await act(() => kbApi("/api/kb/lib/save", {id: lib || null, name, desc: $("#kb-desc").value}));
-  closeDialog(); kbCache = null;
-  if (lib) route(); else location.hash = `#/kb/${encodeURIComponent(r.id)}`;
-  return r;
-}
-function kbMenu(e, lib){
-  pop(e, menuHtml([["edit", "编辑", `editKb(${q(lib)})`], ["trash", "删除知识库", `deleteKb(${q(lib)})`, "danger"]]));
-}
-async function deleteKb(lib){
-  const l = kbOpen || {};
-  if (!await confirmBox(`删除「${l.name || "知识库"}」？`, `里面的 ${(l.entries || []).length} 条会一起删掉，所有电脑上都删。`, "删除")) return;
-  await act(() => kbApi("/api/kb/lib/delete", {id: lib}), "已删除"); kbCache = null; location.hash = "#/kb";
-}
-function entryMenu(e, lib, eid){
-  pop(e, menuHtml([
-    ["edit", "编辑", `editEntry(${q(lib)},${q(eid)})`],
-    ["move", "移到别的知识库", `moveEntry(event,${q(lib)},${q(eid)})`],
-    ["trash", "删除", `deleteEntry(${q(lib)},${q(eid)})`, "danger"],
-  ]));
-}
-async function editEntry(lib, eid){
-  const e = await kbApi(`/api/kb/entry?lib=${encodeURIComponent(lib)}&id=${encodeURIComponent(eid)}`);
-  dialog("编辑", `<div class="form" style="grid-template-columns:1fr"><label for="ke-title">标题</label><input id="ke-title" class="input" maxlength="80" value="${esc(e.title)}">
-    <label for="ke-body">内容</label><textarea id="ke-body" class="textarea" style="min-height:220px">${esc(e.content)}</textarea></div>`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="ke-ok">保存</button>`);
-  $("#ke-ok").onclick = async () => {
-    await act(() => kbApi("/api/kb/entry/save", {lib, id: eid, title: $("#ke-title").value, content: $("#ke-body").value}), "已保存");
-    closeDialog(); kbCache = null; openKb(lib, eid);
-  };
-}
-async function moveEntry(e, lib, eid){
-  const libs = (await kbLibs()).filter(l => l.id !== lib);
-  if (!libs.length) return toast("还没有别的知识库");
-  dialog("移到", `<div class="pick-list">${libs.map(l => `<button class="pick" onclick="doMove(${q(lib)},${q(eid)},${q(l.id)})">${kbMark(l)}<span>${esc(l.name)}</span><span class="muted" style="margin-left:auto">${l.count} 条</span></button>`).join("")}</div>`, "");
-}
-async function doMove(lib, eid, to){
-  closeDialog();
-  await act(() => kbApi("/api/kb/entry/move", {lib, id: eid, to}), "已移过去"); kbCache = null;
-  location.hash = `#/kb/${encodeURIComponent(to)}/${encodeURIComponent(eid)}`;
-}
-async function deleteEntry(lib, eid){
-  if (!await confirmBox("删除这一条？", "所有电脑上的这一条都会删掉，原来的对话不受影响。", "删除")) return;
-  await act(() => kbApi("/api/kb/entry/delete", {lib, id: eid}), "已删除"); kbCache = null;
-  location.hash = `#/kb/${encodeURIComponent(lib)}`; openKb(lib);
-}
-async function chatWithKb(lib){
-  const {id} = await act(() => api("/api/chat/new", {temp: {base: "claude"}}, S.me));
-  await act(() => api("/api/chat/kbs", {id, kbs: [lib]}, S.me));
-  await loadState(); location.hash = `#/chats/${encodeURIComponent(id)}`;
-}
-// ---- 存到知识库 ----
-let kbSave = null;
-async function saveToKb(src, i, picked){
-  const r = src === "log" ? detail.log[i] : (detail.earlier || [])[i];
-  if (!r) return;
-  let libs = [];
-  try { libs = await kbLibs(); } catch {}
-  const text = (picked || r.text || "").trim();
-  const a = detail.agent ? agentOf(detail.agent) : null;
-  kbSave = {text, lib: (() => { try { return localStorage.getItem("ccim.kbLast") || ""; } catch { return ""; } })(),
-    source: {machine: ownerOf(detail.id) || ctxMachine || S.me, chat: detail.id, chat_title: detail.title, agent: detail.agent || null,
-             agent_name: a ? a.name : null, at: r.at, part: !!picked}};
-  if (!libs.find(l => l.id === kbSave.lib)) kbSave.lib = libs[0] ? libs[0].id : "";
-  dialog("存到知识库", `<div class="form" style="grid-template-columns:1fr">
-      <label for="ks-title">标题</label><input id="ks-title" class="input" maxlength="80" value="${esc(firstLine(text))}">
-      <label>内容</label><div class="quote-box" style="max-height:110px">${esc(text)}</div>
-      <label>存进</label><div id="ks-lib"></div></div>`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="ks-ok" onclick="doSaveKb()">存进去</button>`);
-  drawKsLib(libs);
-  $("#ks-title").focus(); $("#ks-title").select();
-}
-function drawKsLib(libs){
-  const opts = [...libs.map(l => [l.id, l.name, `${l.count} 条`]), ["__new", "新建知识库…", ""]];
-  $("#ks-lib").innerHTML = kbSave.lib === "__new" || !libs.length
-    ? `<input id="ks-new" class="input" maxlength="40" placeholder="新知识库的名字">`
-    : dd("ks", opts, kbSave.lib, v => { kbSave.lib = v; if (v === "__new") drawKsLib(libs); });
-  if ($("#ks-new")) { kbSave.lib = "__new"; $("#ks-new").focus(); }
-}
-async function doSaveKb(){
-  const b = $("#ks-ok"); b.disabled = true;
-  try {
-    let lib = kbSave.lib;
-    if (lib === "__new" || !lib) {
-      const name = ($("#ks-new") || {}).value?.trim();
-      if (!name) { b.disabled = false; return $("#ks-new")?.focus(); }
-      lib = (await kbApi("/api/kb/lib/save", {name})).id;
-    }
-    await kbApi("/api/kb/entry/save", {lib, title: $("#ks-title").value, content: kbSave.text, source: kbSave.source});
-    try { localStorage.setItem("ccim.kbLast", lib); } catch {}
-    kbCache = null; closeDialog(); toast(`已存到「${kbName(lib) === "知识库" ? "新知识库" : kbName(lib)}」`);
-  } catch (e) { toast(e.message); b.disabled = false; }
-}
-// 选中回答里的一段：浮出「存到知识库 / 引用」
+// 选中回答里的一段：浮出「引用」
 document.addEventListener("mouseup", () => setTimeout(selTool, 0));
 function selTool(){
   document.querySelector(".seltool")?.remove();
@@ -13390,51 +13182,24 @@ function selTool(){
   const t = document.createElement("div"); t.className = "seltool";
   const side = sideOk(detail);
   if (side) sideWarm();
-  t.innerHTML = `<button>${ICON.save}存到知识库</button><button>${ICON.quote}引用</button>${side ? `<button>${ICON.side}侧边对话</button>` : ""}`;
+  t.innerHTML = `<button>${ICON.quote}引用</button>${side ? `<button>${ICON.side}侧边对话</button>` : ""}`;
   t.style.left = Math.max(8, rect.left) + "px"; t.style.top = Math.max(8, rect.top - 40) + "px";
   t.addEventListener("mousedown", e => e.preventDefault());
-  const [sv, qt, ask] = t.querySelectorAll("button");
-  sv.onclick = () => { t.remove(); saveToKb("log", i, text); };
-  if (!kbEnabled()) sv.remove();
+  const [qt, ask] = t.querySelectorAll("button");
   qt.onclick = () => { t.remove(); addQuote(text); };
   if (ask) ask.onclick = () => { t.remove(); getSelection().removeAllRanges(); openSide(text); };
   document.body.append(t);
 }
-// ---- 对话里挂知识库 ----
-async function pickKbs(e, forDraft){
-  e.stopPropagation();
-  const target = e.currentTarget;
-  let libs = [];
-  try { libs = await kbLibs(); } catch {}
-  const cur = forDraft ? (draft.kbs || []) : (detail.kbs || []);
-  if (!libs.length) {
-    return pop({currentTarget: target, stopPropagation(){}}, `<div class="sec">还没有知识库</div><button onclick="closePop();location.hash='#/kb'">${ICON.plus}去建一个</button>`, true);
-  }
-  const pp = pop({currentTarget: target, stopPropagation(){}}, `<div class="sec">挂上的知识库，回答时会先查（可以多选）</div>` + libs.map(l => `<button data-k="${esc(l.id)}">${kbMark(l)}<span><div>${esc(l.name)}</div><div class="desc">${l.count} 条</div></span>${cur.includes(l.id) ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
-  pp.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
-    const k = b.dataset.k, list = forDraft ? (draft.kbs || []) : (detail.kbs || []);
-    const next = list.includes(k) ? list.filter(x => x !== k) : [...list, k];
-    if (forDraft) { draft.kbs = next; closePop(); renderNewChat(); return; }
-    const v = await act(() => api("/api/chat/kbs", {id: detail.id, kbs: next}));
-    detail.kbs = v.kbs; closePop(); drawKbRow();
-  });
-}
+// ---- 应用挂到对话上的文件夹（#851） ----
 function drawKbRow(){
   const el = $("#kbrow"); if (!el || !detail) return;
-  const ks = kbEnabled() ? detail.kbs || [] : [];
-  if (ks.length && !kbCache) { kbLibs().then(drawKbRow).catch(() => {}); return; }
-  el.innerHTML = ks.map(k => `<span class="kbm">${ICON.kb}${esc(kbName(k))}<button aria-label="取下" onclick="unmountKb(${q(k)})">${ICON.x}</button></span>`).join("")
-    + (detail.kb_dirs || []).map(k => `<span class="kbm" title="${esc(k.path)}">${ICON.kb}${esc(k.label)}${Number.isInteger(k.count) ? ` · ${k.count} 篇` : ""}<button aria-label="取下" onclick="unmountKbDir(${q(k.path)})">${ICON.x}</button></span>`).join("");
+  el.innerHTML = (detail.kb_dirs || []).map(k => `<span class="kbm" title="${esc(k.path)}">${ICON.kb}${esc(k.label)}${Number.isInteger(k.count) ? ` · ${k.count} 篇` : ""}<button aria-label="取下" onclick="unmountKbDir(${q(k.path)})">${ICON.x}</button></span>`).join("");
 }
 async function unmountKbDir(path){        // 取下应用挂的文件夹知识库（#851），告诉应用
   const id = detail.id;
   const v = await act(() => api("/api/chat/kb_dir", {id, path, remove: true}));
   if (detail && detail.id === id) { detail.kb_dirs = v.kb_dirs; drawKbRow(); }
   appSay("kb_removed", {chat: id, path});
-}
-async function unmountKb(k){
-  const v = await act(() => api("/api/chat/kbs", {id: detail.id, kbs: (detail.kbs || []).filter(x => x !== k)}));
-  detail.kbs = v.kbs; drawKbRow();
 }
 
 // ================= Agent =================
@@ -16311,11 +16076,10 @@ function renderChatSettings(){
   const wsOn = !!(ro ? shared : S.global || {}).workspace;
   const dyOn = (ro ? shared : S.global || {}).diary_cards !== "off";
   const dyStyle = (ro ? shared : S.global || {}).diary_style || "";
-  const kbOn = (ro ? shared : S.global || {}).kb === "on";
   const tipAt = (ro ? shared : S.global || {}).ctx_tip || "40";
   $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>对话</h2></div></div>
     <div class="pane"><div class="sect"><h3>已完成的对话</h3>
-      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">标为已完成后，多久没有新消息就清理<div class="muted" style="font-size:12.5px">${kbOn ? "存进知识库的内容、" : ""}任务面板里的完成统计会保留</div></div>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">标为已完成后，多久没有新消息就清理<div class="muted" style="font-size:12.5px">任务面板里的完成统计会保留</div></div>
         <div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setArchiveDays('${v}')"`}>${l}</button>`).join("")}</div></div>
     </div>${ro ? "" : tagSettings()}<div class="sect"><h3>上下文提醒</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">上下文到多少 token 时提示开新对话<div class="muted" style="font-size:12.5px">隔了一小时以上再打开的对话，到一半就提示</div></div>
@@ -16323,9 +16087,6 @@ function renderChatSettings(){
     </div><div class="sect"><h3>工作区</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">在对话旁边看文件、改文件<div class="muted" style="font-size:12.5px">打开后，对话的三点菜单里有「打开工作区」</div></div>
         ${setSw(wsOn, `setWorkspace(${!wsOn})`, ro, "工作区")}</div>
-    </div><div class="sect"><h3>知识库</h3>
-      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">存下有用的回答，挂到对话里用</div>
-        ${setSw(kbOn, `setKbOn(${!kbOn})`, ro, "知识库")}</div>
     </div><div class="sect"><h3>日记</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">聊天里显示日记<div class="muted" style="font-size:12.5px">在对话里发 <span class="kbd">/diary 内容</span> 记一笔</div></div>
         ${setSw(dyOn, `setDiaryCards(${!dyOn})`, ro, "聊天里显示日记")}</div>
@@ -16508,13 +16269,6 @@ async function setArchiveDays(v){
   let fail = 0;
   for (const mid of targets) { try { await api("/api/archive_days", {value: v}, mid); } catch { fail++; } }
   toast(fail ? "有电脑没连上，那台下次再改" : "已保存");
-  await loadState(); renderChatSettings();
-}
-async function setKbOn(on){   // 知识库开关（#477）：和工作区一样每台电脑各存一份，一起改
-  const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];
-  let fail = 0;
-  for (const mid of targets) { try { await api("/api/kb_on", {on}, mid); } catch { fail++; } }
-  toast(fail ? "有电脑没连上，那台下次再改" : on ? "已打开" : "已关闭");
   await loadState(); renderChatSettings();
 }
 async function setWorkspace(on){

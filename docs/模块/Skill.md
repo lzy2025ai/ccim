@@ -1,20 +1,12 @@
-# 知识库和平台 Skill
+# 平台 Skill
 
-改 kb.py、skills.py 前先读。
+改 skills.py 前先读。
 
-- `ccim/kb.py`：知识库（#27）。~/.ccim/kb/<库>/_lib.json + 每条一个 .md（第一行注释是编号、标题、来源、修改时间，后面「# 标题」和正文，
-  助手直接用 Grep / Read 查）。删除记在 _tombstones.json。每台电脑一份完整的：平台 `_kb_sync_loop` 每 30 秒（本机改了就 `kb_changed`
-  叫别的电脑马上来）问在线的其他电脑要清单（/api/kb/manifest），比自己新的用 /api/kb/export 拉过来（`wanted` / `apply`），后改的算数；
-  服务器只转发。网页读写本机这份（S.me）。挂到对话：对话 meta 的 kbs → WebChannel.kbs_of → `Chat._connect` 里 add_dirs + `kb_note`
-  （只有 Claude Code）；改了挂哪些要 reconnect。条目的 source 记来源对话（machine、chat、at），网页按 at 找到那条消息定位（`doJump`）
-  开关（#477）：设置 →「对话」里的「知识库」，默认关，存在全局设置 kb=on（`kb.enabled()`），和工作区一样每台电脑各存一份、网页一起改
-  （`/api/kb_on`）；经总控、访客看到的 global 要带上这个键（peers.PAGE_GLOBAL、share 里访客的过滤），不然那边永远是关的。
-  关着时只是不露、不给：数据照存照同步，对话 meta 的 kbs 不动，打开就恢复。网页藏侧栏 / 手机「更多」入口（nav 默认 hidden，
-  拿到状态后 `drawKbNav` 再放出来，免得闪一下）、#/kb 路由跳回对话、回答下和选中文字浮条的「存到知识库」、输入框和右下角助理 + 里的
-  知识库、新对话页的「挂知识库」；后端 `_connect` 不加 add_dirs、不拼 kb_note，访客沙箱也不放知识库目录。
-  开关改了，挂着知识库、正开着的会话标 reconnect，下一条消息起按新开关来（不然要等进程重开才变）。
 - `ccim/skills.py`：平台 Skill（#101）。~/.ccim/skills/lib/<名字>/ + meta/<名字>.json（来源 github / upload / local、停用、修改时间），
-  删除记 _tombstones.json；同步复用知识库那套（`_kb_sync_loop` 里第二组，/api/skills/manifest、export，整个 Skill 打成 tar.gz）。
+  删除记 _tombstones.json。
+  同步：每台电脑一份完整的，平台 `_skill_sync_loop` 每 30 秒问在线的其他电脑要清单（/api/skills/manifest），比自己新的用 /api/skills/export
+  拉过来（`wanted` / `apply`，整个 Skill 打成 tar.gz），后改的算数；对方删掉的按删除记录删，不看对方少了什么；服务器只转发。
+  本机改了就 `skills_changed` 叫别的电脑马上来（`SYNC_NOW`：/api/skills/sync_now，不通再发老名字 /api/kb/sync_now）。
   挂载：`Chat._connect` 按 `b.entry["agent_id"]` 取 Agent，`plugin_for` 生成 views/<Agent>/ 本地插件（plugin.json 名字 platform，skills/ 下软链到 lib，
   只放没停用、Agent 的 skills_off 里没有的），SDK `plugins` 挂上，Claude 里是 platform:名字，不和本地 Skill 冲突；没变就不重建。只有 Claude Code。
   安装：GitHub（codeload 下 tar.gz，地址可以指到仓库里某个文件夹，找出所有带 SKILL.md 的文件夹）、上传（zip / .skill / tar.gz / SKILL.md）、
@@ -39,3 +31,8 @@
   （`updateSkill`，旧记录没 mid 按名字找），`skills.update` 有 path 按路径、没有按 ~/.claude/skills 里的原名重新导入。是拷贝，原件改了不会自己跟着变。
   网页上「从电脑导入」照旧只列 ~/.claude/skills
   市场：`market` 查 skills.sh / ClawHub / SkillsMP 的公开搜索接口，名字相同的算，同一个 GitHub 仓库的优先（same），结果缓存 6 小时；网页显示安装、下载、仓库星数，没收录的链到市场搜索
+- 知识库（#27）拿掉了（#948）：`kb.py`、/api/kb/…、/api/chat/kbs、/api/kb_on、网页的知识库页和「存到知识库」「挂知识库」都没有了，`#/kb` 转到对话列表。
+  留在磁盘上的不删、不迁移、也不再读：~/.ccim/kb/ 下的库和条目、对话 meta 里的 kbs、全局设置里的 kb；侧边对话、群聊分叉、从群里单独聊出来的对话、定时任务新开的会话不再抄 kbs。
+  还没升级的电脑：同步循环以前两样一起管，它们改了 Skill 只会发 /api/kb/sync_now、也只认这个名字，所以这个名字两头都留着，
+  等各台电脑都升级了再去掉；它们每 30 秒还会来要 /api/kb/manifest，拿到 404 就跳过这一次（那头只认 200），不会动自己的库。
+  名字里带 kb 的另一样东西还在：应用挂到对话上的文件夹（#851，meta 的 kb_dirs、/api/chat/kb_dir、应用消息 `kb`、网页 `drawKbRow`），见 docs/应用接入.md

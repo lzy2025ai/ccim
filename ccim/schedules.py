@@ -41,8 +41,8 @@ RUN_RECORDS = 100                            # 每个任务留最近这么多次
 NOTE_PROMPT = ("\n\n（这次的结果会写进用户的笔记。整件事做完后，最后一条回答的第一行写「标题：」加一句话标题，"
                "后面接正文；中途的「等一下」「在等后台任务」之类的话不要用这个格式。不要自己去改笔记文件。）")
 RUN_KEEP = 60                                # 每个任务最多留这么多次运行的会话（收藏的另算），也不超过动态的天数
-# 新开会话跑时，从原对话带过去的设置：同一个 Agent、工作目录、知识库、模型和权限
-FRESH_KEYS = ("agent", "cwd", "temp", "account", "kbs", "app", "app_note", "model", "effort", "perm", "perm_once")
+# 新开会话跑时，从原对话带过去的设置：同一个 Agent、工作目录、模型和权限
+FRESH_KEYS = ("agent", "cwd", "temp", "account", "app", "app_note", "model", "effort", "perm", "perm_once")
 
 
 def listed(cid, meta):

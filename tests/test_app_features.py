@@ -17,15 +17,14 @@ HTML = (ROOT / "ccim/web.html").read_text(encoding="utf-8")
 # 在 web.html 的 APP_FEATURES 登记一个名字，画入口的那一行用 appHas("名字") 判断；明确不给应用用的写 !EMBED。
 # 只是改名、挪位置、把已有入口拆开的，才改这里。
 OLD = {
-    "drawChat": "appDirPick appWhoMenu chatAt chatEffort chatModel chatPerm ctxPop embedAdd headMenu linkBack pickFiles pickKbs saveAsAgent tocBtn toggleInput 保存为 知识库",
-    "msgActs": "copyMsg quoteMain quoteMsg rewindAt saveToKb 复制 存到知识库 引用 引用到主对话 退回到这里",
+    "drawChat": "appDirPick appWhoMenu chatAt chatEffort chatModel chatPerm ctxPop headMenu linkBack pickFiles saveAsAgent tocBtn toggleInput 保存为",
+    "msgActs": "copyMsg quoteMain quoteMsg rewindAt 复制 引用 引用到主对话 退回到这里",
     "mentionActs": "copyMsg editChapter mentionFork quoteMain quoteMsg stopMention 停下 分叉 单独聊 复制 引用 引用到主对话 标为章节",
     "msgMore": "myStar spTodoMsg 取消",
     "msgMoreBtn": "msgMore",
     "trBtn": "trFlip",
-    "embedAdd": "file kb",
     "pickFiles": "file media",
-    "selTool": "侧边对话 存到知识库 引用",
+    "selTool": "侧边对话 引用",
     "ctxPop": "",
     "chatPerm": "",
     "chatModel": "",
@@ -33,7 +32,7 @@ OLD = {
     "chatAt": "",
     "changesHtml": "chgToggle turnDiff turnRevert wsOpen 撤销这一轮的改动 看改动",
     "drawPending": "dropPending",
-    "drawKbRow": "unmountKb unmountKbDir",
+    "drawKbRow": "unmountKbDir",
     "drawQuotes": "dropQuote",
     "micInner": "voiceCancel voicePolishNow voiceStart voiceStop voiceSwap 整理",
     "liveHtml": "",

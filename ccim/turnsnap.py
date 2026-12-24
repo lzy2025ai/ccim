@@ -308,6 +308,14 @@ def _blob(w, tree, rel):
         return None
 
 
+def _has(w, tree, rel):
+    try:
+        _git(["cat-file", "-e", f"{tree}:{rel}"], **_kw(w))
+        return True
+    except Problem:
+        return False
+
+
 def _hash(w, path):
     try:
         return _git(["hash-object", "--no-filters", "--", path], **_kw(w)).strip()
@@ -340,22 +348,30 @@ def _file(chat):
     return os.path.join(_home(), "turns", safe + ".json")
 
 
-def _load(chat):
+def _trim(rows):
+    """没过期的记录：按天数和轮数。读、写、清理都按这个算（#918）。"""
+    cut = time.time() - KEEP_DAYS * 86400
+    return [r for r in rows if r.get("t1", r.get("t0", 0)) >= cut][-KEEP_TURNS:]
+
+
+def _read(path):
     try:
-        with open(_file(chat), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        with open(path, encoding="utf-8") as f:
+            return _trim(json.load(f))
+    except (OSError, ValueError, TypeError, AttributeError):
         return []
+
+
+def _load(chat):
+    return _read(_file(chat))
 
 
 def _save(chat, rows):
     p = _file(chat)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    cut = time.time() - KEEP_DAYS * 86400
-    rows = [r for r in rows if r.get("t1", r.get("t0", 0)) >= cut][-KEEP_TURNS:]
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(rows, f, ensure_ascii=False)
+        json.dump(_trim(rows), f, ensure_ascii=False)
     os.replace(tmp, p)
 
 
@@ -422,17 +438,21 @@ def revert(chat, turn, files=None, force=False, dry_run=False):
     r = _get(chat, turn)
     w = r["w"]
     pick = {os.path.realpath(p) if os.path.exists(p) else os.path.abspath(p) for p in files} if files else None
-    restore, conflicts = [], []
+    restore, conflicts, lost = [], [], []
     for f in r["files"]:
         p = f["path"]
         if pick is not None and p not in pick and os.path.realpath(p) not in pick:
             continue
         rel = os.path.relpath(p, w["top"])
+        if f["status"] != "A" and not _has(w, r["before"], rel):
+            lost.append(p)
         want_after = _tree_hash(w, r["after"], rel) if f["status"] != "D" else None
         now = _hash(w, p) if os.path.isfile(p) else None
         if now != want_after:
             conflicts.append(p)
         restore.append(p)
+    if lost:                              # 开始前的内容读不到了（#918）：一个文件都不动，也不记成撤销过
+        raise Problem(_lost(lost))
     if dry_run or (conflicts and not force):
         return {"restore": restore, "conflicts": conflicts, "done": False}
     for p in restore:
@@ -446,7 +466,7 @@ def revert(chat, turn, files=None, force=False, dry_run=False):
             continue
         data = _blob(w, r["before"], rel)
         if data is None:
-            continue
+            raise Problem(_lost([p]))
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "wb") as fh:
             fh.write(data)
@@ -459,25 +479,85 @@ def revert(chat, turn, files=None, force=False, dry_run=False):
     return {"restore": restore, "conflicts": conflicts, "done": True}
 
 
+def _lost(paths):
+    names = "、".join(os.path.basename(p) for p in paths[:3]) + (f" 等 {len(paths)} 个文件" if len(paths) > 3 else "")
+    return f"这一轮开始前的内容已经不在了，没法撤销：{names}"
+
+
 def reverted(chat):
     """撤销过的轮次（改过的文件全都恢复了）。"""
     return {r["turn"] for r in _load(chat) if r.get("reverted") and
             {f["path"] for f in r.get("files") or []} <= set(r["reverted"])}
 
 
+def _live():
+    """还在用的树：外置 git-dir → {树}。没过期的快照记录引用的，加上每个目录最近一次拍的（正在做的那一轮的「之前」还没进记录）。"""
+    live, base = {}, _home()
+
+    def files(sub, name=None):
+        d = os.path.join(base, sub)
+        for n in os.listdir(d) if os.path.isdir(d) else []:
+            yield os.path.join(d, n, name) if name else os.path.join(d, n)
+
+    for path in files("turns"):
+        for r in _read(path):
+            w = r.get("w") or {}
+            if w.get("kind") == "own" and w.get("git_dir"):
+                live.setdefault(os.path.realpath(w["git_dir"]), set()).update(t for t in (r.get("before"), r.get("after")) if t)
+    for path in files("index", "meta.json"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                m = json.load(f)
+            if m.get("kind") == "own" and m.get("git_dir") and m.get("tree"):
+                live.setdefault(os.path.realpath(m["git_dir"]), set()).add(m["tree"])
+        except (OSError, ValueError, AttributeError):
+            pass
+    return live
+
+
+def _pin(gd, trees):
+    """还在用的树挂上引用（refs/keep/<树>），不再用的摘掉：prune 只清没有引用的，不看它存了多久（#918）。"""
+    have = {r.rsplit("/", 1)[-1] for r in _git(["for-each-ref", "--format=%(refname)", "refs/keep/"], git_dir=gd).split()}
+    new = sorted(trees - have)
+    if new:                               # 已经不在的挂不上，整批会失败：先筛一遍
+        out = _git(["cat-file", "--batch-check=%(objectname) %(objecttype)"], git_dir=gd, inp="\n".join(new) + "\n")
+        new = [x.split()[0] for x in out.splitlines() if x.endswith(" tree")]
+    cmds = [f"create refs/keep/{t} {t}" for t in new] + [f"delete refs/keep/{t}" for t in sorted(have - trees)]
+    if cmds:
+        _git(["update-ref", "--stdin"], git_dir=gd, inp="\n".join(cmds) + "\n")
+
+
+def _drop_tmp(gd):
+    """写对象写到一半被打断留下的临时文件（tmp_obj_*）：超过一小时的删掉。"""
+    cut, objs = time.time() - 3600, os.path.join(gd, "objects")
+    for sub in os.listdir(objs) if os.path.isdir(objs) else []:
+        d = os.path.join(objs, sub)
+        for n in os.listdir(d) if os.path.isdir(d) else []:
+            p = os.path.join(d, n)
+            try:
+                if n.startswith("tmp_") and os.path.getmtime(p) < cut:
+                    os.remove(p)
+            except OSError:
+                pass
+
+
 def cleanup():
-    """清过期的：快照记录按天数、轮数（写的时候已经清），外置 git-dir 里没人用的对象、整个目录都没记录了的删掉。"""
+    """清过期的：外置 git-dir 里没有记录在用、又放了够久的对象，中断留下的临时文件，很久没用的 index。
+    快照记录本身按天数、轮数算，过期的读的时候就不算了。"""
     base = _home()
     if not os.path.isdir(base):
         return
+    live = _live()
     for name in os.listdir(base):
         gd = os.path.join(base, name, "git")
         if not os.path.isdir(gd):
             continue
         try:
+            _pin(gd, live.get(os.path.realpath(gd), set()))
             _git(["prune", f"--expire={KEEP_DAYS}.days.ago"], git_dir=gd, timeout=120)
         except (Problem, OSError, subprocess.SubprocessError):
             pass
+        _drop_tmp(gd)
     idx = os.path.join(base, "index")
     cut = time.time() - KEEP_INDEX_DAYS * 86400
     for name in os.listdir(idx) if os.path.isdir(idx) else []:

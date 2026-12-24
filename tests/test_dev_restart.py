@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ccim import devpanel, runtime
+from ccim import daemon, devpanel, runtime
 
 
 def git(d, *args):
@@ -103,7 +103,32 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(d._dev_restart("main"), restart)
 
     def test_trying_switches_back(self):
-        self.assertEqual(self.run_update(False, False, trying={"branch": "x", "src": "/w"}), (False, False, True))
+        with patch.object(devpanel.subprocess, "Popen"), patch.object(daemon, "detach", lambda cmd: cmd):   # 不真的起后台进程
+            self.assertEqual(self.run_update(False, False, trying={"branch": "x", "src": "/w"}), (False, False, True))
+
+    def test_tried_worktree_dropped_only_when_remote_branch_gone(self):   # #927
+        d = devpanel.Dev.__new__(devpanel.Dev)
+        d.started, d.job, d._step = "a" * 40, {}, lambda t: None
+        for code, heads, dropped in [(0, "", True),                            # 远端没有了：合并删掉了
+                                     (0, "abc\trefs/heads/issue-1-a\n", False),   # 还在
+                                     (128, "", False)]:                         # 问不到：当它还在
+            asked = []
+
+            def run(cmd, **k):
+                asked.append(cmd)
+                return subprocess.CompletedProcess(cmd, code if "ls-remote" in cmd else 0, heads if "ls-remote" in cmd else "", "")
+
+            with patch.object(runtime, "_repo", lambda: "/repo"), patch.object(devpanel, "_run", run), \
+                    patch.object(runtime, "_git", lambda *a: subprocess.CompletedProcess(a, 0, "b" * 40, "")), \
+                    patch.object(runtime, "trying", lambda: {"branch": "issue-1-a", "src": "/w"}), \
+                    patch.object(runtime, "stable_behind", lambda new=None: False), \
+                    patch.object(d, "_dev_restart", lambda new: True), patch.object(runtime, "set_try"), \
+                    patch.object(daemon, "detach", lambda cmd: cmd), patch.object(devpanel.subprocess, "Popen") as popen:
+                d._update()
+            self.assertIn(["git", "-C", "/repo", "ls-remote", "--heads", "origin", "issue-1-a"], asked)
+            self.assertEqual(popen.called, dropped, (code, heads))
+            if dropped:
+                self.assertIn("worktree remove", " ".join(popen.call_args[0][0]))
 
 
 if __name__ == "__main__":

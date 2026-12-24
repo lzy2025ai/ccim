@@ -12944,11 +12944,19 @@ async function openSkill(name){
     <div class="sk-body"><nav class="sk-tree" id="sk-tree" aria-label="文件"></nav><section class="sk-view" id="sk-view"></section></div></div>`;
   drawSkTree();
   SKV.dirty ? drawSkView() : skOpenFile(SKV.file, true);   // 页面重画时留着没保存的改动
-  loadMarket(name, s.repo);
+  skMarket(name, s.repo);
 }
 // ---- 各个 Skill 市场里的收录情况（#115） ----
+// 从公开仓库装的直接查；自己写的点了才查（#931），查过的这次打开页面期间重画时接着显示
+const MK_ASKED = new Set();
+function skMarket(name, repo){
+  const el = $("#sk-mk"); if (!el) return;
+  if (repo || MK_ASKED.has(name)) return loadMarket(name, repo);
+  el.innerHTML = `<button class="mk" onclick="loadMarket(${q(name)})">查市场收录</button>`;
+}
 async function loadMarket(name, repo){
   const el = $("#sk-mk"); if (!el) return;
+  MK_ASKED.add(name);
   el.innerHTML = `<span class="muted">在各个 Skill 市场里查…</span>`;
   let r;
   try { r = await skApi(`/api/skills/market?name=${encodeURIComponent(name)}${repo ? "&repo=" + encodeURIComponent(repo) : ""}`); }
@@ -14178,7 +14186,7 @@ async function openLocalSkill(a, group, name){
     <div class="sk-body inpage"><nav class="sk-tree" id="sk-tree" aria-label="文件"></nav><section class="sk-view" id="sk-view"></section></div>`;
   drawSkTree();
   SKV.dirty ? drawSkView() : skOpenFile(SKV.file, true);   // 页面重画时留着没保存的改动
-  loadMarket(name);
+  skMarket(name);
 }
 async function skBack(aid){
   if (SKV && SKV.dirty && !await confirmBox("还没保存", "刚才改的内容还没保存，现在离开就丢掉了。", "丢掉")) return;

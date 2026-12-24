@@ -1370,11 +1370,15 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-col .blogo{width:18px;height:18px}
 .mm-col{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .mm-group>.mm-col{border:1px solid var(--line);border-radius:16px;padding:16px}
+/* 几个人的回答选了并排就一直并排（#855）：每栏不窄于能正常看的宽度，放不下时整排左右滑，不换行 */
+.mg-view+.compare{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);overflow-x:auto;overscroll-behavior-x:contain}
+.mg-view+.compare:has(>.col:nth-child(3)){grid-auto-columns:minmax(280px,1fr)}
 .mg-view+.compare .from-row{flex-wrap:wrap}
 .mg-view+.compare .from-row .btag:has(.blogo){font-size:0;gap:0}
 .mm-col .from-row{flex-wrap:wrap;margin:0 0 10px}
 .mm-acts{margin-top:auto;padding-top:14px;gap:15px;flex-wrap:wrap}
 .mm-acts .msg-acts{margin:0;flex-wrap:wrap}
+.mg-view+.compare .mm-acts{gap:0 10px}
 .mm-acts button,.mm-foot button{min-height:36px;font-size:13px}
 .mm-foot{margin-top:12px}
 .mg-one + .mm-foot{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}   /* 上下排时和最后一位的按钮分开 */
@@ -8738,6 +8742,8 @@ function drawThread(){
   // 图片也一样（#802）：已经加载好的放回去，不重新加载、解码，重画时不会闪
   const imgs = new Map();
   for (const im of t.querySelectorAll("img")) if (im.complete && im.naturalWidth) { const k = im.getAttribute("src"); imgs.has(k) ? imgs.get(k).push(im) : imgs.set(k, [im]); }
+  // 并排的回答滑到了哪一栏（#855）
+  const slid = [...t.querySelectorAll(".msg[data-group]>.compare")].filter(c => c.scrollLeft).map(c => [c.parentNode.dataset.group, c.scrollLeft]);
   // 长对话先画最近的，更早的点一下再展开（#32）
   const from = detail.showAll ? 0 : Math.max(0, detail.log.length - SHOW_RECENT);
   const earlier = from ? "" : (detail.earlier || []).map((r, i) => recHtml(r, i, "earlier")).join("");
@@ -8759,6 +8765,9 @@ function drawThread(){
   for (const [sid, v, focus] of typed){
     const f = t.querySelector(`form[data-sid="${CSS.escape(sid)}"]`); if (!f) continue;
     f.pw.value = v; if (focus) f.pw.focus();
+  }
+  for (const [g, x] of slid){
+    const c = t.querySelector(`.msg[data-group="${CSS.escape(g)}"]>.compare`); if (c && c.scrollLeft !== x) c.scrollLeft = x;
   }
   for (const v of t.querySelectorAll("video[data-k]")){
     const old = vids.get(v.dataset.k); if (old){ if (old !== v) v.replaceWith(old); vids.delete(v.dataset.k); }

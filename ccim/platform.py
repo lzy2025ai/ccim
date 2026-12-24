@@ -26,7 +26,6 @@ from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
 from . import board as board_mod
-from . import opc
 from . import space as space_mod
 from . import vault
 from . import turnsnap
@@ -1081,10 +1080,6 @@ class Platform:
         from .peers import Peers
         self.peers = Peers(self)
         self.peers.start()
-        try:                                  # 老的一人公司（#454）收掉（只做一次）
-            opc.migrate(self)
-        except Exception:
-            log.exception("收掉老的一人公司出错")
         try:                                  # 项目复制成群聊（只做一次）
             from . import groups
             groups.migrate_projects(self)
@@ -1255,7 +1250,7 @@ class Platform:
         """项目 Agent 转为 AI 员工（#900）：最近那个对话放进个人空间接着聊，别的原样留着。已经在个人空间聊过的不动。"""
         chats = self.chats()
         mine = [(cid, m) for cid, m in chats.items() if m.get("agent") == aid and board_mod.top_level(m, cid)
-                and not any(m.get(k) for k in ("archived", "hidden", "members", "people", "company", "staff", "schedule", "pocket", "app", "temp"))]
+                and not any(m.get(k) for k in ("archived", "hidden", "members", "people", "company", "staff", "schedule", "pocket", "app", "temp"))]   # company / staff：一人公司（已下线）留下的对话
         if any(m.get("space_chat") for _, m in mine):
             return
         old = [(m.get("last_active") or "", cid) for cid, m in mine if (board_mod.summary(self.channel.logs, cid) or {}).get("ever_direct")]
@@ -1759,7 +1754,7 @@ class Platform:
             note = "\n\n" + APP_NOTE.format(app=app.get("name") or "应用") + m["app_note"] if m.get("app_note") else ""
             note += own_memory_note(a, path)
             entry = {"agent": None if a.get("base") == "claude" else a.get("base"), "model": a.get("model"),
-                     "effort": a.get("effort"), "role": (a.get("role") or "") + opc.note_for(self, a["id"]) + note,
+                     "effort": a.get("effort"), "role": (a.get("role") or "") + note,
                      "chrome": a.get("chrome") and not viewer,
                      "agent_id": a["id"], "guest": viewer, "lent": lent}
             name = a["name"]
@@ -2052,8 +2047,8 @@ class Platform:
         m = self.meta(cid)
         crowd = not m.get("mention_of") and not m.get("side_of") and cid in people.visible_map(self)
         person = people.label(self, cid, who or people.OWNER) if crowd else None
-        if (crowd and people.quiet(self, cid) or m.get("company")) and not call and not logged:
-            # 多人群里没 @ Agent、公司大群里没 @ 人（#454）：只记下，下次 @ 它时带上
+        if crowd and people.quiet(self, cid) and not call and not logged:
+            # 多人群里没 @ Agent：只记下，下次 @ 它时带上
             mid = "u-" + uuid.uuid4().hex[:10]
             shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
             self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": mid, "text": text, "files": shown,
@@ -2629,7 +2624,7 @@ class Platform:
             side = False
             aid = agent or sm.get("agent")
             a = agents.get(aid) if aid else None
-            if not sm.get("agent") or sm.get("remote_project") or sm.get("dispatched_from") or not a or a.get("staff"):
+            if not sm.get("agent") or sm.get("remote_project") or sm.get("dispatched_from") or not a:
                 raise Problem("这里不能新开对话去做。" if not a or not sm.get("agent") else "只能交给这台电脑上的 Agent。")
         else:
             outer = sm.get("mention_of")      # @ 它的对话：卡片、汇报都在这里
@@ -3142,7 +3137,8 @@ class Platform:
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
                 else "群聊" if m.get("mention_of") else "待办" if m.get("todo_of") else m["source"] if self._linked(m)
                 else (t.get("app") or m.get("app") or {}).get("name") or "网页", "app": t.get("app") or m.get("app"), "project": m.get("project"), "schedule": m.get("schedule"),
-                "listed": listed(cid, m), "company": m.get("company"), "staff": m.get("staff"), "pocket": bool(m.get("pocket")), "review": bool(m.get("review")), "review_span": board_mod.span(m),
+                "listed": listed(cid, m), "pocket": bool(m.get("pocket")), "review": bool(m.get("review")), "review_span": board_mod.span(m),
+                "company": m.get("company"), "staff": m.get("staff"),   # 一人公司（已下线）留下的对话的标记：网页据此不列
                 "origin_source": m.get("source"),
                 "parent": m.get("parent") or ("x:" + m["origin"] if m.get("origin") and not self._linked(m) else None),
                 **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kbs": m.get("kbs") or [], "kb_dirs": m.get("kb_dirs") or [],
@@ -3311,8 +3307,6 @@ class Platform:
             return True
         if t[2] is None:
             return False
-        if (m.get("staff") or m.get("company")) and not m.get("archived"):   # 一人公司的窗口、大群：成员列表和架构图要它的最新一句（#470）
-            return True
         if self._stall(t[1]) or self.mentions.crew(t[1], m):
             return True
         summ = summaries[t[1]] = board_mod.summary(self.channel.logs, t[1])
@@ -3414,7 +3408,7 @@ class Platform:
             if not m.get("space_chat") or not m.get("agent") or owners.get(cid) != acct:
                 continue
             if not board_mod.top_level(m, cid) or any(m.get(k) for k in
-                    ("archived", "company", "staff", "schedule", "pocket", "app", "temp")):
+                    ("archived", "company", "staff", "schedule", "pocket", "app", "temp")):   # company / staff：一人公司（已下线）留下的对话
                 continue
             summ = board_mod.summary(self.channel.logs, cid) or {}
             row = self._space_fields(m, summ)
@@ -3501,7 +3495,7 @@ class Platform:
             chats, settings = self.chats(), self.ViewSettings()
             for cid, m in chats.items():
                 aid, of = m.get("agent"), m.get("mention_of")
-                if not of or not aid or m.get("side_at") or not ok(cid, aid):
+                if not of or not aid or m.get("side_at") or not ok(cid, aid) or board_mod.retired(chats.get(of) or {}):   # 一人公司（已下线）留下的大群里的不补
                     continue
                 info = settings.agent(aid) or {}
                 fields = [m.get("title"), m.get("brief"), (chats.get(of) or {}).get("title"), info.get("name"),
@@ -4620,7 +4614,7 @@ def _handler(pf):
                 return
             try:
                 body = fn() or {}
-            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
+            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, skills_mod.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
@@ -4775,8 +4769,6 @@ def _handler(pf):
                 "/api/ws/ls": lambda: pf.ws_call(q.get("chat", ""), workspace.ls, q.get("path", ""), q.get("hidden") == "1"),
                 "/api/agent": lambda: pf.shared.get(("agent", q.get("id", ""), acct), lambda: share.filter_agent_chats(pf, agent_view(pf, q.get("id", ""), detail=True), acct)),   # 同时到的只算一次（#440）
                 "/api/agent/recent": lambda: agent_recent(pf, q.get("id", ""), acct, at=q.get("at")),
-                "/api/opc/memory": lambda: pf.call(opc.memory, pf, q.get("id", "")),   # 一人公司（#470）
-                "/api/opc/people": lambda: pf.call(opc.candidates, pf),
                 "/api/schedule": lambda: pf.call(pf.schedules.detail, q.get("id", "")),
                 "/api/schedule/list": lambda: schedule_list(pf, acct, q),   # ccim schedule list；应用按仓库过滤、带版本号（#847）
                 # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
@@ -4987,11 +4979,6 @@ def _handler(pf):
                 "/api/peers/leave": lambda: leave_hub(pf),
                 "/api/agent/save": lambda: save_agent(pf, b("id"), b("fields") or {}, acct),
                 "/api/schedule/save": lambda: pf.call(pf.schedules.save, b("id"), b("fields") or {}),
-                "/api/opc/save": lambda: pf.call(opc.save, pf, b("fields") or {}),   # 一人公司（#470）
-                "/api/opc/hire": lambda: pf.call(opc.hire, pf, b("fields") or {}),
-                "/api/opc/edit": lambda: pf.call(opc.edit, pf, b("id"), b("fields") or {}),
-                "/api/opc/fire": lambda: pf.call(opc.fire, pf, b("id")),
-                "/api/opc/open": lambda: pf.call(opc.window, pf, b("id")),
                 "/api/schedule/toggle": lambda: pf.call(pf.schedules.toggle, b("id"), b("on")),
                 "/api/schedule/seen": lambda: pf.call(pf.schedules.seen, b("id")),
                 "/api/schedule/seen_all": lambda: pf.call(pf.schedules.seen_all, my_schedules(pf, acct)),
@@ -5503,7 +5490,7 @@ def _agent_chats(pf, aid):
                 rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面；
                                                                     # 群里被 @ 的成员自己开的不算（#888）
             continue
-        if pf._blank_app(("", cid, c, None)) or c.get("bg_task"):
+        if pf._blank_app(("", cid, c, None)) or c.get("bg_task") or board_mod.retired(c):   # 一人公司（已下线）留下的固定窗口不列
             continue
         if c.get("mention_of") and not _listed_member(pf, cid, c):
             continue
@@ -5625,8 +5612,6 @@ def state(pf, acct=None):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
     with part("schedules"):
         schedule_rows = pf.schedules.summary()
-    with part("opc"):
-        company = opc.view(pf)
     with part("defaults"):
         model_defaults = {"claude": settings.model("claude", os.path.expanduser("~")),
                           "codex": settings.model("codex", os.path.expanduser("~"))}
@@ -5639,7 +5624,8 @@ def state(pf, acct=None):
             "ccim": version,
             "agents": agent_rows,
             "chats": chats, "chat_more": more,
-            "schedules": schedule_rows, "opc": company,
+            "schedules": schedule_rows,
+            "owner_name": people.owner_name(),    # 这台电脑主人的名字：网页上没有账号名时拿它当「当前账号」
             "global": settings.config, "defaults": model_defaults,
             "codex": codex, "dsh": dsh, "home": os.path.expanduser("~"), "perms": perms,
             "bases": base_status, "os": os_kind,
@@ -5726,7 +5712,6 @@ def delete_agent(pf, aid):
         raise Problem("它还在干活，先停下再删。")
     for kind, proc, path in agents.linked_paths(aid):
         console.disconnect(path, kind, proc)
-    pf.call(opc.forget_agent, pf, aid)   # 是一人公司的员工就从公司里拿掉（#470）
     agents.remove(aid)
     return {}
 

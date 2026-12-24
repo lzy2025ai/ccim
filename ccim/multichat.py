@@ -15,7 +15,7 @@ def _target(raw):
     aid = raw.get("agent")
     if aid:
         a = agents.get(aid) if isinstance(aid, str) else None
-        if not a or a.get("account") or a.get("staff"):
+        if not a or a.get("account"):
             raise ValueError("请选当前电脑上可用的 Agent。")
         return {"agent": aid, "name": a["name"], "base": a.get("base") or "claude", "model": a.get("model")}
     base, model = raw.get("base"), raw.get("model") or ""
@@ -164,7 +164,7 @@ async def send(pf, body, account=None):
     m = pf.meta(cid)
     own = m.get("agent")                      # Agent 的对话（含它的群聊）也能拉临时 Agent（#855）
     if (own and not agents.get(own)) or (not own and (not m.get("temp") or m["temp"].get("app") or m.get("members"))) or any(m.get(k) for k in (
-            "account", "people", "mention_of", "side_of", "helper", "company", "staff", "pocket", "schedule", "app")):
+            "account", "people", "mention_of", "side_of", "helper", "pocket", "schedule", "app")):
         raise ValueError("多模型对话只在普通临时对话中使用。")
     targets = body.get("targets")
     if own and any(isinstance(t, dict) and t.get("agent") for t in targets or []):

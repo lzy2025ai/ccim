@@ -84,9 +84,13 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         card = desk.dispatch(self.pf, "w-desk", "群里接着做", chat="m-w-g-writer")
         self.assertEqual(card["chat"], "w-g")
 
+    async def test_old_staff_flag_is_a_normal_agent(self):
+        """以前标成一人公司员工的 Agent（#945）：和别的 Agent 一样能派活。"""
+        self.assertIn("boss", [aid for aid, _, _ in desk.local_agents()])
+        card = desk.dispatch(self.pf, "w-desk", "x", agent="员工")
+        self.assertEqual((card["desk"], card["agent"]), ("new", "boss"))
+
     def test_rejects(self):
-        with self.assertRaises(desk.Problem):
-            desk.dispatch(self.pf, "w-desk", "x", agent="员工")          # 一人公司的员工不派
         with self.assertRaises(desk.Problem):
             desk.dispatch(self.pf, "w-desk", "x", chat="w-desk")         # 总台自己
         with self.assertRaises(desk.Problem):

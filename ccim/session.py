@@ -2035,7 +2035,7 @@ def _main_work(chat, pf):
     m = pf.chats().get(chat.chat_id) or {}
     if chat.chat_type != "p2p" or not m.get("agent") or chat.b.entry.get("side") or chat.b.entry.get("side_at"):
         return False
-    if any(m.get(k) for k in ("mention_of", "side_of", "side_at", "remote_project", "project", "dispatched_from", "company", "staff")):
+    if any(m.get(k) for k in ("mention_of", "side_of", "side_at", "remote_project", "project", "dispatched_from")):
         return False
     return not (guest_of(chat.b) or chat.b.entry.get("lent") or chat._guest())
 

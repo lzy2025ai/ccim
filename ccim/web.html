@@ -6409,9 +6409,8 @@ function rowsSettle(next, t0){
   for (const [id, p] of ROWS.at) {
     const now = fresh.get(id);
     if (p.t > t0) { if (now) Object.assign(now, p.row); else next.chats.push({...p.row}); continue; }
-    const old = S.chats.find(c => c.id === id);
-    if (now && old && p.t < t0 - 3000) {
-      for (const k of ROW_CHECK) if ((old[k] ?? null) !== (now[k] ?? null)) perfMark("diff", "推送的行和整份取的不一样 · " + k, 0);
+    if (now && p.t < t0 - 3000) {         // 拿推送来的那一行比（#924）：页面上现有的可能被自己改过（点开对话清未读），比它分不清是不是漏推
+      for (const k of ROW_CHECK) if ((p.row[k] ?? null) !== (now[k] ?? null)) perfMark("diff", "推送的行和整份取的不一样 · " + k, 0);
     }
     ROWS.at.delete(id);
   }
@@ -7996,6 +7995,7 @@ function watchListScroll(){
   }).observe(list, {childList: true});
 }
 function renderList(){
+  if (EMBED) return;   // 嵌入页里列表是藏起来的（html.embed .list）：不画（#924），每次状态变化都重画一份看不见的很费
   if (current.im) return imList();
   if (current.view === "board" || current.view === "skills" || current.view === "apps" || current.view === "space") return;
   if (current.view === "kb") { if (current.id) renderKbList(); return; }

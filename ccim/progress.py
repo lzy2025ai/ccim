@@ -70,6 +70,8 @@ def describe_tool(name, inp):
         return f"{what} {short(target, 50)}".strip()
     if name.startswith("mcp__ccim__send_chatlog"):
         return f"发送聊天记录 {short(inp.get('title'), 40)}".strip()
+    if name.endswith("send_app_card"):
+        return f"发送应用卡片 {short(inp.get('title'), 40)}".strip()
     if name.startswith("mcp__ccim__send_file"):
         return f"发送文件 {base(inp.get('path'))}"
     if name.startswith("mcp__"):

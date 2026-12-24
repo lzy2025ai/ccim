@@ -7,6 +7,8 @@
 """
 from dataclasses import dataclass, field
 
+from .. import appcard
+
 
 def address(chat_id, thread_id=None):
     """对话地址：普通聊天就是 chat_id；话题是「chat_id|thread_id」，往这个地址发的消息都进话题。"""
@@ -99,6 +101,11 @@ class Channel:
     async def send_chatlog(self, chat_id, log):
         """一份聊天记录 {"title", "items": [{"sender", "time", "text", "image"}]}。不能显示成卡片的渠道发成文字时间线。"""
         await chatlog_as_text(self, chat_id, log)
+
+    async def send_app_card(self, chat_id, card, sendable):
+        """应用卡片（#943）。不能显示成卡片的渠道发成文字；返回没取到的图片。"""
+        await self.send_text(chat_id, appcard.as_text(card))
+        return []
 
     async def download(self, message_id, kind, key, name, folder):
         """把收到的图片、文件下载到 folder，返回本地路径。"""

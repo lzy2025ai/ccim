@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import appconn, approval, devices, limits, registry, usage
+from . import appcard, appconn, approval, devices, limits, registry, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -51,6 +51,7 @@ APPEND = """\
 - 用户发来的图片和文件已保存到本地，路径写在消息里，需要时用 Read 查看。
 - 没有交互式提问框，有问题直接在回复里问。"""
 ADMIN = """
+- 用户自己的独立应用（有网址的网页工具）里加了、改了东西要给他看时，用 ccim 的 send_app_card 发一张应用卡片（有这个工具时）。
 - 需要管理员权限（sudo）的命令，调用 mcp__ccim__run_as_admin 执行（command 写完整命令，不带 sudo；reason 写清楚为什么要这样做）。
   用户会看到命令并确认后才执行；不要让用户去终端运行，也不要让用户把密码发到聊天里。用户拒绝了就不要换个说法再试。"""
 SCHEDULE = """
@@ -1526,6 +1527,47 @@ class Chat:
                 return _err(f"发送失败：{e}")
             return {"content": [{"type": "text", "text": f"已发送聊天记录（{len(items)} 条）"}]}
 
+        @tool("send_app_card", "往当前聊天里发一张应用卡片：把某个应用（有自己网址的独立应用、工具）里的内容和入口给用户看，点了在新标签页打开。"
+              "用在你刚往应用里加了、改了东西，或用户要看应用里的内容时。卡片上直接写内容（多了几条、是哪几条），不要只有名字和按钮；"
+              "都按纯文本显示，不认 Markdown。发了卡片，回答里就不用再重复一遍内容和链接。",
+              {"type": "object", "properties": {
+                  "app": {"type": "string", "description": "应用名"},
+                  "icon": {"type": "string", "description": "图标：图片链接、本机图片路径，或一个字、一个 emoji；不写用应用名的第一个字"},
+                  "color": {"type": "string", "description": "图标是字时的底色，#RRGGBB"},
+                  "title": {"type": "string", "description": "一句话说清有什么，比如「新增 62 条」"},
+                  "desc": {"type": "string", "description": "补充说明，一两行"},
+                  "stats": {"type": "array", "maxItems": appcard.MAX_STATS, "description": "几个数字", "items": {"type": "object", "properties": {
+                      "label": {"type": "string"}, "value": {"type": ["string", "number"]}}, "required": ["label", "value"]}},
+                  "items": {"type": "array", "maxItems": appcard.MAX_ITEMS, "description": "最值得看的几条，一般两三条", "items": {"type": "object", "properties": {
+                      "title": {"type": "string"}, "sub": {"type": "string", "description": "副标题，比如作者、来源、日期"},
+                      "cover": {"type": "string", "description": "封面：图片链接或本机图片路径"},
+                      "url": {"type": "string", "description": "点这一条打开的链接"}}, "required": ["title"]}},
+                  "buttons": {"type": "array", "minItems": 1, "maxItems": appcard.MAX_BUTTONS, "description": "第一个是主按钮", "items": {"type": "object", "properties": {
+                      "text": {"type": "string", "description": "几个字，说清点了去干什么，比如「去挑选题」"},
+                      "url": {"type": "string", "description": "完整的 http / https 链接"}}, "required": ["text", "url"]}}},
+               "required": ["app", "title", "buttons"]})
+        async def send_app_card(args):
+            args = dict(args)
+            for k in ("stats", "items", "buttons"):      # 有的底座把列表写成一段 JSON 文字
+                if isinstance(args.get(k), str):
+                    try:
+                        args[k] = json.loads(args[k])
+                    except ValueError:
+                        return _err(f"{k} 要是列表。")
+            try:
+                card = appcard.clean(args)
+                ch, missed = chat.b.channel, []
+                if hasattr(type(ch), "send_app_card"):
+                    missed = await ch.send_app_card(chat.chat_id, card, sendable)
+                else:                         # 包了一层的渠道（微信里某个项目）：发成文字
+                    await ch.send_text(chat.chat_id, appcard.as_text(card))
+            except appcard.Problem as e:
+                return _err(str(e))
+            except Exception as e:
+                return _err(f"发送失败：{e}")
+            note = "；这几张图没取到，显示成占位：" + "、".join(missed) if missed else ""
+            return {"content": [{"type": "text", "text": f"已发送应用卡片「{card['title']}」{note}"}]}
+
         @tool("run_as_admin", "用管理员权限（sudo）执行一条 shell 命令。用户会看到命令和原因，确认后才执行。"
               "command 是完整命令（不要带 sudo），reason 用一句话说明为什么需要。", {"command": str, "reason": str})
         async def run_as_admin(args):
@@ -1571,6 +1613,8 @@ class Chat:
         if _can_work(chat, pf) and not fenced:
             tools.append(_start_work(chat, pf))   # 被 @ 的（侧边对话 #290、群聊 #359）：要动手就新开自己的对话去做
         lent = chat.b.entry.get("lent") or fenced   # 主人共享给访客的 Agent（#154）：不能借它看、往主人的对话里转
+        if not lent and not chat._guest():
+            tools.append(send_app_card)       # 应用是主人的，访客的对话不给（#943）
         if chat.chat_type == "p2p":           # 私聊只有主人能用；群里不给，免得别人借它看主人的私聊、用管理员权限
             # 平台上 Agent 的对话用 search_chats / open_chat，范围更全，不再给 list_chats / read_chat（两套重叠，助手会挑错）
             tools += ([] if lent or _searchable(chat) else _look_around(chat)) + ([] if chat._guest() else [run_as_admin])   # 共享电脑上的访客不给

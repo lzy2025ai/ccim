@@ -9,7 +9,7 @@ from ccim import platform
 class MentionOwnAgentTests(unittest.TestCase):
     def _run(self, to):
         calls = []
-        pf = SimpleNamespace(meta=lambda cid: {"agent": "aib"}, call=lambda f, *a, **k: f(*a, **k),
+        pf = SimpleNamespace(meta=lambda cid: {"agent": "aib", "members": ["cai"]}, call=lambda f, *a, **k: f(*a, **k),
                              run=lambda coro: calls.append(("mention", coro)) or {"id": "r1"},
                              mentions=SimpleNamespace(send=lambda cid, text, to, files, **k: ("send", to, k["call_main"])))
         with mock.patch.object(platform, "check_message"), \

@@ -2157,8 +2157,8 @@ class Platform:
                     if cid in chats:
                         chats[cid]["space_note"] = note
                         self.store.write(chats)
-            if hidden and text:
-                text = f"{text}\n\n{hidden}"
+            if hidden:
+                text = f"{text}\n\n{hidden}" if text else hidden
             if kdirs and text and b.entry.get("agent"):   # Claude 以外的底座没有放说明的地方：拼在每条消息前面（#851）
                 from .session import kb_dir_note
                 text = kb_dir_note(kdirs).strip() + "\n\n" + text
@@ -4393,7 +4393,7 @@ class Platform:
         （和本机成员一样不等）。回 {"rids": [[编号, 名字]], "main": 主 Agent 的名字}，各人的回答用 peer_ask_result 来问。"""
         from . import groups
         m = self.chats().get(cid)
-        if not m or not m.get("agent") or by not in groups.members(m):
+        if not m or not m.get("agent") or by not in groups.known(m):
             raise Problem("找不到这个群聊，或者你已经不在这个群里了。")
         text = str(text or "").strip()
         if not text:
@@ -5306,7 +5306,7 @@ def my_schedules(pf, acct):
     return [sid for sid, s in pf.schedules.all().items() if share.of_schedule(pf, dict(s, id=sid)) == acct]
 
 
-def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None):
+def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None, hidden=None, mark=None):
     if from_chat:                             # 别的对话里的 Agent 发来的（#586）：署名显示，不当成用户说的
         if not isinstance(from_chat, str):
             raise Problem("from_chat 要写对话编号。")
@@ -5326,7 +5326,8 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     m = pf.meta(cid)
     if m.get("mention_of") and not m.get("side_at"):   # 群成员的会话只属于群聊（#873）：私聊它就分叉出独立对话，网页跳过去
         cid = pf.call(pf.split_sub, cid)
-    pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at))
+    pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at,
+                  hidden=hidden, mark=mark))
     return {"ok": True, "chat": cid}
 
 
@@ -5417,11 +5418,24 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
     owner = m.get("agent") or (groups.MAIN if "temp" in m else None)
     main = bool(owner and owner in to)
     others = [a for a in to if a != owner]
+    outs = []
+    if m.get("agent") and not m.get("side_of"):   # 点了不在群里的（#957）：不拉人、不发给它，交给群主看要不要找
+        outs = [a for a in others if a not in groups.members(m) and (agents.get(a) or pf.peers.agent_home(a))]
+        others = [a for a in others if a in groups.members(m)]
+    if outs:
+        from . import commands
+        body = re.sub(r"^(?:>[^\n]*(?:\n|$))*\s*", "", text or "")
+        if commands.ours(body) or re.match(r"/worktree(?:\s|$)", body, re.I):
+            raise Problem(f"「{pf.mentions._agent_name(outs[0])}」不在这个对话里，先把它拉进来，才能对它用命令。")
+        if not others:
+            return send(pf, cid, text, files, acct=acct, call=crowd or bool(m.get("company")), at=at,
+                        mark={"at_out": outs, **({"at_main": True} if main else {})}, hidden=pf.mentions.outside_note(outs, also=main))
     if main and not others:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
         return send(pf, cid, text, files, acct=acct, call=crowd, at=at)
-    quiet = crowd and not main and pf.call(people.quiet, pf, cid)    # 主 Agent 没被 @：下次轮到它时带上这句
+    quiet = crowd and not main and not outs and pf.call(people.quiet, pf, cid)    # 主 Agent 没被 @：下次轮到它时带上这句
+    mark = {"at_out": outs, **({} if main else {"call_auto": True})} if outs else None
     out = dict(pf.run(pf.mentions.send(cid, (text or "").strip(), others, files, person=person,
-                                      quiet=quiet, call_main=main)),
+                                      quiet=quiet, call_main=main or bool(outs), mark=mark, outside=outs)),
                chat=cid)
     if crowd:
         pf.call(people.ping, pf, cid, at)

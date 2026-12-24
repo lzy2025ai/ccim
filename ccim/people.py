@@ -140,7 +140,7 @@ def view(pf, cid, who):
     c = creator(pf, cid)
     m = pf.chats().get(root(pf, cid)) or {}
     look = []
-    for aid in [m.get("agent")] + groups.members(m):
+    for aid in [m.get("agent")] + groups.known(m):
         a = agents.get(aid or "")
         if a:
             look.append({k: a.get(k) for k in ("id", "name", "seal", "color", "avatar", "base")})

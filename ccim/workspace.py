@@ -4,7 +4,7 @@
 AI 这一轮改了哪些文件：编辑工具写的（会话里记下的）加上目录里修改时间晚于这一轮开始的（命令行、Codex 改的也算），
 扫描有数量和时间上限，主目录这种太大的目录不扫。
 """
-import os, re, shutil, subprocess, time
+import os, re, shutil, subprocess, sys, time
 
 from . import docs
 
@@ -15,6 +15,7 @@ LIST_MAX = 2000
 SCAN_FILES = 20000
 SCAN_SECONDS = 0.8
 TRASH = os.path.join(HOME, ".Trash")
+HAS_TRASH = sys.platform == "darwin"      # 别的系统上 ~/.Trash 只是个普通文件夹，没人清
 
 
 class Problem(Exception):
@@ -154,6 +155,29 @@ def trash(root, rel):
     except OSError:                       # 不在同一个卷上
         shutil.move(p, q)
     return {"path": p, "token": q}
+
+
+def discard(path, label=""):
+    """整个文件夹不要了（删掉的对话留下的临时文件夹，#921）：空的直接删；有东西的移到废纸篓，取个认得出来的名字。
+    没有废纸篓的系统上有东西的先留着。返回它去了哪：None 是没动。"""
+    if os.path.islink(path) or not os.path.isdir(path):
+        return None
+    try:
+        os.rmdir(path)
+        return ""
+    except OSError:
+        pass
+    if not HAS_TRASH:
+        return None
+    trash = os.path.join(os.path.expanduser("~"), ".Trash")   # 现取主目录：测试里换过主目录的，不会放进真的废纸篓
+    os.makedirs(trash, exist_ok=True)
+    name = re.sub(r"[/:\x00-\x1f]+", " ", label).strip()[:60] or os.path.basename(path)
+    q = _unique(trash, name)
+    try:
+        os.rename(path, q)
+    except OSError:                       # 不在同一个卷上
+        shutil.move(path, q)
+    return q
 
 
 def restore(root, token, path):

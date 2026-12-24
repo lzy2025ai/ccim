@@ -9,6 +9,7 @@ import unittest
 
 from ccim import session
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # 引用别的测试文件：按模块名跑、按目录发现都要找得到
 import test_share
 import test_side_mention
 

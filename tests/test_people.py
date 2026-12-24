@@ -1,10 +1,13 @@
 """群聊里的真人（#419）：拉人、邀请和同意、谁能做什么、多人时只回 @、有访客时会话按访客的权限跑。不启动真实会话。"""
+import os
+import sys
 import time
 import unittest
 
 from ccim import people, share
 from ccim.peers import OWNER
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # 引用别的测试文件：按模块名跑、按目录发现都要找得到
 from test_share import ShareTests
 
 

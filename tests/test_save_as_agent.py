@@ -19,8 +19,11 @@ class SaveAsAgentTests(unittest.TestCase):
                   patch.dict(os.environ, {"HOME": home})):
             p.start()
             self.addCleanup(p.stop)
-        from ccim import platform
+        from ccim import platform, web
         self.P = platform
+        p = patch.object(web, "_codex", lambda: "/usr/local/bin/codex")   # 不看这台电脑上装没装 Codex
+        p.start()
+        self.addCleanup(p.stop)
         h = os.path.join(home, ".ccim", "platform")
         os.makedirs(h, exist_ok=True)
         entry = {"kind": "platform", "channel": "web", "port": 18978}

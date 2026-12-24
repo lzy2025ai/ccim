@@ -1,62 +1,93 @@
-"""开发页批量上线（#207）：先检查、叠在一起的按顺序、中途合不上的跳过、其余照常上线（第二轮）。不连 GitHub，用本仓库 main 上的两个提交假装是两个 PR。"""
-import json, os, subprocess, sys
+"""开发页批量上线（#207）：先检查、叠在一起的按顺序、中途合不上的跳过、其余照常上线（第二轮）。不连 GitHub，用一个临时仓库里的两个提交假装是两个 PR。"""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ccim import devpanel, runtime
 
-main = runtime._repo()
-git = lambda *a: subprocess.run(["git", "-C", main, *a], capture_output=True, text=True).stdout.strip()
-A, B = git("rev-parse", "HEAD~2"), git("rev-parse", "HEAD")      # B 里包含 A：B 叠在 A 后面
-draft = set()
+
+class ShipTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        repo = os.path.realpath(self.tmp.name)
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@example.com")
+        git = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, env=env, check=True).stdout.strip()
+        git("init", "-q", "-b", "main")
+        for n in ("a", "b"):                      # B 里包含 A：B 叠在 A 后面
+            with open(os.path.join(repo, n), "w") as f:
+                f.write(n)
+            git("add", n)
+            git("commit", "-q", "-m", n)
+        git("update-ref", "refs/remotes/origin/main", "HEAD~1")
+        self.A, self.B = git("rev-parse", "HEAD~1"), git("rev-parse", "HEAD")
+        self.draft = set()
+
+        def gh(repo_name, args, timeout=60):
+            n = int(args[2])
+            return subprocess.CompletedProcess(args, 0, json.dumps({
+                "number": n, "title": f"需求 #{n + 1}", "state": "OPEN", "isDraft": n in self.draft, "mergeStateStatus": "CLEAN",
+                "statusCheckRollup": [], "headRefName": "main", "headRefOid": {900: self.A, 901: self.B}[n],
+                "closingIssuesReferences": []}), "")
+
+        def run(cmd, **k):                        # 不连网：fetch 当成功，其余照常在临时仓库里跑
+            if "fetch" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return subprocess.run(cmd, capture_output=True, text=True)
+
+        for p in (patch.object(devpanel, "_gh", gh), patch.object(devpanel, "_run", run),
+                  patch.object(runtime, "_repo", lambda: repo)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.dev = object.__new__(devpanel.Dev)
+        self.dev.job, self.dev._publish = {}, lambda: None
+        self.calls = []
+        self.dev._enqueue = lambda done: self.calls.append("UPDATE") or False   # 合完交给排队重启（#672）
+        self.dev._note = self.dev._live_tick = lambda *a, **k: None             # 网页顶部的推送（#862）不写到本机
+
+    def test_check_orders_stacked(self):
+        r = self.dev.check([901, 900])["items"]
+        self.assertEqual([x["pr"] for x in r], [900, 901])
+        self.assertEqual(r[1]["after"], [900])
+        self.assertFalse(any(x["problem"] for x in r), r)
+
+    def test_check_draft_blocks_the_one_stacked_on_it(self):
+        self.draft.add(900)
+        r = self.dev.check([901, 900])["items"]
+        self.assertEqual(r[0]["problem"], "还是草稿")
+        self.assertIn("900", r[1]["problem"])
+
+    def test_one_fails_rest_still_ships(self):
+        def merge(it, tag, heads):
+            self.calls.append((it["pr"], dict(heads)))
+            if it["pr"] == 901:
+                raise RuntimeError("检查没通过")
+        self.dev._merge = merge
+        self.assertEqual(self.dev._ship([901, 900]), "#901 已上线")     # 901 合不上：跳过它，已合的 900 照常更新
+        self.assertEqual(self.calls, [(900, {}), (901, {900: self.A}), "UPDATE"])
+        self.assertEqual([m["tag"] for m in self.dev.job["missed"]], ["#902"])
+        self.assertIn("检查没通过", self.dev.job["missed"][0]["why"])
+
+    def test_first_fails_nothing_ships(self):
+        def merge(it, tag, heads):
+            self.calls.append(it["pr"])
+            raise RuntimeError("冲突")
+        self.dev._merge = merge
+        with self.assertRaises(RuntimeError) as cm:                       # 900 合不上，叠在它后面的 901 也跳过，一个都没合上就不更新
+            self.dev._ship([901, 900])
+        self.assertIn("一个都没合上", str(cm.exception))
+        self.assertEqual(self.calls, [900])
+        self.assertIn("叠在没合上的 #901 后面", self.dev.job["missed"][1]["why"])
+
+    def test_all_ship(self):
+        self.dev._merge = lambda it, tag, heads: self.calls.append(it["pr"])
+        self.assertEqual(self.dev._ship([901, 900]), "#901、#902 已上线")
+        self.assertEqual(self.calls, [900, 901, "UPDATE"])
 
 
-def fake(repo, args, timeout=60):
-    n = int(args[2])
-    head = {900: A, 901: B}[n]
-    return subprocess.CompletedProcess(args, 0, json.dumps({
-        "number": n, "title": f"需求 #{n + 1}", "state": "OPEN", "isDraft": n in draft, "mergeStateStatus": "CLEAN",
-        "statusCheckRollup": [], "headRefName": "main", "headRefOid": head, "closingIssuesReferences": []}), "")
-
-
-devpanel._gh = fake
-devpanel._run = lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, "", "") if "fetch" in cmd \
-    else subprocess.run(cmd, capture_output=True, text=True)
-dev = object.__new__(devpanel.Dev)
-dev.job, dev._publish = {}, lambda: None
-
-r = dev.check([901, 900])["items"]
-assert [x["pr"] for x in r] == [900, 901] and r[1]["after"] == [900] and not any(x["problem"] for x in r), r
-
-draft.add(900)
-r = dev.check([901, 900])["items"]
-assert r[0]["problem"] == "还是草稿" and "900" in r[1]["problem"], r
-draft.clear()
-
-calls = []
-
-
-def merge(it, tag, heads):
-    calls.append((it["pr"], dict(heads)))
-    if it["pr"] == 901:
-        raise RuntimeError("检查没通过")
-
-
-dev._merge, dev._enqueue = merge, lambda done: calls.append("UPDATE") or False   # 合完交给排队重启（#672）
-dev._note = dev._live_tick = lambda *a, **k: None                # 网页顶部的推送（#862）不写到本机
-assert dev._ship([901, 900]) == "#901 已上线", calls          # 901 合不上：跳过它，已合的 900 照常更新
-assert calls == [(900, {}), (901, {900: A}), "UPDATE"], calls
-assert [m["tag"] for m in dev.job["missed"]] == ["#902"] and "检查没通过" in dev.job["missed"][0]["why"], dev.job
-
-calls.clear()
-dev._merge = lambda it, tag, heads: (calls.append(it["pr"]), (_ for _ in ()).throw(RuntimeError("冲突")))
-try:
-    dev._ship([901, 900])                                     # 900 合不上，叠在它后面的 901 也跳过，一个都没合上就不更新
-    raise AssertionError("应该失败")
-except RuntimeError as e:
-    assert "一个都没合上" in str(e), e
-assert calls == [900] and "叠在没合上的 #901 后面" in dev.job["missed"][1]["why"], (calls, dev.job)
-
-calls.clear()
-dev._merge = lambda it, tag, heads: calls.append(it["pr"])
-assert dev._ship([901, 900]) == "#901、#902 已上线" and calls == [900, 901, "UPDATE"], calls
-print("ok")
+if __name__ == "__main__":
+    unittest.main()

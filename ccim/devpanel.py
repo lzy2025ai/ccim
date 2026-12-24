@@ -399,6 +399,11 @@ def _num(text):
     return int(m.group(1)) if m else None
 
 
+def _body(cache):
+    """开发页数据里除了「什么时候查的」以外的内容，用来看两次查到的一不一样。"""
+    return {k: v for k, v in (cache or {}).items() if k != "at"}
+
+
 class Dev:
     nlock = threading.Lock()                  # 推送（#862）：刷新和上线两个线程都会改
 
@@ -417,9 +422,27 @@ class Dev:
         fresh_since = time.monotonic_ns() if fresh else None
         seen_at = self.at
         ttl = 5 if (self.cache or {}).get("updating") else REFRESH   # 后台升级还没做完：做完马上重算（#156 第三轮）
-        if fresh or not self.cache or time.time() - seen_at > ttl:
+        if fresh or not self.cache:           # 明确要最新的、还没有任何数据：等这次查完
             self.refresh(if_unchanged=seen_at, fresh_since=fresh_since)
+        elif time.time() - seen_at > ttl:     # 过期了：上一份先给出去，后台去查（#916）。请求不等 git 和 GitHub
+            self._refresh_soon(seen_at)
         return dict(self.cache or {}, job=self.job, queue=self._queue_view())   # 排队等重启的现算，不等缓存
+
+    def _refresh_soon(self, seen_at):
+        """后台查一次；查完内容变了，让开着的页面重新取。已经有一次在查就不再起。"""
+        if self.lock.locked() or getattr(self, "_soon", False):
+            return
+        self._soon = True
+        old = _body(self.cache)
+
+        def go():
+            try:
+                self.refresh(if_unchanged=seen_at)
+                if _body(self.cache) != old:
+                    self._publish()
+            finally:
+                self._soon = False
+        threading.Thread(target=go, daemon=True).start()
 
     def badge(self):
         """红点上的数：等验收的 + （有没升级的就算一个）。只读缓存，不现取。"""

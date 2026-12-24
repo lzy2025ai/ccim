@@ -31,13 +31,56 @@ class UpdatingTests(unittest.TestCase):
         d.cache, d.at, d.job = {"review": [], "merged": [{"commit": "x"}], "updating": True}, time.time() - 10, None
         self.assertEqual(d.badge(), 0)                    # 正在更新：不算「没用上」
         calls = []
-        d.refresh = lambda **kwargs: calls.append(1)
+        d._refresh_soon = lambda seen_at: calls.append(1)
+        d._queue_view = lambda: []
         d.overview()
         self.assertEqual(calls, [1])                      # 更新中 5 秒就重算
         d.cache["updating"], d.at = False, time.time() - 10
         d.overview()
         self.assertEqual(calls, [1])                      # 平时照旧缓存
         self.assertEqual(d.badge(), 1)
+
+    def stale(self, build):
+        d = devpanel.Dev.__new__(devpanel.Dev)
+        d.cache, d.at, d.job, d.lock = {"version": 1, "at": 1}, time.time() - devpanel.REFRESH - 1, None, threading.Lock()
+        d._queue_view, d._build, d.published = lambda: [], build, []
+        d._publish = lambda: d.published.append(1)
+        return d
+
+    def settled(self, d):
+        for _ in range(500):
+            if not getattr(d, "_soon", False):
+                return
+            time.sleep(0.01)
+        self.fail("后台那次没查完")
+
+    def test_stale_served_while_refresh_runs(self):       # #916：过期了也不等，上一份先给出去
+        started, release = threading.Event(), threading.Event()
+
+        def build():
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return {"version": 2, "at": 2}
+
+        d = self.stale(build)
+        self.assertEqual(d.overview()["version"], 1)      # 没等 build
+        self.assertTrue(started.wait(5))
+        self.assertEqual(d.overview()["version"], 1)      # 还在查：照旧给上一份，不再起一次
+        release.set()
+        self.settled(d)
+        self.assertEqual(d.overview()["version"], 2)
+        self.assertEqual(d.published, [1])                # 内容变了：通知页面重新取
+
+    def test_unchanged_refresh_does_not_publish(self):
+        builds = []
+        d = self.stale(lambda: builds.append(1) or {"version": 1, "at": time.time()})
+        d.overview()
+        self.settled(d)
+        self.assertEqual((builds, d.published), ([1], []))   # 只是查的时间变了：不通知
+        d.overview()
+        self.settled(d)
+        self.assertEqual(builds, [1])                     # 刚查过：不再查
 
     def test_overlapping_overviews_share_one_build(self):
         for fresh in (False, True):

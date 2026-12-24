@@ -1,5 +1,5 @@
 """每一轮的文件改动：拍快照、对比、撤销（#617）。"""
-import os, subprocess, tempfile, unittest
+import json, os, shutil, subprocess, tempfile, time, unittest
 from unittest import mock
 
 from ccim import registry, turnsnap
@@ -125,6 +125,81 @@ class PlainDir(Base):
         r = self.turn(root, edit)
         d = turnsnap.diff("c1", r["turn"])
         self.assertTrue(d["files"][0]["binary"])
+
+
+class Cleanup(Base):
+    """清理和读不到开始前内容时的撤销（#918）。"""
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.join(self.base, "vault")
+        self.a = os.path.join(self.root, "a.md")
+        self.write(self.a, "旧的\n")
+        self.write(os.path.join(self.root, "b.md"), "b\n")
+        self.gd = turnsnap.where(self.root)["git_dir"]
+
+    def age(self, days):
+        t = time.time() - days * 86400
+        for d, _, fs in os.walk(os.path.join(self.gd, "objects")):
+            for n in fs:
+                os.utime(os.path.join(d, n), (t, t))
+
+    def objects(self):
+        return int(git(self.root, "--git-dir", self.gd, "count-objects").split()[0])
+
+    def test_old_content_still_used_survives(self):
+        self.turn(self.root, lambda: self.write(os.path.join(self.root, "b.md"), "b2\n"))   # a.md 的内容这时就存进去了
+        r = self.turn(self.root, lambda: self.write(self.a, "新的\n"))
+        self.age(turnsnap.KEEP_DAYS + 1)      # 存了很久，但这一轮的记录还引用着
+        turnsnap.cleanup()
+        self.assertTrue(turnsnap.revert("c1", r["turn"])["done"])
+        self.assertEqual(self.read(self.a), "旧的\n")
+
+    def test_pending_turn_survives(self):
+        pending = turnsnap.begin(self.root)   # 这一轮还没结束，「之前」还没进记录
+        self.age(turnsnap.KEEP_DAYS + 1)
+        turnsnap.cleanup()
+        self.write(self.a, "新的\n")
+        r = turnsnap.finish("c1", pending)
+        self.assertTrue(turnsnap.revert("c1", r["turn"])["done"])
+        self.assertEqual(self.read(self.a), "旧的\n")
+
+    def test_expired_record_released(self):
+        r = self.turn(self.root, lambda: self.write(self.a, "新的\n"))
+        turnsnap.cleanup()
+        self.assertTrue(git(self.root, "--git-dir", self.gd, "for-each-ref", "refs/keep/").strip())
+        old = time.time() - (turnsnap.KEEP_DAYS + 1) * 86400
+        f = turnsnap._file("c1")
+        with open(f) as fh:
+            rows = json.load(fh)
+        with open(f, "w") as fh:
+            json.dump([dict(x, t0=old, t1=old) for x in rows], fh)
+        with self.assertRaises(turnsnap.Problem):
+            turnsnap.revert("c1", r["turn"], dry_run=True)   # 过期的记录不算数了
+        shutil.rmtree(os.path.join(self.home, "snapshots", "index"))   # 留着接着用的 index 也没了
+        self.age(turnsnap.KEEP_DAYS + 1)
+        turnsnap.cleanup()
+        self.assertEqual(git(self.root, "--git-dir", self.gd, "for-each-ref", "refs/keep/").strip(), "")
+        self.assertEqual(self.objects(), 0)
+
+    def test_lost_before_refuses(self):
+        r = self.turn(self.root, lambda: self.write(self.a, "新的\n"))
+        git(self.root, "--git-dir", self.gd, "prune", "--expire=now")   # 开始前的内容没了
+        for kw in ({"dry_run": True}, {}, {"force": True}):
+            with self.assertRaises(turnsnap.Problem) as cm:
+                turnsnap.revert("c1", r["turn"], **kw)
+            self.assertIn("a.md", str(cm.exception))
+        self.assertEqual(self.read(self.a), "新的\n")          # 一个文件都没动
+        self.assertEqual(turnsnap.reverted("c1"), set())        # 也没记成撤销过
+
+    def test_tmp_leftover_removed(self):
+        d = os.path.join(self.gd, "objects", "ab")
+        os.makedirs(d, exist_ok=True)
+        stale, fresh = os.path.join(d, "tmp_obj_old"), os.path.join(d, "tmp_obj_new")
+        for p in (stale, fresh):
+            self.write(p, "x")
+        os.utime(stale, (time.time() - 7200,) * 2)
+        turnsnap.cleanup()
+        self.assertEqual((os.path.exists(stale), os.path.exists(fresh)), (False, True))
 
 
 class GitRepo(Base):

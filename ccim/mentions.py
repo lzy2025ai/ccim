@@ -887,7 +887,8 @@ class Mentions:
                        **_join(self._before(cid, rid), {"steps": last.get("steps") or [], "said": last.get("said"),
                                                         "elapsed": last.get("elapsed")}))
             if meta.get("multi"):
-                upd.update(ctx=None, multi=True,
+                # node：这份回答在它自己会话里的位置，从这里分叉用（#855）。不叫 fork：那是这个对话自己的会话，用量按它归
+                upd.update(ctx=None, multi=True, node=last.get("fork"),
                            elapsed=upd["elapsed"] or round(time.time() - start, 1))
         except Exception as e:
             upd.update(state="error", text=str(e))

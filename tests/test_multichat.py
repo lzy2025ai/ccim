@@ -318,12 +318,14 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
             self.pf.solo_chat("t")
 
     async def test_follow_copied_answer_in_fork(self):
+        """以前分叉出来的：带过来的回答还指着原来那边的子会话。"""
         sub = (await self.send([SONNET, OPUS], text="怎么看"))["chats"][0]
         self.log.append("t", {"type": "answer", "text": "主回答", "fork": {"sid": "s", "at": "x"}})
         chats = self.pf.chats()
         chats["t"]["session_id"] = "s"
         self.pf.store.write(chats)
-        new = self.pf.fork_chat("t", len(self.log.read("t")) - 1)["id"]
+        with patch.object(multichat, "fork_subs", return_value={}):
+            new = self.pf.fork_chat("t", len(self.log.read("t")) - 1)["id"]
         await self.send([{"sub": sub}], text="只在原来那边问的")
         out = await multichat.send(self.pf, dict(id=new, text="再说说", targets=[{"sub": sub}]))
         await asyncio.gather(*self.pf.background)
@@ -337,6 +339,120 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         await multichat.send(self.pf, dict(id=new, text="继续", targets=[{"sub": out["chats"][0]}]))
         await asyncio.gather(*self.pf.background)
         self.assertNotIn("你此前收到的问题", self.calls[-1][1])
+
+    async def _group(self, target=SONNET, base="claude"):
+        """群聊 g：群主答过一次，问过两位临时 Agent，追问过第一位，后来群主又答了一次。"""
+        chats = self.pf.chats()
+        key = registry.sid_key(base)
+        agents.all_agents.return_value["editor"] = {"name": "编辑", "base": base, "model": None}
+        chats["g"] = {"type": "p2p", "agent": "editor", "members": ["writer"], key: "main", "cwd": self.pf.home}
+        self.pf.store.write(chats)
+        fork = lambda at: {"fork": {"sid": "main", "at": at}} if base == "claude" else {}
+        self.log.append("g", {"type": "user", "id": "h1", "text": "群主先说"})
+        self.log.append("g", {"type": "answer", "text": "群主第一答", "state": "done", **fork("h-1")})
+        send = lambda targets, **kw: self._send("g", targets, **kw)
+        out = await send([target, OPUS], text="第一问")
+        a, b = out["chats"]
+        self._answer(a, "看法一", "n-1")
+        self._answer(b, "另一份", "n-b")
+        chats = self.pf.chats()
+        chats[a][registry.sid_key(target["base"])] = "sub-a"
+        chats[b]["session_id"] = "sub-b"
+        self.pf.store.write(chats)
+        await send([{"sub": a}], text="第二问")
+        self._answer(a, "看法二", "n-2")
+        self.log.append("g", {"type": "user", "id": "h2", "text": "群主再说"})
+        self.log.append("g", {"type": "answer", "text": "群主第二答", "state": "done", **fork("h-2")})
+        return a, b
+
+    async def _send(self, cid, targets, **kw):
+        out = await multichat.send(self.pf, dict(id=cid, targets=targets, temporary=True, **kw))
+        await asyncio.gather(*self.pf.background)
+        return out
+
+    def _answer(self, sub, text, node):
+        """假的 submit 不写子会话的回答：把群里那份改成真答过的样子。"""
+        r = [r for r in self.log.read("g") if r.get("chat") == sub][-1]
+        base = (self.pf.meta(sub).get("temp") or {}).get("base")
+        self.log.append("g", {"type": "mention", "id": r["id"], "text": text,
+                              **({"node": {"sid": "sub-" + ("b" if node == "n-b" else "a"), "at": node}} if base == "claude" else {})})
+
+    def _mentions(self, cid):
+        return [r for r in self.log.read(cid) if r["type"] == "mention"]
+
+    async def test_fork_from_temp_answer(self):
+        a, b = await self._group()
+        first, _, second = self._mentions("g")
+        got = self.pf.fork_chat("g", None, mention=first["id"])
+        new, m = got["id"], self.pf.meta(got["id"])
+        self.assertEqual((m["agent"], m["members"], m["parent"]), ("editor", ["writer"], "g"))   # 群还是群
+        self.assertEqual((m["fork_from"], m["fork_at"]), ("main", "h-1"))                         # 群主接到这一问之前
+        self.assertEqual([r["text"] for r in self.log.read(new)], ["群主先说", "群主第一答", "第一问", "看法一", "另一份"])
+        subs = [r["chat"] for r in self._mentions(new)]
+        self.assertEqual(subs[0], got["sub"])
+        self.assertFalse({a, b} & set(subs))
+        self.assertEqual([(self.pf.meta(s)["fork_from"], self.pf.meta(s)["fork_at"], self.pf.meta(s)["mention_of"]) for s in subs],
+                         [("sub-a", "n-1", new), ("sub-b", "n-b", new)])
+        # 每次点都另开一个；从后一份分就带到后一份
+        two = self.pf.fork_chat("g", None, mention=second["id"])
+        self.assertNotEqual(two["id"], new)
+        self.assertEqual(self.pf.meta(two["sub"])["fork_at"], "n-2")
+        # 「已分叉」标在临时 Agent 那条下面，不标到群主那条
+        self.assertEqual([(f["uuid"], f["row"]) for f in self.pf._forks_of("g")], [(None, first["at"]), (None, second["at"])])
+        # 在分出来的群里接着问：走它自己的会话，不用把问答写成文字；原来的群不受影响
+        before = len(self.log.read("g"))
+        await self._send(new, [{"sub": got["sub"]}], text="接着说")
+        chat, prompt = self.calls[-1]
+        self.assertEqual(chat.chat_id, got["sub"])
+        self.assertEqual((chat.fork_from, chat.fork_at), ("sub-a", "n-1"))
+        self.assertNotIn("你此前收到的问题", prompt)
+        self.assertEqual(len(self.log.read("g")), before)
+        # 分出来的群里还能再分
+        again = self.pf.fork_chat(new, None, mention=self._mentions(new)[1]["id"])
+        self.assertEqual(self.pf.meta(again["sub"])["fork_at"], "n-b")
+
+    async def test_fork_temp_answer_other_bases(self):
+        codex = {"base": "codex", "model": "gpt-5.4"}
+        await self._group(codex, base="codex")
+        first, _, second = self._mentions("g")
+        got = self.pf.fork_chat("g", None, mention=first["id"])   # Codex 截不到中间：群主、临时 Agent 都写成文字
+        self.assertIsNone(self.pf.meta(got["id"])["fork_from"])
+        await self._send(got["id"], [{"sub": got["sub"]}], text="接着说")
+        prompt = self.calls[-1][1]
+        self.assertIn("看法一", prompt)
+        self.assertNotIn("看法二", prompt)
+        self.assertIn("群主先说", prompt)                          # 群里别的问题照样当背景带上
+        await self.pf.send(got["id"], "群主怎么看", call=True)
+        prompt = self.calls[-1][1]
+        self.assertIn("群主第一答", prompt)
+        self.assertNotIn("群主第二答", prompt)
+        # 从最后一份分：接整个会话；分出来以后原来那边又问过，改成写文字
+        for more in (False, True):
+            got = self.pf.fork_chat("g", None, mention=second["id"])
+            self.assertEqual(self.pf.meta(got["sub"])["fork_from"], "sub-a")
+            if more:
+                await self._send("g", [{"sub": second["chat"]}], text="第三问")
+            await self._send(got["id"], [{"sub": got["sub"]}], text="接着说")
+            chat, prompt = self.calls[-1]
+            self.assertEqual((chat.fork_from, "看法二" in prompt), (None, True) if more else ("sub-a", False))
+            self.assertNotIn("第三问", prompt)
+
+    async def test_fork_temp_answer_keeps_round(self):
+        """「再问其他模型」排在后来的问题后面，按问题归；没答完的不带；临时对话里没有群主回答也能分。"""
+        out = await self.send([OPUS, SONNET], text="第一问")
+        await self.send([OPUS, SONNET], text="第二问")
+        await self.send([{"base": "codex", "model": "gpt-5.4"}], append=out["id"])
+        late = self._mentions("t")[-1]
+        self.log.append("t", {"type": "file", "path": "/x", "sub": late["chat"]})
+        self.log.append("t", {"type": "mention", "id": out["id"] + ":慢", "msg": out["id"], "multi": True, "state": "queued", "chat": "m-t-multi-慢"})
+        got = self.pf.fork_chat("t", None, mention=late["id"])
+        rows = self.log.read(got["id"])
+        self.assertEqual([r["text"] for r in rows if r["type"] == "user"], ["第一问"])
+        self.assertEqual([r["type"] for r in rows], ["user", "mention", "mention", "mention", "file"])
+        self.assertEqual(rows[-1]["sub"], got["sub"])
+        self.assertEqual(self.pf.meta(got["id"])["temp"]["scratch"], "t")
+        with self.assertRaises(platform.Problem):
+            self.pf.fork_chat("t", None, mention=out["id"] + ":慢")
 
     async def test_mention_chapter(self):
         await self.send([OPUS, SONNET], text="怎么看")

@@ -11,8 +11,9 @@ thread.started（对话编号）→ turn.started → item.started / item.complet
   以前约定在回复里写「[发送文件] 路径」，老对话还会这样写，照旧认。
 - 模型、思考深度、沙箱、审批跟随 Codex 自己的设置（~/.codex/config.toml、项目 .codex/config.toml），ccim 只在用户单独设置时传。
 """
-import asyncio, glob, json, logging, os, re, signal, sys, time, tomllib
+import asyncio, glob, hashlib, json, logging, os, re, signal, sys, time, tomllib
 
+from .history import NOTE_DONE
 from .progress import describe_tool, short
 from . import devices, history, registry, share, usage
 from .session import SKILL_SHARE, Chat, Turn, _can_sync, _tools_ready, guest_of, prompt_note, role_note
@@ -325,6 +326,7 @@ def describe(item):
 class CodexChat(Chat):
     agent = "codex"
     SID_KEY = "codex_session_id"
+    skills_sig = None                         # 这一轮对应哪一版平台 Skill 清单（_opening）
     SNAP_BG = False                           # 没有工具调用前的钩子，快照拍完再开工（#835）
 
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
@@ -420,6 +422,33 @@ class CodexChat(Chat):
 
     # ----- 一轮 -----
 
+    def _opening(self, prompt, fresh):
+        """交给底座的话：新会话前面加 ccim 的说明、角色和平台 Skill 清单；接着聊的（也包括分叉出来的）只在清单没给过、变了时补一份（#955）。
+        这些底座没有 Claude Code 那样的插件参数，清单只能写在消息里。"""
+        from . import agents, skills
+        aid = self.b.entry.get("agent_id")
+        try:
+            brief = skills.brief(agents.get(aid) if aid else None)
+        except Exception:
+            log.warning("列平台 Skill 出错", exc_info=True)
+            brief = None
+        self.skills_sig = None if brief is None else hashlib.md5(brief.encode()).hexdigest()[:12] if brief else ""
+        if fresh:
+            head = (prompt_note(NOTE, self.b.channel).rstrip("\n") + devices.perm_note() + (SKILL_SHARE if _can_sync(self) else "")
+                    + (f"\n\n{brief}" if brief else "") + role_note(self.b.entry))
+            return f"{head}\n\n{NOTE_DONE}{prompt}"
+        sid, _, given = (self.b.saved(self.chat_id).get("skills_given") or "").partition(":")
+        if not self.session_id or sid != self.session_id:
+            given = ""
+        if brief is None or given == self.skills_sig:
+            return prompt
+        return f"（以下是 ccim 的说明，不用回复这一段）\n{brief or '平台 Skill 现在一个都没有了，之前给的清单作废。'}\n\n{NOTE_DONE}{prompt}"
+
+    def _opened(self):
+        """这一轮答出来了：记下这个会话看过哪一版清单。没答出来的不记，下一条再给。"""
+        if self.session_id and self.skills_sig is not None:
+            self.b.save(self.chat_id, skills_given=f"{self.session_id}:{self.skills_sig}")
+
     async def _turn_inner(self, prompt, reply_to):
         t = self.turn = Turn()
         ticker = asyncio.create_task(self._tick(t, reply_to))
@@ -446,9 +475,8 @@ class CodexChat(Chat):
                     raise RuntimeError(f"没能从那条回答分出来：{short(str(e), 200)}")
                 self.fork_from = self.fork_at = None
                 self.b.save(self.chat_id, fork_from=None, fork_at=None, **{self.SID_KEY: self.session_id})
-            if not self.session_id and not self.fork_from:   # 新对话的第一句带上 ccim 的说明
-                prompt = (prompt_note(NOTE, self.b.channel).rstrip("\n") + devices.perm_note() + (SKILL_SHARE if _can_sync(self) else "")
-                          + "\n\n" + role_note(self.b.entry).lstrip() + "\n\n" * bool(role_note(self.b.entry)) + prompt)
+            # 说明和平台 Skill 清单（#955）：在分 app-server / exec 之前加，两种跑法都带上；用户的话已经译好了，清单不译
+            prompt = self._opening(prompt, not self.session_id and not self.fork_from)
             run = self._run_app if self.steer else self._run_exec
             result, error, completed = await run(t, exe, prompt, guest, env)
             if completed and result and self.session_id:   # 记下这是会话里的哪一轮，以后从这条回答分叉（#1018）
@@ -460,6 +488,7 @@ class CodexChat(Chat):
         if result and not error:
             t.steps = [s for s in t.steps if s != RECONNECT]   # 已经回答了，重连只是过程，不留在卡片上
         if result:
+            self._opened()
             result = await self._send_files(result)
         await self._context()
         await self._finish(t, result, error, reply_to)

@@ -356,8 +356,22 @@ def all_chats(path):
 
 # ---------- Claude Code 自己的设置 ----------
 
-ALIASES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5", "haiku": "claude-haiku-4-5-20251001",
-           "fable": "claude-fable-5-1"}
+# 模型简称 → 具体型号。只在还没从本机 claude 取到时用：型号会出新版本，以它报的为准（aliases()）。
+ALIASES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-4-5-20251001",
+           "fable": "claude-fable-5-2"}
+
+
+def aliases():
+    """模型简称现在各指向哪个型号（#936）：本机 claude 报的（models.py 每天取一次存在 models.json），没取到的用内置的。
+    不同版本的 claude 里同一个简称指向的型号不一样，所以不能写死。"""
+    out = dict(ALIASES)
+    try:
+        for m in load_json(os.path.join(HOME, "models.json")).get("claude") or []:
+            if m.get("value") in out and m.get("resolvedModel"):
+                out[m["value"]] = m["resolvedModel"].split("[")[0]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return out
 
 
 def claude_defaults(path):
@@ -383,7 +397,7 @@ def effective(path, model=None, effort=None):
     d_model, d_effort, per_model = claude_defaults(path)
     m = model or d_model or "默认"
     base = (m.split("[")[0] if m else "")
-    e = effort or per_model.get(ALIASES.get(base, base)) or d_effort or "默认"
+    e = effort or per_model.get(aliases().get(base, base)) or d_effort or "默认"
     return m, e, bool(model), bool(effort)
 
 

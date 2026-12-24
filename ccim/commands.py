@@ -48,8 +48,8 @@ CODEX_HELP = """\
 
 
 def _model_name(m):
-    return {"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet", "claude-haiku-4-5-20251001": "haiku",
-            "claude-fable-5-1": "fable"}.get(m, m)
+    """具体型号正好是某个简称现在指向的，就显示简称；别的型号（旧版本）照原样显示。"""
+    return {v: k for k, v in registry.aliases().items()}.get((m or "").split("[")[0], m)
 
 
 def _ctx(c):

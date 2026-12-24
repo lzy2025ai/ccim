@@ -16,7 +16,11 @@
 - `ccim/skills.py`：平台 Skill（#101）。~/.ccim/skills/lib/<名字>/ + meta/<名字>.json（来源 github / upload / local、停用、修改时间），
   删除记 _tombstones.json；同步复用知识库那套（`_kb_sync_loop` 里第二组，/api/skills/manifest、export，整个 Skill 打成 tar.gz）。
   挂载：`Chat._connect` 按 `b.entry["agent_id"]` 取 Agent，`plugin_for` 生成 views/<Agent>/ 本地插件（plugin.json 名字 platform，skills/ 下软链到 lib，
-  只放没停用、Agent 的 skills_off 里没有的），SDK `plugins` 挂上，Claude 里是 platform:名字，不和本地 Skill 冲突；没变就不重建。只有 Claude Code。
+  只放没停用、Agent 的 skills_off 里没有的），SDK `plugins` 挂上，Claude 里是 platform:名字，不和本地 Skill 冲突；没变就不重建。
+  其他底座（Codex、DSH、ACP 那几个，#955）没有这种参数，改成在消息里给清单（`skills.brief`：名字、说明、SKILL.md 位置，范围和挂插件的同一份 `mounted`）。
+  只留一句「用 skill_list 去查」不够：它不知道有，就不会去查，会先翻项目文件。`CodexChat._opening` 拼：新会话跟着开场说明给；接着聊的，
+  没给过或清单变了才补一次，记在对话的 skills_given（会话编号:清单摘要，分叉、换会话编号自然重给），答出来了才记。写文件位置不写工具名：Pi 用不了 ccim 的工具。
+  说明以 `history.NOTE_DONE` 结尾，读 Codex 历史时靠它去掉说明，改开场说明时别丢了这一句。
   安装：GitHub（codeload 下 tar.gz，地址可以指到仓库里某个文件夹，找出所有带 SKILL.md 的文件夹）、上传（zip / .skill / tar.gz / SKILL.md）、
   从某台电脑的 ~/.claude/skills 导入（请求发到那台电脑，装进它的平台库再同步）。解压时拦掉往外写的路径和软链。网页 #/skills：装好后留在列表；详情左边文件树、右边看文件（Markdown 预览 / 源码，代码用 hlCode 简单高亮，图片直接显示），能改能存（/api/skills/file/save 带打开时的 mtime，改完算这个 Skill 更新、同步）。Agent 设置里勾挂哪些
   Agent 的本地 Skill（#115）：Agent 页「Skill」标签，`agent_skills` 按 `_groups` 分组（工作目录 .claude/skills、~/.claude/skills、开着的插件带的只读；

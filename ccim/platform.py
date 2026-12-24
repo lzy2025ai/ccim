@@ -3002,10 +3002,27 @@ class Platform:
             c.follow(key)
         return self.chat_view(cid)
 
+    def _scratch(self, cid, m):
+        """这个对话自己的临时文件夹（~/.ccim/scratch 下面那一层的）。用户选的文件夹、Agent 的项目目录不算，返回 None。"""
+        base = os.path.abspath(os.path.join(registry.HOME, "scratch"))
+        t = m.get("temp") or {}
+        p = m.get("cwd") if m.get("agent") else t.get("dir") or os.path.join(base, t.get("scratch") or cid)
+        p = os.path.abspath(p) if p else ""
+        return p if os.path.dirname(p) == base and os.path.basename(p) else None
+
+    def _scratch_free(self, path):
+        """这个临时文件夹没人用了：没有别的对话还在用（分叉出来的、几个助理对话共用的），也没成为哪个 Agent 的工作目录（#318）。"""
+        if any(self._scratch(c, m) == path for c, m in self.chats_view().items() if c not in self.store.deleted):
+            return False
+        dirs = [os.path.abspath(a["dir"]) for a in agents.all_agents().values() if a.get("dir")]
+        return not any(d == path or d.startswith(path + os.sep) for d in dirs)
+
     async def delete_chat(self, cid):
         chats = self.chats()
         if cid in chats and chats[cid].get("busy"):
             raise Problem("它还在干活，先停下再删。")
+        gone = chats.get(cid) or {}
+        scratch = self._scratch(cid, gone)
         await self.mentions.delete_subs(cid)
         for c in [c for c, x in chats.items() if x.get("side_of") == cid]:   # 它的侧边对话一起删
             await self._drop_side(c)
@@ -3020,6 +3037,12 @@ class Platform:
                 self.bridges.pop(key, None)
         self.store.write(self.chats())
         self.channel.logs.remove(cid)
+        if scratch and self._scratch_free(scratch):   # 它的临时文件夹（#921）：空的删掉，有东西的移到废纸篓
+            label = f"{gone.get('title') or '对话'}（{os.path.basename(scratch)}）"
+            try:
+                await asyncio.to_thread(workspace.discard, scratch, label)
+            except OSError:
+                log.warning("没处理掉临时文件夹 %s", scratch, exc_info=True)
 
     def delete_terminal(self, cid):
         """终端里的 Claude Code 对话：连对话记录一起删（#61）。飞书、微信里的还在被机器人用，不删。"""

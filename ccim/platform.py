@@ -34,7 +34,7 @@ from . import multichat
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
-from . import appconn
+from . import appcard, appconn
 from . import tags as tags_mod
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
 from .channels.base import CardAction, Channel, Incoming, chatlog_text, inbox_path
@@ -144,7 +144,7 @@ SIDE_ROLE = ("\n\n## 侧边对话\n"
              "你是带着主对话的记录分出来的，记录里有主对话当时的工具清单，之后系统提示其中一些不可用是正常的，不是工具丢了。"
              "要做这些事，告诉用户回主对话里做，不要找别的路子绕。\n"
              "- 回答简短。")
-FORK_COPY = ("user", "answer", "file", "chatlog", "note", "mention")   # 分叉时复制到新对话的记录
+FORK_COPY = ("user", "answer", "file", "chatlog", "appcard", "note", "mention")   # 分叉时复制到新对话的记录
 # 分叉出来的对话（#507）：第一次发消息时带一次，免得把原对话没做完的事当成自己的、动了整个目录打断那边
 FORK_NOTE = ("（平台自动附上的：你是从「{title}」分出来的对话。分叉之前的内容是那边的历史，里面没做完的事归那边，"
              "除非用户在这里让你接着做。那边可能还在同一个目录里干活：提交、推送、切分支、stash、重启服务前先问用户。）\n\n")
@@ -679,6 +679,13 @@ class WebChannel(Channel):
         if log.get("source"):
             rec["source"] = log["source"]
         self._post(chat_id, rec)
+
+    async def send_app_card(self, chat_id, card, sendable):
+        """应用卡片（#943）：图标、封面存一份，应用关了、在手机上也看得到。返回没取到的图片。"""
+        chat_id = self.shown_in(chat_id)
+        card, missed = await asyncio.to_thread(appcard.store_images, card, docs.snap_dir(self.logs.folder, chat_id), sendable)
+        self._post(chat_id, {"type": "appcard", **card, "text": appcard.as_text(card)})
+        return missed
 
     async def download(self, message_id, kind, key, name, folder):
         """网页上传的文件先放在平台的 uploads 里，这里挪到项目的收件箱。"""
@@ -1928,7 +1935,7 @@ class Platform:
         for c, to in moved.items():
             logs.rename(c, to)
         for r in rows:
-            if r.get("type") in ("user", "answer", "file", "chatlog", "note", "mention"):
+            if r.get("type") in ("user", "answer", "file", "chatlog", "appcard", "note", "mention"):
                 logs.append(new, dict(r, chat=moved[r["chat"]]) if r.get("chat") in moved else r)
         if any(r.get("type") == "mention" for r in rows):
             logs._rewrite(cid, [r for r in rows if r.get("type") != "mention"])
@@ -1963,7 +1970,7 @@ class Platform:
         from .mentions import CONTEXT_LIMIT
         logs = self.channel.logs
         have = {(r.get("type"), r.get("at")) for r in logs.read(to)}
-        news = [r for r in logs.read(cid) if r.get("type") in ("user", "answer", "file", "chatlog", "note")
+        news = [r for r in logs.read(cid) if r.get("type") in ("user", "answer", "file", "chatlog", "appcard", "note")
                 and (r.get("type"), r.get("at")) not in have]
         chats = self.chats()
         m, rec = chats[cid], chats[to]
@@ -4422,10 +4429,10 @@ class Platform:
             self.peer_runs.pop(token, None)
         # 被 @ 的 Agent 打开了这台电脑上的应用（#337）、发的文件和聊天记录（#357）：交给那边，记到用户看着的对话里
         rows = [x for x in (self.channel.logs.read(cid) if cid else [])
-                if x.get("type") in ("app", "file", "chatlog") and x.get("at", 0) >= start]
+                if x.get("type") in ("app", "file", "chatlog", "appcard") and x.get("at", 0) >= start]
         apps = [{"app": x.get("app"), "name": x.get("name"), "icon": x.get("icon") or "", "at": x.get("at")}
                 for x in rows if x["type"] == "app"]
-        sent = [{k: x[k] for k in ("type", "at", "path", "name", "size", "title", "items", "text") if k in x}
+        sent = [{k: x[k] for k in ("type", "at", "path", "size", "source") + appcard.FIELDS if k in x}
                 for x in rows if x["type"] != "app"]
         # 还在做：带上这一轮的进度，那边群里能看到它在做哪一步（#833）
         live = None if r is not None or not cid else self.channel.progress_of.get(cid)
@@ -5111,6 +5118,7 @@ def _handler(pf):
                 r.get("type") in ("file", "edit") and path in (r.get("path"), r.get("snap"))   # snap：旧版本的留底，下载用
                 or r.get("type") in ("user", "diary") and any(f.get("path") == path for f in r.get("files") or [])
                 or r.get("type") == "chatlog" and any(x.get("image") == path for x in r.get("items") or [])
+                or r.get("type") == "appcard" and path in appcard.paths(r)
                 for r in pf.channel.logs.read(chat))
 
         def _fs_ok(self):

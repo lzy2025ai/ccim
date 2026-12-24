@@ -11,7 +11,7 @@
 """
 import asyncio, logging, os, re, subprocess, time, uuid
 
-from . import agents, registry
+from . import agents, appcard, registry
 from .peers import OWNER
 
 log = logging.getLogger(__name__)
@@ -325,6 +325,8 @@ class Mentions:
                 lines.append(f"{self._name(m, r)}：{r['text']}")
             elif r.get("type") == "chatlog":
                 lines.append(f"{self._name(m, r)}发了一份聊天记录：\n{r['text']}")
+            elif r.get("type") == "appcard":
+                lines.append(f"{self._name(m, r)}发了一张应用卡片：\n{r['text']}")
         text = "\n\n".join(lines)
         return text[-CONTEXT_LIMIT:] if len(text) > CONTEXT_LIMIT else text
 
@@ -987,9 +989,9 @@ class Mentions:
                         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {
                             "type": "app", "app": a["app"], "name": a.get("name") or "", "icon": a.get("icon") or "", "mid": mid}))
                 for x in r.get("sent") or []:    # 它在那台电脑上发的文件、聊天记录（#357）：记到这里，打开时去那台电脑取
-                    if x.get("type") in ("file", "chatlog") and (x["type"], x.get("at")) not in opened:
+                    if x.get("type") in ("file", "chatlog", "appcard") and (x["type"], x.get("at")) not in opened:
                         opened.add((x["type"], x.get("at")))
-                        rec = {k: x[k] for k in ("type", "path", "name", "size", "title", "items", "text", "source") if k in x}
+                        rec = {k: x[k] for k in ("type", "path", "size", "source") + appcard.FIELDS if k in x}
                         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(rec, mid=mid, sub=sub)))
                 p = r.get("progress")
                 if p and not r.get("done") and p != self.far_progress.get(sub):

@@ -886,17 +886,17 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .app-ic{flex:none;width:40px;height:40px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);display:grid;place-items:center;font-size:20px;line-height:1}
 .app-ic.sm{width:28px;height:28px;border-radius:8px;font-size:15px}
 .app-view{display:flex;flex-direction:column;height:100%;min-height:0}
-.app-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-.app-bar .back{display:flex;align-items:center;gap:4px;color:var(--muted);text-decoration:none;font-size:13px;margin-right:4px}
-.app-bar .back svg{width:16px;height:16px}
-.app-bar .grow{flex:1}
+.app-top{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.app-top .back{display:flex;align-items:center;gap:4px;color:var(--muted);text-decoration:none;font-size:13px;margin-right:4px}
+.app-top .back svg{width:16px;height:16px}
+.app-top .grow{flex:1}
 .app-nm{border:0;background:none;padding:2px 6px;margin-left:-6px;border-radius:6px;font:600 14px var(--sans);color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text;min-width:0}
 .app-nm:hover{background:var(--sunk)}
 .docpane .app-frame{display:block;height:100%}
 body.doc-only .app,body.doc-only .pback{display:none}
 body.doc-only .docpane{left:0;width:auto;border-left:0;box-shadow:none}
 .app-frame{flex:1;width:100%;border:0;background:#fff;min-height:0}
-@media (max-width:760px){.app-bar .back span{display:none}.app-bar{padding:8px 10px}}
+@media (max-width:760px){.app-top .back span{display:none}.app-top{padding:8px 10px}}
 .ov-head{padding:22px 32px 0;display:flex;align-items:center;gap:12px}
 .ov-head h1{font:600 24px/1.2 var(--song);margin:0}
 .ov-head .grow{flex:1}
@@ -2465,6 +2465,44 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .chatlog .box{background:var(--sunk);border-radius:12px;padding:9px 12px}
 .chatlog .ln{font-size:13px;color:var(--muted);line-height:1.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chatlog .ln b{font-weight:600;color:var(--ink-2)}
+/* 应用卡片（#943）：整张可点（标题的链接铺满），条目和按钮叠在上面各点各的；封面取不到时露出底下的图标字 */
+.apcard{position:relative;width:min(420px,100%);background:var(--panel);border:1.5px solid var(--line);border-radius:20px;padding:16px 16px 14px;margin:2px 0 10px;color:var(--ink);
+  transition:border-color .15s,box-shadow .15s}
+html.embed.pk-dark .apcard{background:color-mix(in srgb,var(--pg),#fff 6%);--sunk:var(--raise)}   /* 嵌着的深色里页面和卡片同色，卡片亮一层 */
+.apcard:has(.ac-t a):hover{border-color:var(--line-strong);box-shadow:0 8px 22px -10px rgba(60,50,30,.18)}
+.ac-hd{display:flex;align-items:center;gap:12px}
+.ac-ic{flex:none;position:relative;width:44px;height:44px;border-radius:12px;overflow:hidden;display:grid;place-items:center;background:var(--sunk);color:var(--ink-2);font-size:20px;font-weight:700;line-height:1}
+.ac-ic img,.ac-cov img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--sunk)}
+.ac-hd>div{min-width:0}
+.ac-nm{font-size:12.5px;line-height:1.4;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-t{font-size:17px;line-height:1.35;font-weight:750;letter-spacing:-.01em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ac-t a{color:inherit;text-decoration:none}
+.ac-t a::after{content:"";position:absolute;inset:0;border-radius:18px}
+.ac-t a:focus-visible{outline:0}
+.ac-t a:focus-visible::after{outline:2px solid var(--ink);outline-offset:2px}
+.ac-d{margin-top:10px;font-size:13.5px;line-height:1.6;color:var(--ink-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ac-st{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px}
+.ac-st span{display:inline-flex;align-items:baseline;gap:6px;font-size:12.5px;color:var(--muted)}
+.ac-st b{font:700 21px/1.3 var(--num);letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+.ac-its{margin:12px -8px 0;display:flex;flex-direction:column}
+.ac-it{position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:6px 8px;border-radius:12px;color:inherit;text-decoration:none}
+a.ac-it:hover{background:var(--sunk)}
+.ac-cov{flex:none;position:relative;width:76px;height:52px;border-radius:9px;overflow:hidden;display:grid;place-items:center;background:var(--sunk);color:var(--faint);font-size:16px;font-weight:700}
+a.ac-it:hover .ac-cov{background:var(--line)}
+.ac-tx{min-width:0;flex:1}
+.ac-tx b{font-size:13.5px;line-height:1.45;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ac-tx small{display:block;margin-top:1px;font-size:12px;line-height:1.45;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-bs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ac-bs .btn{position:relative;z-index:1;flex:1 1 auto;justify-content:center;min-height:38px;text-decoration:none;white-space:nowrap}
+.ac-bs .btn{color:var(--ink);border-color:var(--line-strong);box-shadow:0 2px 0 var(--line)}
+.ac-bs .btn:hover{border-color:var(--muted)}
+.ac-bs .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--panel);box-shadow:none}
+.ac-bs .btn.primary:hover{background:var(--ink-2);border-color:var(--ink-2)}
+.ac-at{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-top:14px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.ac-at svg{flex:none;width:15px;height:15px}
+.ac-at span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ac-at button{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+.ac-bs+.ac-at{margin-top:10px}
 .cl-src{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;overflow:hidden;color:var(--ink-2);background:var(--sunk)}
 .cl-src img{width:100%;height:100%;display:block}
 .cl-src svg{width:72%;height:72%}
@@ -8545,6 +8583,7 @@ function recHtml(r, i, src = "log"){
       : fileChip(src, r.name, r.path)}${timeActs(r)}</div>`;
   }
   if (r.type === "app") return `<div class="msg">${appChip(r)}${timeActs(r)}</div>`;
+  if (r.type === "appcard") return `<div class="msg">${appCard(r)}${timeActs(r)}</div>`;
   if (r.type === "chatlog"){
     const items = r.items || [];
     return `<div class="msg"><button class="chatlog" onclick="openChatlog(${i})">
@@ -8631,7 +8670,7 @@ function subOut(log, i){
   for (let j = i + 1; j < log.length; j++){
     const x = log[j];
     if (x.type === "mention" && x.chat === r.chat) break;
-    if (x.sub === r.chat && (x.type === "file" || x.type === "app" || x.type === "chatlog")) out.push(j);
+    if (x.sub === r.chat && (x.type === "file" || x.type === "app" || x.type === "chatlog" || x.type === "appcard")) out.push(j);
   }
   return out;
 }
@@ -11355,7 +11394,7 @@ async function openApp(id, mid){
   try { p = await appPage(id, mid); }
   catch (e) { $("#main").innerHTML = `<div class="empty"><h2>打不开这个应用</h2><p>${esc(e.message)}</p><a class="btn" href="#/apps">所有应用</a></div>`; return; }
   if (current.view !== "apps" || current.id !== id) return;
-  $("#main").innerHTML = `<div class="app-view"><div class="app-bar"><a class="back" href="#/apps">${ICON.left}<span>应用</span></a>
+  $("#main").innerHTML = `<div class="app-view"><div class="app-top"><a class="back" href="#/apps">${ICON.left}<span>应用</span></a>
       ${appIcon(p, true)}<button class="app-nm grow" title="改名" onclick="appRename(this)">${esc(p.name)}</button>
       <button class="btn" onclick="appChat(this,'改一下这个应用：')">让 Agent 改</button></div>
     <iframe class="app-frame" sandbox="${APP_SANDBOX}" title="${esc(p.name)}"></iframe></div>`;
@@ -11460,6 +11499,34 @@ async function appDev(mid){   // 应用读 ccim 自己的需求（#343）：只�
 }
 function appChip(r){
   return `<button class="docfile" onclick="openAppPane(${q(r.app)}${r.mid ? "," + q(r.mid) : ""})"><span class="di">${esc(r.icon || "▦")}</span><span class="t"><b>${esc(r.name)}</b><small>应用</small></span></button>`;
+}
+
+// 应用卡片（#943）：Agent 用 send_app_card 发的，给独立应用用。链接只认 http / https；
+// 127.0.0.1 这类地址只有应用所在的电脑打得开，在别的设备上不给点，写清在哪台打开
+function cardUrl(u){ try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x : null; } catch { return null; } }
+const LOOPBACK = /^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\])$/i;
+const pageLocal = () => !S.hub && LOOPBACK.test(location.hostname);
+// 这个浏览器在哪台电脑上：从本机地址打开的就是这台；从服务器打开的看不出来，用户说过就记着
+function browserOn(){ if (pageLocal()) return S.me; try { return localStorage.getItem("ccim.browserOn"); } catch { return null; } }
+function setBrowserOn(mid){ try { localStorage.setItem("ccim.browserOn", mid); } catch {} drawThread(); }
+function appCard(r){
+  const mid = r.mid || ctxMachine || S.me, here = browserOn() === mid;
+  const open = u => { const x = cardUrl(u); return x && (here || !LOOPBACK.test(x.hostname)) ? `href="${esc(x.href)}" target="_blank" rel="noopener noreferrer"` : ""; };
+  const glyph = r.icon || [...(r.name || "应")][0], pic = p => p ? `<img src="${esc(sentUrl(r, p))}" alt="" onerror="this.remove()">` : "";
+  const c = /^#[0-9a-f]{6}$/i.test(r.color || "") ? r.color : "", v = c && [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const ic = c ? ` style="background:${c};color:${v[0] * .299 + v[1] * .587 + v[2] * .114 > 165 ? "#1B1B1B" : "#fff"}"` : "";
+  const items = r.items || [], covers = items.some(x => x.cover);
+  const bs = (r.buttons || []).map(b => ({text: b.text, a: open(b.url)})), ok = bs.filter(b => b.a), shut = bs.filter(b => !b.a);
+  const away = [...(r.buttons || []), ...items].some(x => x.url && cardUrl(x.url) && !open(x.url));
+  const name = (machineOf(mid) || {}).name, ask = !pageLocal() && !matchMedia("(pointer:coarse)").matches;
+  return `<div class="apcard"><div class="ac-hd"><span class="ac-ic"${ic}>${esc(glyph)}${pic(r.icon_img)}</span><div><div class="ac-nm">${esc(r.name)}</div>
+      <div class="ac-t">${bs[0] && bs[0].a ? `<a ${bs[0].a}>${esc(r.title)}</a>` : esc(r.title)}</div></div></div>
+    ${r.desc ? `<div class="ac-d">${esc(r.desc)}</div>` : ""}
+    ${(r.stats || []).length ? `<div class="ac-st">${r.stats.map(x => `<span>${esc(x.label)}<b>${esc(x.value)}</b></span>`).join("")}</div>` : ""}
+    ${items.length ? `<div class="ac-its">${items.map(x => { const a = open(x.url), t = a ? "a" : "div";
+      return `<${t} class="ac-it" ${a}>${covers ? `<span class="ac-cov">${esc(glyph)}${pic(x.cover)}</span>` : ""}<span class="ac-tx"><b>${esc(x.title)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></${t}>`; }).join("")}</div>` : ""}
+    ${ok.length ? `<div class="ac-bs">${ok.map(b => `<a class="btn ${b === bs[0] ? "primary" : ""}" ${b.a}>${esc(b.text)}</a>`).join("")}</div>` : ""}
+    ${away ? `<div class="ac-at">${ICON.devices}<span>${ok.length ? shut.map(b => `「${esc(b.text)}」`).join("") : ""}在${name ? `「${esc(name)}」` : "应用所在的电脑"}上打开</span>${ask ? `<button onclick="setBrowserOn(${q(mid)})">我就在这台电脑上</button>` : ""}</div>` : ""}</div>`;
 }
 
 // ================= 任务面板（#48） =================

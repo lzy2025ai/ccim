@@ -1089,7 +1089,7 @@ class Dev:
                 raise RuntimeError("检查 15 分钟还没跑完")
             time.sleep(10)
         main = runtime._repo()
-        _run(["git", "-C", main, "fetch", "-q", "origin"], timeout=60)
+        _run(["git", "-C", main, "fetch", "-q", "--prune", "origin"], timeout=60)   # 顺带清掉远端已经没有的分支记录（#927）
         _run(["git", "-C", main, "pull", "-q", "--ff-only"], timeout=120)
         trying = runtime.trying()
         if wt and not (trying and trying.get("branch") == p["branch"]):   # 正在试用它的：工作目录还在用，更新时切回 main 后再清
@@ -1110,8 +1110,9 @@ class Dev:
             return not promote
         if trying:                            # 切回 main 后，试用的工作目录（已合并的）可以清掉
             merged = trying.get("branch")
-            r = _run(["git", "-C", main, "branch", "-r", "--list", f"origin/{merged}"], timeout=30)
-            if not r.stdout.strip():          # 分支已经合并删掉了：等平台重启好（不再用这个目录）再清，平台重启也不影响
+            # 直接问远端这个分支还在不在（#927）：本地记着的远端分支不会自己消失，照它看永远清不掉。问不到（断网）就当还在，不清
+            r = _run(["git", "-C", main, "ls-remote", "--heads", "origin", merged], timeout=30)
+            if r.returncode == 0 and not r.stdout.strip():   # 分支已经合并删掉了：等平台重启好（不再用这个目录）再清，平台重启也不影响
                 from . import daemon
                 subprocess.Popen(daemon.detach(["sh", "-c", 'sleep 300; git -C "$1" worktree remove "$2" && git -C "$1" branch -D "$3"', "sh",
                                   main, trying["src"], merged]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

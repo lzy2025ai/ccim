@@ -17,7 +17,7 @@ log = logging.getLogger("ccim.rowpush")
 WAIT = 0.3                      # 第一条记录之后等这么久再算：一轮开始、结束时几条记录连着来，合成一次
 # 这些推送不改列表里那一行，或者网页另有办法（各自刷新、就地改）；row 是本模块自己发的
 SKIP = {"row", "bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills", "kb", "app_call", "pairing", "machines",
-        "group", "schedule", "project"}
+        "group", "schedule"}
 
 
 class RowPush:

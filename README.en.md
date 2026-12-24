@@ -126,11 +126,12 @@ Opens ccim in your browser (only on this Mac); it keeps running in the backgroun
   system's own authorization dialog instead.
 - **Agents**: long-lived agents with a name, role description, base (Claude Code / Codex), default model and an optional
   working folder. Existing projects were turned into agents automatically. Chat with them or connect them to Feishu / WeChat.
-- **Projects**: put several agents in a project and @ them like in a group chat. Tasks for the same agent run one after
-  another, different agents work in parallel, and each agent only sees its own tasks. Send the same task to several agents
-  to compare: in a git repo each one works on its own branch, and you pick one result to merge. Forward an answer to another
-  agent, or create a new agent right in the project.
-- **Scheduled tasks**: have an agent (or several agents in a project) do something on a schedule — daily, on workdays,
+- **Group chats**: add other agents to a chat with an agent and it becomes a group; agents on another computer can join
+  too, and you can create a new agent right there. Without an @ the chat's own agent answers; @ one or more agents and each
+  answers, and the answers can be shown side by side. When several agents are asked at once to work in the same git folder on
+  this Mac, each @-mentioned member gets its own copy on a separate branch so they don't step on each other; changes stay in
+  each copy and are not merged automatically.
+- **Scheduled tasks**: have an agent (or several agents in a group chat) do something on a schedule — daily, on workdays,
   on certain weekdays, monthly, or once. Results stay in the web UI and can also be sent through the agent's Feishu /
   WeChat bot. A run missed while the Mac was asleep runs once when it wakes up.
 - **Knowledge bases**: save a useful answer (or a selected part of it) with "存到知识库"; each entry links back to its
@@ -143,7 +144,7 @@ Opens ccim in your browser (only on this Mac); it keeps running in the backgroun
   both on the same network). It installs ccim if needed (downloaded from this Mac; dependencies and Python come from mirrors
   in mainland China when PyPI or GitHub can't be reached), switches an older ccim to this Mac's version, joins and sets ccim
   to start at login; the web page shows each step live. With ccim already installed, `ccim join <address> <code>` also works. From then on the web UI on
-  either Mac shows and controls the agents, chats, projects and scheduled tasks of both, each labelled with its computer;
+  either Mac shows and controls the agents, chats and scheduled tasks of both, each labelled with its computer;
   work still runs on the computer it belongs to and files are not copied across. Messages to a computer that is offline
   are kept and sent when it reconnects. `ccim join --leave` disconnects. 设置 → 电脑 also shows each computer's ccim
   version; ones that are behind get an upgrade button that upgrades and restarts ccim on that computer, and goes back to

@@ -220,7 +220,8 @@ def answered(meta, summ):
 
 
 def top_level(meta, cid):
-    """进不进各个列表（对话列表、Agent 页、任务面板、应用的历史）。bg_task：应用开的后台任务对话，应用取消标记后才列（#819）。"""
+    """进不进各个列表（对话列表、Agent 页、任务面板、应用的历史）。bg_task：应用开的后台任务对话，应用取消标记后才列（#819）。
+    project：老的项目留下的对话（编号 p- 开头）。项目已经拿掉（#935），这些对话还在磁盘上，一直不列。"""
     return not (meta.get("mention_of") or meta.get("bg_task") or meta.get("project") or meta.get("helper") or meta.get("side_of")
                 or (meta.get("schedule") and not listed(cid, meta)))
 

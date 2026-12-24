@@ -40,7 +40,7 @@ RETRY_SAFE = ("/peer/poll", "/peer/reply", "/peer/push")   # 复用的连接断�
 GZIP_MIN = 4096                               # 回给总控的结果超过这么大才压缩（#260）
 CALL_TIMEOUT = 660                            # 派活最长 600 秒，留点余量
 PAGE_GLOBAL = ("archive_days", "workspace", "diary_cards", "diary_style", "kb", "side_tabs", "pocket", "ctx_tip", "tags", "auto_tags")   # 网页按「当前那台」显示的全局设置，经总控也要带上（#378）
-QUICK = {"/api/state", "/api/chats", "/api/chat", "/api/agent", "/api/project", "/api/schedule", "/api/dirs", "/api/peer/task",
+QUICK = {"/api/state", "/api/chats", "/api/chat", "/api/agent", "/api/schedule", "/api/dirs", "/api/peer/task",
          "/api/peer/result", "/api/peer/ask_result", "/api/models"}
 QUEUED = ("/api/chat/send", "/api/chat/mention")     # 离线时先存起来、上线再发的
 
@@ -530,7 +530,7 @@ class Peers:
     def merged_state(self, local, account=None):
         out = dict(local)
         me = self.me["id"]
-        for k in ("agents", "chats", "projects", "schedules"):
+        for k in ("agents", "chats", "schedules"):
             out[k] = [dict(x, machine=me) for x in local.get(k) or []]
         machines = self.machines(account)
         guest = {m["id"] for m in machines if m.get("shared")}   # 别人共享的电脑：按访客要，缓存也分开（#154）
@@ -617,7 +617,7 @@ class Peers:
                 m["online"] = m["online"] and m["id"] in fresh
             if not s:
                 continue
-            for k in ("agents", "chats", "projects", "schedules"):
+            for k in ("agents", "chats", "schedules"):
                 out[k] += [dict(x, machine=m["id"], **({} if m["online"] else {"busy": False})) for x in s.get(k) or []]
             out.setdefault("opcs", {})[m["id"]] = s.get("opc")   # 一人公司（#470）：每台电脑各有各的，网页只显示当前那台的
             extra[m["id"]] = {"models": s.get("models"), "defaults": s.get("defaults"), "codex": s.get("codex"), "dsh": s.get("dsh"),
@@ -658,7 +658,7 @@ class Peers:
             return self.me["id"]
         for again in (False, True):
             if again:
-                self.merged_state({"agents": [], "chats": [], "projects": [], "schedules": []})
+                self.merged_state({"agents": [], "chats": [], "schedules": []})
             for mid, s in list(self.cache.items()):
                 if "|" not in mid and any(a.get("id") == aid for a in s.get("agents") or []):
                     return mid

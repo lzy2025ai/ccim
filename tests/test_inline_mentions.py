@@ -14,7 +14,7 @@ class InlineMentionTests(unittest.TestCase):
             i = html.index(start)
             return html[i:html.index(end, i)]
 
-        code = (block("function atChip(", "function liveOf(")
+        code = (block("function atChip(", "function stateLabel(")
                 + block("function editAtRange(", "function removeAtTag(")
                 + block("function atBody(", "function atRestore("))
         script = r"""
@@ -157,7 +157,7 @@ assert.equal(parse("Codex，Codex"),null);
         code = (block("const COLORS =", "const BASE_LOGO =")
                 + block("function seal(", "// 触屏")
                 + block("const mmName =", "function tempAgents(")
-                + block("function atChip(", "function liveOf("))
+                + block("function atChip(", "function stateLabel("))
         script = r"""
 const assert = require("node:assert/strict");
 const esc = s => s, modelName = s => s;

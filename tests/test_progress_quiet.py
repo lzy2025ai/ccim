@@ -33,7 +33,7 @@ class ProgressQuietTests(unittest.TestCase):
 const assert = require("node:assert/strict");
 const calls = {};
 const env = {
-  EMBED: false, EMBED_DESK: false, EMBED_APP: false, proj: null, sched: null, SKC: null, WS: null,
+  EMBED: false, EMBED_DESK: false, EMBED_APP: false, sched: null, SKC: null, WS: null,
   current: {view: "chats"}, stallSeen: new Set(), S: {chats: [], me: "m"},
   LOCAL_EVENTS: new Set(), STATUS_EVENTS: new Set(["bg", "brief"]),
   detail: {id: "c", log: [], busy: false, progress: null},

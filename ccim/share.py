@@ -3,7 +3,7 @@
 总控转来的请求，发起的人不是这台电脑的主人时带 X-Account（账号编号）、X-Account-Name（账号名）、
 X-Account-Share（主人给它的权限：agents 能用哪些主人的 Agent、own 能不能自己建 Agent、codex 能不能用 Codex、dir 共享文件夹）；
 只有经总控转来的（X-From-Peer）才认。每次来都记到平台 state 的 guests（飞书、微信的进程、会话都读这里）。被共享的人（下面叫「访客」）：
-- 只能调 GUEST_GET / GUEST_POST 里的接口，其余一律拒绝（设备管理、管理员权限、升级、全局设置、项目、平台 Skill 管理……）
+- 只能调 GUEST_GET / GUEST_POST 里的接口，其余一律拒绝（设备管理、管理员权限、升级、全局设置、平台 Skill 管理……）
 - 东西按账号分：Agent 记 account；对话记 meta 的 account（没有就跟着它的 Agent；@ 子对话跟着主对话，定时任务的对话跟着任务）；
   定时任务记 account（没有就跟着交给的 Agent / 对话）；知识库记在 _lib.json。访客只看得到、只改得了自己的；主人看不到访客的
 - 主人共享给它的 Agent：能开自己的对话、拉进自己的群聊，改不了设置、不能接飞书微信；对话里不给「看别的对话」「转交」
@@ -428,7 +428,6 @@ def filter_state(pf, st, acct):
     st["schedules"] = [s for s in st.get("schedules") or [] if of_schedule(pf, s) == acct]
     if acct:
         g = guest(acct)
-        st["projects"] = []
         st["opc"] = None                      # 一人公司只给电脑主人（#470）
         st["global"] = {k: v for k, v in (st.get("global") or {}).items()     # 主人设的默认模型，只给它看（#154）
                         if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags")}   # kb：知识库开关跟着主人（#477）

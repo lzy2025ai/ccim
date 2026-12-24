@@ -126,7 +126,7 @@ HELPERS = {"skills": {"title": "Skill 助手", "role": (
 # 以用户的身份操作对话、派活、在别的电脑上执行的接口（#714）：Agent 运行的命令发来的一律拒绝，
 # Agent 要做这些走它自己的工具（send_to_chat、ask_agent、run_on_machine 等），那里有范围限制、用户看得到
 # 接入的应用带着登记时拿到的凭据（X-CCIM-App）来的按应用处理，不查（#724）；登记、断开应用也在这里，Agent 不能自己登记一个应用来拿凭据
-USER_ONLY = ("/api/chat/", "/api/agent/", "/api/remote/", "/api/peer/", "/api/project/", "/api/desk/",
+USER_ONLY = ("/api/chat/", "/api/agent/", "/api/remote/", "/api/peer/", "/api/desk/",
              "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket", "/api/diary/dir",
              "/api/appconn/connect", "/api/appconn/disconnect")
 AGENT_OK = {"/api/chat/seen", "/api/chat/rewind_preview"}   # 网页上很频繁、又不改对话内容的：不查（查一次要零点几秒）
@@ -165,7 +165,7 @@ SIDE_AT_WORK = ("- 活比较大（改一批代码、提 PR、跑长任务），�
 SIDE_AT_FAR = ("- 活比较大（改一批代码、提 PR、跑长任务）：请用户直接和你开一个对话去做，可以把要交代的话写好给用户。\n"
                "- 回答简短。")
 SIDE_CTX = 6000                                                    # 每次带上的主对话新进展，最多这么多字
-MERGED = ("card", "reply", "run", "mention", "secret", "edit", "work")           # 记录里会被更新的：同一个 id 后来的覆盖前面的（edit：工作区连着自动保存，#206）
+MERGED = ("card", "reply", "run", "mention", "secret", "edit", "work")           # 记录里会被更新的：同一个 id 后来的覆盖前面的（edit：工作区连着自动保存，#206；reply：老项目的记录，groups.migrate_projects 还要读）
 
 
 def home():
@@ -1027,10 +1027,8 @@ class Platform:
         self.works = set()                    # 侧边对话里派出去、还在做的（work 卡片的 id，#290）
         self.inbox = {}                       # 交回主对话、还没轮到处理的结果（#586）：对话 → [(记录, 交给 Agent 的话, 层数)]
         self.held = {}                        # 交回来但没自动处理的（来回太多层）：对话 → [交给 Agent 的话]，用户下次开口时带上
-        from .projects import Projects
         from .schedules import Schedules
         from .mentions import Mentions
-        self.projects = Projects(self)
         self.schedules = Schedules(self)
         self.mentions = Mentions(self)
         self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
@@ -3140,6 +3138,7 @@ class Platform:
                 if m.get("dispatched_from") else None,
                 **(self._space_fields(m, summ) if m.get("space_chat") else {}),
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
+                # project：老的项目留下的对话（编号 p- 开头；项目已经拿掉，#935），不进各个列表，这里只标来源
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
                 else "群聊" if m.get("mention_of") else "待办" if m.get("todo_of") else m["source"] if self._linked(m)
                 else (t.get("app") or m.get("app") or {}).get("name") or "网页", "app": t.get("app") or m.get("app"), "project": m.get("project"), "schedule": m.get("schedule"),
@@ -4298,30 +4297,31 @@ class Platform:
             m["left_sids"] = (old + add)[-50:]
             self.store.write(chats)
 
-    async def peer_task(self, cid, aid, prompt, title, project, kind=None, of=None, shown=None, depth=0, side=False, of_machine=None,
+    async def peer_task(self, cid, aid, prompt, title, kind=None, of=None, shown=None, depth=0, side=False, of_machine=None,
                         cfg=None):
-        """别的电脑上的项目、群聊交给这台电脑的 Agent：在这里开（或接着）一个对话做，马上回一个编号，那边再来问结果。"""
+        """别的电脑上的群聊交给这台电脑的 Agent：在这里开（或接着）一个对话做，马上回一个编号，那边再来问结果。"""
         from .session import Task
+        if kind != "mention":                 # 还没升级的电脑派来的项目任务：项目已经拿掉了（#935）
+            raise Problem("它所在的电脑上的 ccim 已经没有「项目」了，改在群聊里 @ 它。")
         if not agents.get(aid):
             raise Problem("这台电脑上没有这个 Agent。")
-        if not re.fullmatch(r"[pm]-[\w-]+", cid or ""):
+        if not re.fullmatch(r"m-[\w-]+", cid or ""):
             raise Problem("对话编号不对。")
         self.store.deleted.discard(cid)
         chats = self.chats()
         if cid not in chats:
             chats[cid] = {"type": "p2p", "agent": aid, "title": title, "remote_project": True,
-                          "created": registry.now(), "last_active": registry.now(),
-                          **({"mention_of": of} if kind == "mention" else {"project": project}),
-                          **({"side_at": True} if side and kind == "mention" else {})}   # 侧边对话里被 @ 的（#290）
-        if kind == "mention" and of_machine:  # 群聊在哪台电脑上：子对话里点「在 xx 群聊 @ 了它」跳过去（#409）
+                          "created": registry.now(), "last_active": registry.now(), "mention_of": of,
+                          **({"side_at": True} if side else {})}   # 侧边对话里被 @ 的（#290）
+        if of_machine:                        # 群聊在哪台电脑上：子对话里点「在 xx 群聊 @ 了它」跳过去（#409）
             chats[cid]["mention_machine"] = of_machine
         self.store.write(chats)
         start = time.time()
         b = self._bridge(cid)
         chat = b.chat(cid, "p2p")
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "text": shown or prompt, "files": [],
-                                                                **({"from_chat": of} if kind == "mention" else {})}))
-        if kind == "mention" and isinstance(cfg, dict):   # 群里给它选的模型、思考深度（#855）：和上次不一样才换
+                                                                "from_chat": of}))
+        if isinstance(cfg, dict):             # 群里给它选的模型、思考深度（#855）：和上次不一样才换
             saved = b.saved(cid)
             for k in ("model", "effort"):
                 v = cfg.get(k) if k in cfg else False
@@ -4329,10 +4329,9 @@ class Platform:
                     continue
                 if (saved.get(k) or None) != (v or None):
                     chat.set(**{k: v}) if v else chat.follow(k)
-        task = Task(self._far_note(of_machine) + prompt if kind == "mention" and not side else prompt)
+        task = Task(prompt if side else self._far_note(of_machine) + prompt)
         task.depth = int(depth or 0)
-        if kind == "mention":
-            task.group = of
+        task.group = of
         chat.submit(task)
         return {"token": self.peer_watch(cid, task, start)}
 
@@ -4553,7 +4552,6 @@ def _snapshot(fn):
 
 def _handler(pf):
     from . import web as console
-    from . import projects as projects_mod
     from . import groups as groups_mod
     from . import schedules as schedules_mod
 
@@ -4622,7 +4620,7 @@ def _handler(pf):
                 return
             try:
                 body = fn() or {}
-            except (Problem, console.Problem, projects_mod.Problem, schedules_mod.Problem, devices.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
+            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
@@ -4779,8 +4777,6 @@ def _handler(pf):
                 "/api/agent/recent": lambda: agent_recent(pf, q.get("id", ""), acct, at=q.get("at")),
                 "/api/opc/memory": lambda: pf.call(opc.memory, pf, q.get("id", "")),   # 一人公司（#470）
                 "/api/opc/people": lambda: pf.call(opc.candidates, pf),
-                "/api/project": lambda: pf.call(pf.projects.detail, q.get("id", "")),
-                "/api/project/diff": lambda: pf.projects.diff(q.get("id", ""), q.get("task", ""), q.get("agent", "")),
                 "/api/schedule": lambda: pf.call(pf.schedules.detail, q.get("id", "")),
                 "/api/schedule/list": lambda: schedule_list(pf, acct, q),   # ccim schedule list；应用按仓库过滤、带版本号（#847）
                 # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
@@ -4963,8 +4959,8 @@ def _handler(pf):
                                                               bool(b("force")), bool(b("dry_run"))),
                 "/api/chat/rewind_preview": lambda: pf.run(pf.rewind_preview(b("id"), b("index"), b("at")), timeout=90),
                 "/api/chat/rewind": lambda: pf.run(pf.rewind_chat(b("id"), b("index"), bool(b("files")), b("at")), timeout=120),
-                "/api/peer/task": lambda: pf.run(pf.peer_task(b("chat"), b("agent"), b("prompt") or "", b("title") or "项目",
-                                                              b("project") or "", b("kind"), b("of"), b("shown"), b("depth"),
+                "/api/peer/task": lambda: pf.run(pf.peer_task(b("chat"), b("agent"), b("prompt") or "", b("title") or "群聊",
+                                                              b("kind"), b("of"), b("shown"), b("depth"),
                                                               bool(b("side")), b("of_machine"), b("cfg"))),
                 "/api/chat/members": lambda: set_members(pf, b("id"), b("add") or [], b("remove") or []),
                 "/api/chat/note": lambda: pf.call(groups_mod.set_note, pf, b("id"), b("text") or ""),
@@ -4990,12 +4986,6 @@ def _handler(pf):
                 "/api/peers/remove": lambda: pf.peers.remove(b("id")),
                 "/api/peers/leave": lambda: leave_hub(pf),
                 "/api/agent/save": lambda: save_agent(pf, b("id"), b("fields") or {}, acct),
-                "/api/project/save": lambda: pf.call(pf.projects.save, b("id"), b("name"), b("dir"), b("members")),
-                "/api/project/delete": lambda: pf.run(pf.projects.delete(b("id")), 120),
-                "/api/project/member": lambda: pf.call(pf.projects.member, b("id"), b("add"), b("remove")),
-                "/api/project/dispatch": lambda: pf.run(pf.projects.dispatch(b("id"), b("text"), b("to"), b("compare"), b("quote")), 600),
-                "/api/project/choose": lambda: pf.projects.choose(b("id"), b("task"), b("agent")),
-                "/api/project/stop": lambda: pf.run(pf.projects.stop(b("id"), b("task"), b("agent"))),
                 "/api/schedule/save": lambda: pf.call(pf.schedules.save, b("id"), b("fields") or {}),
                 "/api/opc/save": lambda: pf.call(opc.save, pf, b("fields") or {}),   # 一人公司（#470）
                 "/api/opc/hire": lambda: pf.call(opc.hire, pf, b("fields") or {}),
@@ -5633,8 +5623,6 @@ def state(pf, acct=None):
         version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices()} if pf.dev else {}))
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
-    with part("projects"):
-        project_rows = pf.projects.summary()
     with part("schedules"):
         schedule_rows = pf.schedules.summary()
     with part("opc"):
@@ -5651,7 +5639,7 @@ def state(pf, acct=None):
             "ccim": version,
             "agents": agent_rows,
             "chats": chats, "chat_more": more,
-            "projects": project_rows, "schedules": schedule_rows, "opc": company,
+            "schedules": schedule_rows, "opc": company,
             "global": settings.config, "defaults": model_defaults,
             "codex": codex, "dsh": dsh, "home": os.path.expanduser("~"), "perms": perms,
             "bases": base_status, "os": os_kind,
@@ -5738,8 +5726,6 @@ def delete_agent(pf, aid):
         raise Problem("它还在干活，先停下再删。")
     for kind, proc, path in agents.linked_paths(aid):
         console.disconnect(path, kind, proc)
-    for pid in list(pf.projects.all()):       # 从它在的项目里移出
-        pf.call(pf.projects.member, pid, None, aid)
     pf.call(opc.forget_agent, pf, aid)   # 是一人公司的员工就从公司里拿掉（#470）
     agents.remove(aid)
     return {}

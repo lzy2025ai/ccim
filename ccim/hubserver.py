@@ -598,7 +598,7 @@ class Hub:
         return (on or ms or [{"id": None}])[0]["id"]
 
     def state(self, aid=OWNER):
-        out = self.peers.merged_state({"agents": [], "chats": [], "projects": [], "schedules": []}, account=aid)
+        out = self.peers.merged_state({"agents": [], "chats": [], "schedules": []}, account=aid)
         out["me"] = self.default_machine(aid)
         out["hub"] = {"name": self.peers.me["name"], "url": self.public_url}
         out["account"] = dict(self.account_view(aid), multi=self.accounts_on())

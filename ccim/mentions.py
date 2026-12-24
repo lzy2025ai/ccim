@@ -9,7 +9,7 @@
 各人上次看到哪（ctx_upto）记在主对话的 meta 里，本机、别的电脑一样。
 用户 @ 的 Agent 正在做这个对话交给它的活：补充进它这一轮（#304），和直接跟主 Agent 说话一样；开头写 /queue 照旧排队。
 """
-import asyncio, logging, os, re, time, uuid
+import asyncio, logging, os, re, subprocess, time, uuid
 
 from . import agents, registry
 from .peers import OWNER
@@ -19,6 +19,47 @@ log = logging.getLogger(__name__)
 CONTEXT_LIMIT = 12000                         # 带过去的之前的内容，最多这么多字（取最近的）
 SEEN_LIMIT = 6000
 ASSISTANT = "assistant"                       # 记录里 by 是它：没选 Agent 的对话里的助手自己 @ 的（#179）                             # 交给原来助手的每份回答最多这么多字
+GIT_TIMEOUT = 120                             # 仓库的提交前检查、签名密码提示可能卡住：最多等这么久
+
+
+def _git(d, *args, check=True):
+    from .platform import Problem
+    try:
+        r = subprocess.run(["git", "-C", d, *args], capture_output=True, text=True, timeout=GIT_TIMEOUT,
+                           stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise Problem("git 等了太久没反应（可能在等密码或提交前检查）。")
+    if check and r.returncode != 0:
+        raise Problem((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "git 出错了")
+    return r
+
+
+def is_git(d):
+    return bool(d) and os.path.isdir(d) and _git(d, "rev-parse", "--is-inside-work-tree", check=False).returncode == 0
+
+
+def _worktree(d, tid, aid, start="HEAD"):
+    """给一个成员开一份 Git 副本（~/.ccim/worktrees/mentions/<任务>-<Agent>，分支 ccim/<任务>-<Agent>）。
+    返回 (副本目录, 分支, Agent 在副本里的工作目录)。d 是仓库里的子目录时，Agent 在副本里对应的子目录干活。"""
+    from .platform import Problem
+    top = _git(d, "rev-parse", "--show-toplevel").stdout.strip()
+    branch = f"ccim/{tid}-{aid}"
+    wt = os.path.join(registry.HOME, "worktrees", "mentions", f"{tid}-{aid}")
+    os.makedirs(os.path.dirname(wt), exist_ok=True)
+    try:
+        _git(d, "worktree", "add", "-b", branch, wt, start)
+    except Problem as e:
+        raise Problem(f"没能给它开一份副本：{e}")
+    rel = os.path.relpath(os.path.realpath(d), os.path.realpath(top))
+    return wt, branch, os.path.normpath(os.path.join(wt, rel))
+
+
+def _drop_tree(repo, wt, branch=None):
+    """删掉副本目录；branch 给了就连分支一起删（派活没成功时）。"""
+    if repo and os.path.isdir(repo):
+        _git(repo, "worktree", "remove", "--force", wt, check=False)
+        if branch:
+            _git(repo, "branch", "-D", branch, check=False)
 
 
 def _upto(m):
@@ -74,7 +115,7 @@ class Mentions:
 
     async def workspaces(self, cid, members, root, force=False, *, main=False):
         """同一 Git 目录并行工作时，从同一个已提交版本开副本。后续追问继续用原副本。"""
-        from . import projects, share
+        from . import share
         from .platform import Problem
         if share.chat_owner(self.pf, cid):
             if force:
@@ -97,10 +138,10 @@ class Mentions:
             for d in dict.fromkeys(roots):
                 if not force and roots.count(d) < 2:
                     continue
-                git = await asyncio.to_thread(projects.is_git, d)
+                git = await asyncio.to_thread(is_git, d)
                 if force and not git:
                     raise Problem("所选目录不是 Git 项目，未派发任务。")
-                version = await asyncio.to_thread(projects._git, d, "rev-parse", "HEAD") if git else None
+                version = await asyncio.to_thread(_git, d, "rev-parse", "HEAD") if git else None
                 for a, path in zip(members, dirs):
                     if not path or os.path.realpath(path) != d:
                         continue
@@ -110,8 +151,7 @@ class Mentions:
                     sub = f"m-{cid}-{tid}-{a}"
                     data = {"mention_of": cid, "type": "p2p", "agent": a, "work_root": d, "created": registry.now()}
                     if git:
-                        wt, branch, cwd = await asyncio.to_thread(self.pf.projects._worktree,
-                            {"dir": d, "id": "mentions"}, tid, a, version.stdout.strip())
+                        wt, branch, cwd = await asyncio.to_thread(_worktree, d, tid, a, version.stdout.strip())
                         data.update(cwd=cwd, worktree=wt, work_branch=branch)
                     else:
                         data["cwd"] = os.path.join(registry.HOME, "scratch", sub)
@@ -119,7 +159,7 @@ class Mentions:
         except (Exception, asyncio.CancelledError):
             for _, data in result.values():
                 if data.get("worktree"):
-                    await asyncio.to_thread(self.pf.projects._drop_tree, data["work_root"], data["worktree"], data["work_branch"])
+                    await asyncio.to_thread(_drop_tree, data["work_root"], data["worktree"], data["work_branch"])
             raise
         return result
 

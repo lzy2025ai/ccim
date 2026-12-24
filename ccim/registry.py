@@ -357,7 +357,7 @@ def all_chats(path):
 # ---------- Claude Code 自己的设置 ----------
 
 # 模型简称 → 具体型号。只在还没从本机 claude 取到时用：型号会出新版本，以它报的为准（aliases()）。
-ALIASES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-4-5-20251001",
+ALIASES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5",
            "fable": "claude-fable-5-2"}
 
 

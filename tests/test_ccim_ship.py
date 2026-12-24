@@ -130,7 +130,7 @@ class MergeHookTests(unittest.TestCase):
         self.assertFalse(self.denied("gh pr view 1 --repo owner/ccim", "/tmp"))
 
     def test_not_dev(self):
-        with patch.object(runtime, "_is_dev_install", lambda: False):
+        with patch.object(runtime, "_is_dev_install", lambda: False), patch.object(runtime, "_channel", lambda: {}):
             self.assertFalse(self.denied("gh pr merge 1 --repo owner/ccim", "/tmp"))
 
 

@@ -31,7 +31,7 @@ class WorkspaceTest(unittest.TestCase):
         os.symlink("/etc/hosts", os.path.join(self.root, "lnk"))
         got = w.paths(self.root, ["交付/包.zip", os.path.join(self.root, "交付"), "没有.md", "../x", "/etc/hosts", "lnk", ""])["paths"]
         self.assertEqual(set(got), {"交付/包.zip", os.path.join(self.root, "交付")})
-        self.assertEqual(got["交付/包.zip"], {"path": os.path.join(self.root, "交付", "包.zip"), "dir": False})
+        self.assertEqual(got["交付/包.zip"], {"path": os.path.join(self.root, "交付", "包.zip"), "dir": False, "view": True})
         self.assertTrue(got[os.path.join(self.root, "交付")]["dir"])
         with mock.patch.object(w.subprocess, "run") as run:
             w.reveal(self.root, "交付/包.zip")

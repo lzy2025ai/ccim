@@ -21,7 +21,7 @@ class FakeEngine(voice.Engine):
 
     def _ask(self, msg, pcm):
         self.fed.append((dict(msg), len(pcm)))
-        return f"句{len(self.fed)}"
+        return {"text": f"句{len(self.fed)}"}
 
 
 class ChunkTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class ChunkTest(unittest.TestCase):
 
     def test_chunks_saved_and_fed_once(self):
         e = FakeEngine()
-        self.assertEqual(e.chunk("a1", 0, b"\1\0" * 100, False), {"text": "句1"})
+        self.assertEqual(e.chunk("a1", 0, b"\1\0" * 100, False), {"text": "句1", "partial": ""})
         self.assertEqual(e.chunk("a1", 0, b"\1\0" * 100, False), {"text": ""})   # 重发同一块：不重复存、不重复识别
         self.assertEqual(os.path.getsize(self.path("a1")), 200)
         r = e.chunk("a1", 1, b"\2\0" * 50, True)
@@ -88,7 +88,7 @@ class ChunkTest(unittest.TestCase):
 
 class PolishTest(unittest.TestCase):
     def run_polish(self, text, out=None, err=None):
-        async def fake(t):
+        async def fake(t, context, light):
             if err:
                 raise err
             return out

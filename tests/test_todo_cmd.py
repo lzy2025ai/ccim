@@ -1,6 +1,7 @@
 """/todo 命令（#746）：加到最前 / 最后、Agent 的 add_todo 工具（来源记外层对话、访客不给）、/todo 交给 Agent 时带上说明。不跑真实对话。"""
 import asyncio
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 from ccim import progress, registry, space
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # 引用别的测试文件：按模块名跑、按目录发现都要找得到
 import test_side_mention
 
 

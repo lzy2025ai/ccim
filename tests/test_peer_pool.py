@@ -6,7 +6,6 @@ import threading
 import time
 import types
 import unittest
-from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 from ccim import peers, registry
@@ -26,7 +25,7 @@ class PeerPoolTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.hub = peers.Peers(fake_pf(), server=True)
-        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), peers._handler(self.hub))
+        self.srv = peers.Server(("127.0.0.1", 0), peers._handler(self.hub))
         self.srv.daemon_threads = True
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.server_close)

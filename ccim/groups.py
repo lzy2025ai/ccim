@@ -20,6 +20,22 @@ def members(m):
     return [a for a in (m.get("members") or []) if a != m.get("agent")]
 
 
+def known(m):
+    """群成员，加上没进群、但对话里的 Agent 用 ask_agent 找来帮过忙的（#957）：它们也在这个对话里答话、汇报。"""
+    ms = members(m)
+    return ms + [a for a in m.get("called_in") or [] if a != m.get("agent") and a not in ms]
+
+
+def note_asked(pf, cid, aids):
+    """记下找来帮忙的、不是群成员的 Agent。"""
+    chats = pf.chats()
+    m = chats.get(cid)
+    new = [a for a in aids if a not in known(m or {})]
+    if m and new:
+        m["called_in"] = (m.get("called_in") or []) + new
+        pf.store.write(chats)
+
+
 def note_prefix(pf, cid, who):
     """群聊说明改过、这个 Agent 还没看过新的：返回要放在消息前面的一段，并记下已看过。"""
     chats = pf.chats()
@@ -50,6 +66,8 @@ def set_members(pf, cid, add=None, remove=None):
         ms.append(aid)
     if remove:
         ms = [a for a in ms if a not in remove]
+        if m.get("called_in"):
+            m["called_in"] = [a for a in m["called_in"] if a not in remove]
     m["members"] = ms
     pf.store.write(chats)
     _changed(pf, cid)

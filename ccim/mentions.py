@@ -287,6 +287,8 @@ class Mentions:
                 if text:
                     who = (r.get("person") or {}).get("name") or "用户"
                     names = list(dict.fromkeys(to.get(r.get("id")) or []))
+                    if r.get("at_out"):
+                        text = f"（点名了不在群里的{'、'.join(self._agent_name(a) for a in r['at_out'])}）{text}"
                     lines.append(f"{who} → {'、'.join(names)}：{text}" if names else f"{who}：{text}")
             elif kind in ("answer", "mention") and not (main and kind == "answer"):
                 if aid and (r.get("agent") == aid or r.get("chat") == aid):
@@ -341,10 +343,12 @@ class Mentions:
             self.pf.store.write(chats)
         return sub
 
-    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False, back=None):
+    async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False, back=None,
+                   outside=()):
         """在主循环里调。by：是对话里的助手自己 @ 的（ask_agent 工具），不是用户。
         depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。
-        back：交回问题的回答（handback，#867），交给它的话换成这段，没人等它的回答。"""
+        back：交回问题的回答（handback，#867），交给它的话换成这段，没人等它的回答。
+        call_main：群主也收这条；outside：同时点名的、不在群里的 Agent（#957），它们收不到，由群主看要不要找。"""
         from . import groups
         m = self.pf.meta(cid)
         to = [a for a in dict.fromkeys(to or []) if a != m.get("agent")]
@@ -364,8 +368,8 @@ class Mentions:
                 caps = (self.pf.peers.cache.get(home[a]) or {}).get("caps") or []
                 if home[a] != me and "side_at" not in caps:
                     raise Problem(f"{self._agent_name(a)}所在的电脑要升级 ccim 后，才能在侧边对话里 @ 它。")
-        elif m.get("agent"):                  # Agent 的对话：@ 到的不在群里就顺手拉进来，这个对话就成了群聊
-            groups.set_members(self.pf, cid, add=[a for a in to if a not in groups.members(m)])
+        elif m.get("agent"):                  # 找不在群里的来帮忙：回答照样在这个对话里，不算进群（#957），进群只能拉
+            groups.note_asked(self.pf, cid, [a for a in to if a not in groups.members(m)])
         view = self.pf.chat_view(cid)
         from .bridge import QUEUE
         head = re.match(r"(?:>[^\n]*\n)*\s*", text).end()   # 网页的引用拼在最前面，跳过它再认
@@ -430,7 +434,7 @@ class Mentions:
         for aid in to:
             sub = self._active(cid, aid)
             also = [self._agent_name(a) for a in to if a != aid]   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
-            if call_main:
+            if call_main and not (mark or {}).get("call_auto"):
                 also.insert(0, self._agent_name(m["agent"]) if m.get("agent") else "当前对话的助手")
             also = (f"（这条同时 @ 了{'、'.join(also)}，你们是同时回答的，看不到彼此这一轮的回答：话里给各人分了工的，只做点到你的那份；"
                     f"没分工的，各自完整回答。要问他们、要他们回答的，用 ask_agent 问，回答里写 @ 对方收不到）"
@@ -438,6 +442,9 @@ class Mentions:
             if also and not (side or by or person):
                 also += ("（若用户明确要求先后协作，上游完成后用 ask_agent 把成果和分工交给下游；"
                          "下游收到成果后再执行。独立提问不要互相转交。）")
+            if outside:
+                also += (f"（这条还点名了{'、'.join(self._agent_name(a) for a in outside)}，不在群里、收不到，"
+                         f"和它们有关的部分由{self._agent_name(m.get('agent'))}处理，你只做自己的）")
             if side:
                 prompt = main[aid] + (f"（侧边对话里之前的内容，每段开头写的是谁说的，都不是你；「对话原本的助手」也不是你；你自己说过的在你的记忆里）\n{ctx[aid]}\n\n"
                                       if ctx[aid] else "") + f"[用户在侧边对话里 @ 了你]{also} {text}{att}"
@@ -484,13 +491,25 @@ class Mentions:
                 self.waiters[rid] = asyncio.get_running_loop().create_future()
                 self.asker[rid] = by
         if call_main:
-            self.call_main(cid, mid, text if force else user["text"], files,
-                           [self._agent_name(a) for a in to], (person or {}).get("id"))
+            names = [self._agent_name(a) for a in to]
+            auto = (mark or {}).get("call_auto")   # 用户没 @ 群主，只因为点了不在群里的才交给它
+            self.call_main(cid, mid, text if force else user["text"], files, () if auto else names, (person or {}).get("id"),
+                           self.outside_note(outside, names if auto else (), also=not auto) if outside else "")
         return {"id": mid, "rids": rids}
 
-    def call_main(self, cid, mid, text, files, names, who=None):
+    def outside_note(self, outside, answering=(), also=False):
+        """用户点了不在群里的 Agent（#957）：告诉群主点了谁，由它看要不要找。answering：同时 @ 了、会自己回答的群成员；
+        also：群主自己也被 @ 了。"""
+        who = "、".join(self._agent_name(a) for a in outside)
+        return ((f"（用户这条还 @ 了{who}，" if answering or also else f"（用户这条 @ 的是{who}，")
+                + "但它不在这个对话里、收不到，所以交到了你这里。"
+                + (f"{'、'.join(answering)}也收到了，会自己回答，你只管和{who}有关的部分。" if answering else "")
+                + f"用户想让{who}做的、问{who}的，用 ask_agent 转给它，写清来龙去脉和要做什么，不要自己替它做，哪怕你也会；"
+                  f"只是提到{who}、没有要它做什么的，才由你直接处理。）")
+
+    def call_main(self, cid, mid, text, files, names, who=None, more=""):
         # 复用主会话和同一条用户消息，成员各自的任务已提交，互不等待。
-        note = f"（这条同时 @ 了{'、'.join(names)}，有分工时只做自己的部分，没分工时各自独立回答。）"
+        note = (f"（这条同时 @ 了{'、'.join(names)}，有分工时只做自己的部分，没分工时各自独立回答。）" if names else "") + more
         self.pf.bg(self.pf.send(cid, text, files, who=who, call=True, logged=mid, hidden=note))
 
     async def _command(self, cid, aid, mid, text, cwd, title, person):
@@ -603,7 +622,7 @@ class Mentions:
         from . import groups
         from .platform import Problem
         m = self.pf.chats().get(cid)
-        if not m or aid not in groups.members(m):
+        if not m or aid not in groups.known(m):
             raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
         card = card if isinstance(card, dict) else {}
         wid, chat, state = str(card.get("id") or ""), str(card.get("chat") or ""), card.get("state")
@@ -634,7 +653,7 @@ class Mentions:
         """别的电脑上的群成员自己开了一轮（#873）：群里记一条它的回答，照跨电脑 @ 它的取法去那台取进度和结果。"""
         from . import groups
         m = self.pf.chats().get(cid)
-        if not m or aid not in groups.members(m) or sub != self.sub(cid, aid) and not str(sub).startswith(f"m-{cid}-"):
+        if not m or aid not in groups.known(m) or sub != self.sub(cid, aid) and not str(sub).startswith(f"m-{cid}-"):
             from .platform import Problem
             raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
         rid = f"u-{uuid.uuid4().hex[:10]}:{aid}"
@@ -651,7 +670,7 @@ class Mentions:
         """别的电脑上的群成员这一轮之外的通知（重启后的说明等，#873）：记到群里，和本机成员的一样（#869）。"""
         from . import groups
         m = self.pf.chats().get(cid)
-        if not m or aid not in groups.members(m):
+        if not m or aid not in groups.known(m):
             from .platform import Problem
             raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "note", "text": str(text or ""), "sub": sub,
@@ -663,7 +682,7 @@ class Mentions:
         网页里点按钮直接交给那台处理；同一张卡片再来就是更新。群里还有别的真人时不放（和本机的 #601 一样）。"""
         from . import groups, people
         m = self.pf.chats().get(cid)
-        if not m or aid not in groups.members(m):
+        if not m or aid not in groups.known(m):
             from .platform import Problem
             raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
         if people.visible_map(self.pf).get(cid) or not isinstance(card, dict) or not str(card.get("id") or "").startswith("card-"):
@@ -812,10 +831,11 @@ class Mentions:
                     steps = (self.pf.channel.progress_of.get(sub) or {}).get("steps") or [None]
                     out.append({"agent": aid, "doing": steps[-1]})
         # 重启后 where 已清空，子对话的等待状态仍在。只找这个群的本机成员，私聊单列。
-        if not group or not group.get("members"):
+        from . import groups
+        if not group or not groups.known(group):
             return out
         chats = self.pf.chats_view()
-        for aid in group["members"]:
+        for aid in groups.known(group):
             if aid in seen:
                 continue
             sub = self._active(cid, aid, chats)

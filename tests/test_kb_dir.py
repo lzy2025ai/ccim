@@ -1,5 +1,5 @@
 """应用把工作目录里的文件夹挂到对话上当知识库（#851）：挂上、更新、取下，不出工作目录，
-Claude 放进 Agent 的说明、其他底座拼在消息前面，气泡上记「基于」，不看知识库总开关。临时目录里跑，不碰真实主目录。"""
+Claude 放进 Agent 的说明、其他底座拼在消息前面，气泡上记「基于」。临时目录里跑，不碰真实主目录。"""
 import asyncio
 import os
 import tempfile
@@ -7,7 +7,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from ccim import bridge, kb, registry
+from ccim import bridge, registry
 from ccim.session import kb_dir_note
 
 
@@ -75,7 +75,7 @@ class KbDirTests(unittest.TestCase):
 
         async def on_message(self_b, inc):
             got.append(inc.text)
-        with patch.object(kb, "enabled", lambda: False), patch.object(bridge.Bridge, "on_message", on_message):
+        with patch.object(bridge.Bridge, "on_message", on_message):
             for base in ("claude", "codex"):
                 c = self.chat(base)
                 pf.set_kb_dir(c, "001-llmwiki/wiki/公众号", "公众号", 10, "先读 index.md")
@@ -83,7 +83,7 @@ class KbDirTests(unittest.TestCase):
                 self.assertEqual(pf.channel.logs.read(c)[-1]["kb_on"], ["公众号"])
         self.assertEqual(got[0], "讲讲爆款标题")                         # Claude：放在 Agent 的说明里，不拼在消息前
         self.assertTrue(got[1].endswith("\n\n讲讲爆款标题"))
-        self.assertIn("先读 index.md", got[1])                          # 其他底座：拼在消息前面；总开关关着也带
+        self.assertIn("先读 index.md", got[1])                          # 其他底座：拼在消息前面
 
 
 if __name__ == "__main__":

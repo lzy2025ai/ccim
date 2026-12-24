@@ -21,7 +21,7 @@ ccim has four parts. Use what you need — each works without the ones after it:
 | | How | What you get |
 |---|---|---|
 | **Chat apps** | `ccim` (Feishu), `ccim --weixin` (WeChat) — just scan a QR code | Talk to Claude Code / Codex on your computer from Feishu or WeChat: assign work, watch progress, send files, approve operations |
-| **Web** | `ccim web` | Create agents (name, role, base, working folder) and chat with them in the browser; add more agents to a chat to make it a group; knowledge bases; scheduled tasks; fork, quote and rewind messages |
+| **Web** | `ccim web` | Create agents (name, role, base, working folder) and chat with them in the browser; add more agents to a chat to make it a group; scheduled tasks; fork, quote and rewind messages |
 | **Several computers (LAN)** | On the other computer: `ccim join <address> <code>` | Manage agents and chats on several computers from one page; a group chat can include an agent from another computer |
 | **On a server** | `ccim hub` on your server; `ccim join https://<server> <code>` on each computer | Log in from any browser (phone and iPad too) and manage the agents on all your computers |
 
@@ -134,10 +134,6 @@ Opens ccim in your browser (only on this Mac); it keeps running in the backgroun
 - **Scheduled tasks**: have an agent (or several agents in a group chat) do something on a schedule — daily, on workdays,
   on certain weekdays, monthly, or once. Results stay in the web UI and can also be sent through the agent's Feishu /
   WeChat bot. A run missed while the Mac was asleep runs once when it wakes up.
-- **Knowledge bases**: save a useful answer (or a selected part of it) with "存到知识库"; each entry links back to its
-  chat. Shared by all your computers and synced automatically; the server stores nothing. Attach one or more knowledge
-  bases when starting a chat (Claude Code only) and it checks them before answering and names the entries it used,
-  or start a chat from the knowledge base page.
 - **Settings**: default model and effort level for Claude Code and for Codex; how long archived chats are kept.
 - **Two computers**: create a pairing code under 设置 → 电脑 → 添加电脑 (Settings → Computers → Add) on this Mac and run the
   one-line command it shows on the other computer (`curl -fsSL http://<this Mac's address>:8978/join.sh | sh -s <code>`;

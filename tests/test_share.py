@@ -200,17 +200,8 @@ class ShareTests(unittest.TestCase):
         for path in ("/api/fs/ls", "/api/logs?proc=x", "/api/recent", "/api/skills/local", "/api/job?id=x"):
             self.assertEqual(self.req("GET", path)[0], 403, path)
 
-    def test_kb_and_schedules(self):
+    def test_schedules(self):
         aid = self.guest_agent()
-        st, lib = self.req("POST", "/api/kb/lib/save", {"name": "家里的事"})
-        self.assertEqual(st, 200)
-        _, o = self.req("GET", "/api/kb", guest=None)
-        self.assertEqual(o["libs"], [])
-        _, g = self.req("GET", "/api/kb")
-        self.assertEqual([x["id"] for x in g["libs"]], [lib["id"]])
-        _, olib = self.req("POST", "/api/kb/lib/save", {"name": "主人的库"}, guest=None)
-        self.assertEqual(self.req("GET", f"/api/kb/lib?id={olib['id']}")[0], 403)
-        self.assertEqual(self.req("POST", "/api/kb/entry/save", {"lib": olib["id"], "title": "x", "content": "y"})[0], 403)
         f = {"name": "早报", "prompt": "汇总", "freq": "daily", "time": "08:00", "deliver": ["feishu"]}
         self.assertEqual(self.req("POST", "/api/schedule/save", {"fields": dict(f, target={"kind": "agent", "id": self.owner_agent})})[0], 403)
         st, s = self.req("POST", "/api/schedule/save", {"fields": dict(f, target={"kind": "agent", "id": aid})})
@@ -249,21 +240,24 @@ class ShareTests(unittest.TestCase):
         self.assertFalse(session.guest_of(b))
 
     def test_fence(self):
-        """访客的会话：主目录里只留专属文件夹、平台 Skill、它自己的知识库；Codex 不给用。"""
+        """访客的会话：主目录里只留专属文件夹、平台 Skill；Codex 不给用。"""
         aid = self.guest_agent()
         os.makedirs(os.path.join(self.home, "Desktop"))
         os.makedirs(os.path.join(self.home, ".ccim", "shared", "别人"))
-        _, mine = self.req("POST", "/api/kb/lib/save", {"name": "我的"})
-        _, other = self.req("POST", "/api/kb/lib/save", {"name": "主人的"}, guest=None)
-        # 默认关闭知识库时整个目录都隔离。开启后才需要逐个库判断归属。
-        self.assertNotIn(os.path.join(self.home, ".ccim", "kb", mine["id"]), share.allowed_dirs("a1"))
+        # 以前留下的知识库目录（知识库已经拿掉，#948）：记在谁名下、开关以前开没开，都整个隔离
+        kb = os.path.join(self.home, ".ccim", "kb")
+        for lib, acct in (("k0000000001", "a1"), ("k0000000002", None)):
+            os.makedirs(os.path.join(kb, lib))
+            with open(os.path.join(kb, lib, "_lib.json"), "w", encoding="utf-8") as f:
+                json.dump({"name": "老库", **({"account": acct} if acct else {})}, f)
         registry.set_global(kb="on")
+        self.assertFalse([d for d in share.allowed_dirs("a1") if d.startswith(kb)])
         sb, rules = share.fence("a1")
         self.assertFalse(sb["allowUnsandboxedCommands"])
         deny = " ".join(rules["permissions"]["deny"])
-        for p in ("Desktop", ".ccim/shared/别人", f".ccim/kb/{other['id']}", ".ccim/agents.json"):
+        for p in ("Desktop", ".ccim/shared/别人", ".ccim/kb", ".ccim/agents.json"):
             self.assertIn(f"Read(/{os.path.join(self.home, p)}/**)", deny, p)
-        for p in (".ccim/shared/家人", f".ccim/kb/{mine['id']}", ".ccim/skills", ".ccim", ".ccim/shared"):
+        for p in (".ccim/shared/家人", ".ccim/skills", ".ccim", ".ccim/shared"):
             self.assertNotIn(os.path.join(self.home, p) + ")", deny, p)
         self.assertTrue(share.may_send("a1", os.path.join(agents.get(aid)["dir"], "a.txt")))
         self.assertFalse(share.may_send("a1", os.path.join(self.home, "Desktop", "a.txt")))

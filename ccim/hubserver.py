@@ -578,7 +578,7 @@ class Hub:
 
     def visible(self, aid, ev):
         """推送给这个账号的网页：只要它能用的电脑上来的（电脑列表变了的通知谁都给）。
-        共享的电脑（#154）：访客只收标了自己（_a）的，和 Skill、知识库有变化这类不属于哪个对话的；主人收不到访客的。"""
+        共享的电脑（#154）：访客只收标了自己（_a）的，和 Skill 有变化这类不属于哪个对话的；主人收不到访客的。"""
         if ev.get("type") == "pairing":           # 新电脑接入的进度（#175）：只给生成配对码的那个账号
             return (ev.get("_acct") or OWNER) == aid
         mid = ev.get("_m")
@@ -589,7 +589,7 @@ class Hub:
         if aid in (ev.get("_p") or ()):      # 被拉进这个群聊的人（#419）
             return True
         if self.peers.guest_of(mid, aid):
-            return ev.get("_a") == aid or (not ev.get("_a") and not ev.get("chat") and ev.get("type") in ("skills", "kb"))
+            return ev.get("_a") == aid or (not ev.get("_a") and not ev.get("chat") and ev.get("type") == "skills")
         return not ev.get("_a")
 
     def default_machine(self, aid=OWNER):

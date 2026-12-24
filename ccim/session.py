@@ -794,9 +794,7 @@ class Chat:
         await _tools_ready()
         tries = [(self.session_id, False)] if self.session_id else [(self.fork_from, True)] if self.fork_from else []
         snapshots = bool(getattr(self.b.channel, "live", False))   # 网页里能退回：记下文件快照，让它回显我们发的消息（带编号）
-        from . import kb
-        kbs = kb.dirs(getattr(self.b.channel, "kbs_of", lambda c: [])(self.chat_id)) if kb.enabled() else []   # 挂在这个对话上的知识库（#27），设置里关了就不给（#477）
-        kdirs = getattr(self.b.channel, "kb_dirs_of", lambda c: [])(self.chat_id)   # 应用挂上的文件夹（#851），不看总开关
+        kdirs = getattr(self.b.channel, "kb_dirs_of", lambda c: [])(self.chat_id)   # 应用挂上的文件夹（#851）
         from . import agents, skills
         aid = self.b.entry.get("agent_id")
         try:                                  # 平台上装的 Skill（#101）：这个 Agent 没去掉的都挂上
@@ -809,7 +807,7 @@ class Chat:
             from . import share
             sandbox, rules = share.fence(guest, self.b.path)
         for resume, fork in tries + [(None, False)]:
-            opts = ClaudeAgentOptions(**({"sandbox": sandbox, "settings": json.dumps(rules)} if guest else {}),enable_file_checkpointing=snapshots, add_dirs=[d for _, d in kbs],
+            opts = ClaudeAgentOptions(**({"sandbox": sandbox, "settings": json.dumps(rules)} if guest else {}),enable_file_checkpointing=snapshots,
                 extra_args={**({"replay-user-messages": None} if snapshots else {}), **({"chrome": None} if self.b.entry.get("chrome") else {})},   # chrome：Agent 设置里开了才接 Chrome 扩展
                 fork_session=fork, resume_session_at=self.fork_at if fork else None,
                 cwd=self.b.path, permission_mode="auto" if self.fenced() else PERM_MODE.get(self.perm, "auto"), can_use_tool=self._can_use_tool,
@@ -828,7 +826,7 @@ class Chat:
                        "PermissionDenied": [HookMatcher(hooks=[self._denied], timeout=approval.TIMEOUT + 30)],
                        "PostToolUse": [HookMatcher(matcher="Bash", hooks=[self._post_bash])]},
                 include_partial_messages=True, max_buffer_size=MAX_BUFFER,
-                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs) + kb_dir_note(kdirs)}, cli_path=CLI,
+                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_dir_note(kdirs)}, cli_path=CLI,
                 stderr=lambda line: log.debug("claude: %s", line))
             client = ClaudeSDKClient(options=opts)
             try:
@@ -2767,15 +2765,6 @@ def _notify_user(chat):
         msg = "；".join(f"{n}：{how[st]}" for n, st in res)
         return {"content": [{"type": "text", "text": msg}], **({"is_error": True} if all(st == "no_owner" for _, st in res) else {})}
     return notify_user
-
-
-def kb_note(kbs):
-    if not kbs:
-        return ""
-    lines = "\n".join(f"  - 「{n}」：{d}" for n, d in kbs)
-    return ("\n- 用户给这个对话挂了知识库，每条是一个 Markdown 文件（第一行注释里有来源，不用管）：\n" + lines +
-            "\n  回答前先用 Grep / Glob / Read 在这些目录里查相关的条目，按条目里的内容回答；用到了哪条，在回答里写出它的标题。"
-            "知识库里没有的再按自己的知识回答，并说明这部分不是来自知识库。不要改知识库里的文件。")
 
 
 def kb_dir_note(kdirs):

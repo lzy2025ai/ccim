@@ -17921,7 +17921,7 @@ if (EMBED_IN) {                             // 外层调这几个
 // ---- 外部应用里嵌的对话页（#616，?embed=app）：排版和助理同一套，推送、整体状态自己取；和应用之间用 postMessage，
 // 消息都是 {ccim: 1, type, ...}，只认外面那一层发来的。协议见 docs/应用接入.md
 const APP = {init: null, waiters: [], chat: null, origin: null, initFrom: null, pick: undefined, tools: null,
-             client: Math.random().toString(36).slice(2, 12), calls: {}, early: []};
+             client: Math.random().toString(36).slice(2, 12), calls: {}, early: [], ins: [], making: 0, sent: null};
 // 来源核对过以后只发给连接时登记的那个来源；之前只发 ready、need_connect（不带内容）
 function appSay(type, data){ if (EMBED_APP) try { parent.postMessage({ccim: 1, type, ...(data || {})}, APP.origin || "*"); } catch {} }
 function appFrom(){ return (location.ancestorOrigins && location.ancestorOrigins[0]) || APP.initFrom || ""; }   // 嵌着这个页面的那一层
@@ -17932,7 +17932,7 @@ async function appRelogin(){              // 服务器上：应用的连接令�
 }
 // 打开时：等应用的 init，服务器上先换登录，再核对这个应用连接过、嵌它的就是连接时的那个来源（#616）
 async function appHello(){
-  appSay("ready", {version: 2, caps: ["kb"]});      // caps：应用可以发 kb（#851）
+  appSay("ready", {version: 2, caps: ["kb", "send"]});      // caps：应用可以发 kb（#851）、insert 能带 send（#949）
   if (!APP.init) await new Promise(ok => { APP.waiters.push(ok); setTimeout(ok, 1500); });
   const c = appCfg();
   if (!c.app) return appGuide("bad");
@@ -18045,13 +18045,16 @@ function appResult(m){
   api0("/api/appconn/result", {call: id, ok, result: ok ? (m.result ?? "") : undefined, error: ok ? undefined : String(m.error || "出错了")}, machine).catch(() => {});
 }
 function appShow(id){                    // 原地换成另一个对话：不先清空成「加载中」，内容到了直接换、淡入（#616）
-  quietOpen = id; APP.fade = true;
+  quietOpen = id; APP.fade = true; APP.sent = null;
   EMBED_HASH = `#/chats/${encodeURIComponent(id)}`;
   if (location.hash === EMBED_HASH) route(); else location.hash = EMBED_HASH;
   appAt(id);
 }
 async function appNew(){
-  try { const id = await appCreate(); await loadState(); appShow(id); } catch (e) { toast(e.message); }
+  APP.making++;
+  try { const id = await appCreate(); await loadState(); appShow(id); }
+  catch (e) { toast(e.message); APP.ins.forEach(x => { x.hold = true; }); }   // 新对话没开成：等着发给它的不发进原来的对话，只放进输入框
+  finally { APP.making--; }
 }
 function appRoute(){                      // 对话里点到别处：别的对话在这里打开，其他页面开在新窗口里
   const to = location.hash, m = /^#\/(?:chats|agents\/[^/]+)\/([^/?#]+)$/.exec(to);
@@ -18060,9 +18063,37 @@ function appRoute(){                      // 对话里点到别处：别的对�
   window.open(location.pathname + to, "_blank");
   return true;
 }
-function appInsert(m, tries = 0){         // 应用交来的一段文字（当前笔记、选中的内容）：放进输入框上面的引用里
-  const text = String(m.text || "").trim(); if (!text) return;
-  if (!$("#input") || !detail) { if (tries < 20) setTimeout(() => appInsert(m, tries + 1), 300); return; }
+// 应用交来的一段文字（当前笔记、选中的内容）：放进输入框上面的引用里；as: "text" 放进输入框，再带 send 就直接发（#949）。
+// 对话还在建、正在换时排着，等要去的那个对话打开了再按顺序放，不会放进、发到上一个对话里
+const appSettled = () => booted && !STALE && !APP.making && !starting && !!$("#input") && !!detail && detail.id === APP.chat;
+function appInsert(m){
+  if (!String(m.text || "").trim()) return;
+  APP.ins.push({m, at: Date.now()}); appInsertRun();
+}
+async function appInsertRun(){
+  if (APP.running) return;
+  APP.running = true;
+  try {
+    while (APP.ins.length) {
+      const x = APP.ins[0], ok = appSettled();
+      if (!ok && Date.now() - x.at < 60000) { await new Promise(r => setTimeout(r, 100)); continue; }
+      APP.ins.shift();
+      if (ok && x.m.as === "text" && x.m.send === true) await appSend(x);
+      else if ($("#input") && detail) appPut(x.m);
+    }
+  } finally { APP.running = false; }
+}
+async function appSend(x){                 // 和用户打好这段字、按发送一样；用户自己有没发的内容时只放进去，不替他发
+  const text = String(x.m.text).trim(), i = $("#input");
+  if (APP.sent && APP.sent.text === text && Date.now() - APP.sent.at < 5000) return;   // 应用没等到回应又发了一遍
+  const sent = APP.sent = {text, at: Date.now()};
+  if (x.hold || i.value.trim() || quoteList().length || pendingFiles.length || chatRefs.length || VOICE.on) return appPut(x.m);
+  i.value = text;                         // 不抢焦点：用户可能还在应用自己的输入框里
+  try { await sendChat(); } catch (e) { console.error(e); }
+  sent.at = Date.now();
+}
+function appPut(m){
+  const text = String(m.text || "").trim();
   const label = String(m.label || "").trim();
   if (m.as === "text") { pocketFill(($("#input").value ? $("#input").value + "\n" : "") + text); return; }
   addQuote(label ? `${label}\n${text}` : text);

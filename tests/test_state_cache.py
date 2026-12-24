@@ -1,7 +1,11 @@
 """对话状态文件按版本缓存（#821）：别的进程改了能读到新的，副本改了不影响缓存，写完读到的是新的。"""
 import json
 import os
+import subprocess
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -27,6 +31,36 @@ class StateCache(unittest.TestCase):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f)
         os.replace(tmp, p)
+
+    def test_two_writers_keep_each_others_changes(self):   # #920：一处写到一半，另一处写别的字段
+        registry.write_state(self.proj, a=0)
+        real, others = registry.tempfile.mkstemp, []
+
+        def slow(*args, **kw):
+            if not others:                    # 第一个写的已经取了底稿，还没写回去：这时另一处来写
+                t = threading.Thread(target=registry.write_state, args=(self.proj,), kwargs={"b": 1})
+                others.append(t)
+                t.start()
+                t.join(0.3)                   # 没有锁的话它这时就写完了，接着被下面这次整份盖掉
+            return real(*args, **kw)
+
+        with patch.object(registry.tempfile, "mkstemp", slow):
+            registry.write_state(self.proj, a=1)
+        others[0].join(5)
+        self.assertEqual(registry.read_state(self.proj), {"a": 1, "b": 1})
+
+    def test_writer_in_another_process_waits(self):
+        registry.write_state(self.proj, a=0)
+        code = ("import sys, time\nfrom ccim import registry\nregistry.HOME = sys.argv[1]\n"
+                "with registry._state_locked(sys.argv[2]):\n    print('held', flush=True)\n    time.sleep(0.6)\n")
+        env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(registry.__file__))))
+        p = subprocess.Popen([sys.executable, "-c", code, self.tmp.name, self.proj], stdout=subprocess.PIPE, text=True, env=env)
+        self.addCleanup(p.kill)
+        self.assertEqual(p.stdout.readline().strip(), "held")
+        t0 = time.monotonic()
+        registry.write_state(self.proj, a=1)  # 别的进程拿着锁：等它放了再写
+        self.assertGreater(time.monotonic() - t0, 0.3)
+        self.assertEqual(registry.read_state(self.proj), {"a": 1})
 
     def test_missing_file(self):
         self.assertEqual(registry.read_state(self.proj), {})

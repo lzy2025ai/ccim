@@ -74,7 +74,7 @@ class StateWrite(unittest.TestCase):
             with self.assertRaises(TypeError):
                 registry.write_state(home, bad=object())
             self.assertEqual(registry.read_state(home), dict(before, port=12345))
-            self.assertEqual(os.listdir(registry.pdir(home)), ["state.json"])
+            self.assertEqual(sorted(os.listdir(registry.pdir(home))), [".state.lock", "state.json"])   # 没留下写到一半的临时文件
 
 
 class ClientGone(unittest.TestCase):

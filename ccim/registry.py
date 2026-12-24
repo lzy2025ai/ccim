@@ -281,24 +281,38 @@ def peek_state(path):
         return {}
 
 
+@contextlib.contextmanager
+def _state_locked(path):
+    """这个状态文件的写锁（#920）。flock 按「打开的那一次」算，同一个进程里的几个线程、别的进程都要排队；进程没了锁自己就放了。"""
+    with open(os.path.join(pdir(path), ".state.lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def write_state(path, **changes):
-    try:
-        s = marshal.loads(_state_blob(state_path(path)))   # 文件没变就用缓存当底稿，不重新解析
-    except (OSError, ValueError):
-        s = {}
-    s.update(changes)
-    # 在建临时文件之前一次编码，避免在主循环里为每个标点做一次 write。
-    data = json.dumps(s, ensure_ascii=False, separators=(",", ":"))
-    fd, tmp = tempfile.mkstemp(dir=pdir(path), prefix=".state.", suffix=".json")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(data)
-        f.flush()
-        stamp = _stamp(os.fstat(f.fileno()))
-    dest = state_path(path)
-    blob = marshal.dumps(s)                   # s 会还给调用的人接着改：缓存里放另一份
-    os.replace(tmp, dest)
-    with _STATE_LOCK:
-        _STATE[dest] = (stamp, None, blob)
+    # 写的不止主循环：后台线程、请求线程、负责重启的另一个进程也会写别的字段。
+    # 拿到锁再取底稿：不然两处撞在一起，后写的拿着旧的整份内容，会把先写的改动盖回去。
+    with _state_locked(path):
+        try:
+            s = marshal.loads(_state_blob(state_path(path)))   # 文件没变就用缓存当底稿，不重新解析
+        except (OSError, ValueError):
+            s = {}
+        s.update(changes)
+        # 在建临时文件之前一次编码，避免在主循环里为每个标点做一次 write。
+        data = json.dumps(s, ensure_ascii=False, separators=(",", ":"))
+        fd, tmp = tempfile.mkstemp(dir=pdir(path), prefix=".state.", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(data)
+            f.flush()
+            stamp = _stamp(os.fstat(f.fileno()))
+        dest = state_path(path)
+        blob = marshal.dumps(s)               # s 会还给调用的人接着改：缓存里放另一份
+        os.replace(tmp, dest)
+        with _STATE_LOCK:
+            _STATE[dest] = (stamp, None, blob)
     return s
 
 

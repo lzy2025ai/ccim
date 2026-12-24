@@ -3126,7 +3126,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .bring{position:absolute;left:-4.5px;top:-4.5px;width:49px;height:49px;border-radius:17px;overflow:hidden;isolation:isolate}
 .bring i{position:absolute;left:-50%;top:-50%;width:200%;height:200%;background:conic-gradient(var(--yellow) 0 22%,transparent 22% 100%);
   animation:spin 2.4s steps(16) infinite;will-change:transform}
-.brow.work.stall .bring i{background:var(--stuck);animation:none}
+.brow.work:is(.stall,.quota) .bring i{background:var(--stuck);animation:none}
 .brow.work .btitle{font-size:15px;font-weight:800}
 .brow.work .bprog{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;min-width:0;color:var(--muted)}
 .brow.work .bagent{font-weight:700;color:var(--ink-2);flex:none}
@@ -3134,6 +3134,10 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .bdoing{min-width:0;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 只是状态，不套键帽：像按钮，也比标题抢眼（#903） */
 .bstate{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bstate.stuck{color:var(--stuck-ink);font-weight:600}
+.bstate.stuck.part{flex:none}   /* 群里有人在干活、有人在等额度：进度太长时先截进度 */
+.brow.work.quota .bround b{color:var(--stuck-ink)}
+.brow.work.quota .bside{display:none}   /* 几点继续放在最右边，和上下行的用时对齐 */
+@media (max-width:760px){.brow.work .bround~.bside{display:none}}   /* 手机上只有三格，有用时的群聊人数会被挤到下一行 */
 .brow.work .bround{width:auto}
 .brow.work .bside:empty{display:none}
 .brow.work .bwho{color:var(--faint)}
@@ -9031,6 +9035,11 @@ function chanTags(c, a){   // 这个 Agent 接了微信、飞书（#463）：网
   return (a.channels || []).map(ch => { const k = ch.kind === "weixin" ? "weixin" : "feishu", n = k === "weixin" ? "微信" : "飞书", off = !["online", "connecting"].includes(ch.state);
     return `<a class="tag ${k}" href="#/agents/${encodeURIComponent(a.id)}" title="${esc(`已接到${n}${ch.bot ? `「${ch.bot}」` : ""}${off ? "，现在没在运行" : ""}`)}">${n}${off ? " · 离线" : ""}</a>`; }).join("");
 }
+// 头部的电脑名：Agent 页左边的卡片已经写着电脑、渠道，不再重复（#952），离线、可升级时才标
+function headMach(c, a){
+  const quiet = a && current.view === "agents" && machineOf(ctxMachine)?.online !== false && !oldMachines().some(o => o.id === ctxMachine);
+  return quiet ? "" : mtag(ctxMachine, false, true);
+}
 function drawChat(){
   const c = detail, a = c.agent ? agentOf(c.agent) : null;
   const host = (c.members || []).length ? "群主：" : "";   // 群聊：不 @ 人时由谁回复（#359）
@@ -9041,7 +9050,7 @@ function drawChat(){
     ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${co ? opcMark() : a ? seal(a) : chatIcon(c)}
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
-        ${co || st ? "" : `${mtag(ctxMachine, false, true)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
+        ${co || st ? "" : `${headMach(c, a)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${a && current.view === "agents" ? "" : chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
         ${co || st || !c.dir ? "" : `<span class="path">${esc(tilde(c.dir))}</span>`}</div></div>
       ${wsHead(c)}
       ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
@@ -11588,11 +11597,17 @@ function runFor(c){                    // 这一轮跑了多久：[数字, 单�
   const min = Math.max(1, Math.floor((Date.now() / 1000 - c.since) / 60));
   return min < 60 ? [min, "分钟"] : min < 1440 ? [Math.floor(min / 60), "小时"] : [Math.floor(min / 1440), "天"];
 }
+function quotaBack(c){                 // 等额度的对话几点继续（#563）：[哪天, 几点]，今天的不写哪天；几个人在等按最晚的，唤醒也是等最晚的那个
+  const ts = Math.max(0, ...[!c.busy && c.limit, ...(c.limited_crew || [])].map(x => x && x.until || 0));
+  if (ts * 1000 <= Date.now()) return null;                  // 到点了，马上就会被唤醒
+  const t = new Date(ts * 1000), day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toDateString(); }, two = n => String(n).padStart(2, "0");
+  return [t.toDateString() === day(0) ? "" : t.toDateString() === day(1) ? "明天" : `${t.getMonth() + 1} 月 ${t.getDate()} 日`, `${two(t.getHours())}:${two(t.getMinutes())}`];
+}
 function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 Agent 分组下面，不再画头像和 Agent 名（#548）
   // 正在干活用对话标题，避免后续消息覆盖任务名；没有标题时才回退到用户消息。
   // 群聊：头像和名字用在干活的、或最后回答的那个成员（#192）
   const crew = c.crew || [], byCrew = kind === "work" && !c.busy && crew.length;
-  // 额度暂停的任务留在原来的行里；没有人执行时不显示转圈和执行进度。
+  // 额度暂停的任务留在原来的行里、同样的排版：外圈不转、换提醒色，进度那格写原因，用时那格写几点继续。
   const paused = kind === "work" && !activeNow(c);
   const a = paused && !c.limit ? agentOf(c.limited_crew?.[0]?.agent) || agentOf(c.agent)
     : byCrew ? agentOf(crew[0].agent) || agentOf(c.agent)
@@ -11607,7 +11622,8 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
     : kind === "work" && c.title ? c.title
     : plain ? (a ? a.name : c.title)
     : c.ask && !c.ask.startsWith("/") ? c.ask : c.title;                   // 最后一句是斜杠命令时用标题
-  const prog = paused ? "" : plain ? esc(c.brief)
+  const quota = kind === "work" && !paused ? (c.limited_crew || []).length + (c.limit && !c.busy ? 1 : 0) : 0;   // 有人在干活，另外几个在等额度
+  const prog = paused ? `<span class="bstate stuck">额度用完，等刷新</span>` : plain ? esc(c.brief)
     : kind === "work" && bgRun(c) ? `<span class="bdoing">后台 ${c.bg.length} 个任务在跑${c.bg[0].desc ? `：${esc(c.bg[0].desc)}` : ""}</span>`
     : kind === "work" && c.stall ? `<span class="bstate stuck">${stallText(c.stall, true)}</span>`
     : kind === "work" ? (many > 1 ? `<span class="bstate">${esc(`等 ${many} 人在干活`)}</span>`
@@ -11623,10 +11639,11 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const age = wait ? openAge(c) : "";
   const side = wait ? [age, who].filter(Boolean).join(" · ") : who;
   const ran = kind === "work" && !paused ? runFor(c) : null;
-  const round = ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
-  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" && !paused ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, a, "sm")}${dot}</span>`}
+  const back = paused ? quotaBack(c) : null;
+  const round = paused ? `<span class="bround">${back ? `${back[0] ? `<small>${back[0]}</small>` : ""}<b>${back[1]}</b><small>继续</small>` : `<small>即将继续</small>`}</span>` : ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
+  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, a, "sm")}${dot}</span>`}
     <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
-    <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${esc(a.name)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}</span></span>
+    <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${esc(a.name)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}${quota ? `<span class="bstate stuck part">${quota} 人等额度刷新</span>` : ""}</span></span>
     ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
   if (!replying) return row;
   return `<div class="bitem">${row}<div class="breply"><textarea class="textarea" id="br-text" rows="2" placeholder="回复${esc(a ? a.name : "")}" aria-label="回复"

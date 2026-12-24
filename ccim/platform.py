@@ -1891,6 +1891,9 @@ class Platform:
         if not solo and not agents.get(m.get("agent")):
             raise Problem("这个对话的 Agent 已经删掉了。")
         sid = m.get(registry.sid_key(self._effective(m)["base"]))
+        at = None
+        if not sid and m.get("fork_from") and not m.get("fork_whole"):   # 分叉出来的群里还没开口的成员（#855）：接到分叉的位置
+            sid, at = m["fork_from"], m.get("fork_at")
         if solo and not sid:
             raise Problem("它还没有回答，没法单独聊。")
         of = m["mention_of"]
@@ -1902,7 +1905,7 @@ class Platform:
             if not m["temp"].get("dir"):      # 没选目录：接着用它原来的临时目录（会话记录按目录存）
                 rec["temp"]["scratch"] = m["temp"].get("scratch") or cid
         if sid:
-            rec["fork_from"] = sid
+            rec.update(fork_from=sid, **({"fork_at": at} if at else {}))
         if m.get("title") and m["title"] != (chats.get(of) or {}).get("title"):   # 子对话的标题默认就是群聊的
             rec["title"] = m["title"].removeprefix("多模型 · ") if solo else m["title"]
         rec["split_from"] = of
@@ -2549,11 +2552,21 @@ class Platform:
             chats[cid].pop("fork_text", None)
             self.store.write(chats)
         if not m.get("split_from") or m.get("parent"):
-            return FORK_NOTE.format(title=title) + (self._old_talk(cid) if m.get("fork_text") else "")
+            return FORK_NOTE.format(title=title) + (self._old_talk(cid) if m.get("fork_text") else self._fork_open(cid, m))
         note = SOLO_NOTE.format(title=title)
         if self._effective(m)["base"] not in ("claude", "codex"):   # 别的底座会话不能分：把之前的问答写给它
             note += self._old_talk(cid)
         return note
+
+    def _fork_open(self, cid, m):
+        """从群成员、临时 Agent 的回答分叉时，问它自己的最后那句可能还没答完（#855）：会话里没有，补给它。"""
+        if not m.get("fork_mention"):
+            return ""
+        rows = [r for r in self.channel.logs.read(cid)[:m.get("fork_upto") or 0] if r.get("type") == "answer" or r.get("type") == "user"
+                and not r.get("by") and (r.get("call") or not (r.get("to") or r.get("multi")))]
+        if not rows or rows[-1]["type"] == "answer":
+            return ""
+        return f"（分叉之前用户最后跟你说的是下面这句，那时你还没答完：）\n{self.mentions.public_question(rows[-1])}\n\n——\n\n"
 
     def _old_talk(self, cid):
         """会话接不上时，把这个对话里它自己之前的问答写成文字。只交给别人的问题不算（群聊背景里另外有）。"""
@@ -4036,7 +4049,7 @@ class Platform:
 
     def fork_chat(self, cid, index, src="log", at=None, title=None, todo=False, mention=None):
         """从这个对话的第 index 条回答分出一个新对话：之前的内容带过去，之后两边各聊各的。
-        mention：从临时 Agent 的这份回答分（记录的 id）。
+        mention：从临时 Agent、群成员的这份回答分（记录的 id）。
         todo：待办里回复、原对话已经往后聊了（#667），分出来的叫待办的标题、列表里标「待办」。
         src=earlier：从接着聊之前（终端、桌面端里）的回答分；终端、桌面端的对话（x:）直接按记录里的编号分。"""
         if mention:
@@ -4073,7 +4086,7 @@ class Platform:
 
     def _fork_new(self, cid, m, rows, keep, row, sid, at, extra):
         """建分叉出来的对话：keep 是带过去的记录（rows 的下标），row 是从哪条回答分的。
-        返回 (新对话, {原来的临时 Agent 子会话: 新的})。"""
+        返回 (新对话, {原来的临时 Agent、群成员的子会话: 新的})。"""
         t = m.get("temp")
         # 还没答完的 @ 不带：结果只会回到原对话，带过来就一直停在「正在处理」
         kept = [i for i in keep if rows[i].get("type") in FORK_COPY
@@ -4089,7 +4102,7 @@ class Platform:
             chats[new]["fork_row"] = row.get("at")   # 原对话里从哪条回答分的：Codex 没有 fork_at，靠它在原回答下标出来
             if t and not t.get("dir"):        # 没选目录的临时对话：接着用原来那个临时目录（会话记录按目录存）
                 chats[new]["temp"]["scratch"] = t.get("scratch") or cid
-            subs = multichat.fork_subs(self, chats, new, rows, kept)
+            subs = {**multichat.fork_subs(self, chats, new, rows, kept), **multichat.fork_members(self, chats, new, rows, kept)}
             self.store.write(chats)
             self._fork_group(cid, new)
         for i in kept:                        # 带着 fork：在新对话里也能从之前的回答再分
@@ -4097,12 +4110,12 @@ class Platform:
         return new, subs
 
     def _fork_mention(self, cid, rid):
-        """从临时 Agent 的回答分叉（#855）：分出来还是这个对话（群还是群），内容截到这一问为止；
-        主会话接到这一问之前它自己的最后一条回答，临时 Agent 各接自己到这一问的会话。"""
+        """从临时 Agent、群成员的回答分叉（#855）：分出来还是这个对话（群还是群），内容截到这一问为止；
+        主会话接到这一问之前它自己的最后一条回答，临时 Agent、群成员各接自己到这一问的会话。"""
         m = self.meta(cid)
         rows = self.channel.logs.read(cid)
         row = next((r for r in rows if r.get("type") == "mention" and r.get("id") == rid), None)
-        if not row or not row.get("multi") or row.get("state") != "done" or m.get("mention_of") or m.get("side_of"):
+        if not row or row.get("state") != "done" or m.get("mention_of") or m.get("side_of"):
             raise Problem("找不到这条回答。")
         keep = multichat.round_rows(rows, row)
         if not keep:
@@ -4124,7 +4137,7 @@ class Platform:
 
     def _fork_group(self, cid, new):
         """群聊分叉出来还是群聊（#855）：成员、群聊说明和各成员在这个群里的模型设置带过去。
-        成员在新群里另开子会话，第一次被 @ 时补上之前的内容。"""
+        答过话的成员接着自己的会话（multichat.fork_members），没说过话的在新群里从头看。"""
         chats = self.chats()
         m, rec = chats[cid], chats[new]
         ms = [a for a in m.get("members") or [] if a != m.get("agent")]

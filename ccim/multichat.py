@@ -58,12 +58,15 @@ def _copied(rows, sub):
 
 
 def round_rows(rows, row):
-    """从临时 Agent 的回答 row 分叉时带哪些记录（下标）：到它答的那一问为止，这一问别人的回答也带，后来问的不带。
+    """从临时 Agent、群成员的回答 row 分叉时带哪些记录（下标）：到它答的那一问为止，这一问别人的回答也带，后来问的不带。
     「再问其他模型」和答得晚的记录排在后来的问题后面，所以按问题归，不按先后。"""
     asks = [i for i, r in enumerate(rows) if r.get("type") == "user"]
-    at = next((i for i in asks if rows[i].get("id") == row.get("msg")), None)
-    if at is None:
+    ids = {row.get("msg"), *(row.get("joined") or [])}   # 群成员干活时又补充进来的（#304），答的是最后那句
+    at = max((i for i in asks if rows[i].get("id") in ids), default=None)
+    if at is None and row.get("multi"):
         return []
+    if at is None:                            # 群成员自己开的一轮（派出去的活做完来汇报）：前面没有问题，按位置算
+        at = max((i for i in asks if i < rows.index(row)), default=-1)
     end = next((i for i in asks if i > at), len(rows))
     asked = {rows[i].get("id") for i in asks if i <= at}
     keep = set(range(end))
@@ -104,6 +107,85 @@ def fork_subs(pf, chats, new, rows, kept):
             out[sub] = f"m-{new}-multi-{uuid.uuid4().hex[:12]}"
             chats[out[sub]] = rec
     return out
+
+
+def _of_member(r, aid=None):
+    return r.get("type") == "mention" and not r.get("multi") and r.get("agent") and aid in (None, r["agent"])
+
+
+def _asked(rows, r):
+    ids = {r.get("msg"), *(r.get("joined") or [])}
+    return [q for q in rows if q.get("type") == "user" and q.get("id") in ids]
+
+
+def fork_members(pf, chats, new, rows, kept):
+    """分叉出来的群里，带过来的群成员各接着自己到那一问的会话（#855 第六轮）。写进 chats，返回 {原来的子会话: 新的}。
+    接不过去的（在别的电脑上、底座不能从中间分、在自己的副本里干活）不建子会话，第一次 @ 它时把它之前的问答写给它。
+    各成员怎么接记在新群的 member_fork，第一次 @ 时用掉（member_first）。"""
+    out, how, inside = {}, {}, set(kept)
+    g = chats[new]
+    for aid in dict.fromkeys(rows[i]["agent"] for i in kept if _of_member(rows[i])):
+        mine = [j for j, r in enumerate(rows) if _of_member(r, aid)]
+        done = [j for j in mine if j in inside and rows[j].get("state") == "done" and rows[j].get("text")]
+        if not done or aid == g.get("agent"):
+            continue
+        how[aid] = "text"
+        last = rows[done[-1]]
+        src = last.get("chat")
+        old = chats.get(src)
+        if last.get("machine") or not old or not agents.get(aid) or old.get("work_root"):
+            continue
+        rec = {k: old[k] for k in ("agent", "cwd", "title", "title_set", "model", "effort") if k in old}
+        rec.update(type="p2p", mention_of=new, created=registry.now(), last_active=registry.now())
+        _resume(pf, rec, old, src, rows, last, whole=done[-1] == mine[-1])
+        if rec.get("seed_copied"):
+            continue
+        rec["seen_upto"] = max([q.get("at") or 0 for j in done for q in _asked(rows, rows[j])] or [0])
+        how[aid] = "session"
+        out[src] = pf.mentions.sub(new, aid)
+        chats[out[src]] = rec
+        logs = pf.channel.logs                # 它自己的记录也带过去：单独聊时看得到，再分叉时找得到位置
+        for r in logs.read(src):
+            if r.get("type") in ("user", "answer", "file", "chatlog", "appcard", "note") and (r.get("at") or 0) <= (last.get("done_at") or last["at"]):
+                logs.append(out[src], dict(r, from_chat=new) if r.get("from_chat") else r)
+    if how:
+        g["member_fork"] = how
+    return out
+
+
+def member_first(pf, cid, aid, rows, fresh=False):
+    """分叉出来的群里第一次 @ 这个成员：返回放在消息前面的说明，会话接不过来的把它之前的问答写上。不是第一次返回空。
+    fresh：这次给它另开了副本，用不上带过来的会话。"""
+    from .mentions import CONTEXT_LIMIT
+    from .platform import FORK_NOTE
+    m = pf.chats_view().get(cid) or {}
+    how = (m.get("member_fork") or {}).get(aid)
+    if not how:
+        return ""
+    sub = pf.mentions.sub(cid, aid)
+    chats = pf.chats()
+    src = chats[sub].pop("fork_whole", None) if sub in chats else None
+    if src:
+        if not _whole_ok(pf, src):
+            how = "text"
+            chats[sub].update(fork_from=None, seen_upto=0)
+            chats[cid]["member_fork"][aid] = how
+        pf.store.write(chats)
+    note = FORK_NOTE.format(title=(chats.get(m.get("parent")) or {}).get("title") or "原对话")
+    if how != "text" and not fresh:
+        return note
+    talk = "\n\n".join("\n".join(f"问你的：{pf.mentions.public_question(q)}" for q in _asked(rows, r)) + f"\n你答的：{r['text']}"
+                       for r in rows if _of_member(r, aid) and r.get("state") == "done" and r.get("text"))
+    return note + (f"（你在这个群里之前的问答：）\n{talk[-CONTEXT_LIMIT:]}\n\n——\n\n" if talk else "")
+
+
+def member_used(pf, cid, aid):
+    chats = pf.chats()
+    how = (chats.get(cid) or {}).get("member_fork") or {}
+    if how.pop(aid, None):
+        if not how:
+            chats[cid].pop("member_fork")
+        pf.store.write(chats)
 
 
 def _resume(pf, rec, old, sub, rows, last, whole):

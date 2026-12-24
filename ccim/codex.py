@@ -192,6 +192,9 @@ class CodexChat(Chat):
         m, e = defaults(self.b.path)
         return self.model or m or "默认", self.effort or e or "默认", bool(self.model), bool(self.effort)
 
+    async def _after_turn(self):
+        """占用在一轮里取过了（读本地记录，很快，而且要赶在发回答之前），收尾之后不用再取。"""
+
     async def _context(self):
         """这一轮的 exec 退出后记录已写完。要在 _finish 之前：群聊转回主对话时带的是这里记下的占用。"""
         ctx = self.session_id and await asyncio.to_thread(usage.codex_context, self.session_id)

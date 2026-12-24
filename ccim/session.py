@@ -380,11 +380,18 @@ class Chat:
     async def stop(self, quitting=False):
         """quitting：进程要退出了（重启）。在等额度刷新的记录留着，重启后照样到点唤醒。"""
         self.unpark("stopped", keep=quitting)
+        kept = []
         while not self.queue.empty():
-            prompt, _, react = self.queue.get_nowait()
+            item = self.queue.get_nowait()
+            prompt, _, react = item
+            if prompt is RESET or prompt is ATTACH or prompt is REWIND:   # 排着的不是消息，是开新对话、接到另一个对话、退回：
+                kept.append(item)                                         # 照常执行。清掉的话用户以为做了其实没做，退回还会一直等不到结果
+                continue
             if isinstance(prompt, Task):
                 prompt.finish("stopped")
             asyncio.create_task(self._unreact(react))
+        for item in kept:
+            self.queue.put_nowait(item)
         return await self._interrupt()
 
     def unpark(self, state, answer="", keep=False):
@@ -653,8 +660,15 @@ class Chat:
                     self.turn = self.current = None
                     self.b.caffeinate.release()
                     await self._unreact(react)
+                await self._after_turn()
         finally:
             await self._disconnect()
+
+    async def _after_turn(self):
+        """这一轮完全收尾之后（#939）：取上下文占用。这时已经不算忙、派来的活结果也交回去了，
+        约 1 秒（偶尔 10 秒）不再拖住它们。后面还排着消息就不取，下一轮答完再取。"""
+        if self.queue.empty():
+            await self._context()
 
     async def _next(self):
         """等下一条要处理的消息。空闲时 Claude 也可能自己开一轮（后台任务做完的通知）：
@@ -1076,7 +1090,6 @@ class Chat:
         await self._snap_ready()              # 没调工具就结束、/stop、出错：收尾要比对快照，得等它拍完（#835）
         self._log_times(t, cold)
         await self._finish(t, result, error, reply_to)
-        await self._context()
 
     def _swap_event(self, t, kind, d):
         """Claude Code 报了换模型（#882）。子任务、侧问自己换的（scope=local）不算这个对话的回答。"""

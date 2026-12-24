@@ -161,6 +161,29 @@ assert.deepEqual(threadOrder([log[0],log[4],log[1]],0).order,[0,1,2]);   // 没�
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
 
+    def test_names_in_sentence_become_chips(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        code = (html[html.index("function userBubble("):html.index("function recHtml(r, i, src")]
+                + html[html.index("function userText("):html.index("let chatCtx = null;")])
+        script = r"""
+const assert = require("node:assert/strict");
+const esc=s=>String(s ?? "").replace(/</g,"&lt;");
+const S={agents:[{id:"o",name:"Opus"},{id:"w",name:"Opus4.6 写作"},{id:"x",name:"a.b(c)"},{id:"d1",name:"同名"},{id:"d2",name:"同名"}]};
+const detail={agent:"boss"}, agentOf=id=>S.agents.find(a=>a.id===id), mainRecipient=()=>({name:"群主"});
+const atChip=(id,x,inline,out)=>`[${id}${out ? "?" : ""}]`, peopleChips=()=>"", mmRows=()=>[], mmName=t=>t.name;
+const b=(text,o)=>userBubble({text,...o});
+assert.equal(b("你让 @Opus4.6 写作 做个自我介绍",{to:["w"]}),"你让 [w] 做个自我介绍");         // 只在句中，开头不重复
+assert.equal(b("你让@Opus4.6 写作 看看",{at_out:["w"]}),"你让[w?] 看看");
+assert.equal(b("做个自我介绍",{to:["w"]}),"[w] 做个自我介绍");                                // 只写在句首的照旧
+assert.equal(b("问问 @Opus4.6 写作",{to:["o"]}),"[o] 问问 @Opus4.6 写作");                    // 没真的 @ 的不变标签
+assert.equal(b("@a.b(c) <b> @Opus",{to:["x"],at_out:["o"]}),"[x] &lt;b> [o?]");
+assert.equal(b("@同名 和 @同名",{to:["d1","d2"]}),"[d1] 和 [d2]");
+assert.equal(b("> 问 @Opus\n\n你看",{to:["o"]}),'[o] <div class="bq">问 @Opus</div>你看');     // 引用里的原样
+assert.equal(b("@群主 你和 @Opus 都说",{to:["o"],call:true}),"[boss] 你和 [o] 都说");
+assert.equal(b("<i>",{}),"&lt;i>");
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
 
 if __name__ == "__main__":
     unittest.main()

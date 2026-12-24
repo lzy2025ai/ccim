@@ -1357,7 +1357,7 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
   .temp-dialog footer .btn{padding-inline:9px}
 }
 .mm-hint,.mm-col small{color:var(--ink-2);font-size:13px;line-height:1.55}
-.mm-who,.mm-acts,.mm-foot,.mm-foot button{display:flex;align-items:center;gap:9px}
+.mm-who,.mm-acts,.mm-foot{display:flex;align-items:center;gap:9px}
 .mm-active #rcpt-chat{display:flex;flex-wrap:nowrap;align-items:center}
 .mm-pill{display:inline-flex;align-items:center;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px}   /* × 收在胶囊里，和其他收件人标签一样 */
 .mm-who{font-size:13px;min-height:34px;min-width:0;padding:0 4px 0 12px}
@@ -1376,9 +1376,8 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-acts{margin-top:auto;padding-top:14px;gap:15px;flex-wrap:wrap}
 .mm-acts .msg-acts{margin:0;flex-wrap:wrap}
 .mm-acts button,.mm-foot button{min-height:36px;font-size:13px}
-.mm-foot{justify-content:space-between;flex-wrap:wrap;margin-top:6px}
-.mm-foot button{color:var(--ink-2);padding:0 5px;gap:4px}
-.mm-foot button:hover{color:var(--ink)}
+.mm-foot{margin-top:12px}
+.mg-one + .mm-foot{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}   /* 上下排时和最后一位的按钮分开 */
 .mg-view{display:flex;justify-content:flex-end;margin-bottom:6px}
 .mg-one + .mg-one{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .compare .col.chosen{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
@@ -4973,7 +4972,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im #thread .seg button{color:var(--muted)}
   .im #thread .seg button.on{background:var(--line-strong);color:var(--ink)}
   .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
-  .im #thread .mm-acts .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
+  .im #thread :is(.mm-acts,.mm-foot) .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
   .im #thread .mm-acts .link{color:var(--ink)}
 }
 /* ---- AI 员工总览（#900）：电脑上卡片网格 + 右侧详情，手机上紧凑列表 + 底部详情 ---- */
@@ -10617,7 +10616,7 @@ function mmGroup(mid){
   });
   includeMain(answers, mid, mmAllowed());
   const count = rows.length + Number(detail.log.some(r=>r.id===mid && r.call));
-  const foot = mmAllowed() && count>1 ? `<div class="mm-foot"><button onclick="mmFollow(${q(mid)})">全部追问 · ${count}</button></div>` : "";
+  const foot = mmAllowed() && count>1 ? `<div class="mm-foot"><button class="btn sm" onclick="mmFollow(${q(mid)})">一起追问</button></div>` : "";
   return answerGroup(mid, answers, foot, true);
 }
 // 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
@@ -10633,7 +10632,7 @@ function mentionGroup(mid){
   const answers = rs.map(([r,i]) => mentionOne(r,i) + (follow ?
     `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">继续追问</button></div>` : ""));
   includeMain(answers, mid, follow);
-  const foot = follow ? `<div class="mm-foot"><button onclick="insertAt([${ids.map(id=>id==="__main__" ? "mainRecipient()" : `agentOf(${q(id)})`).join(",")}].filter(Boolean))">再问这 ${ids.length} 位</button></div>` : "";
+  const foot = follow ? `<div class="mm-foot"><button class="btn sm" onclick="insertAt([${ids.map(id=>id==="__main__" ? "mainRecipient()" : `agentOf(${q(id)})`).join(",")}].filter(Boolean))">一起追问</button></div>` : "";
   return answerGroup(mid, answers, foot);
 }
 function answerGroup(mid, answers, foot="", multi=false){

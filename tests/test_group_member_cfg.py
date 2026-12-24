@@ -114,10 +114,10 @@ class GroupMemberCfgTests(unittest.TestCase):
         from ccim import session
         pf, sub = self.pf, "m-w-far-" + self.member
         with patch.object(session.Chat, "submit", lambda self, task: None):
-            pf.run(pf.peer_task(sub, self.member, "看看", "周报", "", kind="mention", of="w-far",
+            pf.run(pf.peer_task(sub, self.member, "看看", "周报", kind="mention", of="w-far",
                                 cfg={"model": "sonnet", "effort": None}))
             self.assertEqual(pf.chats()[sub].get("model"), "sonnet")
-            pf.run(pf.peer_task(sub, self.member, "再看看", "周报", "", kind="mention", of="w-far",
+            pf.run(pf.peer_task(sub, self.member, "再看看", "周报", kind="mention", of="w-far",
                                 cfg={"model": None, "effort": "high"}))
         self.assertFalse(pf.chats()[sub].get("model"))
         self.assertEqual(pf.chats()[sub].get("effort"), "high")

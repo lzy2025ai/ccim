@@ -12,7 +12,7 @@
 | 渠道.md | `cli.py` 主循环；`bridge.py` 消息分流；`registry.py` 登记表和状态；`daemon.py` 后台和常驻；`channels/` 飞书、微信；`weixin_hub.py` 一个微信号管多个项目；ccim-setup skill |
 | 转接与派任务.md | `handoff.py` / `hook.py` 终端和飞书之间转接、网页对话转到微信 / 飞书；`asks.py` 的 `ccim ask` |
 | 平台.md | 智能体平台（`ccim web`）：`agents.py`、`platform.py`、`web.py`、`web.html`、`history.py`；对话列表、分叉、退回、章节、已完成（以前叫归档）、侧边对话、任务面板 `board.py`、管理员权限 `admin.py`、应用 `apps.py`、语音输入 `voice.py`、一人公司 `opc.py` |
-| 协作.md | 群聊 `groups.py`、@ 其他 Agent `mentions.py`（含 ask_agent）、老的项目 `projects.py`、搜对话 `search.py`、对话之间转交 send_to_chat |
+| 协作.md | 群聊 `groups.py`、@ 其他 Agent `mentions.py`（含 ask_agent）、搜对话 `search.py`、对话之间转交 send_to_chat；老的项目拿掉后留下什么 |
 | 定时任务.md | `schedules.py` 和 `ccim schedule` |
 | 知识库与Skill.md | `kb.py`、`skills.py`（平台 Skill、Agent 本地 Skill、Skill 助手、市场） |
 | 文档与文件.md | `docs.py` 文档预览和公众号排版、`workspace.py` 工作区、`filesend.py`、`devices.py` 设备管理 |

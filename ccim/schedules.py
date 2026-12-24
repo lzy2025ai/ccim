@@ -6,7 +6,7 @@
 
 给 Agent 的：默认每次一个新网页对话 s-<任务>-<运行>（session=new），不进对话列表；
 选了接着同一个（session=same，记得之前跑过的，#132）就一直用 s-<任务>-<Agent>，它进对话列表，
-用户也能在里面接着问；每次运行在对话里记成定时任务那条提问、加一个章节，连续两次出错就换个新会话。这些对话 meta 里都有 schedule。给项目的：走项目派活（一起做，不对比），等各人都做完。
+用户也能在里面接着问；每次运行在对话里记成定时任务那条提问、加一个章节，连续两次出错就换个新会话。这些对话 meta 里都有 schedule。
 deliver 里有 feishu / weixin 的，做完用这个 Agent 接的机器人私聊主人（channels.send_once）。
 给对话的（kind=chat，Agent 用 ccim schedule 在网页对话里建的，#122）：默认每次开一个新会话跑（#632，每次运行一个 s-<任务>-<运行>，
 同一个 Agent、同一个工作目录，只带任务说明），过程和回答照样显示在那个对话里（WebChannel.shown_in）；
@@ -31,7 +31,8 @@ FEED_MAX = 80
 IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 QUIET_NOTE = (f"\n\n（这是定时任务到点自动发来的，用户这时不一定在看。这次没有值得告诉用户的新情况时，"
               f"只回复「{QUIET}」这几个字，不要别的；有就照常回答。）")
-PROJECT_WAIT = 4 * 3600                      # 项目任务最多等这么久
+PROJECT_WAIT = 4 * 3600                      # 群聊里 @ 了几个人的任务最多等这么久
+PROJECT_GONE = "这个定时任务原来交给的项目已经不在了，改成交给 Agent 或群聊。"   # 老的项目拿掉了（#935），没转成群聊的任务还留着
 SEEN_LIMIT = 1500                            # 带给原对话会话的每次结果最多这么多字
 SEEN_MAX = 3                                 # 最多带最近几次
 RUN_TIMEOUT = 2 * 3600                       # 交给 Agent、每次新开会话的运行最多等这么久（#847）
@@ -186,13 +187,7 @@ class Schedules:
             who = [a for a in (t.get("agents") or []) if a in groups.members(g)]
             target = {"kind": "group", "id": t["id"], "agents": who}
         elif t.get("kind") == "project":
-            p = self.pf.projects.all().get(t.get("id"))
-            if not p:
-                raise Problem("找不到这个项目。")
-            who = [a for a in (t.get("agents") or []) if a in (p.get("members") or [])]
-            if not who:
-                raise Problem("选一下项目里交给谁。")
-            target = {"kind": "project", "id": t["id"], "agents": who}
+            raise Problem(PROJECT_GONE)
         else:
             if not agents.get(t.get("id") or ""):
                 raise Problem("选一下交给哪个 Agent。")
@@ -352,7 +347,7 @@ class Schedules:
                     continue
                 c = chats.get(s["target"]["id"]) if s["target"]["kind"] in ("chat", "group") else None
                 post = {"sid": sid, "rid": r["id"], "chat_meta": {"title": c.get("title") or "", "color": c.get("color")} if c else None, "name": s["name"], "at": at, "start": r.get("at") or at, "text": r["text"], "chat": r.get("chat"),
-                        "project": r.get("project"), "agent": self._poster(s, chats), "kind": s["target"]["kind"],
+                        "agent": self._poster(s, chats), "kind": s["target"]["kind"],
                         "new": at > max(seen, (chats.get(r.get("chat") or "") or {}).get("seen_at") or 0), "count": 1, "star": star}
                 if s.get("freq") == "every" and not star:
                     k = dt.datetime.fromtimestamp(at).date()
@@ -603,9 +598,8 @@ class Schedules:
 
     async def _run(self, sid, rid, s):
         upd = {"type": "run", "id": rid}
-        prompt = f"[定时任务「{s['name']}」] {s['prompt']}" + (QUIET_NOTE if s.get("quiet") and s["target"]["kind"] != "project" else "")
-        if s["target"]["kind"] != "project":
-            prompt += NOTE_PROMPT if s.get("dest") else FEED_NOTE
+        prompt = f"[定时任务「{s['name']}」] {s['prompt']}" + (QUIET_NOTE if s.get("quiet") else "")
+        prompt += NOTE_PROMPT if s.get("dest") else FEED_NOTE
         try:
             if s["target"]["kind"] == "chat":
                 upd.update(await self._run_chat(s["target"]["id"], s, prompt, sid, chapter=_chaptered(s),
@@ -613,7 +607,7 @@ class Schedules:
             elif s["target"]["kind"] == "group":
                 upd.update(await self._run_group(s, prompt))
             elif s["target"]["kind"] == "project":
-                upd.update(await self._run_project(s, prompt))
+                raise Problem(PROJECT_GONE)
             else:
                 upd.update(await self._run_agent(sid, rid, s, prompt))
         except Exception as e:
@@ -711,21 +705,6 @@ class Schedules:
     def _failing(self, sid, rid):
         runs = [r for r in self.pf.channel.logs.read(self._log(sid)) if r.get("type") == "run" and r["id"] != rid]
         return len(runs) >= 2 and all(r.get("state") == "error" for r in runs[-2:])
-
-    async def _run_project(self, s, prompt):
-        t = s["target"]
-        start = time.time()
-        r = await self.pf.projects.dispatch(t["id"], prompt, t["agents"], compare=False)
-        tid = r["task"]
-        while time.time() - start < PROJECT_WAIT:
-            await asyncio.sleep(5)
-            rs = [x for x in self.pf.channel.logs.read(f"project-{t['id']}") if x.get("type") == "reply" and x.get("task") == tid]
-            if rs and all(x.get("state") not in ("queued", "working") for x in rs):
-                ok = all(x.get("state") == "done" for x in rs)
-                text = "\n\n".join(f"**{(agents.get(x['agent']) or {}).get('name', '')}**：{x.get('text') or ''}" for x in rs)
-                return {"state": "done" if ok else "error", "text": text, "project": t["id"], "task": tid,
-                        "elapsed": round(time.time() - start, 1)}
-        return {"state": "error", "text": "等了太久还没做完，去项目里看看。", "project": t["id"], "task": tid}
 
     async def _run_group(self, s, prompt):
         """交给群聊：选了人就在群里 @ 他们，等各人做完；没选就交给主 Agent。"""
@@ -880,9 +859,9 @@ class Schedules:
                 log.warning("定时任务结果没发到%s：%s", kind, e)
 
     async def try_once(self, fields):
-        """先试跑一次（不保存）：给 Agent 的开一个普通网页对话发出去，给项目的直接派到项目里。返回去哪看。"""
+        """先试跑一次（不保存）：给 Agent 的开一个普通网页对话发出去，给对话、群聊的直接发到里面。返回去哪看。"""
         f = self._clean(fields)
-        prompt = f"[定时任务「{f['name']}」试跑] {f['prompt']}" + (QUIET_NOTE if f.get("quiet") and f["target"]["kind"] != "project" else "")
+        prompt = f"[定时任务「{f['name']}」试跑] {f['prompt']}" + (QUIET_NOTE if f.get("quiet") else "")
         if f["target"]["kind"] == "chat":
             await self.pf.send(f["target"]["id"], prompt)
             return {"chat": f["target"]["id"]}
@@ -892,9 +871,6 @@ class Schedules:
             else:
                 await self.pf.send(f["target"]["id"], prompt)
             return {"chat": f["target"]["id"]}
-        if f["target"]["kind"] == "project":
-            await self.pf.projects.dispatch(f["target"]["id"], prompt, f["target"]["agents"], compare=False)
-            return {"project": f["target"]["id"]}
         cid = self.pf.new_chat(agent=f["target"]["id"], title=f"{f['name']}（试跑）")
         await self.pf.send(cid, prompt)
         return {"chat": cid}

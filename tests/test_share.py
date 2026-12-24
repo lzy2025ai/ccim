@@ -195,9 +195,9 @@ class ShareTests(unittest.TestCase):
                            ("/api/chat/secret", {"id": "x", "run": "dialog"}), ("/api/upgrade", {}),
                            ("/api/channel/stop", {"proc": "x"}), ("/api/peer/task", {}),
                            ("/api/agent/connect", {"id": self.owner_agent, "channel": "weixin"}),
-                           ("/api/project/save", {}), ("/api/chat/continue", {"id": "x:1"})):
+                           ("/api/chat/continue", {"id": "x:1"})):
             self.assertEqual(self.req("POST", path, body)[0], 403, path)
-        for path in ("/api/fs/ls", "/api/logs?proc=x", "/api/recent", "/api/skills/local", "/api/project?id=x", "/api/job?id=x"):
+        for path in ("/api/fs/ls", "/api/logs?proc=x", "/api/recent", "/api/skills/local", "/api/job?id=x"):
             self.assertEqual(self.req("GET", path)[0], 403, path)
 
     def test_kb_and_schedules(self):

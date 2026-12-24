@@ -2829,6 +2829,7 @@ html.ws-dark .code-ed .hl-t{color:#F08A7E}
 /* 右边对话栏窄：消息下面的按钮只留图标，不折行 */
 .msg-acts{flex-wrap:wrap}
 .msg-acts button{white-space:nowrap}
+@media (max-width:480px){.msg-acts{gap:0}.msg-acts button{padding:0 5px;gap:3px}}   /* 手机上群成员的回答按钮最多，时间也留在一行里（#855） */
 #main.ws .msg-acts button{font-size:0;gap:0;padding:0 7px}
 #main.ws .composer .opts{flex-wrap:wrap;row-gap:4px}
 /* iPad 横屏窄一些：文件树收窄；竖屏：对话栏浮在编辑区上面，不挤占编辑区 */
@@ -9891,7 +9892,9 @@ function stickyAt(){
 }
 let toOff = null, rcptKey = null;
 function listTo(){ return null; }           // #409：成员的列表里是它的子对话，不再从列表进群聊、默认发给它
+let forkTo = null;    // 从群成员的回答分叉（#855）：新对话打开时先选好它，只管第一次
 function defaultRcpt(){
+  if (forkTo && forkTo.id === detail.id) { const to = forkTo.to; forkTo = null; return [to]; }
   const t = listTo();
   return t ? (toOff === detail.id ? [] : [t]) : stickyAt();
 }
@@ -10310,6 +10313,7 @@ function mentionActs(i, r, live){
   if (r.text) btns.push(`<button onclick="copyMsg(this,'log',${i})" title="复制">${ICON.copy}复制</button>`,
                         `<button onclick="quoteMsg(this,'log',${i})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (r.text && EMBED_SIDE) btns.push(`<button onclick="quoteMain(this,'log',${i})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
+  if (canForkMention(r)) btns.push(`<button onclick="mentionFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
   if (r.text && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (r.chat) btns.push(`<a href="#/chats/${encodeURIComponent(r.chat)}" style="text-decoration:none" onclick="ctxMachine=${q(r.machine || ctxMachine || S.me)}"><button title="打开它的对话接着聊">单独聊</button></a>`);
   const more = r.text && detail && detail.id ? msgMoreBtn("log", i) : "";   // 「⋯」：转成待办（#542）
@@ -10322,7 +10326,7 @@ function mentionOne(r, i){
   const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"}, live = liveOfMention(r);
   const files = r.state === "queued" ? "" : workFiles(r.files, r.files_chat || r.chat);   // 派出去的活做完了，它回来汇报时附上的
   return `${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
-      ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${subOutHtml(i)}${mentionActs(i, r, live)}`;
+      ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${subOutHtml(i)}${mentionActs(i, r, live)}${forkMarks(r)}`;
 }
 // 临时对话多选（#855）。有 sub 是接着那一份问；新选的回答者只收到本次问题。
 const mmChoices = new Map(), mmPending = new Set();
@@ -10586,6 +10590,19 @@ function includeMain(answers, mid, follow){
   const header=`<div class="from-row">${avatar}<b>${esc(a.name)}</b>${detail.agent ? baseTag(detail.base,ctxMachine,false) : ""}${stateLabel(r)}</div>`;
   const button=follow ? `<div class="mm-acts"><button class="btn sm" onclick="insertAt([mainRecipient()])">继续追问</button></div>` : "";
   answers.unshift(`<i class="anc" id="rec-${i}"></i>${chapPill(r,i)}${answerHtml(r,i,"log",header)}${button}`);
+}
+// 群成员答完的回答也能分叉（#855），执行中也能分
+const canForkMention = r => r.type === "mention" && !r.multi && r.state === "done" && !!r.text && !EMBED_APP && !notCreator() &&
+  !detail.readonly && !detail.mention_of && !detail.side_of && !detail.company;
+async function mentionFork(rid){
+  useMark("act.fork");
+  const from = detail, aid = from.log.find(r => r.id === rid)?.agent;
+  const {id} = await act(() => api("/api/chat/fork", {id: from.id, mention: rid}), "已分叉，在新对话里接着聊");
+  await loadState();
+  if (aid && agentOf(aid) && !EMBED_IN) forkTo = {id, to: aid};
+  quietOpen = id;
+  if (EMBED_IN) try { parent.quietGo(id); } catch {}
+  location.hash = chatHash(from, id);
 }
 async function mmFork(rid){   // 从临时 Agent 的回答分叉（#855）：分出来还是这个对话，输入框先选好它
   useMark("act.fork");

@@ -11,7 +11,7 @@
 """
 import asyncio, logging, os, re, subprocess, time, uuid
 
-from . import agents, appcard, registry
+from . import agents, appcard, multichat, registry
 from .peers import OWNER
 
 log = logging.getLogger(__name__)
@@ -397,8 +397,10 @@ class Mentions:
         upto = _upto(m)
         log = self.pf.channel.logs
         history = log.read(cid) if not side else []
-        ctx = {}
+        ctx, first = {}, {}
         for aid in to:
+            if not side:                      # 分叉出来的群里第一次 @ 它（#855）：可能改它看到哪，要在取之前的内容前面
+                first[aid] = multichat.member_first(self.pf, cid, aid, history, aid in spaces)
             seen = 0 if aid in spaces else upto.get(aid) or _seen(self.pf.chats().get(self._active(cid, aid)))
             ctx[aid] = self._context(cid, seen, aid) if side else self.shared(cid, seen, aid, rows=history)
         user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, "to": to,
@@ -441,7 +443,9 @@ class Mentions:
                                       if ctx[aid] else "") + f"[用户在侧边对话里 @ 了你]{also} {text}{att}"
             else:
                 from . import people
-                prompt = groups.note_prefix(self.pf, cid, aid) + (people.note(self.pf, cid) if person else "") + \
+                if first[aid]:
+                    multichat.member_used(self.pf, cid, aid)
+                prompt = first[aid] + groups.note_prefix(self.pf, cid, aid) + (people.note(self.pf, cid) if person else "") + \
                     (f"（下面是这个对话之前的内容，供参考。你是「{self._agent_name(aid)}」，每段开头写的是谁说的，都不是你；"
                      f"「对话原本的助手」是这个对话自己的会话，也不是你；你自己在这个对话里说过的在你的记忆里，没再列出来）\n{ctx[aid]}\n\n" if ctx[aid] else "") + \
                     (back or f"[{(person or {}).get('name') or self._who(cid, by)}在对话里 @ 了你]{also}{AT_HINT if by else ''} {text}{att}")
@@ -928,9 +932,11 @@ class Mentions:
                        ctx=meta.get("ctx"),
                        **_join(self._before(cid, rid), {"steps": last.get("steps") or [], "said": last.get("said"),
                                                         "elapsed": last.get("elapsed")}))
-            if meta.get("multi"):
+            if (last.get("fork") or {}).get("at"):
                 # node：这份回答在它自己会话里的位置，从这里分叉用（#855）。不叫 fork：那是这个对话自己的会话，用量按它归
-                upd.update(ctx=None, multi=True, node=last.get("fork"),
+                upd["node"] = last["fork"]
+            if meta.get("multi"):
+                upd.update(ctx=None, multi=True,
                            elapsed=upd["elapsed"] or round(time.time() - start, 1))
         except Exception as e:
             upd.update(state="error", text=str(e))

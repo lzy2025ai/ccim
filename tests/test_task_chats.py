@@ -40,13 +40,14 @@ class TaskChatTests(unittest.IsolatedAsyncioTestCase):
         self.agents = {"dev": {"name": "开发"}, "writer": {"name": "写作"}}
         self.pf = pf = object.__new__(Platform)
         self.emitted = []
-        pf.channel = SimpleNamespace(logs=self.logs, progress_of={}, _emit=lambda cid, rec: self.emitted.append((cid, rec)))
+        pf.channel = SimpleNamespace(logs=self.logs, progress_of={}, secrets={}, _emit=lambda cid, rec: self.emitted.append((cid, rec)))
         pf.chats = lambda: self.meta
         pf.meta = lambda cid: self.meta.get(cid) or {}
         pf.store = SimpleNamespace(write=lambda chats: None)
-        pf.background, pf.works, pf.inbox, pf.held = set(), set(), {}, {}
+        pf.background, pf.works, pf.inbox, pf.held, pf.job_runs, pf.bridges = set(), set(), {}, {}, {}, {}
         self.reported = []
         pf.mentions = SimpleNamespace(report=lambda *a: self.reported.append(a))
+        pf._stall = lambda cid: None
         self.chat_objs = {}
 
         def bridge(cid):

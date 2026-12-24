@@ -41,7 +41,7 @@ GZIP_MIN = 4096                               # 回给总控的结果超过这�
 CALL_TIMEOUT = 660                            # 派活最长 600 秒，留点余量
 PAGE_GLOBAL = ("archive_days", "workspace", "diary_cards", "diary_style", "kb", "side_tabs", "pocket", "ctx_tip", "tags", "auto_tags")   # 网页按「当前那台」显示的全局设置，经总控也要带上（#378）
 QUICK = {"/api/state", "/api/chats", "/api/chat", "/api/agent", "/api/schedule", "/api/dirs", "/api/peer/task",
-         "/api/peer/result", "/api/peer/ask_result", "/api/models"}
+         "/api/peer/result", "/api/peer/ask_result", "/api/peer/job", "/api/peer/job_state", "/api/models"}
 QUEUED = ("/api/chat/send", "/api/chat/mention")     # 离线时先存起来、上线再发的
 
 
@@ -156,8 +156,8 @@ class Nonces:
 
 
 def post_changes_state(path):
-    """应用保活、性能上报不改列表。其余 POST（包括新增的接口）仍按有改动处理。"""
-    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf")
+    """应用保活、性能上报、问任务进度不改列表。其余 POST（包括新增的接口）仍按有改动处理。"""
+    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf", "/api/peer/job_state")
 
 
 class Shared:

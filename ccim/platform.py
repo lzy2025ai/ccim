@@ -34,6 +34,7 @@ from . import multichat
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
+from . import jobs
 from . import appcard, appconn
 from . import tags as tags_mod
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
@@ -1031,7 +1032,9 @@ class Platform:
         self.peer_runs = {}                   # 编号 → (子对话, 开始时刻)：问结果时带上这期间打开的应用（#337）
         self.ask_done = {}                    # 别的电脑上的群成员 ask_agent 找的人答完了：编号 → 结果（#593）
         self.background = set()
-        self.works = set()                    # 侧边对话里派出去、还在做的（work 卡片的 id，#290）
+        self.works = set()                    # 派出去、还在做的（work 卡片的 id，#290）
+        self.job_runs = {}                    # 这台在做的任务（jobs.py）：任务编号 → {chat, task, start, wait, state, text}
+        self.born = time.time()
         self.inbox = {}                       # 交回主对话、还没轮到处理的结果（#586）：对话 → [(记录, 交给 Agent 的话, 层数)]
         self.held = {}                        # 交回来但没自动处理的（来回太多层）：对话 → [交给 Agent 的话]，用户下次开口时带上
         from .schedules import Schedules
@@ -1110,6 +1113,10 @@ class Platform:
         threading.Thread(target=self._warm, daemon=True).start()
         self.background.add(asyncio.ensure_future(self._cleanup_loop()))
         self.background.add(asyncio.ensure_future(self._limit_loop()))
+        try:
+            jobs.recover(self)                # 派出去还没交回的任务接着盯（#960）
+        except Exception:
+            log.exception("接着盯派出去的任务出错")
         if self.dev:
             threading.Thread(target=self._dev_loop, daemon=True).start()
         channel.kbs_of = lambda cid: (self.chats().get(cid) or {}).get("kbs") or []   # 挂在对话上的知识库（#27）
@@ -1509,6 +1516,7 @@ class Platform:
                 and not board_mod.summary(self.channel.logs, cid).get("direct")):
             # 重启会丢掉内存里等结果的任务。只把原群接到这次唤醒上，已有的监听由 resumed 跳过。
             self.mentions.resumed(cid, task)
+        jobs.resumed(self, cid, task)
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
                 g = self.mentions.where[rid][0]
@@ -1533,6 +1541,7 @@ class Platform:
         task = Task(RESUME)
         c.submit(task)
         self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）
+        jobs.resumed(self, cid, task)         # 派来的任务：做完照样交回（#960）
         return True
 
     async def cleanup_archived(self):
@@ -2635,63 +2644,55 @@ class Platform:
         where = "、".join(k for k in ("侧边对话", "分叉出去的对话") if k in kinds)
         return f"（平台自动附上的：用户在{where}里让别的会话动过这些，改之前先看一眼最新内容）\n" + "\n".join(parts) + "\n\n——\n\n"
 
-    def work(self, src, text, title=None, agent=None, depth=1):
-        """新开一个对话去动手。被 @ 的 Agent（侧边对话里的 #290、群聊里的成员 #359），和主对话并行派活（#586）都走这里。
-        被 @ 的：卡片（type=work）记在 @ 它的那个对话里（侧边对话 / 群聊），做完由它在那里汇报（Mentions.report），文件附在汇报下面。
-        主对话：卡片记在主对话里，做完 hand_back 交回主对话，主对话的 Agent 自动接着处理。agent 是交给哪个 Agent（默认自己）。
+    def work(self, src, text, title=None, agent=None, depth=1, again=None):
+        """新开一个对话去动手。主对话派任务（#586、#960）在 jobs.py：卡片记在主对话里，做完 hand_back 交回，主对话的 Agent 接着处理；
+        agent 是交给哪个 Agent（默认自己），again 是接着哪个任务对话做。
+        被 @ 的 Agent（侧边对话里的 #290、群聊里的成员 #359）自己开的在这里：卡片（type=work）记在 @ 它的那个对话里（侧边对话 / 群聊），
+        做完由它在那里汇报（Mentions.report），文件附在汇报下面。
         新对话的 dispatched_from 指主对话（侧边对话的主对话 / 群聊本身），同一个 Agent 时挂在它下面。返回 (新对话, 标题)。在主循环里调。"""
         from .session import Task
         sm = self.meta(src)
-        main = not sm.get("mention_of")
-        if main:                              # 主对话派活（#586）
-            outer = of = src
-            od = sm
-            side = False
-            aid = agent or sm.get("agent")
-            a = agents.get(aid) if aid else None
-            if not sm.get("agent") or sm.get("remote_project") or sm.get("dispatched_from") or not a or a.get("staff"):
-                raise Problem("这里不能新开对话去做。" if not a or not sm.get("agent") else "只能交给这台电脑上的 Agent。")
-        else:
-            outer = sm.get("mention_of")      # @ 它的对话：卡片、汇报都在这里
-            od = self.chats().get(outer) or {}
-            aid = sm.get("agent")
-            side = bool(sm.get("side_at"))
-            of = od.get("side_of") if side else outer
-            if far_group(sm):                 # 群在别的电脑上（#875）：任务在这台做，卡片、汇报交给群那台
-                if not agents.get(aid):
-                    raise Problem("这里不能新开对话去做。")
-                of = outer
-            elif not outer or not od or not of or sm.get("remote_project") or not agents.get(aid) or (od.get("side_of") and not side):
+        if not sm.get("mention_of"):
+            return jobs.dispatch(self, src, text, title, agent, depth, again)
+        outer = sm.get("mention_of")          # @ 它的对话：卡片、汇报都在这里
+        od = self.chats().get(outer) or {}
+        aid = sm.get("agent")
+        side = bool(sm.get("side_at"))
+        of = od.get("side_of") if side else outer
+        if far_group(sm):                     # 群在别的电脑上（#875）：任务在这台做，卡片、汇报交给群那台
+            if not agents.get(aid):
                 raise Problem("这里不能新开对话去做。")
-        far = None if main else far_group(sm)
+            of = outer
+        elif not outer or not od or not of or sm.get("remote_project") or not agents.get(aid) or (od.get("side_of") and not side):
+            raise Problem("这里不能新开对话去做。")
+        far = far_group(sm)
         om = self.chats().get(of) or {}
         title = " ".join((title or text).split())[:30] or "新任务"
         cid = self.new_chat(agent=aid, title=title, account=od.get("account"),
                             parent=of if om.get("agent") == aid else None)
         chats = self.chats()
         chats[cid]["dispatched_from"] = of
-        chats[cid]["dispatched_by"] = sm.get("agent") if main else aid   # 谁派的（#888）：被 @ 的成员自己开的算它自己的
+        chats[cid]["dispatched_by"] = aid     # 谁派的（#888）：被 @ 的成员自己开的算它自己的
         if far:                               # 群不在这台：记下群名和在哪台，「由 xx 派出」能显示、能跳
             chats[cid].update(dispatched_title=sm.get("title") or "群聊", dispatched_machine=far)
-        cwd = sm.get("cwd") if aid == sm.get("agent") else None
+        cwd = sm.get("cwd")
         if cwd and cwd != agents.cwd(agents.get(aid)):   # 在主对话的目录里看的，就在那里做
             chats[cid]["cwd"] = cwd
         self.store.write(chats)
         main_title = (self.chat_view(of).get("title") if of in self.chats() else None) or sm.get("title") or "另一个对话"
-        place = "这个对话" if main else "侧边对话" if side else "群聊"
+        place = "侧边对话" if side else "群聊"
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": "u-" + uuid.uuid4().hex[:10], "text": text,
                                                                "files": [], "from_chat": of, "dispatch": True}))
         wid = "k-" + uuid.uuid4().hex[:10]
-        card = {"type": "work", "id": wid, "chat": cid, "agent": aid, "title": title, "state": "working", **({"task": True} if main else {})}
+        card = {"type": "work", "id": wid, "chat": cid, "agent": aid, "title": title, "state": "working"}
         if far:
             self.bg(self.mentions._tell_far("/api/peer/work", far, {"chat": outer, "sub": src, "agent": aid, "card": card}))
         else:
             self.channel._emit(outer, self.channel.logs.append(outer, card))
-        head = (f"[对话「{main_title}」派你做这件事，新开这个对话来做；做完把结果写清楚（做了什么、怎么验收、要对方做什么），会自动交回那个对话] " if main
-                else (f"[用户在对话「{main_title}」的侧边对话里请你动手做这件事" if side else f"[你在群聊「{main_title}」里被 @，要动手做这件事") +
+        head = ((f"[用户在对话「{main_title}」的侧边对话里请你动手做这件事" if side else f"[你在群聊「{main_title}」里被 @，要动手做这件事") +
                 f"，新开这个对话来做；做完把结果写清楚（做了什么、怎么验收），会发回{place}] ")
         task = Task(head + text)
-        task.depth = depth if main else 1
+        task.depth = 1
         start = time.time()
         self._bridge(cid).chat(cid, "p2p").submit(task)
         self.works.add(wid)
@@ -2726,13 +2727,6 @@ class Platform:
             if outer not in self.chats():
                 return
             self.channel._emit(outer, self.channel.logs.append(outer, dict(card, state=state, done_at=time.time())))
-            if main:                          # 交回主对话（#586）：署名、能点过去，主对话的 Agent 接着处理
-                rec = {"type": "report", "chat": cid, "agent": aid, "title": title, "task": True, "state": state,
-                       "text": text[:20000], **({"files": files, "files_chat": cid} if files else {})}
-                name = (agents.get(aid) or {}).get("name") or "Agent"
-                self.hand_back(outer, rec, f"【任务「{title}」（{name}）{how}】那边最后的回答" + ("和发出的文件" if files else "") + "：\n\n"
-                               + (text[:8000] or "（没有回答）") + (f"\n\n发出的文件：{att}" if files else ""), task.depth)
-                return
             # 卡片只管进度；结果由它自己回去汇报，之后接着问也接得上
             self.mentions.report(outer, aid, (
                 f"[你在{place}里新开的对话「{title}」{how}。下面是那边最后的回答" + ("和发出的文件" if files else "") +
@@ -2749,13 +2743,13 @@ class Platform:
     # ----- 交回主对话（#586） -----
 
     HAND_BACK = ("[{what}。能自己判断的直接接着做（验收、合并、派下一件……），需要用户拍板的在回答里问清楚，然后停下来等用户回复。"
-                 "回答简短，不用复述全文；用户想看细节可以点进那个对话。]\n\n")
+                 "那边的原话用户在这里看不到，由你把结果告诉他：结论、要他做的事说全，不用逐字复述；想看细节可以点任务卡片进去。]\n\n")
 
-    def hand_back(self, cid, rec, prompt, depth):
+    def hand_back(self, cid, rec, prompt, depth, still=None):
         """派出去的任务（或别的对话用 from_chat 发来的话）交回对话 cid：记一条 type=report（署名、Markdown、能点过去），
         对话的 Agent 跑一轮接着处理。它正在跑就排在这一轮后面；排着还没轮到时又到的，合成一轮（记录也在那一轮开始时才写，
         排在它的回答前面）。depth 是这是第几层自动接力，超过 MAX_DEPTH 只记下不自动跑，等用户开口时带上，免得两边来回停不下来。
-        在主循环里调。"""
+        still：任务卡住的提醒（#960）带的，轮到时已经不卡了就不说了；排着时被停掉的也不留到以后说。在主循环里调。"""
         from .session import MAX_DEPTH, Task
         if cid not in self.chats():
             return False
@@ -2767,17 +2761,17 @@ class Platform:
             return True
         pend = self.inbox.get(cid)
         if pend and not pend["task"].future.done():   # 已经有一轮排着了，到时一起处理
-            pend["items"].append((rec, prompt, depth))
+            pend["items"].append((rec, prompt, depth, still))
             return True
         task = Task("")
         task.depth = depth
-        pend = self.inbox[cid] = {"task": task, "items": [(rec, prompt, depth)]}
+        pend = self.inbox[cid] = {"task": task, "items": [(rec, prompt, depth, still)]}
 
         def take():
             if self.inbox.get(cid) is pend:
                 self.inbox.pop(cid)
-            items, pend["items"] = pend["items"], []
-            for r, _, _ in items:
+            items, pend["items"] = [x for x in pend["items"] if x[3] is None or x[3]()], []
+            for r, *_ in items:
                 self.channel._emit(cid, self.channel.logs.append(cid, r))
             self._touch(cid)
             return items
@@ -2786,18 +2780,22 @@ class Platform:
             items = take()
             if not items:
                 return None
-            what = ("派出去的任务交回了结果" if all(r.get("task") for r, _, _ in items) else "别的对话发来了消息") \
+            what = ("派出去的任务交回了结果" if all(x[0].get("task") for x in items) else "别的对话发来了消息") \
                 if len(items) == 1 else f"有 {len(items)} 件交回来了，一起处理"
-            t = Task(self.HAND_BACK.format(what=what) + "\n\n——\n\n".join(p for _, p, _ in items))
-            t.depth = max(d for _, _, d in items)
+            head = self.HAND_BACK.format(what=what) if any(x[3] is None for x in items) else ""
+            if any(x[3] for x in items):
+                head += jobs.STUCK
+            t = Task(head + "\n\n——\n\n".join(x[1] for x in items))
+            t.depth = max(x[2] for x in items)
             t.future = task.future
             t.handed = True
             return t
 
         def dropped(_):                       # 排着时被停下了（/stop 清掉队列）：记录照样写上，等用户开口时带上
+            pend["items"] = [x for x in pend["items"] if x[3] is None]
             items = take() if pend["items"] else []
             if items:
-                self.held.setdefault(cid, []).extend(p for _, p, _ in items)
+                self.held.setdefault(cid, []).extend(x[1] for x in items)
         task.on_start = on_start
         task.future.add_done_callback(dropped)
         self._bridge(cid).chat(cid, "p2p").submit(task)
@@ -4992,6 +4990,9 @@ def _handler(pf):
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("machine") or ""), str(b("token") or "")))),
                 "/api/peer/work": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.work_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
+                "/api/peer/job": lambda: owner_peer(self.headers, lambda: pf.call(jobs.begin_far, pf, body)),
+                "/api/peer/job_state": lambda: owner_peer(self.headers, lambda: pf.call(
+                    jobs.state, pf, str(b("id") or ""), str(b("chat") or ""))),
                 "/api/peer/card": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.card_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/note": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.note_far,
@@ -5429,7 +5430,7 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
             raise Problem(f"「{pf.mentions._agent_name(outs[0])}」不在这个对话里，先把它拉进来，才能对它用命令。")
         if not others:
             return send(pf, cid, text, files, acct=acct, call=crowd or bool(m.get("company")), at=at,
-                        mark={"at_out": outs, **({"at_main": True} if main else {})}, hidden=pf.mentions.outside_note(outs, also=main))
+                        mark={"at_out": outs, **({"at_main": True} if main else {})}, hidden=pf.mentions.outside_note(m, outs, also=main))
     if main and not others:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
         return send(pf, cid, text, files, acct=acct, call=crowd, at=at)
     quiet = crowd and not main and not outs and pf.call(people.quiet, pf, cid)    # 主 Agent 没被 @：下次轮到它时带上这句
@@ -5678,7 +5679,7 @@ def state(pf, acct=None):
             "global": settings.config, "defaults": model_defaults,
             "codex": codex, "dsh": dsh, "home": os.path.expanduser("~"), "perms": perms,
             "bases": base_status, "os": os_kind,
-            "caps": ["side_at", "far_work"],      # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290；far_work：别的电脑上的群成员开任务，#875）
+            "caps": ["side_at", "far_work", jobs.CAP],      # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290；far_work：别的电脑上的群成员开任务，#875）
             "models": model_list}, acct)
 
 

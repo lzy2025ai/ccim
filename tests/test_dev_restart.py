@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ccim import devpanel, runtime
+from ccim import daemon, devpanel, runtime
 
 
 def git(d, *args):
@@ -103,7 +103,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(d._dev_restart("main"), restart)
 
     def test_trying_switches_back(self):
-        with patch.object(devpanel.subprocess, "Popen"):
+        with patch.object(devpanel.subprocess, "Popen"), patch.object(daemon, "detach", lambda cmd: cmd):   # 不真的起后台进程
             self.assertEqual(self.run_update(False, False, trying={"branch": "x", "src": "/w"}), (False, False, True))
 
     def test_tried_worktree_dropped_only_when_remote_branch_gone(self):   # #927
@@ -123,7 +123,7 @@ class UpdateTests(unittest.TestCase):
                     patch.object(runtime, "trying", lambda: {"branch": "issue-1-a", "src": "/w"}), \
                     patch.object(runtime, "stable_behind", lambda new=None: False), \
                     patch.object(d, "_dev_restart", lambda new: True), patch.object(runtime, "set_try"), \
-                    patch.object(devpanel.subprocess, "Popen") as popen:
+                    patch.object(daemon, "detach", lambda cmd: cmd), patch.object(devpanel.subprocess, "Popen") as popen:
                 d._update()
             self.assertIn(["git", "-C", "/repo", "ls-remote", "--heads", "origin", "issue-1-a"], asked)
             self.assertEqual(popen.called, dropped, (code, heads))

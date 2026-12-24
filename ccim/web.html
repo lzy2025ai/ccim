@@ -905,73 +905,7 @@ body.doc-only .docpane{left:0;width:auto;border-left:0;box-shadow:none}
 .mdot.off{background:var(--line-strong)}
 .ov-body{flex:1;overflow:auto;padding:22px 32px 48px}
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
-/* 一人公司（#470） */
-.cmark{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff;font:700 17px var(--song)}
-.cmark.sm{width:26px;height:26px;border-radius:7px;font-size:12px}
-.flabel{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}.flabel:first-child{margin-top:0}
-.co-pick{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto;margin:0 -6px}
-.co-pick button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-align:left}
-.co-pick button:hover,.co-pick button.on{background:var(--sunk)}
-.co-pick .ck{margin-left:auto;color:var(--qing)}.co-pick .desc{margin-left:auto;font-size:12px;color:var(--faint)}
-.co-pick .add{color:var(--muted)}
-.co-head{flex-direction:column;align-items:stretch;gap:10px}
-.co-title{display:flex;align-items:center;gap:10px}.co-title b{font:600 17px var(--song);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.co-item{display:flex;align-items:center;gap:10px}
-.co-item .t{flex:1;min-width:0;display:flex;flex-direction:column}
-.co-item .r1{display:flex;align-items:center;gap:6px;min-width:0}.co-item .r1 .title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.co-item .sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gav{width:34px;height:34px;border-radius:8px;display:grid;grid-template-columns:1fr 1fr;gap:1px;overflow:hidden;flex:none;background:var(--line)}
-.gav .seal{width:100%;height:100%;border-radius:0;padding:0}
-.av-wrap{position:relative;flex:none;display:inline-flex}
-.sdot{position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;border:2px solid var(--panel);background:var(--lu)}
-.sdot.busy{background:var(--huang)}.sdot.wait{background:var(--zhu)}
-.co-sec{font-size:12px;color:var(--faint);padding:12px 14px 4px}
-.co-add{color:var(--muted);font-size:13px;gap:8px;display:flex;align-items:center;width:100%}
-.co-add svg,.co-pick .add svg{width:16px;height:16px;flex:none}
 .rail a[hidden],.mitem[hidden]{display:none}
-.co-item .cmark{width:34px;height:34px;border-radius:8px;font-size:15px}
-.otag{font-size:11px;padding:0 6px;border-radius:4px;background:var(--sunk);color:var(--muted);margin-left:6px;font-weight:400}
-.item.on .otag{background:var(--paper)}
-.pf-head{display:flex;align-items:center;gap:14px;margin:4px 0 14px}
-.pf-head .nm{font:600 18px/1.3 var(--song)}.pf-head .tt{font-size:13px;color:var(--muted);margin-top:2px}
-.opc-mem{font-size:13px;line-height:1.7;color:var(--ink-2);overflow-wrap:anywhere}
-.opc-mem p,.opc-mem ul,.opc-mem ol{margin:0 0 8px}.opc-mem ul,.opc-mem ol{padding-left:18px}
-.opc-mem h1,.opc-mem h2,.opc-mem h3{font:600 13.5px var(--sans);margin:10px 0 4px;display:block}
-.oh-avs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px}
-.oh-avs button{flex:none;padding:2px;border:2px solid transparent;border-radius:10px}
-.oh-avs button.on{border-color:var(--qing)}
-.oh-avs img{display:block;width:40px;height:40px;border-radius:7px;object-fit:cover}
-.org,.org ul{list-style:none;margin:0;padding:0}
-.org{display:flex;width:max-content;min-width:100%;justify-content:center}
-.org ul{display:flex;justify-content:center;position:relative;padding-top:22px}
-.org li{position:relative;display:flex;flex-direction:column;align-items:center;padding:22px 9px 0}
-.org>li{padding:0}
-.org ul::before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:1.5px solid var(--line-strong)}
-.org ul li::before,.org ul li::after{content:"";position:absolute;top:0;right:50%;width:50%;height:22px;border-top:1.5px solid var(--line-strong)}
-.org ul li::after{right:auto;left:50%;border-left:1.5px solid var(--line-strong)}
-.org ul li:first-child::before,.org ul li:last-child::after{border:0 none}
-.org ul li:last-child::before{border-right:1.5px solid var(--line-strong);border-radius:0 8px 0 0}
-.org ul li:first-child::after{border-radius:8px 0 0 0}
-.org ul li:only-child::before{display:none}
-.org ul li:only-child::after{border-top:0;border-left:1.5px solid var(--line-strong);border-radius:0}
-.org-n{position:relative;display:block;width:216px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);text-decoration:none;color:inherit}
-.org-n.me{width:auto;padding:12px 22px 12px 12px}
-a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,var(--qing) 14%,transparent)}
-.org-n .hd{display:flex;align-items:center;gap:12px}
-.org-n .t{display:flex;flex-direction:column;min-width:0}.org-n b{font-weight:600;font-size:15px}.org-n .t span{font-size:13px;color:var(--muted)}
-.org-n .say{margin-top:10px;min-height:42px;font-size:13.5px;line-height:21px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.org-n .say:empty{display:none}
-.org-n .obadge{position:absolute;top:-5px;right:-5px;width:14px;height:14px;border-radius:50%;background:var(--zhu);border:2px solid var(--paper)}
-.org-n .seal{width:44px;height:44px;border-radius:11px}.org-n .seal.one{font-size:20px}
-@media (max-width:760px){
-  .org{display:block;width:auto;min-width:0}
-  .org ul{display:block;padding:0 0 0 20px;margin-left:21px;border-left:1.5px solid var(--line-strong)}
-  .org li{display:block;padding:10px 0 0}
-  .org ul::before,.org ul li::after{display:none}
-  .org ul li::before,.org ul li:only-child::before,.org ul li:first-child::before,.org ul li:last-child::before{display:block;left:-20px;right:auto;top:38px;width:20px;height:0;border:0;border-top:1.5px solid var(--line-strong);border-radius:0}
-  .org-n{width:auto;padding:12px 14px}.org-n .say{min-height:0;margin-top:8px;-webkit-line-clamp:1}
-}
-.opc-new{display:flex;gap:8px;justify-content:center;margin-top:18px}
 
 .ccard{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:16px 16px 12px;display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:border-color .15s,box-shadow .15s;text-decoration:none;color:inherit;text-align:left}
 .ccard:hover{border-color:var(--line-strong);box-shadow:0 6px 18px rgba(29,34,43,.07)}
@@ -5387,7 +5321,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
     <a href="#/skills" data-nav="skills" class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L12 15.4 7 18.2l1.2-5.6L4 8.8l5.6-.6z"/></svg>共享 Skill</a>
     <a href="#/board" data-nav="board" class="has-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 13l2.5-8h11L20 13v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/></svg>任务面板<span class="nbadge" id="nav-board-n" hidden></span></a>
     <div class="spacer"></div>
-    <!-- 一人公司（#470）的入口先拿掉（#542），#/opc 照常能打开；加回来时在这里放回 <a href="#/opc" data-nav="opc" class="mi"> -->
     <a href="#/space/" data-nav="space" id="nav-me" title="个人空间" aria-label="个人空间"><span class="rail-wide"><span class="rail-me" aria-hidden="true">我</span></span><span class="rail-phone"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10.9c0 4.7-4.4 8.4-10 8.4a12 12 0 0 1-3.7-.6l-4.1 2.1 1.1-3.7A7.9 7.9 0 0 1 2 10.9c0-4.6 4.5-8.3 10-8.3S22 6.3 22 10.9Z"/></svg>消息</span><span class="nbadge fresh" id="nav-im-n" hidden></span></a>
     <a href="#/settings" data-nav="settings" class="has-badge mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>设置<span class="nbadge" id="nav-set-n" hidden></span></a>
     <a class="rmore has-badge" id="nav-more" href="#/me"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.8" r="4.2"/><path d="M2.7 20c.7-4.3 4.6-6.5 9.3-6.5s8.6 2.2 9.3 6.5Z"/></svg>我的<span class="nbadge" id="nav-more-n" hidden></span></a>
@@ -5598,7 +5531,6 @@ const ICON = {
   phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></svg>',
   done:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
   move:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/><path d="M10 14h6M13.5 11.5 16 14l-2.5 2.5"/></svg>',
-  sitemap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="5" rx="1"/><rect x="3.5" y="15.5" width="6" height="5" rx="1"/><rect x="14.5" y="15.5" width="6" height="5" rx="1"/><path d="M12 8.5v3.5M6.5 15.5V12h11v3.5"/></svg>',
 };
 // 弹出菜单的操作项（#886）：[图标, 文字, 点了执行的 js, "danger"]，空项跳过；危险操作挪到最后，前面加一条分隔线。
 // 图标是 ICON 的名字或整段 svg；js 原样放进 onclick，调用方自己转义。
@@ -5674,7 +5606,7 @@ const USE_NAMES = {
   "schedules.feed": "定时页的动态", "schedules.task": "打开定时任务", "schedules.runs": "定时任务的运行记录", "schedules.edit": "新建或编辑定时任务",
   "board": "任务面板概览", "board.feed": "任务面板的动态", "board.day": "任务面板某一天", "board.desk": "总台",
   "agents": "AI 员工总览", "agents.agent": "打开某个 Agent", "agents.settings": "Agent 设置", "agents.new": "新建员工",
-  "opc": "一人公司", "space": "个人空间", "board.todo": "任务面板的待办", "space.note": "个人空间的笔记",
+  "space": "个人空间", "board.todo": "任务面板的待办", "space.note": "个人空间的笔记",
   "act.todo": "回答转成待办", "act.chat_todo": "对话加到待办", "feed.todo": "动态加到待办", "kb": "知识库", "apps": "应用", "skills": "共享 Skill",
   "settings": "设置", "settings.dev": "开发页", "settings.machines": "电脑", "settings.accounts": "账号", "settings.apps": "应用", "settings.chats": "对话设置", "settings.models": "模型",
   "act.send": "发消息", "act.voice": "语音输入", "act.fork": "分叉", "act.rewind": "退回", "act.side": "侧边对话", "act.ws": "工作区", "act.board_reply": "在任务面板里回复",
@@ -6239,16 +6171,13 @@ async function fetchState(quiet){
   try { tdWin()?.pkState(); } catch {}
 }
 function afterState(){
-  if (!S._split) {                       // 一人公司的员工（#470）：单独放，别处的选择、列表都看不到它们
-    S.staff = (S.agents || []).filter(a => a.staff); S.agents = (S.agents || []).filter(a => !a.staff); S._split = true;
-  }
+  S._split = true;                       // 这份整体状态处理过了：嵌着的页面刚启动时据此直接用外面的（#484）
   if(!EMBED && imPortrait.owner!==imAvatarOwner()) {
     if ($("#my-form") || $("#im-profile")) closeDialog();
     imLoadPhoto(); if(current.im) myTheme(); meSet({}); IM.rows=[]; imLoad();
   }
   $("#nav-me .rail-me").textContent=imInitial();
   if (!SP.d && !SP.loading) spaceLoad();   // 个人空间（#542）：对话列表上的待办标识要用（#554）
-  opcAfterState();
   if (SKC && SKC.mid && $("#sk-chat")) {   // Skill 助手那台电脑上线 / 离线了：标题下那行跟着变
     const on = (machineOf(SKC.mid) || {}).online !== false;
     if (on !== SKC.on) { SKC.on = on; drawSkChat(); }
@@ -6322,7 +6251,7 @@ function rowEvent(ev){
   ROWS.at.set(id, {t: performance.now(), row});
   applyRow(row);
   if (ev.agent) {
-    const a = [...(S.agents || []), ...(S.staff || [])].find(x => x.id === ev.agent.id && (x.machine || S.me) === mid);
+    const a = (S.agents || []).find(x => x.id === ev.agent.id && (x.machine || S.me) === mid);
     if (a) Object.assign(a, ev.agent);
   }
   ROWS.dirty = true;
@@ -6487,7 +6416,7 @@ function searchRows(){
   return local.sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
 }
 const projAgents = () => S.agents.filter(a => !a.mate);   // 个人空间里的 AI 员工（#900）不在「AI 员工」页里；@、拉人、定时照常能选到它
-const agentOf = id => S.agents.find(a => a.id === id) || (S.staff || []).find(a => a.id === id) || ((detail && detail.people_view || {}).agents || []).find(a => a.id === id);   // 被拉进别人的群（#419）：群里的 Agent 不在自己的列表里
+const agentOf = id => S.agents.find(a => a.id === id) || ((detail && detail.people_view || {}).agents || []).find(a => a.id === id);   // 被拉进别人的群（#419）：群里的 Agent 不在自己的列表里
 const multi = () => (S.machines || []).length > 1;
 const machineOf = id => (S.machines || []).find(m => m.id === id);
 const sharedM = id => !!(machineOf(id) || {}).shared;     // 别人共享给我的电脑（#154）：只能用自己的那块
@@ -6825,7 +6754,9 @@ function myWrite(key,value){
 }
 // 昵称、AI 个性化、收藏存在自己的电脑上，换设备打开都一样；提醒、外观跟着浏览器
 const ME={nick:"",ai:{},stars:[]};
-function myName(){return ME.nick || opcMe();}
+// 登录的这个人叫什么：服务器上是账号名，没有就用当前这台电脑主人的名字
+const accountName = () => (S.account && S.account.name) || (!S.guest && (((S.machine_info || {})[S.me] || {}).owner_name || S.owner_name)) || "我";
+function myName(){return ME.nick || accountName();}
 function meSet(d){
   const first=!ME.ready && !!d.ai;
   Object.assign(ME,{nick:d.nick||"",ai:d.ai||{},stars:d.stars||[],ready:!!d.ai});
@@ -6946,8 +6877,8 @@ async function meSave(body){ meSet(await api("/api/space/me",body,spM())); toast
 function myPanel(k){
   if(k==="account") return myDialog("个人资料与账号",`
     <a id="my-avatar-link" href="#/me/profile/avatar" class="my-entry">${imSelf()}我的头像<span class="my-change">更换 ›</span></a>
-    <div>当前账号　${esc(opcMe())}</div>
-    <label class="my-field">昵称<input id="my-alias" maxlength="32" value="${esc(ME.nick)}" placeholder="${esc(opcMe())}"></label>`,
+    <div>当前账号　${esc(accountName())}</div>
+    <label class="my-field">昵称<input id="my-alias" maxlength="32" value="${esc(ME.nick)}" placeholder="${esc(accountName())}"></label>`,
     ()=>meSave({nick:$("#my-alias").value}));
   if(k==="moon-stars") return myDialog("外观设置",`<small>用在个人空间、我的和 AI 员工页。</small>`+
     Object.entries(mySchemes).map(([key,label])=>`<button class="my-entry" onclick="myScheme('${key}')">${label}<span>${(myRead("scheme")||"light")===key?"✓":""}</span></button>`).join(""));
@@ -7084,7 +7015,7 @@ function imRows(){
   const updates = new Map(S.chats.map(c=>[c.id,c]));
   return IM.rows.map(c=>({...c,...updates.get(c.id)})).filter(c=>c.space_chat && c.space_started && c.agent
     && !c.temp && !c.archived && !c.mention_of && !c.side_of && !c.schedule && !c.project && !c.company
-    && !c.staff && !c.app && !c.pocket && !c.id.startsWith("x:")).sort(imSort);
+    && !c.staff && !c.app && !c.pocket && !c.id.startsWith("x:")).sort(imSort);   // company / staff：一人公司（已下线）留下的对话
 }
 // 个人头像只在本人当前的消息视图使用，群列表和消息共用一张已解码的缩略图。
 const imPortrait = {photo:"", revision:0, owner:null};
@@ -7766,6 +7697,7 @@ function route(){
   if (location.hash === "#/chats/new") forgetChat();
   if (/^#\/tower(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/board");   // 塔台拿掉了（#543）
   if (/^#\/projects(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/chats");   // 项目拿掉了，群聊取代它（#935）
+  if (/^#\/opc(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/agents");   // 一人公司拿掉了（#945）
   if (/^#\/board\/(feed|lanes)(\?|$)/.test(location.hash)) history.replaceState(null, "", "#/schedules/feed");   // 任务面板的动态换成了待办（#588）
   if (/^#\/space\/(todo|fav)(\?|$)/.test(location.hash)) history.replaceState(null, "", "#/board/todo");   // 待办挪到任务面板（#588）
   const canonical = imCanonical(location.hash);
@@ -7828,10 +7760,6 @@ function route(){
   if (current.view === "schedules" && !current.id && narrow() && prev.view !== "schedules" && (S.schedules || []).length) {   // 手机上点「定时」先看动态（#520），返回是任务列表
     history.replaceState(history.state, "", "#/schedules/feed"+(current.fromMe?"?from=me":"")); current.id = "feed";
   }
-  if (current.view === "opc" && !current.id && !narrow() && opc() && (opc().group || opcMs().length)) current.id = "group";   // 电脑上进来先开大群
-  if (current.view === "agents" && current.id && (S.staff || []).some(a => a.id === current.id)) {   // 员工的对话在一人公司里看（#470）
-    history.replaceState(null, "", `#/opc/${encodeURIComponent(current.id)}`); current = {view: "opc", id: current.id, sub: null, tab: null};
-  }
   menuVisit = menuClick && menuClick.view === current.view ? {...menuClick, dest: current} : null;
   menuClick = null;
   const jm = hq && new URLSearchParams(hq).get("m");   // 带着某条记录（日记回到记它的地方，#363）：打开后滚到那条
@@ -7875,7 +7803,6 @@ function route(){
       <div><button onclick="location.hash=imBook">${ICON.list}通讯录</button>
       <button onclick="imOpen(imFile)">${ICON.folder}文件传输助手</button></div></div>`;
   }
-  else if (current.view === "opc") openOpc();
   else if (current.view === "space") renderSpace();
   else if (current.view === "schedules") { current.id === "new" ? renderScheduleForm(null) : current.id && current.id.startsWith("edit-") ? renderScheduleForm(current.id.slice(5)) : !current.id || current.id === "feed" ? renderScheduleFeed() : openSchedule(current.id); }
   else if (current.view === "agents") {
@@ -7944,7 +7871,6 @@ function renderList(){
   if (current.view === "kb") { if (current.id) renderKbList(); return; }
   if (current.view === "agents") { if (current.id && current.id !== "new") renderAgentSide(); else if (!current.id) renderAgentCards(true); }
   else if (current.view === "schedules") renderScheduleList();
-  else if (current.view === "opc") renderOpcSide();
   else if (current.view === "settings") renderSettingsList();
   else renderChatList();
 }
@@ -8082,7 +8008,7 @@ function renderChatList(){
   if (current.im) return imList();
   const kw = chatFilter.startsWith("#") ? "" : chatFilter;   // 打 # 是在挑标签（#880），不按标题搜
   const rows = chatTag ? [] : kw ? searchRows().filter(c => !c.agent || joinedOf(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
-    : allChats().filter(c => (!c.agent || joinedOf(c)) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）
+    : allChats().filter(c => (!c.agent || joinedOf(c)) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）；company：一人公司（已下线）留下的大群
   const ph = chatTag === TAG_NONE ? "在未分类里搜" : chatTag ? `在 #${chatTag} 里搜` : "搜索对话";
   const tb = document.querySelector("#list .tagbar"), sx = tb ? tb.scrollLeft : 0;
   const typing = document.activeElement && document.activeElement.matches("#list .search input");   // 打字时整份重画：焦点和光标留在新的输入框里
@@ -8256,13 +8182,11 @@ async function openChat(id){
     if (current.view === "schedules" && sched) { detail = null; drawSchedule(); return; }   // 定时任务的对话没了：显示任务详情（#449）
     $("#main").innerHTML = `<div class="empty"><h2>打不开这个对话</h2><p>${esc(e.message)}</p></div>`; return;
   }
-  if (!(current.view === "chats" || current.view === "schedules" || current.view === "opc" || current.view === "agents" && current.sub)) return;   // 等它的时候已经去了别的页（#454）
+  if (!(current.view === "chats" || current.view === "schedules" || current.view === "agents" && current.sub)) return;   // 等它的时候已经去了别的页（#454）
   if (detail.private && detail.mention_of && !detail.side_at && (current.view === "chats" || current.view === "agents")) {   // 群成员私聊过（#873）：打开那个私聊对话，不再进它在群里的会话
     quietOpen = null; location.replace(`#/chats/${encodeURIComponent(detail.private)}`); return;
   }
   if (!current.im && current.view === "chats" && current.id === id && !EMBED) detail.agent && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
-  if (detail.staff && current.view === "chats" && opcM(detail.staff)) { location.replace(`#/opc/${encodeURIComponent(detail.staff)}`); return; }   // 员工的窗口在一人公司里（#470）
-  if (detail.company && current.view === "chats" && opc()) { location.replace("#/opc/group"); return; }
   if (!current.im && detail.space_chat && current.view === "chats" && !EMBED && !joinedOf(detail) && agentOf(detail.agent)?.mate) { location.replace(imUrl(id)); return; }   // AI 员工的聊天在个人空间里（#900）
   if (!current.im && detail.agent && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）留在对话页
     history.replaceState(null, "", `#/agents/${encodeURIComponent(detail.agent)}/${encodeURIComponent(id)}`);
@@ -8931,12 +8855,6 @@ if (window.ResizeObserver) new ResizeObserver(imFitPanel).observe($("#main"));
 matchMedia("(max-width:1100px)").addEventListener("change",imFitPanel);
 function toggleGroup(on){ showGroup = on; if (!narrowGroup() && !imPanelTight()) try { localStorage.setItem("ccim.groupPanel", on ? "1" : "0"); } catch {} drawChat(); }
 function groupHead(c){
-  if (c.staff) return opcM(c.staff) ? `<button class="btn ${opcSideOn() ? "on" : ""}" onclick="toggleOpcSide(${!opcSideOn()})">档案</button>` : "";   // 员工的窗口（#470）
-  if (c.company) {                       // 公司大群（#470）：成员跟着公司走，不在这里拉人
-    if (!opc()) return "";
-    const ms = (c.members || []).map(agentOf).filter(Boolean);
-    return `<span class="stack" style="margin-right:2px">${ms.slice(0, 5).map(x => seal(x, "sm", false)).join("")}</span><button class="btn ${opcSideOn() ? "on" : ""}" onclick="toggleOpcSide(${!opcSideOn()})">成员 ${opcMs().length + 1}</button>`;
-  }
   if (c.readonly || c.invite || !c.agent && !c.temp) return "";
   const ms = c.members || [], hs = humansIn(c.people_view);
   const n = (c.agent ? ms.length + 1 : 0) + (hs.length > 1 ? hs.length : 0);
@@ -8947,7 +8865,6 @@ function groupHead(c){
 }
 function groupPanel(c){
   const ms = c.members || [], pv = c.people_view, hs = humansIn(pv);
-  if (c.staff || c.company) return opcPanel(c);   // 一人公司（#470）：员工的档案、大群的成员
   if (EMBED_TODO || !showGroup || !ms.length && hs.length < 2 && !(pv && pv.people.length) || c.readonly || c.invite) { $("#main").classList.remove("with-panel"); return ""; }
   setTimeout(() => { if ($("#main .gpanel")) $("#main").classList.add("with-panel"); });
   const home = ctxMachine || S.me;
@@ -9034,19 +8951,17 @@ function chanTags(c, a){   // 这个 Agent 接了微信、飞书（#463）：网
 function drawChat(){
   const c = detail, a = c.agent ? agentOf(c.agent) : null;
   const host = (c.members || []).length ? "群主：" : "";   // 群聊：不 @ 人时由谁回复（#359）
-  const co = c.company && opc();         // 公司大群（#470）：头部是公司，不是临时对话
-  const st = c.staff && opcM(c.staff);   // 员工的窗口：头部是他的岗位、向谁汇报
   $(".app").classList.toggle("im-group", !!current.im && imGroup(c));   // 群里每条回答写上名字，单聊只留头像
   $("#main").innerHTML = `
-    ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${co ? opcMark() : a ? seal(a) : chatIcon(c)}
+    ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${a ? seal(a) : chatIcon(c)}
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
-        <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
-        ${co || st ? "" : `${mtag(ctxMachine, false, true)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
-        ${co || st || !c.dir ? "" : `<span class="path">${esc(tilde(c.dir))}</span>`}</div></div>
+        <div class="meta">${a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
+        ${mtag(ctxMachine, false, true)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}
+        ${!c.dir ? "" : `<span class="path">${esc(tilde(c.dir))}</span>`}</div></div>
       ${wsHead(c)}
-      ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
+      ${c.temp && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
       ${groupHead(c)}
-      ${a && !co && !st ? afeedBtn(a.id) : ""}
+      ${a ? afeedBtn(a.id) : ""}
       <button class="icon-btn" id="toc-btn" hidden aria-label="章节" title="章节" onclick="tocBtn(event)">${ICON.list}</button>
       ${sideOk(c) ? `<button class="icon-btn" aria-label="更多" title="更多" onclick="headMenu(event)">${ICON.more}</button>` : ""}
     </div>`}
@@ -9089,12 +9004,12 @@ function drawChat(){
           <button class="send" id="send"></button>
         </div>
       </div>
-      <div class="hint">${TOUCH ? sendHint() : `<span><span class="kbd">Enter</span> 发送</span><span><span class="kbd">Shift</span><span class="kbd">Enter</span> 换行</span>${c.readonly || opcOn(c.id) ? "" : `<span><span class="kbd">@</span> 叫其他 Agent</span>`}`}</div>
+      <div class="hint">${TOUCH ? sendHint() : `<span><span class="kbd">Enter</span> 发送</span><span><span class="kbd">Shift</span><span class="kbd">Enter</span> 换行</span>${c.readonly ? "" : `<span><span class="kbd">@</span> 叫其他 Agent</span>`}`}</div>
     </div></div></div>`;
   wsMount(c);
   drawThread(); drawComposerState(); drawPending(); drawChatRcpt(); drawKbRow(); drawQuotes(); gripInput();
-  if (notCreator() || c.company) document.querySelector(".composer")?.classList.add("member");
-  if (c.draft) document.querySelector(".composer")?.classList.add("pk-draft");   // 模型、知识库这些设置归建群的人（#419）；公司大群自己不回答（#454）
+  if (notCreator()) document.querySelector(".composer")?.classList.add("member");
+  if (c.draft) document.querySelector(".composer")?.classList.add("pk-draft");   // 模型、知识库这些设置归建群的人（#419）
   if (c.invite) { inviteBar(c); return; }
   const head = document.querySelector(".chat-head");   // 成员栏从头部下面开始：头部高度变了（换行、窗口变宽窄）跟着变
   if (head) { window._headRO?.disconnect(); window._headRO = new ResizeObserver(() => $("#main").style.setProperty("--head-h", head.offsetHeight + "px")); window._headRO.observe(head); }
@@ -9135,8 +9050,8 @@ function drawComposerState(){
     : chatRcpt.some(agentOf) ? `给 ${chatRcpt.map(agentOf).filter(Boolean).map(a => a.name).join("、")} 发消息`
     : c.busy ? "补充说明，它做完当前这一步就会看到；/queue 排到后面"
     : current.im && imGroup(c) ? ((PV() || {}).quiet ? "@ 谁就让谁回复" : "发到群里")
-    : (PV() || {}).quiet || c.company ? "发到群里，@ 谁就交给谁回答"
-    : (c.members || []).length ? `给 ${c.agent_name} 发消息，@ 叫群里其他 Agent` : `给 ${c.agent_name || BASE[c.base]} 发消息`;
+    : (PV() || {}).quiet ? "发到群里，@ 谁就交给谁回答"
+    : (c.members || []).length ? `给 ${c.agent_name || BASE[c.base]} 发消息，@ 叫群里其他 Agent` : `给 ${c.agent_name || BASE[c.base]} 发消息`;
   // 有成员的群聊（#855）：模型、思考深度在成员面板里各自设，输入框只留群里统一的权限
   $("#chip-model").style.display = $("#chip-effort").style.display = c.readonly || c.agent && (c.members || []).length ? "none" : "";
   const sw = c.swap && c.swap.by;            // 现在是别的模型在答（#882）：按钮上标实际在答的，换回来就恢复
@@ -9198,7 +9113,7 @@ function drawCtxTip(c){
   const el = $("#ctx-tip"); if (!el) return;
   const x = c.ctx, used = x && x.used || 0;
   const at = ctxTipAt(), CTX_BIG = +at * 1e4, CTX_STALE = CTX_BIG / 2;
-  const off = at === "off" || !x || c.readonly || c.busy || EMBED || (c.members || []).length || c.invite || c.company;
+  const off = at === "off" || !x || c.readonly || c.busy || EMBED || (c.members || []).length || c.invite;
   const idle = off ? "" : idleText(c.last_active);
   const stale = idle && used >= CTX_STALE, big = used >= CTX_BIG;
   const shut = +localStorage.getItem(CTX_TIP + c.id) || 0;
@@ -9414,7 +9329,7 @@ async function sendChat(){
     return;
   }
   const refs = chatRefs, at = chatPeople, call = onlyMain; chatRefs = []; chatPeople = []; drawChatRcpt();
-  const quiet = ((PV() || {}).quiet || detail.company) && !call;   // 多人群聊里没 @ Agent（#419）、公司大群里没 @ 人（#454）：只记下，Agent 不回答
+  const quiet = (PV() || {}).quiet && !call;   // 多人群聊里没 @ Agent（#419）：只记下，Agent 不回答
   const mine = {type: "user", text: v, files: files.map(f => ({name: f.name, url: f.url})), refs, sending: true, at: Date.now() / 1000,
                 ...(PV() ? {person: {id: PV().me}} : {}), ...(at.length ? {at_people: at} : {})};
   detail.log.push(mine);                 // 先显示出来，服务器那条到了再换掉
@@ -10125,18 +10040,17 @@ function chatAt(e){
   const folks = crowded ? humansIn(pv).filter(h => h.id !== pv.me) : [];
   const list = atList(), inl = atInline();
   const temps = mmAllowed() ? tempAgents() : [];
-  const inCo = !!(detail && detail.company && opc());
   // 临时对话：已经有别的回答者（这条里 @ 了别人，或之前拉过 Agent、临时 Agent）才列出当前助手，不然 @ 它就是 @ 自己
   const joined = inl.some(id => id !== "__main__") || (detail?.log || []).some(r => r.type === "mention");
-  const host = (group && !inCo || mmAllowed() && joined) ? mainRecipient() : null;
+  const host = (group || mmAllowed() && joined) ? mainRecipient() : null;
   if (!list.length && !host && !temps.length) return toast("还没有建好的 Agent，先去 Agent 页建一个");
   const members = host ? [host,...list] : list;
   const hostRow = host ? `<button data-m="${esc(host.id)}">${own ? seal(host,"sm",false) : chatIcon(detail, "sm")}<span><div>${esc(host.name)}</div><div class="desc">${baseName(host.base || "claude")}，${own && group ? "群主" : "当前对话"}</div></span>${inl.includes(host.id) ? '<span class="ck">✓</span>' : ""}</button>` : "";
-  const all = group && members.length > 1 ? `<button data-all="1"><span><div>${inCo ? "所有员工" : "所有 Agent"}</div><div class="desc">${members.length} ${inCo ? "人" : "个 Agent"}</div></span></button>` : "";
+  const all = group && members.length > 1 ? `<button data-all="1"><span><div>所有 Agent</div><div class="desc">${members.length} 个 Agent</div></span></button>` : "";
   const humans = folks.length ? `<div class="sec">@ 群里的人</div>` + folks.map(h =>
     `<button data-h="${esc(h.id)}">${personAv(h.name)}<span><div>${esc(h.name)}</div></span>${chatPeople.includes(h.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "";
-  const pp = pop(e, humans + (members.length ? `<div class="sec">${inCo ? "@ 员工" : group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + hostRow + tempMenu(temps) + list.map(a =>
-    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${inCo ? esc(opcJob(opcM(a.id) || {})) : baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") + all);
+  const pp = pop(e, humans + (members.length ? `<div class="sec">${group ? "@ 群里的 Agent" : "让谁回答"}</div>` : "") + hostRow + tempMenu(temps) + list.map(a =>
+    `<button data-m="${esc(a.id)}">${seal(a, "sm", false)}<span><div>${esc(a.name)} ${whereTag(a.id, here)}</div><div class="desc">${baseName(a.base || "claude") + (ms.includes(a.id) ? "，群成员" : "")}${a.busy ? "，正在干活" : ""}</div></span>${inl.includes(a.id) ? `<span class="ck">✓</span>` : ""}</button>`).join("") + all);
   pp.classList.add("at-menu");
   const dropAt = () => { const i = $("#input"); if (i && /[@＠]$/.test(i.value)) { i.value = i.value.slice(0, -1); draftText = i.value; } };
   pp.querySelectorAll("[data-h]").forEach(b => b.onclick = () => {
@@ -10277,7 +10191,7 @@ const mmKey = () => detail ? detail.id : "new:" + draft.machine;
 const mmMachine = () => (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
 const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
   (detail.temp || detail.agent) && !detail.readonly && !detail.mention_of && !detail.side_of && !detail.invite &&   // Agent 的对话也能拉临时 Agent（#855）
-  !detail.people_view && !detail.app && !detail.company && !detail.schedule && !detail.pocket && !detail.helper :
+  !detail.people_view && !detail.app && !detail.schedule && !detail.pocket && !detail.helper :
   current.view === "chats" && current.id === "new");
 const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
 const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+t.effort:"");
@@ -10575,7 +10489,7 @@ function mentionGroup(mid){
   if (!rs.length) return "";
   const ids = rs.map(([r])=>r.agent);
   if (detail.log.some(r=>r.id===mid && r.call)) ids.unshift(detail.agent || "__main__");
-  const follow = ids.length>1 && !EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
+  const follow = ids.length>1 && !EMBED && !detail.readonly && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
   const answers = rs.map(([r,i]) => mentionOne(r,i) + (follow ?
     `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">继续追问</button></div>` : ""));
   includeMain(answers, mid, follow);
@@ -10644,9 +10558,9 @@ async function forkAt(i, src = "log"){
   location.hash = chatHash(from, id);
 }
 window.quietGo = id => { quietOpen = id; };
-// 打开这个对话（或从它分出来的）该去哪：和 Agent 的对话在 Agent 页里看；被拉进别人群的人、一人公司的员工照旧走对话页（openChat 再转）
+// 打开这个对话（或从它分出来的）该去哪：和 Agent 的对话在 Agent 页里看；被拉进别人群的人照旧走对话页（openChat 再转）
 function chatHash(d, id){
-  const a = d && d.agent && !joinedOf(d) && !(S.staff || []).some(x => x.id === d.agent) ? d.agent : null;
+  const a = d && d.agent && !joinedOf(d) ? d.agent : null;
   return a ? `#/agents/${encodeURIComponent(a)}/${encodeURIComponent(id)}` : `#/chats/${encodeURIComponent(id)}`;
 }
 // 被分出去的回答下面：分到了哪几个对话（#504）。按会话里的消息编号或那条回答的时间对，不按下标（#288）
@@ -11463,7 +11377,7 @@ const busyNow = c => !c.archived && !schedTurn(c) && (activeNow(c) || quotaPendi
 // 正开着的对话（网页在前台）回答完了就算看过，不进「等你处理」（#88）
 // 切到任务面板等别的页面时 detail 还留着，要看路由上是不是正显示着这个对话（#92）
 const viewing = id => !!detail && detail.id === id && document.visibilityState === "visible"
-  && ((current.view === "chats" && current.id === id) || (current.view === "agents" && current.sub === id) || schedOn(id) || opcOn(id));
+  && ((current.view === "chats" && current.id === id) || (current.view === "agents" && current.sub === id) || schedOn(id));
 function seeOpen(){
   if (STALE || !detail || !viewing(detail.id)) return;
   const c = chatById(detail.id);
@@ -11582,7 +11496,7 @@ function openAge(c){                  // 开了多久
   const h = (Date.now() - t) / 3600000;
   return h < 1 ? "刚开" : h < 24 ? `开了 ${Math.floor(h)} 小时` : `开了 ${Math.floor(h / 24)} 天`;
 }
-function boardHref(c){ return c.company && opc() ? "#/opc/group" : c.staff && opcM(c.staff) ? `#/opc/${encodeURIComponent(c.staff)}` : c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
+function boardHref(c){ return c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
 function runFor(c){                    // 这一轮跑了多久：[数字, 单位]
   if (!c.since) return null;
   const min = Math.max(1, Math.floor((Date.now() / 1000 - c.since) / 60));
@@ -13662,215 +13576,6 @@ document.addEventListener("keydown",e=>{
   if(e.key==="/"&&!current.employee){e.preventDefault();$("#roster input").focus();}
   if(e.key==="Escape"&&current.employee) rosterClose();
 });
-// ================= 一人公司（#470） =================
-// 侧栏里独立的入口，像公司 IM：左边公司大群和成员（真人和 AI 员工都是成员），右边聊天。公司只有一个，存在当前那台电脑上（S.opc / S.opcs）。
-// 路由 #/opc[/group | /org | /<成员>]。员工背后是带 staff 的 Agent（S.staff，不在 AI 员工页），每人一个固定的对话窗口。
-const opc = () => S.guest ? null : (S.opcs && S.opcs[S.me]) || S.opc || null;
-const opcMe = () => (S.account && S.account.name) || (opc() || {}).me || "我";   // 登录的这个人：入口和左上角显示的是他
-const opcMs = () => (opc() || {}).members || [];
-const opcM = id => opcMs().find(m => m.id === id) || null;
-const opcJob = m => m.title || (m.kind === "human" ? "好友" : "员工");
-const opcLine = m => `${opcJob(m)}，向${m.boss && opcM(m.boss) ? opcM(m.boss).name : "我"}汇报`;
-const opcPersonAv = (name, size = "") => `<span class="seal ${size} one" style="--c:#8A8F87" aria-hidden="true"><span>${esc([...(name || "?")][0])}</span></span>`;
-const opcAv = (m, size = "") => m.kind === "human" ? opcPersonAv(m.name, size) : seal(agentOf(m.id) || {seal: [...(m.name || "?")][0]}, size, false);
-const opcMark = (cls = "") => `<span class="cmark ${cls}" style="background:var(--qing)" aria-hidden="true">${esc([...((opc() || {}).name || "?")][0])}</span>`;
-const opcOn = id => current.view === "opc" && !!detail && detail.id === id && (current.id === "group" ? !!detail.company : detail.staff === current.id);
-let opcFilter = "", opcSidePhone = false, OPC_MEM = {}, OH = null;
-let opcSide = (() => { try { return localStorage.getItem("ccim.opcSide") !== "0"; } catch { return true; } })();
-const opcSideOn = () => narrow() ? opcSidePhone : opcSide;     // 手机上档案是整屏的，点了才出来
-function toggleOpcSide(on){
-  if (narrow()) opcSidePhone = on; else { opcSide = on; try { localStorage.setItem("ccim.opcSide", on ? "1" : "0"); } catch {} }
-  drawChat();
-}
-function opcGo(hash){ if (location.hash === hash) route(); else location.hash = hash; }
-// ---- 左边：大群置顶，成员按最近聊过的排 ----
-function opcRows(){
-  const o = opc(), f = opcFilter, hit = t => !f || (t || "").toLowerCase().includes(f);
-  const g = o.group && chatById(o.group);
-  const at = m => (m.chat && (chatById(m.chat) || {}).last_active) || "";
-  const ms = opcMs().filter(m => hit(m.name) || hit(m.title)).sort((x, y) => at(y) > at(x) ? 1 : at(y) < at(x) ? -1 : 0);
-  const row = m => {
-    const c = m.chat && chatById(m.chat), a = m.kind === "human" ? null : agentOf(m.id);
-    const busy = !!(c && c.busy) || !!(a && a.busy), wait = !!(c && (c.attention || c.unread));
-    const sub = m.kind === "human" ? "" : busy ? (a && a.doing) || "干活中" : (c && c.brief) || "";
-    return `<a class="item co-item ${current.id === m.id ? "on" : ""}" href="#/opc/${encodeURIComponent(m.id)}" style="text-decoration:none;color:inherit">
-      <span class="av-wrap">${opcAv(m)}${busy ? `<i class="sdot busy"></i>` : ""}</span><span class="t"><span class="r1"><span class="title">${wait ? `<span class="udot"></span>` : ""}${esc(m.name)}${m.title ? `<span class="otag">${esc(m.title)}</span>` : ""}</span><span class="when">${esc(when(at(m)))}</span></span>
-      <span class="sub">${esc(sub)}</span></span></a>`; };
-  const gname = `${o.name} 大群`;
-  const grow = (o.group || opcMs().length) && hit(gname) ? `<a class="item co-item ${current.id === "group" ? "on" : ""}" href="#/opc/group" style="text-decoration:none;color:inherit">${opcMark()}
-      <span class="t"><span class="r1"><span class="title">${g && (g.attention || g.unread) ? `<span class="udot"></span>` : ""}${esc(gname)}</span><span class="when">${esc(when((g && g.last_active) || o.group_active))}</span></span>
-      <span class="sub">${esc((g && g.brief) || `${opcMs().length + 1} 人`)}</span></span></a>` : "";
-  if (f && !grow && !ms.length) return `<p class="muted" style="padding:12px 16px;font-size:13px">没找到「${esc(f)}」</p>`;
-  return grow + ms.map(row).join("") + (f ? "" : `<button class="item co-add" onclick="opcAddMenu(event)">${ICON.plus}添加</button>`);
-}
-function renderOpcSide(){
-  const o = opc();
-  if (!o) { $("#list").innerHTML = ""; return; }
-  if (!$("#opc-rows")) $("#list").innerHTML = `<div class="list-head co-head"><div class="co-title"><span id="opc-av"></span><b id="opc-nm"></b>
-      <button class="icon-btn" aria-label="添加" title="添加" onclick="opcAddMenu(event)">${ICON.plus}</button>
-      <button class="icon-btn" aria-label="更多操作" title="更多" onclick="opcMenu(event)">${ICON.more}</button></div></div>
-    <label class="search">${ICON.search}<input placeholder="搜索" aria-label="搜索" value="${esc(opcFilter)}" oninput="opcFilter=this.value.trim().toLowerCase();renderOpcSide()"></label>
-    <div class="scroll" id="opc-rows"></div>`;
-  $("#opc-nm").textContent = opcMe(); $("#opc-av").innerHTML = opcPersonAv(opcMe(), "sm");
-  $("#opc-rows").innerHTML = opcRows();
-}
-function opcMenu(e){
-  pop(e, menuHtml([["sitemap", "组织架构", `opcGo('#/opc/org')`], ["gear", "公司名字和规章", "opcSettings()"]]), true);
-}
-function opcAddMenu(e){
-  const b = (js, label, desc) => `<button onclick="closePop();${js}"><span><div>${label}</div><div class="desc">${desc}</div></span></button>`;
-  pop(e, b("opcForm(null)", "创建 Agent 员工", "有岗位、有上级，一个固定的对话窗口") + b("opcInvite()", "加好友", "已经有账号的人"), true);
-}
-// ---- 右边 ----
-async function openOpc(){
-  const o = opc();
-  ctxMachine = S.me; opcSidePhone = false;
-  if (!o) return;
-  if (!current.id) {                                     // 手机上先看列表；电脑上还没有人：从这里开始
-    if (!narrow()) $("#main").innerHTML = `<div class="empty"><h2>还没有人可以聊</h2><p>创建 Agent 员工，给它岗位和上级；或者加好友，一起在群里聊。</p>
-      <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><button class="btn primary" onclick="opcForm(null)">创建 Agent 员工</button><button class="btn" onclick="opcInvite()">加好友</button></div></div>`;
-    return;
-  }
-  if (current.id === "org") return renderOpcOrg();
-  if (current.id === "group") {
-    if (o.group) return openChat(o.group);
-    const r = await act(() => api("/api/opc/save", {fields: {}}, S.me));   // 大群被标成已完成了：重新开一个
-    await loadState();
-    if (current.view === "opc" && current.id === "group" && r.group) return openChat(r.group);
-    return;
-  }
-  const m = opcM(current.id);
-  if (!m) { $("#main").innerHTML = `<div class="empty"><h2>找不到这个人</h2><p>可能已经被删除了。</p><a class="btn" href="#/opc" style="text-decoration:none">回到列表</a></div>`; return; }
-  if (m.kind === "human") {
-    $("#main").innerHTML = `<div class="empty">${opcPersonAv(m.name, "lg")}<h2 style="margin-top:14px">${esc(m.name)}</h2><p>${esc(opcLine(m))}</p>
-      <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><a class="btn primary" href="#/opc/group" style="text-decoration:none">去大群找他</a>
-      <button class="btn" onclick="opcForm(opcM(${q(m.id)}))">编辑</button><button class="btn" onclick="opcFire(${q(m.id)})">删除好友</button></div></div>`;
-    return;
-  }
-  let cid = m.chat;
-  if (!cid) {
-    const id = m.id, r = await act(() => api("/api/opc/open", {id}, S.me));
-    await loadState();
-    if (current.view !== "opc" || current.id !== id) return;
-    cid = r.chat;
-  }
-  await openChat(cid);
-  if (current.view === "opc" && current.id === m.id && OPC_MEM.id !== m.id) loadOpcMem(m.id);
-}
-async function opcCreate(){
-  const name = $("#opc-name").value.trim();
-  if (!name) return $("#opc-name").focus();
-  await act(() => api("/api/opc/save", {fields: {name}}, S.me));
-  await loadState(); opcGo("#/opc/org");
-}
-function renderOpcOrg(){
-  const o = opc(), up = m => m.boss && opcM(m.boss) ? m.boss : "", kids = id => opcMs().filter(m => up(m) === id);
-  const sub = id => { const ks = kids(id); return ks.length ? `<ul>${ks.map(node).join("")}</ul>` : ""; };
-  const node = m => {
-    const c = m.chat && chatById(m.chat), ag = m.kind === "human" ? null : agentOf(m.id);
-    const busy = !!(c && c.busy) || !!(ag && ag.busy), wait = !!(c && (c.attention || c.unread));
-    const say = m.kind === "human" ? "" : busy ? (ag && ag.doing) || "干活中" : (c && c.brief) || "";
-    return `<li><a class="org-n" href="#/opc/${encodeURIComponent(m.id)}"${wait ? ` aria-label="${esc(m.name)}，有新回答"` : ""}>${wait ? `<i class="obadge"></i>` : ""}
-      <span class="hd"><span class="av-wrap">${opcAv(m)}${busy ? `<i class="sdot busy"></i>` : ""}</span><span class="t"><b>${esc(m.name)}</b><span>${esc(opcJob(m))}</span></span></span>
-      <span class="say">${esc(say)}</span></a>${sub(m.id)}</li>`; };
-  $("#main").innerHTML = `<div class="overview"><div class="ov-head"><h1>${esc(o.name || "组织架构")}</h1><span class="grow"></span>
-      <button class="btn" onclick="opcSettings()">公司规章</button><button class="btn primary" onclick="opcAddMenu(event)">${ICON.plus}添加</button></div>
-    <div class="ov-body"><ul class="org"><li><div class="org-n me"><span class="hd">${opcPersonAv(opcMe())}<span class="t"><b>${esc(opcMe())}</b><span>老板</span></span></span></div>${sub("")}</li></ul>
-      ${opcMs().length ? "" : `<p class="muted" style="margin-top:20px">还没有成员，先添加一个。</p>`}</div></div>`;
-}
-// ---- 档案（员工的窗口）、成员（大群） ----
-function opcPanel(c){
-  const o = opc(), m = c.staff ? opcM(c.staff) : null;
-  if (!o || !opcSideOn() || c.staff && !m) { $("#main").classList.remove("with-panel"); return ""; }
-  setTimeout(() => $("#main").classList.add("with-panel"));
-  const who = x => `<a class="gmem" href="#/opc/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit">${opcAv(x)}<span class="t"><span class="title">${esc(x.name)}</span><span class="sub">${esc(opcJob(x))}</span></span></a>`;
-  const me = `<div class="gmem">${opcPersonAv("我")}<span class="t"><span class="title">我 <span class="owner">老板</span></span></span></div>`;
-  const top = t => `<div class="gp-top"><b>${t}</b><button class="icon-btn" aria-label="收起" title="收起" onclick="toggleOpcSide(false)">${ICON.x}</button></div>`;
-  if (!m) return `<aside class="gpanel">${top(`成员 ${opcMs().length + 1}`)}${me}${opcMs().map(who).join("")}</aside>`;
-  const a = agentOf(m.id) || {}, boss = m.boss && opcM(m.boss), subs = opcMs().filter(x => x.boss === m.id), mem = OPC_MEM.id === m.id ? OPC_MEM : null;
-  return `<aside class="gpanel">${top("档案")}
-    <div class="pf-head">${opcAv(m, "lg")}<div><div class="nm">${esc(m.name)}</div><div class="tt">${esc(m.title || "还没定岗位")}</div></div></div>
-    <div class="row" style="gap:8px;margin:0 0 20px"><button class="btn" onclick="opcForm(opcM(${q(m.id)}))">编辑</button><button class="btn" onclick="opcFire(${q(m.id)})">请走</button></div>
-    <h3>直属上级</h3>${boss ? who(boss) : me}
-    ${subs.length ? `<h3 style="margin-top:16px">直属下级 ${subs.length}</h3>${subs.map(who).join("")}` : ""}
-    ${a.role ? `<h3 style="margin-top:16px">岗位说明</h3><div class="gdesc" style="margin-bottom:0">${esc(a.role)}</div>` : ""}
-    <h3 style="margin-top:16px">记住的事 <button class="link" onclick="loadOpcMem(${q(m.id)})">刷新</button></h3>
-    ${mem && mem.text.trim() ? `<div class="opc-mem">${md(mem.text)}</div>` : `<p class="muted" style="font-size:13px;margin:0">${mem ? "还没记下什么。" : ""}</p>`}</aside>`;
-}
-async function loadOpcMem(id){
-  try { const r = await api0("/api/opc/memory?id=" + encodeURIComponent(id), undefined, S.me); OPC_MEM = {...OPC_MEM, id, text: r.text || ""}; }
-  catch { return; }
-  if (detail && detail.staff === id) redrawGroup();
-}
-function opcAfterState(){              // 员工答完一轮：他可能记了新的
-  if (current.view === "opc" && current.id === "org" && opc() && $(".org")) { const b = $(".ov-body"), x = b.scrollLeft, y = b.scrollTop; renderOpcOrg(); const n = $(".ov-body"); n.scrollLeft = x; n.scrollTop = y; }   // 架构图上的最新一句、红点跟着变
-  if (current.view !== "opc" || !detail || !detail.staff) return;
-  const c = chatById(detail.id);
-  if (!c || c.busy) return;
-  const key = detail.staff + "|" + (c.last_active || "");
-  if (OPC_MEM.key !== key) { OPC_MEM.key = key; loadOpcMem(detail.staff); }
-}
-// ---- 招人、编辑、请走 ----
-function opcBossOpts(self){ return [["", "我", "老板"]].concat(opcMs().filter(m => m.id !== self).map(m => [m.id, m.name, opcJob(m)])); }
-function opcForm(m){
-  const human = !!m && m.kind === "human", a = m && !human ? agentOf(m.id) || {} : {};
-  OH = {id: m ? m.id : null, human, boss: m && opcM(m.boss) ? m.boss : "", avatar: m ? a.avatar || null : freeAvatar(), model: a.model || ""};
-  dialog(m ? `编辑「${m.name}」` : "创建 Agent 员工", `${human ? "" : `<label class="flabel" for="oh-name">名字</label><input id="oh-name" class="input" maxlength="20" value="${esc(m ? m.name : "")}" placeholder="比如：小林">`}
-    <label class="flabel" for="oh-title">岗位</label><input id="oh-title" class="input" maxlength="20" value="${esc(m ? m.title : "")}" placeholder="比如：产品经理">
-    <label class="flabel">直属上级</label><div>${dd("oh-boss", opcBossOpts(OH.id), OH.boss, v => OH.boss = v)}</div>
-    ${human ? "" : `<label class="flabel" for="oh-role">岗位说明</label><textarea id="oh-role" class="textarea" rows="5" placeholder="负责什么、怎么干活、交付什么">${esc(a.role || "")}</textarea>
-    <label class="flabel">模型</label><div>${dd("oh-model", modelOpts("claude", "跟随全局设置", OH.model, S.me), OH.model, v => OH.model = v)}</div>
-    <label class="flabel">头像</label><div class="oh-avs">${AVATARS.map(([id, name]) => `<button type="button" class="${OH.avatar === id ? "on" : ""}" aria-label="${name}" onclick="OH.avatar='${id}';document.querySelectorAll('.oh-avs button').forEach(b=>b.classList.toggle('on',b===this))"><img src="/avatars/${id}.webp" alt="" width="40" height="40" loading="lazy"></button>`).join("")}</div>`}`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="opcSave()">${m ? "保存" : "入职"}</button>`);
-  if (!m) $("#oh-name").focus();
-}
-async function opcSave(){
-  const id = OH.id, fields = {title: $("#oh-title").value.trim(), boss: OH.boss};
-  if (!OH.human) {
-    const name = $("#oh-name").value.trim();
-    if (!name) return $("#oh-name").focus();
-    Object.assign(fields, {name, role: $("#oh-role").value, model: OH.model}, OH.avatar ? {avatar: OH.avatar} : {});
-  }
-  const r = await act(() => api(id ? "/api/opc/edit" : "/api/opc/hire", id ? {id, fields} : {fields}, S.me), id ? "已保存" : `${fields.name} 入职了`);
-  closeDialog(); await loadState();
-  opcGo(`#/opc/${encodeURIComponent(id || r.id)}`);
-}
-async function opcInvite(){
-  let ppl = [];
-  try { ppl = (await api0("/api/opc/people", undefined, S.me)).people || []; } catch (e) { return toast(e.message); }
-  if (!ppl.length) return dialog("加好友", `<p>还没有可以加的人。先在「设置 → 账号」里给对方开一个账号。</p>`,
-    `<button class="btn" onclick="closeDialog()">知道了</button>${S.hub ? "" : `<a class="btn primary" href="#/settings/accounts" onclick="closeDialog()" style="text-decoration:none">去开账号</a>`}`);
-  OH = {account: ppl[0].id, boss: ""};
-  dialog("加好友", `<div class="co-pick">${ppl.map(p => `<button type="button" class="${p.id === OH.account ? "on" : ""}" onclick="OH.account=${q(p.id)};document.querySelectorAll('.co-pick button').forEach(b=>b.classList.toggle('on',b===this))">${personAv(p.name)}<span>${esc(p.name)}</span></button>`).join("")}</div>
-    <label class="flabel" for="oh-title">岗位</label><input id="oh-title" class="input" maxlength="20" placeholder="比如：设计师">
-    <label class="flabel">直属上级</label><div>${dd("oh-boss", opcBossOpts(null), "", v => OH.boss = v)}</div>`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="opcInviteSave()">加好友</button>`);
-}
-async function opcInviteSave(){
-  const r = await act(() => api("/api/opc/hire", {fields: {account: OH.account, title: $("#oh-title").value.trim(), boss: OH.boss}}, S.me), "已加为好友");
-  closeDialog(); await loadState();
-  opcGo(`#/opc/${encodeURIComponent(r.id)}`);
-}
-async function opcFire(id){
-  const m = opcM(id); if (!m) return;
-  const subs = opcMs().some(x => x.boss === id);
-  const human = m.kind === "human";
-  if (!await confirmBox(human ? `删除好友「${m.name}」？` : `请走「${m.name}」？`, (human ? "对方会离开大群。" : "和这位员工的对话会移到已完成。") + (subs ? "原来向这位汇报的人，改为向上一级汇报。" : ""), human ? "删除" : "请走")) return;
-  await act(() => api("/api/opc/fire", {id}, S.me), human ? "已删除" : "已请走");
-  await loadState(); opcGo(narrow() ? "#/opc" : "#/opc/group");
-}
-function opcSettings(){
-  const o = opc(); if (!o) return;
-  dialog("公司名字和规章", `<label class="flabel" for="os-name">名字</label><input id="os-name" class="input" maxlength="20" value="${esc(o.name || opcMe() + "的公司")}">
-    <label class="flabel" for="os-rules">公司规章</label><textarea id="os-rules" class="textarea" rows="12" placeholder="全公司都要照办的规矩，比如：每天收工前在大群里说一下今天的进展。每个员工干活时都会看到">${esc(o.rules || "")}</textarea>`,
-    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="opcSettingsSave()">保存</button>`);
-}
-async function opcSettingsSave(){
-  const name = $("#os-name").value.trim();
-  if (!name) return $("#os-name").focus();
-  await act(() => api("/api/opc/save", {fields: {name, rules: $("#os-rules").value}}, S.me), "已保存");
-  closeDialog(); await loadState(); route();
-}
 function newOnAgents(mid){ return `newOn('agents',${q(mid)})`; }
 function newOn(view, mid){
   const m = mid || (machineTab !== "all" && (machineOf(machineTab) || {}).online ? machineTab : S.me);
@@ -17358,7 +17063,7 @@ async function openSide(quote){
   else { sideQuoteIn(); sideWin()?.pkFocus(); }
 }
 // 对话页右上角的「⋯」（#430）：重命名、置顶这些在对话列表那一行的「⋯」里已经有了，这里只放侧边对话
-const sideOk = c => !EMBED_APP && !!c && !c.company && !c.staff && !notCreator() && !c.readonly && !c.side_at && !c.side_of && !String(c.id).startsWith("x:");   // 群成员的子对话也能开（#503）
+const sideOk = c => !EMBED_APP && !!c && !notCreator() && !c.readonly && !c.side_at && !c.side_of && !String(c.id).startsWith("x:");   // 群成员的子对话也能开（#503）
 function headMenu(e){
   sideWarm();
   const on = SIDE && detail && SIDE.of === detail.id;

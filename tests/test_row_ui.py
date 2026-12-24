@@ -92,6 +92,7 @@ const tick = () => new Promise(r => setImmediate(r));
   now = 20000;
   rowEvent({type: "row", chat: "a", row: {id: "a", title: "A3", busy: false, unread: true, last_active: "t10"}});
   assert.equal(timers.filter(t => t.ms === 120000).length, 1);
+  S.chats.find(c => c.id === "a").unread = false;   // 页面自己改的（点开对话清未读）：不算推送和整份不一样（#924）
   now = 150000; fire(120000);
   assert.equal(reads.length, 1);
   reads.shift().resolve({me: "m", chats: [{id: "a", machine: "m", title: "A3", busy: true, unread: true, last_active: "t10"}], agents: []});
@@ -103,6 +104,25 @@ const tick = () => new Promise(r => setImmediate(r));
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """
         run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout.strip(), "done")
+
+    def test_embed_page_skips_hidden_list(self):          # #924：嵌入页里对话列表是藏起来的，不画
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        i = html.index("function renderList(){")
+        fn = html[i:html.index("// ================= 对话列表", i)]
+        self.assertIn("html.embed .rail,html.embed .list,", html)
+        script = r"""
+const assert = require("node:assert/strict");
+let drawn = 0, EMBED = true;
+const renderChatList = () => { drawn++; }, imList = renderChatList, current = {view: "chats"};
+""" + fn + r"""
+renderList(); assert.equal(drawn, 0);
+EMBED = false; renderList(); assert.equal(drawn, 1);
+current.im = true; renderList(); assert.equal(drawn, 2);
+console.log("done");
+"""
+        run = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout.strip(), "done")
 

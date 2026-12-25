@@ -8535,29 +8535,49 @@ const swapNote = r => r.swap && r.swap.by ? `<div class="swap-note"><i></i>这�
 function answerHtml(r,i,src,header=fromRow()){
   return `${header}${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
 }
-function userRecipients(r){
-  const host = r.at_main || r.call && !r.call_auto && (r.to || r.multi) ? atChip(detail.agent || "__main__")+" " : "";
-  const others = r.to ? chipsOf(r.to)+" " : r.multi ?   // 只发给临时 Agent 的也写上发给了谁
-    mmRows(r.id).map(({t})=>atChip(t.agent || "",null,{target:t})+" ").join("") : "";
-  const outs = (r.at_out || []).map(id => atChip(id, null, null, true)+" ").join("");   // 点了不在群里的（#957）
-  return host + others + outs + peopleChips(r.at_people);
+// 用户消息的收件人和正文（#957）：句子里写了 @ 谁，就在原处画成标签；正文里没有的（只写在句首、默认带上的）才放在开头
+function userBubble(r){
+  const main = r.at_main || r.call && !r.call_auto && (r.to || r.multi);
+  const who = [...(main ? [{name: mainRecipient().name, html: atChip(detail.agent || "__main__")}] : []),
+    ...(r.to ? r.to.map(id => ({name: agentOf(id)?.name, html: atChip(id)})) : r.multi ?   // 只发给临时 Agent 的也写上发给了谁
+      mmRows(r.id).map(({t}) => ({name: mmName(t), html: atChip(t.agent || "", null, {target: t})})) : []),
+    ...(r.at_out || []).map(id => ({name: agentOf(id)?.name, html: atChip(id, null, null, true)}))];   // 点了不在群里的
+  const body = userText(r.text, atInText(who));
+  return who.filter(w => !w.used).map(w => w.html + " ").join("") + peopleChips(r.at_people) + body;
+}
+// 把正文里的「@名字」换成标签，只认这条真的 @ 了的；名字有包含关系的先认长的，同名的几位按先后对上
+function atInText(who){
+  const names = [...new Set([...who, ...S.agents].map(w => w.name).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!who.length || !names.length) return esc;
+  const re = new RegExp("@(" + names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g");
+  return t => {
+    let out = "", last = 0;
+    for (const m of t.matchAll(re)) {
+      const same = who.filter(w => w.name === m[1]), w = same.find(w => !w.used) || same[0];
+      if (!w) continue;
+      w.used = true;
+      out += esc(t.slice(last, m.index)) + w.html;
+      last = m.index + m[0].length;
+    }
+    return out + esc(t.slice(last));
+  };
 }
 function recHtml(r, i, src = "log"){
   if (r.type === "user" && r.by){           // 对话里的助手自己 @ 的人；assistant：没选 Agent 的对话里的（#179）
     const a = r.by === "assistant" ? null : agentOf(r.by) || {name: "已删除的 Agent", base: "claude"};
     return `<div class="msg">${a ? `<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b></div>` : fromRow()}
-      <div class="bubble">${chipsOf(r.to || [])} ${esc(r.text)}</div>${timeActs(r)}</div>${src === "log" ? mentionGroup(r.id) : ""}`;
+      <div class="bubble">${userBubble(r)}</div>${timeActs(r)}</div>${src === "log" ? mentionGroup(r.id) : ""}`;
   }
   if (r.type === "user" && PV() && !r.from_chat && !r.sched){   // 多人群聊（#419）：别人说的放左边、写上名字
     const w = r.person || PV().creator;
     if (w && w.id !== PV().me) return `<div class="msg"><div class="from-row peer">${personAv(w.name)}<b>${esc(w.name)}</b></div>
-      ${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userRecipients(r)}${userText(r.text)}</div>` : ""}
+      ${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}</div>` : ""}
       ${userFiles(r)}${timeActs(r)}</div>${r.to && src === "log" ? mentionGroup(r.id) : ""}`;
   }
   if (r.type === "user"){
     const from = r.from_chat && (chatById(r.from_chat) || (detail.group && detail.group.id === r.from_chat ? detail.group : null));
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
-    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.kb_on && r.kb_on.length ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">基于：${esc(r.kb_on.join("、"))}</div>` : ""}${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userRecipients(r)}${userText(r.text)}</div>` : ""}
+    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.kb_on && r.kb_on.length ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">基于：${esc(r.kb_on.join("、"))}</div>` : ""}${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}</div>` : ""}
       ${userFiles(r)}
       ${r.text ? msgActs(src, i, r) : timeActs(r)}</div>${imOwnMessage(r,src)}</div>${src !== "log" ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
   }
@@ -9382,9 +9402,9 @@ const withQuotes = (qs, v) => {
 };
 // 发出去的消息：引用画成引用块。开头就是引用的（老格式）：后面最后那段是总的话；引用前面有话的（#443）：
 // 那是总的话，每段引用后面的话都是针对它的，紧跟在它下面
-function userText(t){
+function userText(t, fmt = esc){   // fmt：正文怎么转成 HTML；引用里的一律原样
   const ls = (t || "").split("\n");
-  if (!ls.some(l => /^>/.test(l))) return esc(t);
+  if (!ls.some(l => /^>/.test(l))) return fmt(t || "");
   const segs = []; let k = 0;
   while (k < ls.length) {
     const quote = /^>/.test(ls[k]), b = [];
@@ -9394,8 +9414,8 @@ function userText(t){
   }
   const lead = segs.length && !segs[0].quote;
   return segs.map((g, i) => g.quote ? `<div class="bq">${esc(g.txt)}</div>`
-    : i === 0 ? `<div class="bq-lead">${esc(g.txt)}</div>`
-    : lead || i < segs.length - 1 ? `<div class="bq-note">${esc(g.txt)}</div>` : esc(g.txt)).join("");
+    : i === 0 ? `<div class="bq-lead">${fmt(g.txt)}</div>`
+    : lead || i < segs.length - 1 ? `<div class="bq-note">${fmt(g.txt)}</div>` : fmt(g.txt)).join("");
 }
 let chatCtx = null;   // 这一条附带给助手的页面信息（不记进对话记录）：总台里点了候选对话（#543）
 async function sendChat(){
@@ -16694,7 +16714,6 @@ async function saveGlobal(){
 
 
 // ================= @ 标记、回答卡片、卡住提醒（对话、群聊共用） =================
-function chipsOf(ids){ return ids.map(id => atChip(id)).join(" "); }
 // @ 某个 Agent 的标记：头像 + 名字（#361）；x 是去掉它的 onclick
 function atChip(id, x, inline, out){   // out：不在群里，对方收不到（#957）
   const main = id==="__main__";

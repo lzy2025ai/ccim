@@ -5191,8 +5191,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
  #roster .rmeta{margin:0;line-height:16px;font-size:12px;height:17px}
  #roster .rmeta img{width:14px;height:14px}
  #roster .rmeta .phone em{margin-left:8px}
- #roster article h2 svg{flex:none}
- #roster h2 .away{display:block;flex:0 9 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:400;color:var(--sec)}
  #roster .rstate{font-size:12px;gap:5px}
  #roster footer{margin:0;border:0;padding:0}
  #roster .rgo{min-width:69px;height:33px;gap:4px;border-radius:18px}
@@ -13703,13 +13701,8 @@ function rosterTalk(id){
 function rosterMore(a){
   return a.shared?"":`<button class="rmorebtn" aria-label="更多操作" onclick="agentMenu(event,${q(a.id)})">${ri("dots-three")}</button>`;
 }
-// 不在当前这台电脑上的标出电脑名（#962）；已经筛到某一台时不用再标
-function rosterAway(a){
-  const m=a.machine||S.me;
-  return machineTab==="all"&&m!==S.me ? machineOf(m)?.name||"另一台电脑" : "";
-}
 function agentCard(a){
-  const away=rosterAway(a), s=rosterStatus(a), id=q(a.id), channels=rosterChannels(a), base=a.base||"claude";
+  const s=rosterStatus(a), id=q(a.id), channels=rosterChannels(a), base=a.base||"claude";
   const dir=a.dir?tilde(a.dir,a.machine):"自己的工作区";
   const label=dir.replace(/^~\/Desktop\//,"").split(/[\\/]/).filter(Boolean).slice(-2).join(" / ")||dir;
   const tone=({ "26-whale":"37,141,234","22-red-panda":"227,126,48","13-spark":"249,181,29","19-raccoon":"84,141,207"})[a.avatar]||"210,164,85";
@@ -13717,11 +13710,11 @@ function agentCard(a){
   return `<article class="acard ${a.pinned?"top":""} ${current.employee===a.id?"chosen":""}" data-aid="${esc(a.id)}" style="--tone:${tone}" oncontextmenu="agentMenu(event,${id})">
     <button class="hit" aria-label="查看 ${esc(a.name)} 详情" onclick="rosterOpen(${id})"></button>
     <div class="identity">${seal(a,"",false)}<div class="profile">
-      <h2><b title="${esc(a.name)}">${esc(a.name)}</b>${a.pinned?ri("star"):""}${away?`<span class="phone away">${esc(away)}</span>`:""}</h2>
+      <h2><b title="${esc(a.name)}">${esc(a.name)}</b>${a.pinned?ri("star"):""}</h2>
       <p class="phone${a.role?"":" none"}" title="${esc(role)}">${a.role?esc(role):ri("folder-simple")+esc(label)}</p>
       <div class="rmeta"><span class="phone">${rosterState(s)}<em></em></span>${baseTag(base,a.machine)}${channels?"<em></em>"+channels:""}${a.app?"<em></em>"+esc(a.app.name):a.shared?"<em></em>共享":""}</div>
     </div>${rosterMore(a)}</div>
-    <p class="wide${a.role?"":" none"}" title="${esc(role)}">${esc(role)}</p><div class="rpath" title="${esc((away?away+" · ":"")+dir)}">${ri("folder-simple")}<span>${away?esc(away)+" · ":""}${esc(label)}</span></div>
+    <p class="wide${a.role?"":" none"}" title="${esc(role)}">${esc(role)}</p><div class="rpath" title="${esc(dir)}">${ri("folder-simple")}<span>${esc(label)}</span></div>
     <footer><span class="wide">${rosterState(s)}</span><time>${s===3?"":rosterWhen(a,s)}</time>
     ${s===3?"":`<button class="rgo ${s===2?"rwait":""}" onclick="rosterTalk(${id})">${s===2?"去确认"+ri("arrow-right"):ri("chat-circle-dots")+"对话"}</button>`}</footer></article>`;
 }

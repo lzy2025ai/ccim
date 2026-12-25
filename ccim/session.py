@@ -1922,6 +1922,20 @@ def _visible_agents(pf, acct):
     return rows
 
 
+def _far_home(pf, aid):
+    """这个 Agent 在哪台别的电脑上（看上次汇总的）；本机的、不知道的是 None。"""
+    from . import agents
+    if agents.get(aid):
+        return None
+    return next((mid for mid, s in list(pf.peers.cache.items())
+                 if "|" not in mid and any(a.get("id") == aid for a in s.get("agents") or [])), None)
+
+
+def _by_task(pf, aid, machine=None):
+    from . import jobs
+    return jobs.takes(pf, aid, machine)
+
+
 def _ask_agent(chat, pf):
     """平台上的对话找别的 Agent 问话、派活，或者给自己新开一个对话做事（#179）。"""
     from . import share
@@ -1946,8 +1960,8 @@ def _ask_agent(chat, pf):
                          f"{base}{' · ' + a['model'] if a.get('model') else ''}" + (f" · {role[:60]}" if role else ""))
         return {"content": [{"type": "text", "text": "\n".join(lines)}]}
 
-    @tool("ask_agent", "找平台上的 Agent 问话或派活（名字用 platform_agents 列出的）。发给别的 Agent：在当前对话里替用户 @ 它，"
-          "用户看得到，对方不会因此进群，其他 Agent 默认只看到用户问题和附件，需交接时在 text 写明成果和文件路径；发给你自己（to 写「自己」）：新开一个你自己的对话去做这件事，适合能独立做完的事。"
+    @tool("ask_agent", "在当前对话里替用户 @ 群里的 Agent，向它问话或请它做事（名字用 platform_agents 列出的）。不在群里的 Agent 有 start_work 时用 start_work 派任务。"
+          "用户看得到，其他 Agent 默认只看到用户问题和附件，需交接时在 text 写明成果和文件路径；发给你自己（to 写「自己」）：新开一个你自己的对话去做这件事，适合能独立做完的事。"
           "你是群聊里被 @ 的成员时，发给这个群的主 Agent 就是在群里 @ 它、把事交给它接着做：它会马上在群里处理，不等它的回答，"
           "所以 text 要写清楚来龙去脉和要它做什么。"
           "wait 为 true（默认）时等回答完把回答交给你（最多 20 分钟）；为 false 时发出去就返回，做完后结果作为一条新消息交给你。"
@@ -1971,8 +1985,6 @@ def _ask_agent(chat, pf):
         used = getattr(t, "asks", 0) if t else 0
         if used + len(to) > MAX_ASKS:
             return _err(f"这一轮已经派了 {used} 次，最多 {MAX_ASKS} 次。先把手头的结果整理给用户。")
-        if t:
-            t.asks = used + len(to)
         me = m.get("agent")
         rows = _visible_agents(pf, acct)
         names = {}
@@ -1999,36 +2011,47 @@ def _ask_agent(chat, pf):
                 names[hit[0][0]] = hit[0][1]
         wait = args.get("wait") is not False
         outer = m.get("mention_of")
+        # 不在群里的不在群里说话（#960）：群主找它派任务，群成员找它交给群主去派
+        from . import groups, jobs
+        g = m if not outer else {} if far else pf.chats().get(outer) or {}
+        if (jobs.can_dispatch(g) if outer else _main_work(chat, pf)) and not acct:
+            out = [n for a, n in names.items() if a not in groups.members(g) and _by_task(pf, a, _far_home(pf, a))]
+            if out:
+                who = "、".join(out)
+                return _err(f"{who}不在群里：" + ("用 start_work 派给它（agent 写它的名字），做完会交回给你。" if not outer else
+                                                f"把要找它做的事用 ask_agent 交给群主{(pf.mentions._agent_name(g['agent']))}，由群主派给它。") + "这次谁都没有发。")
         if outer:                             # 群聊里被 @ 的成员：要把结果当场交回群聊，所以一定等
             wait = True
         # 例外（#867）：找同一个群里正忙的成员不等，不然两边同时在答、又互相问时会互相等到超时；它答完在群里交回来
         busy = {a for a in names if outer and not far and pf.mentions.busy(outer, a)}
         back = {}                             # future → 回答的成员；没等到的在群里交回（handback），不只进子对话
-        jobs = []                             # (名字, future)，future 的结果是 (state, 回答)
+        if t:
+            t.asks = used + len(to)
+        sent = []                             # (名字, future)，future 的结果是 (state, 回答)
         try:
             if boss:                          # 不等：主 Agent 可能正忙，或者在等别人
                 pf.to_main(chat.chat_id, text, depth + 1)
-                jobs.append((boss[1], None))
+                sent.append((boss[1], None))
             if names and far:
-                jobs += await _ask_far(pf, far, m["mention_of"], me, list(names), text, depth + 1)
+                sent += await _ask_far(pf, far, m["mention_of"], me, list(names), text, depth + 1)
             elif names:
                 r = await pf.mentions.send(outer or chat.chat_id, text, list(names), by=me or ASSISTANT, depth=depth + 1)
                 for rid in r["rids"]:                     # 被 @ 的成员找人：在外层群聊里 @
                     aid = rid.split(":", 1)[1]
                     f = _mention_result(pf, rid, pf.mentions.waiters[rid])
-                    jobs.append((names.get(aid, "另一个 Agent"), f))
+                    sent.append((names.get(aid, "另一个 Agent"), f))
                     if outer:
                         back[f] = aid
             if self_too:
                 cid, task = pf.dispatch_self(chat.chat_id, text, depth + 1)
-                jobs.append(("你新开的对话", asyncio.ensure_future(task.future)))
+                sent.append(("你新开的对话", asyncio.ensure_future(task.future)))
         except Exception as e:
             return _err(str(e))
-        hold = [f for _, f in jobs if f and back.get(f) not in busy]
+        hold = [f for _, f in sent if f and back.get(f) not in busy]
         if wait and hold:
             await asyncio.wait(hold, timeout=ASK_WAIT)
         parts, later = [], []
-        for name, f in jobs:
+        for name, f in sent:
             if f is None:
                 parts.append(f"【{name}】已经在群里交给它了，它会接着处理，回答在群里，不会交回给你。")
                 continue
@@ -2079,9 +2102,8 @@ def _main_work(chat, pf):
     m = pf.chats().get(chat.chat_id) or {}
     if chat.chat_type != "p2p" or not m.get("agent") or chat.b.entry.get("side") or chat.b.entry.get("side_at"):
         return False
-    if any(m.get(k) for k in ("mention_of", "side_of", "side_at", "remote_project", "project", "dispatched_from", "company", "staff")):
-        return False
-    return not (guest_of(chat.b) or chat.b.entry.get("lent") or chat._guest())
+    from . import jobs
+    return jobs.can_dispatch(m) and not (guest_of(chat.b) or chat.b.entry.get("lent") or chat._guest())
 
 
 def _start_work(chat, pf):
@@ -2090,11 +2112,13 @@ def _start_work(chat, pf):
     side = bool(chat.b.entry.get("side_at"))
     place = "这个对话" if main else "侧边栏" if side else "群里"
     if main:
-        desc = ("新开一个对话去做一件能独立做完的事（改代码、提 PR、跑长任务），可以一次派几件同时做。"
-                "这里会有一张卡片，用户点进去能看进度；那边做完后结果会自动交回这个对话，交给你接着处理（验收、合并、派下一件，或请用户拍板）。"
+        desc = ("派一件任务：新开一个对话去做，交给你自己（改代码、提 PR、跑长任务这类能独立做完的事），或者交给不在群里的 Agent（要它做事、问它话都用这个）。"
+                "可以一次派几件同时做，别的电脑上的 Agent 也能派。"
+                "这里会有一张任务卡片，用户点进去能看进度；那边做完后结果会自动交回这个对话，由你告诉用户、接着处理（验收、合并、派下一件，或请用户拍板），不用等它。"
                 f"一轮最多派 {MAX_WORKS} 件。先在回答里用一句话说要派哪几件，再调用。text 写清楚来龙去脉、要做什么、在哪做（工作目录、分支）、"
                 "做完怎么算好、交回时要写清楚什么（比如 PR 编号、验收要点），新对话看不到这里；title 是新对话的标题，十几个字；"
-                "agent 是交给哪个 Agent（platform_agents 列出的名字），不写就是你自己。")
+                "agent 是交给哪个 Agent（platform_agents 列出的名字），不写就是你自己。"
+                "同一件事要它接着改、接着做，写上 task（之前那件的任务编号），它记得前面做过什么；不相干的新事才新派。")
     else:
         when = ("这里只能看不能改，需要动手、或用户让你去做时用。" if side else
                 "要花时间动手的事（改代码、提 PR、跑长任务）用它，不占着群里；一两句能答完的直接在群里答。")
@@ -2105,6 +2129,7 @@ def _start_work(chat, pf):
              "title": {"type": "string", "description": "新对话的标题"}}
     if main:
         props["agent"] = {"type": "string", "description": "交给哪个 Agent，不写就是你自己"}
+        props["task"] = {"type": "string", "description": "接着之前派出去的哪件任务做：任务编号（w- 开头），派出去、交回时都会给"}
 
     @tool("start_work", desc, {"type": "object", "properties": props, "required": ["text"]})
     async def start_work(args):
@@ -2118,21 +2143,38 @@ def _start_work(chat, pf):
         depth = getattr(cur, "depth", 0)
         if main and depth >= MAX_DEPTH:
             return _err("这件事已经往下派过两轮了，不能再派。把现在的结果和要用户决定的事写在回答里，等用户回复。")
-        aid = None
-        if main and (args.get("agent") or "").strip():
-            n = args["agent"].strip().lstrip("@")
-            hit = [r for r in _visible_agents(pf, None) if n in (r[0], r[1])] if n not in SELF_NAMES else []
-            if n not in SELF_NAMES and not hit:
-                return _err(f"找不到「{n}」，用 platform_agents 看有哪些 Agent。")
-            aid = hit[0][0] if hit else None
+        aid, machine, old, title = None, None, None, args.get("title")
         try:
-            cid, title = pf.work(chat.chat_id, text, args.get("title"), agent=aid, depth=depth + 1)
+            if main and (args.get("task") or "").strip():
+                from . import jobs
+                old = jobs.previous(pf, chat.chat_id, args["task"])
+                if not old:
+                    return _err("找不到这个任务编号，它要是这个对话派出去的。不确定就不写 task，新派一件。")
+                aid, machine, title = old["agent"], old.get("machine"), title or old.get("title")
+            elif main and (args.get("agent") or "").strip():
+                n = args["agent"].strip().lstrip("@")
+                hit = [r for r in _visible_agents(pf, None) if n in (r[0], r[1])] if n not in SELF_NAMES else []
+                if n not in SELF_NAMES and not hit:
+                    return _err(f"找不到「{n}」，用 platform_agents 看有哪些 Agent。")
+                if hit:
+                    aid, name, where, online, a = hit[0]
+                    machine = _far_home(pf, aid)
+                    if not online:
+                        return _err(f"{name}所在的电脑（{where}）离线了，现在派不过去。")
+                    if not _by_task(pf, aid, machine):
+                        return _err(f"{name}接不了任务，用 ask_agent 找它。")
+            if machine:
+                from . import jobs
+                cid, title = await jobs.dispatch_far(pf, chat.chat_id, text, aid, machine, title, depth + 1, old and old["chat"])
+            else:
+                cid, title = pf.work(chat.chat_id, text, title, agent=aid, depth=depth + 1, **({"again": old["chat"]} if old else {}))
         except Exception as e:
             return _err(str(e))
         if t:
             t.works = getattr(t, "works", 0) + 1
         if main:
-            return {"content": [{"type": "text", "text": f"已新开对话「{title}」去做，这里有它的卡片。做完后结果会自动交回这个对话，到时你接着处理；这一轮把派了哪几件简短告诉用户就好。"}]}
+            return {"content": [{"type": "text", "text": f"任务「{title}」派出去了，这里有它的卡片（任务编号 {cid}，只给你以后接着派时用，不用告诉用户）。做完后结果会自动交回这个对话，"
+                                                         "到时你再告诉用户、接着处理；这一轮用一句话说派给了谁、做什么就好，不用等它。"}]}
         return {"content": [{"type": "text", "text": f"已新开对话「{title}」去做，用户在{place}的卡片里能看到进度。做完后结果会交给你汇报，这一轮用一两句话收尾就好。"}]}
     return start_work
 

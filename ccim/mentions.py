@@ -494,17 +494,21 @@ class Mentions:
             names = [self._agent_name(a) for a in to]
             auto = (mark or {}).get("call_auto")   # 用户没 @ 群主，只因为点了不在群里的才交给它
             self.call_main(cid, mid, text if force else user["text"], files, () if auto else names, (person or {}).get("id"),
-                           self.outside_note(outside, names if auto else (), also=not auto) if outside else "")
+                           self.outside_note(m, outside, names if auto else (), also=not auto) if outside else "")
         return {"id": mid, "rids": rids}
 
-    def outside_note(self, outside, answering=(), also=False):
+    def outside_note(self, m, outside, answering=(), also=False):
         """用户点了不在群里的 Agent（#957）：告诉群主点了谁，由它看要不要找。answering：同时 @ 了、会自己回答的群成员；
         also：群主自己也被 @ 了。"""
+        from . import jobs
         who = "、".join(self._agent_name(a) for a in outside)
+        task = jobs.can_dispatch(m)           # 派不了任务的对话（任务对话里、访客的）照旧用 ask_agent
+        tool = "start_work 派给它（agent 写它的名字）" if task else "ask_agent 转给它"
         return ((f"（用户这条还 @ 了{who}，" if answering or also else f"（用户这条 @ 的是{who}，")
                 + "但它不在这个对话里、收不到，所以交到了你这里。"
                 + (f"{'、'.join(answering)}也收到了，会自己回答，你只管和{who}有关的部分。" if answering else "")
-                + f"用户想让{who}做的、问{who}的，用 ask_agent 转给它，写清来龙去脉和要做什么，不要自己替它做，哪怕你也会；"
+                + f"用户想让{who}做的、问{who}的，用 {tool}，写清来龙去脉和要做什么，不要自己替它做，哪怕你也会；"
+                + ("接着之前派给它的那件事说的，写上任务编号（task）；" if task else "") +
                   f"只是提到{who}、没有要它做什么的，才由你直接处理。）")
 
     def call_main(self, cid, mid, text, files, names, who=None, more=""):

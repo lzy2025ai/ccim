@@ -41,7 +41,7 @@ class OutsideTests(unittest.TestCase):
         (c, text, k), = self.sent
         self.assertEqual((c, text, k["mark"]), (cid, "这块让它看看", {"at_out": [self.helper]}))
         self.assertIn("@ 的是开发助手", k["hidden"])
-        self.assertIn("ask_agent", k["hidden"])
+        self.assertIn("start_work", k["hidden"])
         self.assertFalse(self.tasks)                                 # 它没收到
         self.assertFalse(self.pf.chats()[cid].get("members"))        # 也没进群
 

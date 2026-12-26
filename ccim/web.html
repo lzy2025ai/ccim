@@ -5095,7 +5095,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 #roster article .rmorebtn{position:absolute}
 #roster .rgo{margin-left:auto}
 #roster .rgrid{padding-bottom:16px}
-#roster .groupTitle{margin:4px 0 14px;color:var(--muted)}
 #roster .blank{margin:12vh auto;text-align:center;color:var(--muted)}
 #roster .blank button{margin:16px auto;color:var(--ink);text-decoration:underline}
 #roster .rmeta,#roster .rpath span,#roster .rhistory b,#roster .device b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -5180,7 +5179,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
  #roster .rtabs button{padding:0 6px;font-size:15.5px;gap:5px}
  #roster .rlist{padding:0;margin:0;scrollbar-width:none}
  #roster .rgrid{display:block;padding:0}
- #roster .groupTitle{padding:6px 13px;margin:0;font-size:13px;background:var(--soft)}
  #roster article{flex-direction:row;height:85px;border:0;box-shadow:none;padding:0 13px;border-radius:0;align-items:center;gap:9px}
  #roster article.top{background:radial-gradient(var(--dot) .7px,transparent .8px) 0 0/7px 7px,var(--pin)}
  #roster article:after{content:"";position:absolute;bottom:0;left:81px;right:12px;height:1px;background:var(--line)}
@@ -5242,6 +5240,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 #roster .rbody{container-type:inline-size}
 @container(max-width:910px){#roster article h2 b{font-size:16px}}
 @media(min-width:761px){
+ #roster article footer{min-height:45px}   /* 离线的没有「对话」按钮，底线照样和旁边的卡片对齐 */
  #roster .rgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr))}
 }
 @media(max-width:760px){
@@ -13776,11 +13775,7 @@ function rosterFilter(){
   $("#roster .rtabs").innerHTML=sets.map((list,i)=>`<button aria-pressed="${+roster.tab===i}" onclick="rosterPick('tab',${i})">${["全部","置顶","工作中","待确认"][i]} <small>${list.length}</small></button>`).join("");
   const filtered=sets[roster.tab].sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(roster.sort==="name"?a.name.localeCompare(b.name,"zh"):(b.last_active||"").localeCompare(a.last_active||"")));
   const box=$("#roster .rlist");
-  box.innerHTML=machines.map(m=>{
-    const cards=filtered.filter(a=>(a.machine||S.me)===m.id);
-    if(!cards.length) return "";
-    return (machines.length>1?`<h3 class="groupTitle">${esc(m.name)} · ${cards.length}${m.online===false?" · 离线":""}</h3>`:"")+`<div class="rgrid">${cards.map(agentCard).join("")}</div>`;
-  }).join("") || `<div class="blank">${projAgents().length?"没有符合条件的员工":"还没有员工"}${projAgents().length?`<button onclick="roster.text='';roster.tab=0;rosterPick('machine','all')">看全部</button>`:""}</div>`;
+  box.innerHTML=filtered.length ? `<div class="rgrid">${filtered.map(agentCard).join("")}</div>` : `<div class="blank">${projAgents().length?"没有符合条件的员工":"还没有员工"}${projAgents().length?`<button onclick="roster.text='';roster.tab=0;rosterPick('machine','all')">看全部</button>`:""}</div>`;
   box.scrollTop=roster.scroll;
   box.onscroll=()=>{if(box.isConnected) roster.scroll=box.scrollTop;};
 }

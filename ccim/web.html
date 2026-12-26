@@ -1190,7 +1190,9 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .ctx-bar{height:6px;border-radius:3px;background:var(--sunk);margin-top:8px;overflow:hidden}
 .ctx-bar i{display:block;height:100%;background:var(--qing);border-radius:3px}
 .ctx-bar.warn i{background:var(--warn)} .ctx-bar.bad i{background:var(--bad)}
-.ctx-who{font-size:12px;color:var(--muted);margin-top:10px}
+.ctx-mem{display:flex;align-items:flex-start;gap:10px;margin-top:14px} .ctx-mem .t{flex:1;min-width:0}
+.ctx-mem .ctx-who{max-width:200px;font-size:12px;line-height:16px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx-mem .ctx-none{font-size:12px;line-height:18px;color:var(--faint)}
 .ctx-mini{display:inline-flex;align-items:center;gap:3px;margin-left:8px;color:var(--qing)}
 .ctx-mini.warn{color:var(--warn)} .ctx-mini.bad{color:var(--bad)}
 .ctx-mini svg{width:12px;height:12px} .ctx-mini circle{fill:none;stroke-width:2.6}
@@ -6780,7 +6782,10 @@ function onEvent(ev){
       const c = chatById(ev.chat);
       if (c) { c.brief = ev.brief; if (ev.title) c.title = ev.title; if (Array.isArray(ev.tags)) c.tags = ev.tags; renderList(); if (current.view === "board") renderBoard(true); }
     }
-    if (ev.type === "ctx") { const c = chatById(ev.chat); if (c) c.ctx = ev.ctx; }
+    if (ev.type === "ctx") {
+      const c = chatById(ev.chat); if (c) c.ctx = ev.ctx;
+      if (ev.of && detail && detail.id === ev.of) { detail.member_ctx = {...detail.member_ctx, [ev.by]: ev.ctx}; redrawGroup(); }   // 群成员的占用比回答晚到（#964）
+    }
     if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }
     if (ev.type === "kb" && current.view === "kb") { clearTimeout(window._kt); window._kt = setTimeout(() => { kbCache = null; route(); }, 400); }
@@ -9318,10 +9323,12 @@ function ctxPop(e){
   const ms = c.members || [], mc = c.member_ctx || {};
   const one = y => `<div class="ctx-num"><b>${kTok(y.used)}</b> / ${kTok(y.max)} token · ${ctxPct(y)}%</div>
     <div class="ctx-bar${ctxLevel(y)}"><i style="width:${ctxPct(y)}%"></i></div>`;
-  const who = aid => `<div class="ctx-who">${esc((agentOf(aid) || {}).name || "已删除的 Agent")}</div>`;
+  const spoke = aid => (c.log || []).some(r => r.type === "mention" && r.agent === aid && r.state === "done");
+  const mem = (aid, y) => { const a = agentOf(aid) || {name: "已删除的 Agent"};
+    return `<div class="ctx-mem">${seal(a, "sm", false)}<div class="t"><div class="ctx-who" title="${esc(a.name)}">${esc(a.name)}</div>
+      ${y ? one(y) : `<div class="ctx-none">${spoke(aid) ? "暂无用量" : "还没开口"}</div>`}</div></div>`; };
   pop(e, `<div class="ctx-pop"><div class="sec" style="padding:0 0 4px">上下文</div>
-    ${ms.length ? who(c.agent) : ""}${one(x)}
-    ${ms.map(aid => who(aid) + (mc[aid] ? one(mc[aid]) : `<div class="muted" style="font-size:12px">还没开口</div>`)).join("")}
+    ${ms.length ? mem(c.agent, x) + ms.map(aid => mem(aid, mc[aid])).join("") : one(x)}
     ${x.compact && !ms.length ? `<div class="muted" style="font-size:12px;margin-top:6px">用到 ${kTok(x.compact)} 左右会自动压缩较早的内容</div>` : ""}</div>`);
 }
 function memPick(e, aid, key){

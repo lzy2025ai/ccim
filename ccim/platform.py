@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rowpush, share, tokens, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rowpush, share, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -249,13 +249,18 @@ class Logs:
 
     def read(self, chat):
         """卡片会被更新：同一个 id 保留第一次出现的位置、最后一次的内容。"""
-        out, pos = [], {}
+        out, pos, named = [], {}, {}
         try:
             with open(self._f(chat), encoding="utf-8") as f:
                 for line in f:
                     try:
                         r = json.loads(line)
                     except ValueError:
+                        continue
+                    if r.get("type") == "tr":         # 译文（#966）：并进它译的那条，不单独算一条
+                        i = named.get(r.get("of"))
+                        if i is not None:
+                            out[i]["tr"] = r.get("tr")
                         continue
                     if r.get("type") in MERGED and r.get("id") and r["id"] in pos:
                         old = out[pos[r["id"]]]
@@ -264,6 +269,8 @@ class Logs:
                         continue
                     if r.get("type") in MERGED and r.get("id"):
                         pos[r["id"]] = len(out)
+                    if r.get("type") in ("user", "answer") and (r.get("id") or r.get("tid")):
+                        named[r.get("id") or r["tid"]] = len(out)
                     out.append(r)
         except OSError:
             pass
@@ -326,6 +333,7 @@ class WebChannel(Channel):
         self.user_saved = {}                  # (对话, 文件) → 用户在网页里保存后的修改时间，不算 AI 改的
         self.snaps = {}                       # 对话 → 这一轮开始前的快照（#617，对比、撤销这一轮的改动）
         self.snap_clean = 0                   # 上次清理过期快照的时刻
+        self.reading = set()                  # 正在译成中文的回答（#966）
         self.server = None
 
     async def start(self):
@@ -442,6 +450,10 @@ class WebChannel(Channel):
                 rec["fork"] = done["fork"]
             if done.get("prompt"):
                 rec["prompt"] = done["prompt"]
+            if any(done.get("said_zh") or []):
+                rec["said_zh"] = done["said_zh"]
+            if translate.on() and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
+                rec.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
             if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
                 rec["swap"] = done["swap"]
             changed = await self._changed(chat_id, done)
@@ -473,8 +485,29 @@ class WebChannel(Channel):
         if shown != chat_id:                  # 定时任务另开会话跑的（#632）：记在原对话里，标上是哪个会话答的
             rec.update(run_chat=chat_id, sched_name=(self.platform.chats().get(chat_id) or {}).get("title") or "")
         self._emit(shown, self.logs.append(shown, rec))
+        if rec.get("tid"):
+            self._read_zh(shown, rec)
         if rec["type"] == "answer" and getattr(self, "on_answer", None):
             self.on_answer(shown)
+
+    def translated(self, chat_id, of, tr):
+        """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。"""
+        chat_id = self.shown_in(chat_id)
+        self._emit(chat_id, self.logs.append(chat_id, {"type": "tr", "of": of, "tr": tr}))
+
+    def _read_zh(self, chat_id, rec):
+        async def go():
+            zh = await translate.to_zh(rec["text"])
+            tr = {"zh": zh} if zh else {"fail": True}
+            said, have = [x for _, x in rec.get("said") or []], rec.get("said_zh") or []
+            miss = [x for i, x in enumerate(said[:-1]) if not (i < len(have) and have[i]) and translate.english(x)]
+            if miss:                          # 中间说的话，答完时还没译到的补上
+                got = dict(zip(miss, await translate.many_zh(miss)))
+                tr["said"] = [(have[i] if i < len(have) else None) or got.get(x) for i, x in enumerate(said)]
+            self.translated(chat_id, rec["tid"], tr)
+        task = asyncio.create_task(go())
+        self.reading.add(task)
+        task.add_done_callback(self.reading.discard)
 
     async def _changed(self, chat_id, done):
         """这一轮 AI 改了工作目录里的哪些文件（#206）：[{path, new}]。"""
@@ -1218,6 +1251,15 @@ class Platform:
                                       "text": limits.text(x["limit"].get("until") or 0)} for x in paused]
         return marks
 
+
+    def read_again(self, cid, of):
+        """没译成的那条回答再译一次（#966）。"""
+        self.meta(cid)
+        r = next((r for r in self.channel.logs.read(cid) if r.get("type") == "answer" and r.get("tid") == of), None) if of else None
+        if not r or not r.get("text"):
+            raise Problem("找不到这条回答。")
+        self.channel._read_zh(cid, r)
+        return {}
 
     def dismiss(self, cid):
         """任务面板里「知道了」：不再等你处理，不算看过（#65）。"""
@@ -2131,6 +2173,7 @@ class Platform:
         q = QUEUE.match((text or "")[head:])   # 前面还要拼别的内容，所以 /queue 在这里认出来
         if q:
             text = text[:head] + text[head + q.end():]
+        raw = "" if crowd or rv else text or ""   # 中英翻译只译用户自己说的（#966）；几个人的群聊、复盘不译
         from . import commands
         if not (commands.ours(text) and not files and not q):   # ccim 的命令（#823）：原样交过去，前面拼了说明就认不出了；说明留到下一句
             if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
@@ -2177,7 +2220,7 @@ class Platform:
             if crowd and text and len(people.humans(self, cid)) >= 2:   # 多人群聊：说明群里有谁、这句是谁说的，带上没 @ 它时大家说的
                 text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
-                       files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q),
+                       files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q), raw=raw,
                        reply_in_group=bool(call and logged),
                        speaker={"fence": people.fence_for(self, cid, who or people.OWNER)} if crowd else None)
         await b.on_message(inc)
@@ -4941,6 +4984,8 @@ def _handler(pf):
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
                 "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
+                "/api/translate": lambda: set_translate(body),
+                "/api/chat/translate": lambda: pf.call(pf.read_again, b("id"), str(b("of") or "")),
                 "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
                 "/api/auto_tags": lambda: tags_mod.set_auto(bool(b("on"))),
                 "/api/workspace": lambda: set_workspace(bool(b("on"))),
@@ -5908,6 +5953,14 @@ def set_pocket(body):
             s[k] = str(body[k] or "").strip()[:60] or None
     registry.set_global(pocket=s)
     return {"pocket": s}
+
+
+def set_translate(body):
+    """中英翻译（#966）：开关、只看中文还是中英对照。"""
+    try:
+        return translate.save(body)
+    except ValueError as e:
+        raise Problem(str(e))
 
 
 CTX_TIPS = ("20", "40", "60", "80", "off")

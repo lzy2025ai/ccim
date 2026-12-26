@@ -211,6 +211,7 @@ class CodexChat(Chat):
             exe = find_codex()
             if not exe:
                 raise RuntimeError("这台电脑上找不到 Codex，先安装 ChatGPT 桌面版或 Codex 命令行")
+            prompt = await self._to_model(prompt)   # 中英翻译（#966）
             args = [exe, "exec", "--json", "--skip-git-repo-check", "-C", self.b.path]
             guest = self._guest()             # 多人群聊里访客叫的这一轮也算（#419）
             if guest:                         # 共享电脑上的访客（#154）：主人允许才能用，只能写自己的目录
@@ -240,6 +241,8 @@ class CodexChat(Chat):
                 *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE, cwd=self.b.path, limit=LINE_LIMIT, start_new_session=True,
                 env={**os.environ, **env})
+            if self.stopping:                 # 译消息的时候就停了（#966）
+                await self._interrupt()
             t.ready = time.monotonic()
             err_task = asyncio.create_task(self.proc.stderr.read())
             async for line in self.proc.stdout:

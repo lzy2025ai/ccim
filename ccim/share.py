@@ -27,7 +27,7 @@ GUEST_GET = {
 }
 GUEST_POST = {
     "/api/upload", "/api/voice/prepare", "/api/voice/transcribe", "/api/voice/chunk", "/api/voice/polish", "/api/chat/new", "/api/chat/send", "/api/chat/stop", "/api/chat/skip", "/api/chat/action", "/api/chat/set",
-    "/api/chat/delete", "/api/chat/mark", "/api/chat/seen", "/api/chat/dismiss", "/api/chat/kbs", "/api/chat/chapter",
+    "/api/chat/delete", "/api/chat/mark", "/api/chat/seen", "/api/chat/dismiss", "/api/chat/kbs", "/api/chat/chapter", "/api/chat/translate",
     "/api/chat/fork", "/api/chat/rewind_preview", "/api/chat/rewind", "/api/chat/members", "/api/chat/note",
     "/api/chat/mention", "/api/chat/mention/stop", "/api/doc/save",
     "/api/kb/lib/save", "/api/kb/lib/delete", "/api/kb/entry/save", "/api/kb/entry/delete", "/api/kb/entry/move",
@@ -430,7 +430,7 @@ def filter_state(pf, st, acct):
         g = guest(acct)
         st["opc"] = None                      # 一人公司只给电脑主人（#470）
         st["global"] = {k: v for k, v in (st.get("global") or {}).items()     # 主人设的默认模型，只给它看（#154）
-                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags")}   # kb：知识库开关跟着主人（#477）
+                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags", "translate")}   # kb：知识库开关跟着主人（#477）
         st["ccim"] = {k: v for k, v in (st.get("ccim") or {}).items() if k != "dev"}   # 开发页只给电脑主人
         st.pop("perms", None)
         st.pop("bases", None)

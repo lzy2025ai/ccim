@@ -133,16 +133,18 @@ class DshChat(CodexChat):
                    "PATH": os.path.dirname(node) + os.pathsep + env["PATH"]}
             run.pop("DSH_PERMISSION_MODE", None)
             args = [node, os.path.realpath(exe), "--profile", "headless", "--patch", patch_file(), "--json"]
-            text = prompt
+            text = said = await self._to_model(prompt)   # 中英翻译（#966）
             if self.session_id:
                 args += ["--session-id", self.session_id]
             else:
                 note = role_note(self.b.entry)
                 text = (prompt_note(NOTE, self.b.channel).rstrip("\n") + devices.perm_note() + (SKILL_SHARE if _can_sync(self) else "")
-                        + "\n\n" + note.lstrip() + "\n\n" * bool(note) + prompt)
+                        + "\n\n" + note.lstrip() + "\n\n" * bool(note) + said)
             self.proc = await asyncio.create_subprocess_exec(
                 *args, "-", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 cwd=self.b.path, limit=LINE_LIMIT, start_new_session=True, env=run)
+            if self.stopping:                 # 译消息的时候就停了（#966）
+                await self._interrupt()
             t.ready = time.monotonic()
             err_task = asyncio.create_task(self.proc.stderr.read())
             self.proc.stdin.write(text.encode("utf-8"))

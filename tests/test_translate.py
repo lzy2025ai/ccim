@@ -1,0 +1,250 @@
+"""中英翻译（#966）：译哪些、占位和校验、交给模型的内容、记录里的译文；不调用真实模型。"""
+import asyncio
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from ccim import registry, translate
+from ccim.platform import Logs, WebChannel
+from ccim.session import Chat, Turn
+
+EN = "I fixed it.\n\n```py\nx = 1\n\ny = 2\n```\n\nAll tests pass."
+
+
+class Base(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        p = patch.object(registry, "HOME", self.dir.name)
+        p.start()
+        self.addCleanup(p.stop)
+        translate._done.clear()
+        self.asked = []
+
+    def model(self, fn):
+        async def ask(prompt, text):
+            self.asked.append(text)
+            await asyncio.sleep(0)
+            return fn(text)
+        p = patch.object(translate, "_ask", ask)
+        p.start()
+        self.addCleanup(p.stop)
+
+
+class TextTests(Base):
+    def test_settings(self):
+        self.assertEqual(translate.settings(), {"on": False, "show": "zh"})
+        translate.save({"on": True})
+        translate.save({"show": "both"})
+        self.assertEqual(translate.settings(), {"on": True, "show": "both"})
+        with self.assertRaises(ValueError):
+            translate.save({"show": "x"})
+
+    def test_language(self):
+        for t in ("帮我看下 a/b.py", "把按钮改成红色/蓝色", "修好main.py的报错"):
+            self.assertTrue(translate.chinese(t), t)
+        for t in ("fix it", "rename to 「保存」", "`中文`", "see /tmp/中文.md"[:9]):
+            self.assertFalse(translate.chinese(t), t)
+        for t in (EN, "Done.", "Renamed the button to 「保存」 and restarted the server"):
+            self.assertTrue(translate.english(t), t)
+        for t in ("我改了 session.py 的 inject 函数", "`git status`", "https://a.com/b", "#12", ""):
+            self.assertFalse(translate.english(t), t)
+
+    async def test_code_untouched(self):
+        self.model(lambda t: t.replace("I fixed it.", "我修好了。").replace("All tests pass.", "测试全过了。"))
+        self.assertEqual(await translate.to_zh(EN), "我修好了。\n\n```py\nx = 1\n\ny = 2\n```\n\n测试全过了。")
+        self.assertNotIn("x = 1", self.asked[0])
+        await translate.to_zh(EN)
+        self.assertEqual(len(self.asked), 1)              # 译过的不再译
+
+    async def test_bad_output_rejected(self):
+        self.model(lambda t: "丢了代码")
+        self.assertIsNone(await translate.to_zh(EN))
+        self.assertEqual(len(self.asked), 2)              # 再试一次还不行就算了
+        self.model(lambda t: "短")
+        self.assertIsNone(await translate.to_zh("word " * 200))
+
+    async def test_untranslated_echo_retried(self):
+        out = ["这个文件里有几个函数？", "How many functions are in this file?"]
+        self.model(lambda t: out.pop(0))
+        self.assertEqual(await translate.to_en("这个文件里有几个函数？"), "How many functions are in this file?")
+        self.model(lambda t: "Ask 王小明 to rename it to \"两数之和\"")
+        self.assertIsNotNone(await translate.to_en("让王小明把那个函数的名字改成「两数之和」再提交一次"))
+        self.model(lambda t: t)
+        self.assertIsNone(await translate.to_zh("I restarted the server and all the tests pass now."))
+        self.assertEqual(await translate.to_zh("LGTM"), "LGTM")
+
+    async def test_long_split_keeps_order(self):
+        self.model(lambda t: t.replace("para", "段"))
+        text = "\n\n".join(f"para {i} " + "x" * 500 for i in range(20))
+        self.assertEqual(await translate.to_zh(text), text.replace("para", "段"))
+        self.assertGreater(len(self.asked), 2)
+
+    async def test_many(self):
+        self.model(lambda t: t.replace("Reading", "在读").replace("Running", "在跑"))
+        self.assertEqual(await translate.many_zh(["Reading files", "Running tests"]), ["在读 files", "在跑 tests"])
+        self.assertEqual(len(self.asked), 1)
+
+    def test_both(self):
+        self.assertEqual(translate.both(EN, EN.replace("I fixed it.", "修好了。").replace("All tests pass.", "全过。")),
+                         "修好了。\n\nI fixed it.\n\n```py\nx = 1\n\ny = 2\n```\n\n全过。\n\nAll tests pass.")
+        self.assertEqual(translate.both("a\n\nb", "甲"), "甲\n\n---\n\na\n\nb")
+
+    async def test_reply_for_other_channels(self):
+        self.model(lambda t: "修好了。")
+        self.assertEqual(await translate.reply("Fixed it."), "Fixed it.")      # 没打开
+        translate.save({"on": True})
+        self.assertEqual(await translate.reply("Fixed it."), "修好了。")
+        translate.save({"show": "both"})
+        self.assertEqual(await translate.reply("Fixed it."), "修好了。\n\nFixed it.")
+        self.assertEqual(await translate.reply("本来就是中文"), "本来就是中文")
+
+    def test_said(self):
+        self.assertIs(type(translate.said("改一下", "改一下")), str)      # 没打开
+        translate.save({"on": True})
+        for t in ("/compact 留重点", "fix it", ""):
+            self.assertIs(type(translate.said(t, t)), str, t)
+        s = translate.said("（说明）\n改一下\n\n用户发来了文件", "改一下")
+        self.assertEqual(s, "（说明）\n改一下\n\n用户发来了文件")
+        self.assertEqual(s.put("Change it"), translate.HEAD + "（说明）\nChange it\n\n用户发来了文件" + translate.NOTE)
+        self.assertEqual(translate.strip(s.put("Change it")), "（说明）\nChange it\n\n用户发来了文件")
+
+
+class Client:
+    def __init__(self):
+        self.got = []
+
+    async def query(self, text):
+        self.got.append(text)
+
+
+class ChatTests(Base):
+    def chat(self):
+        translate.save({"on": True})
+        c = object.__new__(Chat)
+        self.marks = []
+        c.b = SimpleNamespace(channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
+        c.chat_id, c.told, c.stopping, c.skipping, c.as_fence = "w-1", "", False, False, None
+        c.injecting, c.client, c.turn = asyncio.Lock(), Client(), Turn()
+        c.turn.ready = 1
+        return c
+
+    async def test_model_gets_english(self):
+        self.model(lambda t: "Change it")
+        c = self.chat()
+        s = translate.said("改一下", "改一下", "u-1")
+        self.assertEqual(await c._to_model(s), translate.HEAD + "Change it" + translate.NOTE)
+        self.assertEqual(self.marks, [("w-1", "u-1", {"en": "Change it"})])
+        self.assertEqual(await c._to_model("原样"), "原样")
+
+    async def test_failure_sends_original(self):
+        self.model(lambda t: None)
+        c = self.chat()
+        self.assertEqual(await c._to_model(translate.said("改一下", "改一下", "u-1")), "改一下")
+        self.assertEqual(self.marks[0][2], {"fail": True})
+
+    async def test_followups_keep_order(self):
+        async def ask(prompt, text):
+            await asyncio.sleep(0.05 if "一" in text else 0)
+            return "one" if "一" in text else "two"
+        c = self.chat()
+        with patch.object(translate, "_ask", ask):
+            r = await asyncio.gather(c.inject(translate.said("第一", "第一")), c.inject(translate.said("第二", "第二")))
+        self.assertEqual(r, [True, True])
+        self.assertEqual([translate.strip(g) for g in c.client.got], ["one", "two"])
+        self.assertEqual([p for p, _ in c.turn.unseen], ["第一", "第二"])
+
+    async def test_followup_waits_for_first(self):
+        self.model(lambda t: "Two")
+        c = self.chat()
+        c.turn.ready, c.turn.wording = None, True         # 第一句还在译
+        job = asyncio.create_task(c.inject(translate.said("第二", "第二")))
+        await asyncio.sleep(0.05)
+        c.client.got.append("first")
+        c.turn.ready = 1
+        self.assertTrue(await asyncio.wait_for(job, 2))
+        self.assertEqual([translate.strip(g) for g in c.client.got], ["first", "Two"])
+
+    async def test_stop_or_end_while_translating(self):
+        gate = asyncio.Event()
+
+        async def ask(prompt, text):
+            await gate.wait()
+            return "Change it"
+        with patch.object(translate, "_ask", ask):
+            c = self.chat()
+            job = asyncio.create_task(c.inject(translate.said("改一下", "改一下")))
+            await asyncio.sleep(0.05)
+            c.stopping = True
+            self.assertTrue(await asyncio.wait_for(job, 2))      # 停了：这条跟着停，不会之后又冒出来
+            self.assertEqual(c.client.got, [])
+            c = self.chat()
+            job = asyncio.create_task(c.inject(translate.said("改二下", "改二下")))
+            await asyncio.sleep(0.05)
+            c.turn = None
+            gate.set()
+            self.assertFalse(await asyncio.wait_for(job, 2))     # 这一轮正常做完了：排到下一轮
+            self.assertEqual(c.client.got, [])
+
+    async def test_said_batched(self):
+        self.model(lambda t: t.replace("Reading", "在读").replace("Running", "在跑"))
+        c, t = self.chat(), Turn()
+        t.say("Reading files")
+        t.say("Running tests")
+        t.say("已经是中文")
+        c._read_said(t)
+        await t.reading
+        self.assertEqual(t.zh, {"Reading files": "在读 files", "Running tests": "在跑 tests"})
+        c._read_said(t)
+        self.assertEqual(len(self.asked), 1)
+
+
+class LogTests(Base):
+    async def test_answer_translated_later(self):
+        translate.save({"on": True})
+        ch = object.__new__(WebChannel)
+        out = []
+        ch.logs, ch.reading, ch.shown_in = Logs(self.dir.name + "/web"), set(), lambda c: c
+        ch._emit = lambda c, r: out.append(r)
+        self.model(lambda t: t.replace("Reading", "在读").replace("Done", "好了"))
+        ch.logs.append("w", {"type": "user", "id": "u-1", "text": "改一下"})
+        rec = ch.logs.append("w", {"type": "answer", "tid": "a-1", "text": "Done", "tr": {"wait": True},
+                                   "said": [[0, "Reading files"], [1, "Done"]]})
+        ch.translated("w", "u-1", {"en": "Change it"})
+        ch._read_zh("w", rec)
+        await asyncio.gather(*ch.reading)
+        rows = ch.logs.read("w")
+        self.assertEqual([r["type"] for r in rows], ["user", "answer"])
+        self.assertEqual(rows[0]["tr"], {"en": "Change it"})
+        self.assertEqual(rows[1]["tr"], {"zh": "好了", "said": ["在读 files", None]})
+        self.assertEqual((rows[1]["text"], out[-1]["type"], out[-1]["of"]), ("Done", "tr", "a-1"))
+        ch.logs.truncate("w", 1)                          # 退回之后译文还在留下的那条上
+        self.assertEqual(ch.logs.read("w")[0]["tr"], {"en": "Change it"})
+
+
+class PageTests(unittest.TestCase):
+    def test_pairs(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        src = html[html.index("const trBoth ="):html.index("const trWaiting =")]
+        script = r"""
+const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}; const md=t=>`<${t}>`;
+""" + src + r"""
+const en="Fixed.\n\n```py\na\n\nb\n```\n\nPass.", zh="修好了。\n\n```py\na\n\nb\n```\n\n通过。";
+assert.deepEqual(trBlocks(en),["Fixed.","```py\na\n\nb\n```","Pass."]);
+assert.deepEqual(trBlocks("a\n\n```\nx\n\ny"),["a","```\nx\n\ny"]);
+const r={type:"answer",text:en,tr:{zh}};
+assert.equal(trMd(en,zh),`<${zh}>`); assert.equal(trMd(en,null),`<${en}>`); assert.equal(shownText(r),zh);
+S.global.translate.show="both";
+assert.equal(trMd(en,zh).split("tr-pair").length-1,2);
+assert.equal(shownText(r),"修好了。\n\nFixed.\n\n```py\na\n\nb\n```\n\n通过。\n\nPass.");
+assert.ok(trMd("a\n\nb","甲").includes("tr-src")); assert.equal(plainOf({...r,trRaw:true}),en);
+"""
+        subprocess.run(["node", "-e", script], check=True, timeout=10)
+
+
+if __name__ == "__main__":
+    unittest.main()

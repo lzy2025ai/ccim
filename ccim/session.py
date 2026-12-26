@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import appcard, appconn, approval, devices, limits, registry, usage
+from . import appcard, appconn, approval, devices, limits, registry, translate, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -232,8 +232,11 @@ class Turn:
         self.steps = []
         self.text = ""                        # 最近一段写完的文字
         self.live = ""                        # 正在写的文字（流式）
+        self.wording = False                  # 连上了，正在把用户这句译成英文（#966）
+        self.reading = None                   # 正在把说过的话译成中文（后台任务，#966）
         self.compacted = None                 # 这一轮是 /compact：压缩前后的 token 数
         self.said = []                        # 这一轮说过的每段话 [第几步之前, 文字]，网页按顺序夹在步骤中间（#203）
+        self.zh = {}                          # 其中译成中文的：原文 → 译文，译不出来是 None（#966）
         self.card_id = None
         self.shown = None
         self.retry = None                     # 连不上 Claude 时第几次重试（api_retry），连上了就清掉
@@ -297,6 +300,7 @@ class Chat:
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
     SNAP_BG = True                            # 这一轮开始前的快照放后台拍，工具调用前（_pre_tool）再等它（#835）；没有这个钩子的底座要关掉
     began_with = None                         # 这次连上时 Claude Code 报的模型（init），回答的模型和它比（#882）
+    english = False                           # 这次连接的系统提示里写了用英文说话（中英翻译，#966）
     swapped = None                            # 整个会话换了模型：{"want", "by"}，断开重连后按设置的模型重来
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
@@ -333,6 +337,8 @@ class Chat:
         self.parked = []                      # 额度用完时还没做完的派活（Task）：接着做完的那一轮再交结果
         self.tasks = {}                       # 正在跑的任务（子 agent、后台命令）：task_id → 说明、开始时刻、最近一步（#271）
         self.detached = set()                 # 其中工具调用已经返回、转到后台的那些 tool_use_id
+        self.told = ""                        # 上一条回答的结尾：译用户的下一句时用来看懂「这个」指什么（#966）
+        self.injecting = asyncio.Lock()       # 补充的消息要先译：按先后一条条交过去
 
     # ----- 对外 -----
 
@@ -340,6 +346,8 @@ class Chat:
         """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。"""
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
         self.b.save(self.chat_id, type=self.chat_type, last_active=registry.now())
+        if isinstance(prompt, translate.Said):
+            prompt.start(self.told)
         self.queue.put_nowait((prompt, reply_to, react))
         if not self.worker or self.worker.done():
             self.worker = asyncio.create_task(self._work())
@@ -353,18 +361,53 @@ class Chat:
     async def inject(self, prompt, reply_to=None):
         """把消息交给正在做的这一轮：Claude 下一步就会看到。这一轮没在跑就返回 False，由调用方照常排队。"""
         t = self.turn
+        while t and t.wording and not t.ready and self.turn is t and not self.stopping:   # 第一句还在译：等它交过去再补充
+            await asyncio.sleep(0.1)
         if not t or not t.ready or not self.client or self.stopping:
             return False
         if hasattr(prompt, "fence") and self._eff(prompt.fence) != self._eff(self.as_fence):
             return False                      # 多人群聊：别人的话不补进这一轮（这一轮的权限是另一个人的），排到后面按他的权限跑
-        try:
-            await self.client.query(prompt)
-        except Exception:
-            log.warning("补充消息没交给 Claude", exc_info=True)
-            return False
-        t.unseen.append((prompt, reply_to))
+        async with self.injecting:
+            text = await self._to_model(prompt)
+            if self.stopping and not self.skipping:   # 译的时候用户发了 /stop：和已经交过去的一样，一起停掉
+                return True
+            if self.turn is not t or not self.client or self.stopping:   # 译的时候这一轮结束了
+                return False
+            try:
+                await self.client.query(text)
+            except Exception:
+                log.warning("补充消息没交给 Claude", exc_info=True)
+                return False
+            t.unseen.append((prompt, reply_to))
         t.steps.append("收到补充：" + short(prompt, 40))
         return True
+
+    async def _to_model(self, prompt):
+        """真正交给模型的内容：打开了中英翻译时，用户说的那部分换成英文（#966）。译不出来、等的时候被停下，就用原文。"""
+        if not isinstance(prompt, translate.Said):
+            return prompt
+        job = prompt.start(self.told)
+        while not job.done() and not self.stopping:
+            await asyncio.wait({job}, timeout=0.3)
+        if not job.done():
+            return prompt
+        en = None if job.cancelled() or job.exception() else job.result()
+        mark = getattr(self.b.channel, "translated", None)
+        if mark and prompt.mid:
+            mark(self.chat_id, prompt.mid, {"en": en} if en else {"fail": True})
+        return prompt.put(en) if en else prompt
+
+    def _read_said(self, t):
+        """网页：干活时说的每段话译成中文（#966）。一次译完当时攒下的几段，译的时候又说了的下次一起。"""
+        if t.reading and not t.reading.done() or not translate.on():
+            return
+        todo = [x for _, x in t.said if x not in t.zh and translate.english(x)]
+        if not todo:
+            return
+
+        async def go():
+            t.zh.update(zip(todo, await translate.many_zh(todo)))
+        t.reading = asyncio.create_task(go())
 
     async def interrupt_with(self, prompt, reply_to=None, message_id=None):
         """停掉正在做的这一轮，马上处理这条；排着队的其他消息保留。"""
@@ -618,6 +661,10 @@ class Chat:
                 elif self.client and prompt is not AWAKE and self._stale():
                     log.info("[%s] 对话在别处接着聊过，重新接上", self.chat_id[-6:])
                     await self._disconnect()
+                en = isinstance(prompt, translate.Said) or self.english and translate.on()
+                if prompt is not AWAKE and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
+                    self.english = en
+                    await self._disconnect()
                 self.stopping = self.skipping = self.limited = False
                 self.outcome = None
                 if getattr(prompt, "on_start", None):   # 交回主对话的结果（#586）：轮到它时才把这期间到的几件拼成一轮
@@ -829,7 +876,7 @@ class Chat:
                        "PermissionDenied": [HookMatcher(hooks=[self._denied], timeout=approval.TIMEOUT + 30)],
                        "PostToolUse": [HookMatcher(matcher="Bash", hooks=[self._post_bash])]},
                 include_partial_messages=True, max_buffer_size=MAX_BUFFER,
-                system_prompt={"type": "preset", "preset": "claude_code", "append": prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs) + kb_dir_note(kdirs)}, cli_path=CLI,
+                system_prompt={"type": "preset", "preset": "claude_code", "append": (prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_note(kbs) + kb_dir_note(kdirs)) + (translate.SYSTEM if self.english else "")}, cli_path=CLI,
                 stderr=lambda line: log.debug("claude: %s", line))
             client = ClaudeSDKClient(options=opts)
             try:
@@ -950,11 +997,13 @@ class Chat:
         cold = self.client is None
         try:
             await self._connect()
-            t.ready = time.monotonic()
             own = prompt is AWAKE             # Claude 自己开的一轮，已经在跑了，不用提问
+            t.wording = isinstance(prompt, translate.Said)
+            text = None if own else await self._to_model(prompt)   # 译好才算准备好：这之前来的补充等着（inject），不会抢在前面
+            t.ready = time.monotonic()
             if not self.stopping:
                 if not own:
-                    await self.client.query(prompt)
+                    await self.client.query(text)
                 t.sent = time.monotonic()
                 grace = False                 # 这一轮已结束、正在等 Claude 处理来得太晚的补充
                 stray = False                 # 收到的「一轮结束」不是这一轮的，接着等
@@ -1194,6 +1243,10 @@ class Chat:
         elif self.stopping and not t.card_id:
             await self._safe_text("已停止。", reply_to)
         elif answer:
+            if translate.on():
+                self.told = answer.strip()[-800:]
+            if not getattr(self.b.channel, "live", False):   # 网页先显示原文，译好再换上（WebChannel.read_zh）
+                answer = await translate.reply(answer)
             if getattr(t, "answered", None) and not getattr(self.b.channel, "live", False):   # 网页另外标在回答下面
                 answer = f"{answer}\n\n{swap_text(t.answered)}"
             await self._deliver(answer, reply_to)
@@ -1220,6 +1273,8 @@ class Chat:
         snap = {"state": state, "steps": list(t.steps), "text": t.live or t.text or "", "said": [list(x) for x in t.said],
                 "retry": t.retry, "writing": sorted(set(t.writing.values())), "changed": list(t.changed), "created": list(t.created),
                 "elapsed": round(time.monotonic() - t.start, 1)}
+        if getattr(t, "zh", None):
+            snap["said_zh"] = [t.zh.get(x) for _, x in t.said]
         st = t.stalled() if state == "working" else None
         if st:
             snap["stall"] = {"step": st[1], "secs": int(st[2])}
@@ -1256,8 +1311,9 @@ class Chat:
         if getattr(self.b.channel, "live", False):   # 网页：每一步、正在写的字实时推过去
             last = None
             while True:
+                self._read_said(t)
                 snap = self._snap(t)
-                key = (len(snap["steps"]), snap["text"], snap["retry"], (snap.get("stall") or {}).get("secs", 0) // 60)
+                key = (len(snap["steps"]), snap["text"], snap["retry"], (snap.get("stall") or {}).get("secs", 0) // 60, len(t.zh))
                 if key != last:
                     last = key
                     try:

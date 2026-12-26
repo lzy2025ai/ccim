@@ -420,12 +420,12 @@ class AcpChat(CodexChat):
                     self.fork_from = None
                     self.b.save(self.chat_id, fork_from=None, **{self.SID_KEY: sid})
             mark_auth(base, True)
-            text = prompt
+            text = said = await self._to_model(prompt)   # 中英翻译（#966）
             if fresh:
                 note = role_note(self.b.entry)
                 text = (prompt_note(NOTE, self.b.channel).rstrip("\n") + devices.perm_note() + (SKILL_SHARE if _can_sync(self) else "")
-                        + "\n\n" + note.lstrip() + "\n\n" * bool(note) + prompt)
-            r = await rpc.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]})
+                        + "\n\n" + note.lstrip() + "\n\n" * bool(note) + said)
+            r = {} if self.stopping else await rpc.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]})
             last = flush()
             raw = agent_error(last)
             if raw:                           # Agent 把自己的报错当回复发了（agy）：标明是它报的

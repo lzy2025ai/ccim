@@ -1108,13 +1108,12 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .steps li{padding:2px 0}
 .steps.bg li .t{color:var(--faint)}
 .answer.said{margin-bottom:12px}
-/* 中英翻译（#966）：对照时中文在上，原文小一号、浅一点跟在下面 */
-.tr-pair{margin:0 0 14px}
-.tr-pair:last-child{margin-bottom:10px}
-.tr-pair>:is(p,ul,ol,h3,blockquote,table):first-child{margin-bottom:3px}
+/* 中英翻译（#966）：对照时整段中文在上，隔一条线，整段原文小一号、浅一点放下面 */
 .tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
+.answer>.tr-src{margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
 .tr-src>:last-child{margin-bottom:0}
-.tr-src h3{font-size:1em;margin:0}
+.answer .tr-src h3{font-size:1.04em;margin:10px 0 3px}
+.answer .tr-src h3:first-child{margin-top:0}
 .tr-src b{font-weight:500}
 .bubble .tr-src{margin-top:7px;padding-top:7px;border-top:1px solid color-mix(in srgb,currentColor 28%,transparent);color:color-mix(in srgb,currentColor 78%,transparent)}
 .tr-note{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;line-height:1.5;color:var(--muted)}
@@ -8393,26 +8392,14 @@ function stepsHtml(steps, open, head){
 // ---- 中英翻译（#966）----
 // 记录上的 tr：用户消息 {en}（发给模型的英文），回答 {zh, said}；{wait} 正在译，{fail} 没译成。r.trRaw：这一条切到看原文
 const trBoth = () => ((S.global || {}).translate || {}).show === "both";
-// 按空行分段，代码块里的空行不算。和后台 translate.blocks 一致
-function trBlocks(t){
-  const held = [];
-  return String(t || "").replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm, m => `\x00${held.push(m) - 1}\x00`)
-    .split(/\n[ \t]*\n+/).filter(p => p.trim()).map(p => p.replace(/\x00(\d+)\x00/g, (_, n) => held[n]));
-}
-function trMd(en, zh){
-  if (!zh) return md(en);
-  if (!trBoth()) return md(zh);
-  const a = trBlocks(en), b = trBlocks(zh);
-  if (a.length !== b.length) return `<div class="tr-pair">${md(zh)}</div><div class="tr-src">${md(en)}</div>`;
-  return b.map((z, i) => z.trim() === a[i].trim() ? md(z) : `<div class="tr-pair">${md(z)}<div class="tr-src">${md(a[i])}</div></div>`).join("");
-}
+// 对照时放在中文下面的原文：代码块两边一样，上面已经有了，不重复。和后台 translate.source 一致
+const trSrc = t => String(t || "").replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm, "").replace(/\n[ \t]*\n\s*/g, "\n\n").trim();
+const trMd = (en, zh) => !zh ? md(en) : md(zh) + (trBoth() && trSrc(en) ? `<div class="tr-src">${md(trSrc(en))}</div>` : "");
 const trZh = r => r && r.type === "answer" && !r.trRaw && r.tr && r.tr.zh || "";
 const plainOf = r => trZh(r) || r && r.text || "";              // 引用、收藏、转待办用的那份：看到的是中文就给中文
 function shownText(r){                                          // 复制：和看到的一样
   const zh = trZh(r); if (!zh) return r && r.text || "";
-  if (!trBoth()) return zh;
-  const a = trBlocks(r.text), b = trBlocks(zh);
-  return a.length !== b.length ? zh + "\n\n" + r.text : b.map((z, i) => z.trim() === a[i].trim() ? z : z + "\n\n" + a[i]).join("\n\n");
+  return trBoth() && trSrc(r.text) ? zh + "\n\n---\n\n" + trSrc(r.text) : zh;
 }
 const trWaiting = r => r.tr && r.tr.wait && Date.now() / 1000 - (r.trAt || r.at || 0) < 180;
 function trNote(r, retry){

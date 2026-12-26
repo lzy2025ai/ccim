@@ -220,23 +220,14 @@ async def _ask(ask, text):
 
 # ---------- 对照 ----------
 
-def blocks(text):
-    """按空行分段，代码块里的空行不算。"""
-    held = []
-
-    def hold(m):
-        held.append(m.group(0))
-        return f"\x00{len(held) - 1}\x00"
-    return [re.sub(r"\x00(\d+)\x00", lambda m: held[int(m.group(1))], p).strip("\n")
-            for p in re.split(r"\n[ \t]*\n+", FENCE.sub(hold, text or "")) if p.strip()]
+def source(text):
+    """对照时放在中文下面的原文：代码块两边一样，上面已经有了，不重复。"""
+    return re.sub(r"\n[ \t]*\n\s*", "\n\n", FENCE.sub("", text or "")).strip()
 
 
 def both(en, zh):
-    """飞书、微信里的中英对照：一段中文、一段原文；段数对不上就上下两份。"""
-    a, b = blocks(en), blocks(zh)
-    if len(a) != len(b):
-        return f"{zh}\n\n---\n\n{en}"
-    return "\n\n".join(z if z == e else f"{z}\n\n{e}" for e, z in zip(a, b))
+    """飞书、微信里的中英对照：整段中文在上，隔一条线，整段原文在下。"""
+    return f"{zh}\n\n---\n\n{source(en)}" if source(en) else zh
 
 
 async def reply(text):

@@ -90,9 +90,9 @@ class TextTests(Base):
         self.assertEqual(len(self.asked), 1)
 
     def test_both(self):
-        self.assertEqual(translate.both(EN, EN.replace("I fixed it.", "修好了。").replace("All tests pass.", "全过。")),
-                         "修好了。\n\nI fixed it.\n\n```py\nx = 1\n\ny = 2\n```\n\n全过。\n\nAll tests pass.")
-        self.assertEqual(translate.both("a\n\nb", "甲"), "甲\n\n---\n\na\n\nb")
+        self.assertEqual(translate.both(EN, "修好了。\n\n```py\nx = 1\n```\n\n全过。"),
+                         "修好了。\n\n```py\nx = 1\n```\n\n全过。\n\n---\n\nI fixed it.\n\nAll tests pass.")
+        self.assertEqual(translate.both("```\nx\n```", "```\nx\n```"), "```\nx\n```")
 
     async def test_reply_for_other_channels(self):
         self.model(lambda t: "修好了。")
@@ -100,7 +100,7 @@ class TextTests(Base):
         translate.save({"on": True})
         self.assertEqual(await translate.reply("Fixed it."), "修好了。")
         translate.save({"show": "both"})
-        self.assertEqual(await translate.reply("Fixed it."), "修好了。\n\nFixed it.")
+        self.assertEqual(await translate.reply("Fixed it."), "修好了。\n\n---\n\nFixed it.")
         self.assertEqual(await translate.reply("本来就是中文"), "本来就是中文")
 
     def test_said(self):
@@ -234,14 +234,12 @@ class PageTests(unittest.TestCase):
 const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}; const md=t=>`<${t}>`;
 """ + src + r"""
 const en="Fixed.\n\n```py\na\n\nb\n```\n\nPass.", zh="修好了。\n\n```py\na\n\nb\n```\n\n通过。";
-assert.deepEqual(trBlocks(en),["Fixed.","```py\na\n\nb\n```","Pass."]);
-assert.deepEqual(trBlocks("a\n\n```\nx\n\ny"),["a","```\nx\n\ny"]);
+assert.equal(trSrc(en),"Fixed.\n\nPass."); assert.equal(trSrc("a\n\n```\nx\n\ny"),"a");
 const r={type:"answer",text:en,tr:{zh}};
 assert.equal(trMd(en,zh),`<${zh}>`); assert.equal(trMd(en,null),`<${en}>`); assert.equal(shownText(r),zh);
 S.global.translate.show="both";
-assert.equal(trMd(en,zh).split("tr-pair").length-1,2);
-assert.equal(shownText(r),"修好了。\n\nFixed.\n\n```py\na\n\nb\n```\n\n通过。\n\nPass.");
-assert.ok(trMd("a\n\nb","甲").includes("tr-src")); assert.equal(plainOf({...r,trRaw:true}),en);
+assert.equal(trMd(en,zh),`<${zh}><div class="tr-src"><Fixed.\n\nPass.></div>`);
+assert.equal(shownText(r),zh+"\n\n---\n\nFixed.\n\nPass."); assert.equal(plainOf({...r,trRaw:true}),en);
 """
         subprocess.run(["node", "-e", script], check=True, timeout=10)
 

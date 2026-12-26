@@ -13,10 +13,10 @@
 """
 import asyncio, json, logging, os, shutil, time
 
-from .codex import NOTE, TOOL_WAIT, CodexChat
+from .codex import TOOL_WAIT, CodexChat
 from .progress import describe_tool, short
-from . import devices, registry
-from .session import SKILL_SHARE, Turn, _can_sync, _tools_ready, prompt_note, role_note
+from . import registry
+from .session import Turn, _tools_ready
 
 log = logging.getLogger("ccim.dsh")
 
@@ -133,13 +133,9 @@ class DshChat(CodexChat):
                    "PATH": os.path.dirname(node) + os.pathsep + env["PATH"]}
             run.pop("DSH_PERMISSION_MODE", None)
             args = [node, os.path.realpath(exe), "--profile", "headless", "--patch", patch_file(), "--json"]
-            text = prompt
+            text = self._opening(prompt, not self.session_id)
             if self.session_id:
                 args += ["--session-id", self.session_id]
-            else:
-                note = role_note(self.b.entry)
-                text = (prompt_note(NOTE, self.b.channel).rstrip("\n") + devices.perm_note() + (SKILL_SHARE if _can_sync(self) else "")
-                        + "\n\n" + note.lstrip() + "\n\n" * bool(note) + prompt)
             self.proc = await asyncio.create_subprocess_exec(
                 *args, "-", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 cwd=self.b.path, limit=LINE_LIMIT, start_new_session=True, env=run)
@@ -186,5 +182,6 @@ class DshChat(CodexChat):
             except OSError as e:
                 log.warning("记录没写上：%s", e)
         if result:
+            self._opened()
             result = await self._send_files(result)
         await self._finish(t, result, error, reply_to)

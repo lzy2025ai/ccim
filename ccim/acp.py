@@ -11,10 +11,10 @@ session/resume）→ session/prompt，期间收 session/update（回复的字、
 """
 import asyncio, glob, itertools, json, logging, os, re, shutil, sys, time
 
-from .codex import NOTE, CodexChat
+from .codex import CodexChat
 from .progress import describe_tool, short
-from . import devices, registry
-from .session import SKILL_SHARE, Turn, _can_sync, _tools_ready, prompt_note, role_note
+from . import registry
+from .session import Turn, _tools_ready
 
 log = logging.getLogger("ccim.acp")
 
@@ -420,11 +420,7 @@ class AcpChat(CodexChat):
                     self.fork_from = None
                     self.b.save(self.chat_id, fork_from=None, **{self.SID_KEY: sid})
             mark_auth(base, True)
-            text = prompt
-            if fresh:
-                note = role_note(self.b.entry)
-                text = (prompt_note(NOTE, self.b.channel).rstrip("\n") + devices.perm_note() + (SKILL_SHARE if _can_sync(self) else "")
-                        + "\n\n" + note.lstrip() + "\n\n" * bool(note) + prompt)
+            text = self._opening(prompt, fresh)
             r = await rpc.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]})
             last = flush()
             raw = agent_error(last)
@@ -473,6 +469,7 @@ class AcpChat(CodexChat):
             except OSError as e:
                 log.warning("记录没写上：%s", e)
         if result:
+            self._opened()
             result = await self._send_files(result)
         await self._finish(t, result, error, reply_to)
 

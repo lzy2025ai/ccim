@@ -730,24 +730,46 @@ def delete(name):
 
 # ----- 挂到会话 -----
 
+DESC_MAX = 600       # 清单里每个 Skill 的说明最多多长：触发场景常写在后半段，不能截太短
+BRIEF = """\
+## 平台 Skill
+下面是你现在能用的平台 Skill，以这份清单为准。用户提到其中某个，或者要办的事和说明对得上时，先读完括号里的 SKILL.md，照着做，
+再考虑别的办法；SKILL.md 里的相对路径从它所在的文件夹算起。"""
+
 def usable(agent, off=None):
     """当前这一份里这个 Agent 能用的平台 Skill：没停用、它没去掉、给它用的。"""
     off = set((agent or {}).get("skills_off") or []) if off is None else off
     return [m for m in listing() if not m.get("disabled") and m["name"] not in off and for_agent(m, agent)]
 
 
-def plugin_for(agent=None):
-    """给这个 Agent 的会话用的本地插件目录（只放没停用、它没去掉的 Skill）；一个都没有返回 None。"""
+def mounted(agent=None):
+    """这个 Agent 的会话里能用的平台 Skill：{名字: (文件夹, 说明)}，只有没停用、它没去掉的。"""
     off = set((agent or {}).get("skills_off") or [])
     tok = SPACE.set(None)
     try:
-        dirs = {m["name"]: _lib(m["name"]) for m in usable(agent, off)}
+        out = {m["name"]: (_lib(m["name"]), m.get("desc") or "") for m in usable(agent, off)}
         acct = (agent or {}).get("account")
         if acct:                              # 共享电脑上访客的 Agent（#154）：再加上它自己装的，同名的用它自己的
             SPACE.set(acct)
-            dirs.update({m["name"]: _lib(m["name"]) for m in usable(agent, off)})
+            out.update({m["name"]: (_lib(m["name"]), m.get("desc") or "") for m in usable(agent, off)})
     finally:
         SPACE.reset(tok)
+    return out
+
+
+def brief(agent=None):
+    """给不能挂插件的底座（Codex、DSH、ACP）看的清单（#955）：名字、说明、SKILL.md 在哪；一个都没有返回空的。
+    写文件位置、不写工具名：Pi 用不了 ccim 的工具，读文件都会。"""
+    rows = []
+    for name, (d, desc) in sorted(mounted(agent).items()):
+        desc = " ".join(desc.split())
+        rows.append(f"- {name}：{desc[:DESC_MAX] + '…' if len(desc) > DESC_MAX else desc}（{os.path.join(d, 'SKILL.md')}）")
+    return "\n".join([BRIEF] + rows) if rows else ""
+
+
+def plugin_for(agent=None):
+    """给这个 Agent 的会话用的本地插件目录（只放没停用、它没去掉的 Skill）；一个都没有返回 None。"""
+    dirs = {n: d for n, (d, _) in mounted(agent).items()}
     names = sorted(dirs)
     if not names:
         return None

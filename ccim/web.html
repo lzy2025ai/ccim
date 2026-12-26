@@ -5828,7 +5828,8 @@ const serverMs = r => { const m = /dur=([\d.]+)/.exec(r.headers.get("Server-Timi
 function appKeyHeader(){ const k = EMBED_APP && typeof APP !== "undefined" && APP.init && APP.init.key; return k ? {"X-CCIM-App": String(k)} : {}; }
 async function api0(path, body, machine, again){
   const to = targetOf(path, body, machine), t0 = performance.now();
-  const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
+  // no-store：网址一样、只是发给不同电脑的请求，浏览器会为了缓存让它们一个等一个
+  const r = await fetch(path, {method: body === undefined ? "GET" : "POST", cache: "no-store",
                                headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to), ...appKeyHeader()},
                                body: body === undefined ? undefined : JSON.stringify(body)});
   const took = performance.now() - t0;
@@ -6302,8 +6303,8 @@ function afterState(){
   }
   if(!EMBED && imPortrait.owner!==imAvatarOwner()) {
     if ($("#my-form") || $("#im-profile")) closeDialog();
-    imLoadPhoto(); if(current.im) myTheme(); meSet({}); IM.rows=[]; imLoad();
-  }
+    imLoadPhoto(); if(current.im) myTheme(); meSet({}); imReset(); imLoad();
+  } else if (!EMBED && IM.asked !== undefined && IM.asked !== imAsk()) imLoad();   // 有电脑上线、离线了
   $("#nav-me .rail-me").textContent=imInitial();
   if (!SP.d && !SP.loading) spaceLoad();   // 个人空间（#542）：对话列表上的待办标识要用（#554）
   opcAfterState();
@@ -6431,7 +6432,7 @@ function rowsSettle(next, t0){
 // ================= 打开时先用上次的（#560） =================
 // 整体状态要经总控绕到家里那台取回来，网络慢时左边、中间一直是空的。每次取到就在这台浏览器存一份（上次开着的对话也存），
 // 下次打开先用它画出列表和对话（STALE），新的回来再原地换上。换上之前按钮、发送都不生效（staleGuard），只能切换、翻看。
-// 只管对话页（#/chats…），别的页面照旧等新的。退出、重新登录时清掉（hubserver 的登录页也清），换账号看不到上一个的
+// 只管对话页（#/chats…）和个人空间的消息列表，别的页面照旧等新的；消息列表那份（im）不管从哪页打开都先留着，进去就能用。退出、重新登录时清掉（hubserver 的登录页也清），换账号看不到上一个的
 const SNAP = "ccim.snap", SNAP_CHAT = "ccim.snapChat", SNAP_CHAT_MAX = 1500000;
 let STALE = null, snapT = null, snapChatSig = "", snapOff = false;
 function snapRead(){
@@ -6439,14 +6440,14 @@ function snapRead(){
     const s = JSON.parse(localStorage.getItem(SNAP) || "null");
     if (!s || s.v !== 1 || !s.S || !Array.isArray(s.S.chats)) return null;
     let chat = null; try { chat = JSON.parse(localStorage.getItem(SNAP_CHAT) || "null"); } catch {}
-    return {S: s.S, chat: chat && chat.id ? chat : null};
+    return {S: s.S, chat: chat && chat.id ? chat : null, im: s.im};
   } catch { return null; }
 }
 function snapSoon(){ if (EMBED || DOC_ONLY || STALE) return; clearTimeout(snapT); snapT = setTimeout(snapWrite, 2000); }
 function snapWrite(){
   clearTimeout(snapT); snapT = null;
   if (EMBED || DOC_ONLY || STALE || snapOff || !S || !S.me) return;
-  try { localStorage.setItem(SNAP, JSON.stringify({v: 1, at: Date.now(), S})); } catch { snapClear(); return; }
+  try { localStorage.setItem(SNAP, JSON.stringify({v: 1, at: Date.now(), S, im: imSnap()})); } catch { snapClear(); return; }
   const l = lastChat(), d = detail && l && l.id === detail.id ? detail : null;   // 只存下次打开会接着开的那个
   const log = d && d.log || [], sig = d ? `${d.id}|${log.length}|${JSON.stringify(log[log.length - 1] || null).length}|${d.busy ? 1 : 0}|${d.title}` : "";
   if (sig === snapChatSig) return;
@@ -7071,7 +7072,7 @@ document.addEventListener("touchend",e=>{
 },{passive:true});
 
 // 消息是同一批网页对话的联系人视图。每个话题仍由原来的 chat id 收发、审批和恢复草稿。
-const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:false, pending:false};
+const IM = {tab:"all", query:"", rows:[], files:[], seq:0, epoch:0, settled:false, cache:null, fileSeq:0, failed:false, pending:false};
 const imHome = "#/space/", imBook = "#/space/contacts";
 const imUrl = id => imHome + "chat/" + encodeURIComponent(id);
 // 保留试用期的旧链接及定位参数。笔记、待办等原有子路径仍由各自的路由处理。
@@ -7093,25 +7094,47 @@ const imStatus = c => c.attention === "ask" ? "等你确认" : working(c) ? "进
 const imKey = c => imGroup(c) || !c.agent ? "c:"+c.id : "a:"+c.agent;
 const imFile = "@transfer";
 
-async function imLoad(){
-  const seq = ++IM.seq; IM.loading=true;
-  const batches = await Promise.allSettled(chatMachines().map(async m => {
-    const d = await readChatRows(() => api0("/api/space?inbox=1", undefined, m.id));
-    if (!d.space_chat) return null;
-    return {machine:m.id, rows:d.rows.map(c => ({...c, machine:m.id}))};
+// 每台电脑各取一份，谁先到先画谁的，慢的、离线的不拖累别的（#898 第二轮）
+function imLoad(){ return IM.req = imFetch(); }
+const imEnter = () => IM.loading ? IM.req : imLoad();   // 进这一页时已经在取了就等那次的，不重取；改动之后要看新的用 imLoad
+async function imFetch(){
+  const seq = ++IM.seq, epoch = IM.epoch, ms = chatMachines(), ids = new Set(ms.map(m => m.id));
+  let failed = false;
+  IM.loading = true; IM.asked = imAsk();
+  IM.ready = new Set([...(IM.ready || [])].filter(id => ids.has(id)));
+  IM.rows = IM.rows.filter(c => ids.has(c.machine));
+  await Promise.all(ms.map(async m => {
+    let d = null;
+    try { d = await readChatRows(() => api0("/api/space?inbox=1", undefined, m.id)); } catch {}
+    // 又取了一次新的：这份旧的只在还没有这台的内容时先顶上，不盖掉后来改过的
+    if (epoch !== IM.epoch || seq !== IM.seq && IM.ready.has(m.id)) return;
+    if (d) imPut(m.id, d.space_chat ? d.rows : null);
+    else if (seq === IM.seq) { failed = true; IM.ready.delete(m.id); }
   }));
   if (seq !== IM.seq) return;
-  IM.loading=false;
-  IM.ready = new Set(batches.filter(b=>b.value).map(b=>b.value.machine));
-  IM.failed = batches.some(b => b.status === "rejected");
-  IM.rows = batches.flatMap(b => b.value?.rows || []);
+  IM.loading = false; IM.failed = failed; IM.settled = true;
+  imNavCount(); snapSoon();
+  if (current.im) imList();
+}
+const imAsk = () => chatMachines().map(m => m.id).sort().join();
+function imPut(mid, rows){             // rows 为空：那台是旧版本，没有这份列表
+  const old = IM.rows.filter(c => c.machine === mid), next = (rows || []).map(c => ({...c, machine: mid}));
+  rows ? IM.ready.add(mid) : IM.ready.delete(mid);
+  IM.rows = [...IM.rows.filter(c => c.machine !== mid), ...next];
   if (current.id && current.id!==imFile && detail?.id===current.id) {
     const opened=IM.rows.find(c=>c.id===current.id);
     if(opened && viewing(opened.id)) opened.unread=false;
   }
   imNavCount();
-  if (current.im) imList();
+  if (current.im && JSON.stringify(old) !== JSON.stringify(next)) imList();
 }
+// 换了人（含刚打开）：先用上次存的列表，不是这个人的不用
+function imReset(){
+  const c = IM.cache, mine = c && c.owner === imAvatarOwner();
+  IM.epoch++; IM.cache = null;
+  IM.rows = mine ? c.rows : []; IM.ready = new Set(mine ? c.ready : []); IM.settled = !!mine;
+}
+const imSnap = () => IM.settled ? {owner: imAvatarOwner(), rows: IM.rows, ready: [...IM.ready]} : IM.cache || undefined;
 let imSoonT=0;
 function imSoon(){ clearTimeout(imSoonT); imSoonT=setTimeout(imLoad,400); }
 // 导航上的数字：几位联系人、几个群有新回复或在等确认
@@ -7480,9 +7503,9 @@ function imList(){
       <small class="im-sub">${!x.group&&a&&!a.mate?ICON.folder:""}<span>${esc(imPreview(c))}</span></small></span><span class="im-aside"><span>${esc(when(imTime(c)))}</span>
       ${x.unread?`<b>${x.unread}</b>`:x.topics.some(working)?'<i class="spin" title="正在处理"></i>':x.pin?ICON.pin:""}<button class="more" aria-label="更多操作" title="更多操作" onclick="event.preventDefault();imItemMenu(event,${q(id)})">${ICON.more}</button></span></a>`;
   }).join("");
-  const blank = IM.loading ? "正在加载…" : term ? "没有匹配的消息" :
+  const blank = IM.loading && !IM.settled ? "正在加载…" : term ? "没有匹配的消息" :
     ({unread:"没有未读消息",group:"还没有群聊",ask:"暂时没有需要确认的消息"}[IM.tab] || "还没有消息");
-  const fresh=!all.length && !term && IM.tab==="all" && !IM.loading && IM.ready?.size;
+  const fresh=!all.length && !term && IM.tab==="all" && IM.settled && IM.ready?.size;
 
   const retry=IM.failed?'<button class="im-retry" onclick="imLoad()">部分消息加载失败，点此重试</button>':"";
   const unavailable=!IM.loading && !IM.ready?.size;
@@ -7868,9 +7891,9 @@ function route(){
   if (current.im && prev.im && (current.view==="contacts") !== (prev.view==="contacts")) $("#list").replaceChildren();   // 消息、通讯录两份列表
   if (current.im !== prev.im) imFitPanel();
   if (current.im) {
-    if (!prev.im || (current.view==="me" && prev.view!=="me")) { imLoad(); if(current.id===imFile) imFiles(); imLoadPhoto(); }
+    if (!prev.im || (current.view==="me" && prev.view!=="me")) { imEnter(); if(current.id===imFile) imFiles(); imLoadPhoto(); }
     else if (current.id === imFile) imFiles();
-    else if (!current.id && prev.id) imLoad();
+    else if (!current.id && prev.id) imEnter();
   } else if (prev.im) {
     IM.fileSeq++; IM.files=[]; IM.fileError="";
   }
@@ -14458,7 +14481,7 @@ async function spaceLoad(draw){
 }
 function spChatsSync(){                  // 待办变了：重算哪些对话有待办，列表上的标识有变化就重画列表
   const was = [...SP.chats].sort().join("|");
-  SP.chats = new Set(spOpenTodos().filter(t => !(t.src || {}).via).map(t => t.src.chat).filter(Boolean));   // /todo、Agent 顺手记的（带 via）不算对话本身的待办（#746）
+  SP.chats = new Set(spOpenTodos().filter(t => !(t.src || {}).via).map(t => (t.src || {}).chat).filter(Boolean));   // /todo、Agent 顺手记的（带 via）不算对话本身的待办（#746）
   if ([...SP.chats].sort().join("|") !== was && (current.view === "chats" || current.view === "agents")) renderList();
 }
 function spPlain(text, n, all){
@@ -20075,7 +20098,8 @@ addEventListener("resize", () => listTip());
   if (EMBED_APP && !await appHello()) return;   // 应用里嵌的：先核对连接（#616）
   try { if (localStorage.getItem("ccim.listOff") && !narrow()) document.querySelector(".app").classList.add("list-off"); } catch {}
   if (!location.hash && !DOC_ONLY && !EMBED) history.replaceState(null, "", lastChat() && !narrow() ? "#/chats" : "#/chats/new");   // 上次开着的对话由 route 接着打开
-  const snap = !EMBED && !DOC_ONLY && /^#\/chats(\/|$)/.test(location.hash) ? snapRead() : null;   // 先用上次存的画出来（#560）
+  const last = !EMBED && !DOC_ONLY ? snapRead() : null, snap = /^#\/(chats(\/|$)|space\/?$)/.test(location.hash) ? last : null;   // 先用上次存的画出来（#560）
+  if (last && Array.isArray(last.im?.rows)) IM.cache = last.im;
   if (snap) {
     try { S = snap.S; STALE = {chat: snap.chat}; busyBar(1); afterState(); route(); }
     catch { STALE = null; busyBar(-1); snapClear(); snapOff = false; }

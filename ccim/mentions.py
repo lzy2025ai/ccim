@@ -10,6 +10,7 @@
 用户 @ 的 Agent 正在做这个对话交给它的活：补充进它这一轮（#304），和直接跟主 Agent 说话一样；开头写 /queue 照旧排队。
 """
 import asyncio, logging, os, re, subprocess, time, uuid
+from urllib.parse import quote
 
 from . import agents, appcard, multichat, registry
 from .peers import OWNER
@@ -19,7 +20,13 @@ log = logging.getLogger(__name__)
 CONTEXT_LIMIT = 12000                         # 带过去的之前的内容，最多这么多字（取最近的）
 SEEN_LIMIT = 6000
 ASSISTANT = "assistant"                       # 记录里 by 是它：没选 Agent 的对话里的助手自己 @ 的（#179）                             # 交给原来助手的每份回答最多这么多字
+FAR_CTX_WAITS = (3, 9)                        # 别的电脑上的成员答完后隔几秒去取它的占用；第一次还没更新就再取一次
 GIT_TIMEOUT = 120                             # 仓库的提交前检查、签名密码提示可能卡住：最多等这么久
+
+
+def _newer(a, b):
+    """两份上下文占用里新的那份；没有的不算。"""
+    return max((x for x in (a, b) if x), key=lambda x: str(x.get("at") or ""), default=None)
 
 
 def _git(d, *args, check=True):
@@ -811,13 +818,42 @@ class Mentions:
             await c.set_perm(perm=None)
 
     def member_ctx(self, cid, m):
-        """群里各成员的上下文占用（#183）：答完带回来的记在主对话 meta 的 member_ctx，没记过的看本机子对话。"""
+        """群里各成员的上下文占用（#183）：主对话 meta 里记的 member_ctx 和本机子对话里的，取新的那份。"""
         if not m.get("members"):
             return {}
         chats, got = self.pf.chats(), m.get("member_ctx") or {}
-        out = {aid: got.get(aid) or (chats.get(self._active(cid, aid)) or {}).get("ctx")
+        out = {aid: _newer(got.get(aid), (chats.get(self._active(cid, aid)) or {}).get("ctx"))
                for aid in m.get("members") or [] if aid != m.get("agent")}
         return {k: v for k, v in out.items() if v}
+
+    def got_ctx(self, cid, aid, ctx, sub):
+        """成员的占用是答完之后才取到的（#939），比它的回答晚到：取到了再记到群里，开着群聊的网页跟着更新（#964）。"""
+        chats = self.pf.chats()
+        g = chats.get(cid)
+        if not g or not ctx or aid not in (g.get("members") or []) or self._active(cid, aid) != sub:
+            return
+        old = (g.get("member_ctx") or {}).get(aid)
+        if old == ctx or _newer(old, ctx) != ctx:
+            return
+        g.setdefault("member_ctx", {})[aid] = ctx
+        self.pf.store.write(chats)
+        self.pf.channel._emit(sub, {"type": "ctx", "ctx": ctx, "of": cid, "by": aid})
+
+    async def _far_ctx(self, cid, aid, mid, sub):
+        """别的电脑上的成员：答完过一会儿去那台取它这一轮的占用。取不到就留着原来的，下次答完再取。"""
+        import json
+        for wait in FAR_CTX_WAITS:
+            await asyncio.sleep(wait)
+            try:
+                status, _, data = await asyncio.to_thread(self.pf.peers.forward, mid, "GET", f"/api/chat/sig?id={quote(sub)}")
+                ctx = json.loads(data or b"{}").get("ctx") if status == 200 else None
+            except Exception:
+                log.info("取 %s 的上下文占用失败", sub, exc_info=True)
+                return
+            old = ((self.pf.chats().get(cid) or {}).get("member_ctx") or {}).get(aid)
+            if ctx and ctx != old:
+                self.got_ctx(cid, aid, ctx, sub)
+                return
 
     def crew(self, cid, group=None):
         """这个群聊里被 @ 了、正在干活或排队的成员。等额度时带 limit，其他时候带 doing。"""
@@ -892,7 +928,8 @@ class Mentions:
         self.asker.pop(upd["id"], None)
         chats = self.pf.chats()
         if upd.get("ctx") and upd.get("agent") and cid in chats:
-            chats[cid].setdefault("member_ctx", {})[upd["agent"]] = upd["ctx"]
+            had = chats[cid].setdefault("member_ctx", {})
+            had[upd["agent"]] = upd["ctx"] = _newer(had.get(upd["agent"]), upd["ctx"])
             self.pf.store.write(chats)
         if cid in self.pf.chats():
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, upd))
@@ -1040,6 +1077,10 @@ class Mentions:
             self.tasks.pop(rid, None)
             self.far_progress.pop(sub, None)  # 网页上的等这条 @ 的结果到了再清，中间不空一下
         self._settle(cid, upd)
+        if upd.get("state") == "done" and not side:
+            t = asyncio.ensure_future(self._far_ctx(cid, aid, mid, sub))
+            self.pf.background.add(t)
+            t.add_done_callback(self.pf.background.discard)
 
     async def stop(self, rid):
         hit = self.tasks.get(rid, (None, None))

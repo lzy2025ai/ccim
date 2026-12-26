@@ -351,8 +351,11 @@ class WebChannel(Channel):
         return (self.platform.chats().get(chat_id) or {}).get("shown_in") or chat_id
 
     def context(self, chat_id, ctx):
-        """答完取到了上下文占用：开着这个对话的网页更新进度圈（#183）。"""
+        """答完取到了上下文占用：开着这个对话的网页更新进度圈（#183）。群成员的同时记到群里（#964）。"""
         self._emit(chat_id, {"type": "ctx", "ctx": ctx})
+        m = (self.platform.chats().get(chat_id) or {}) if getattr(self, "platform", None) else {}
+        if m.get("mention_of"):
+            self.platform.mentions.got_ctx(m["mention_of"], m.get("agent"), ctx, chat_id)
 
     def idle(self, chat_id):
         """这一轮结束的状态已经记下：叫网页再取一次列表。"""
@@ -4018,7 +4021,7 @@ class Platform:
                 sid = m.get(registry.sid_key(base))
                 return {"sig": history.sig(base, sid, agents.cwd(a) if a else None) if sid else None, "open_elsewhere": None}
             if not self._linked(m):
-                return {"sig": None}
+                return {"sig": None, "ctx": m.get("ctx")}   # ctx：别的电脑上的群聊来取成员的占用（#964）
             a = agents.get(m["agent"]) if m.get("agent") else None
             sid, base = m["origin"], self._effective(m)["base"]
         return {"sig": history.sig(base, sid, agents.cwd(a) if a else None),

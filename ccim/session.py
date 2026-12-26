@@ -361,7 +361,7 @@ class Chat:
     async def inject(self, prompt, reply_to=None):
         """把消息交给正在做的这一轮：Claude 下一步就会看到。这一轮没在跑就返回 False，由调用方照常排队。"""
         t = self.turn
-        while t and t.wording and not t.ready and self.turn is t and not self.stopping:   # 第一句还在译：等它交过去再补充
+        while t and not t.ready and t.wording and self.turn is t and not self.stopping:   # 第一句还在译：等它交过去再补充
             await asyncio.sleep(0.1)
         if not t or not t.ready or not self.client or self.stopping:
             return False

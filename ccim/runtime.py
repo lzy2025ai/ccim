@@ -497,7 +497,8 @@ def promote(wait=180):
 
 # 改了也不用重启的（#228）：文档、仓库说明、插件里的 skill 和钩子、CI 和部署脚本。
 # 网页和随包图标每次请求现读，只对直接从代码目录跑的进程（开发版）不用重启
-NO_RESTART = ("docs/", ".github/", "deploy/", "skills/", "hooks/", ".claude-plugin/", "tests/", "LICENSE")
+NO_RESTART = ("docs/", ".github/", "deploy/", "skills/", "hooks/", ".claude-plugin/", "tests/", "LICENSE",
+              "ccim/console", "ccim/trialrun.py")   # 验收台（#902）是单独的进程，自己换新代码
 LIVE = ("ccim/web.html", "ccim/static/")
 
 

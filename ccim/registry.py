@@ -6,7 +6,7 @@ App Secret 存进 macOS 钥匙串（服务名 ccim，账户名 app_id），不�
 """
 import contextlib, fcntl, hashlib, json, marshal, os, subprocess, tempfile, threading, time
 
-HOME = os.path.expanduser("~/.ccim")
+HOME = os.environ.get("CCIM_HOME") or os.path.expanduser("~/.ccim")   # CCIM_HOME：验收台的试用环境用自己的一份（#902）
 ACP_BASES = ("kimi", "agy", "hermes", "pi", "openclaw")   # 走 ACP 的（acp.py，#703）
 BASES = ("claude", "codex", "dsh") + ACP_BASES   # Agent 能用的底座
 BASE_NAMES = {"claude": "Claude Code", "codex": "Codex", "dsh": "DeepSeek Harness", "kimi": "Kimi Code",

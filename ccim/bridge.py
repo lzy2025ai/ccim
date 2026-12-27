@@ -1,7 +1,7 @@
 """把渠道收到的消息分给各个聊天的 Claude 会话；谁能用、群里怎么用都在这里判断。"""
 import asyncio, logging, os, re, time
 
-from . import asks, commands, registry
+from . import asks, commands, registry, translate
 from .approval import Approvals
 from .channels.base import address
 from .session import Caffeinate, Chat
@@ -228,6 +228,8 @@ class Bridge:
         if inc.speaker is not None:             # 多人群聊（#419）：这句按说话的人的权限跑
             from .session import Speaker
             prompt = Speaker(prompt, inc.speaker.get("fence"))
+        else:
+            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id)   # 中英翻译（#966）
         if chat.busy and not queued:
             await self._ask_followup(chat, addr, prompt, text, reply_to, inc)
             return

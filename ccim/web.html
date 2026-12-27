@@ -1108,6 +1108,18 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .steps li{padding:2px 0}
 .steps.bg li .t{color:var(--faint)}
 .answer.said{margin-bottom:12px}
+/* 中英翻译（#966）：对照时整段中文在上，隔一条线，整段原文小一号、浅一点放下面 */
+.tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
+.answer>.tr-src{margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
+.tr-src>:last-child{margin-bottom:0}
+.answer .tr-src h3{font-size:1.04em;margin:10px 0 3px}
+.answer .tr-src h3:first-child{margin-top:0}
+.tr-src b{font-weight:500}
+.bubble .tr-src{margin-top:7px;padding-top:7px;border-top:1px solid color-mix(in srgb,currentColor 28%,transparent);color:color-mix(in srgb,currentColor 78%,transparent)}
+.tr-note{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;line-height:1.5;color:var(--muted)}
+.tr-note .spin{width:10px;height:10px}
+.tr-note button{color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+.msg.me .tr-note{justify-content:flex-end}
 .steps li code{font:12px var(--mono);color:var(--ink-2)}
 .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--huang);animation:spin .8s steps(8) infinite}
 @keyframes spin{to{transform:rotate(360deg)}}   /* 一直循环的动画都用 steps()：每秒只换几次画面，浏览器不用每秒重画 60 次（#859） */
@@ -5591,6 +5603,7 @@ const CLAUDE_MODELS = [["opus","Opus","最强，复杂任务"],["sonnet","Sonnet
 const EFFORTS = {claude:["low","medium","high","xhigh","max"], codex:["minimal","low","medium","high","xhigh"]};
 const EFF_DESC = {minimal:"几乎不思考，最快", low:"快，适合简单的事", medium:"日常够用", high:"想得更周全", xhigh:"更深入", max:"最深入，最慢"};
 const ICON = {
+  lang:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h10M8.5 4v2.5M11.5 6.5c-.8 3.6-3.5 6.7-7.5 8.5M5.8 9.5c1.2 2.2 3 3.9 5.4 5M12.5 20l4-9.5 4 9.5M13.9 16.8h5.2"/></svg>',
   mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>',
   // 助理（#294）：气泡主体左右对称（3.5–20.5 × 4.5–17），尾巴小、在底边偏左；四角星对准主体的中心 (12, 10.75)，不是整个外框的中心
   pocket:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5h7a5 5 0 0 1 5 5v2.5a5 5 0 0 1-5 5h-4.4l-3.3 2.6c-.4.3-.9 0-.9-.4v-2.5A5 5 0 0 1 3.5 12V9.5a5 5 0 0 1 5-5z"/><path d="M12 7.3Q12.55 10.2 15.45 10.75Q12.55 11.3 12 14.2Q11.45 11.3 8.55 10.75Q11.45 10.2 12 7.3z" fill="currentColor" stroke-width="1"/></svg>',
@@ -6654,8 +6667,8 @@ function saveFile(ev, a){
 
 const stallSeen = new Set();
 // 这些推送只动对话里的内容、或者上面已经就地改好 / 各自会刷新，列表用不着整份重取（#256）
-const STATUS_EVENTS = new Set(["bg", "brief"]);   // 对话的状态，不是记录，下面另外处理
-const LOCAL_EVENTS = new Set(["bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills", "kb"]);
+const STATUS_EVENTS = new Set(["bg", "brief", "tr"]);   // 对话的状态，不是记录，下面另外处理
+const LOCAL_EVENTS = new Set(["tr", "bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills", "kb"]);
 let esFails = 0;                  // 推送连续连不上几次了：重连间隔 5、10、20…秒，最长 1 分钟
 function connectEvents(again){
   const es = new EventSource("/api/events");
@@ -6773,6 +6786,7 @@ function onEvent(ev){
     }
     if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) markSeen(ev.chat, true);
     if (ev.type === "answer" && (ev.steps || []).some(x => String(x).startsWith("加到待办"))) spaceLoad(tdOn());   // Agent 加了待办（#746）：列表上的标识、待办页跟着变
+    if (ev.type === "tr") { if (detail && detail.id === ev.chat && trPut(detail.log, ev)) drawThread(); return; }   // 译文到了（#966）
     if (ev.type === "bg") {               // 后台任务开始、结束、走到下一步（#271）
       const c = chatById(ev.chat);
       if (c) { const n = (c.bg || []).length; c.bg = ev.tasks; if (n !== ev.tasks.length) { renderList(); drawAttention(); if (current.view === "board") renderBoard(true); } }
@@ -7042,7 +7056,7 @@ async function myStar(src,i){
   const r=spRow(src,i);
   if (!r?.text || !spMsgKey(r)) return;
   const on=!myStarred(r);
-  if(await myStarSet({key:myStarKey(r),chat:detail.id,machine:machineOfChat(detail)||"",msg:String(spMsgKey(r)),title:detail.title||"对话",text:r.text},on)) toast(on?"已收藏":"已取消收藏");
+  if(await myStarSet({key:myStarKey(r),chat:detail.id,machine:machineOfChat(detail)||"",msg:String(spMsgKey(r)),title:detail.title||"对话",text:plainOf(r)},on)) toast(on?"已收藏":"已取消收藏");
 }
 function myFavorites(){
   const link=x=>(IM.rows.some(c=>c.id===x.chat)?imUrl(x.chat):"#/chats/"+encodeURIComponent(x.chat||""))+"?from=me&m="+encodeURIComponent(x.msg||"");
@@ -8375,17 +8389,50 @@ function stepsHtml(steps, open, head){
   return `<div class="steps ${open ? "open" : ""}"><button onclick="this.parentElement.classList.toggle('open')">${head || `做了 ${steps.length} 步`}${ICON.chev}</button>
     <ol>${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>`;
 }
+// ---- 中英翻译（#966）----
+// 记录上的 tr：用户消息 {en}（发给模型的英文），回答 {zh, said}；{wait} 正在译，{fail} 没译成。r.trRaw：这一条切到看原文
+const trBoth = () => ((S.global || {}).translate || {}).show === "both";
+// 对照时放在中文下面的原文：代码块两边一样，上面已经有了，不重复。和后台 translate.source 一致
+const trSrc = t => String(t || "").replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm, "").replace(/\n[ \t]*\n\s*/g, "\n\n").trim();
+const trMd = (en, zh) => !zh ? md(en) : md(zh) + (trBoth() && trSrc(en) ? `<div class="tr-src">${md(trSrc(en))}</div>` : "");
+const trZh = r => r && r.type === "answer" && !r.trRaw && r.tr && r.tr.zh || "";
+const plainOf = r => trZh(r) || r && r.text || "";              // 引用、收藏、转待办用的那份：看到的是中文就给中文
+function shownText(r){                                          // 复制：和看到的一样
+  const zh = trZh(r); if (!zh) return r && r.text || "";
+  return trBoth() && trSrc(r.text) ? zh + "\n\n---\n\n" + trSrc(r.text) : zh;
+}
+const trWaiting = r => r.tr && r.tr.wait && Date.now() / 1000 - (r.trAt || r.at || 0) < 180;
+function trNote(r, retry){
+  if (!r.tr || r.tr.zh || r.tr.en) return "";
+  if (r.type === "user") return r.tr.fail ? `<div class="tr-note">没译成英文，发的是中文原文</div>` : "";
+  return trWaiting(r) ? `<div class="tr-note"><span class="spin"></span>正在翻译</div>`
+    : `<div class="tr-note">没译成中文${retry ? `<button onclick="trAgain(${q(r.tid)})">重试</button>` : ""}</div>`;
+}
+const trEn = r => r.tr && r.tr.en && (trBoth() || r.trRaw) ? `<div class="tr-src">${esc(r.tr.en)}</div>` : "";
+function trBtn(src, i, r){
+  if (!r.tr || trBoth() || !(r.tr.zh || r.tr.en)) return "";
+  const l = r.type === "user" ? r.trRaw ? "收起英文" : "看英文" : r.trRaw ? "看译文" : "看原文";
+  return `<button onclick="trFlip(${q(src)},${i})" title="${l}">${ICON.lang}${l}</button>`;
+}
+function trFlip(src, i){ const r = spRow(src, i); if (r) { r.trRaw = !r.trRaw; drawThread(); } }
+async function trAgain(tid){
+  const r = detail && detail.log.find(x => x.tid === tid); if (!r) return;
+  const old = r.tr;
+  r.tr = {wait: true}; r.trAt = Date.now() / 1000; drawThread();
+  try { await act(() => api("/api/chat/translate", {id: detail.id, of: tid})); } catch { r.tr = old; drawThread(); }
+}
+function trPut(log, ev){ const r = (log || []).find(x => (x.type === "user" ? x.id : x.tid) === ev.of); if (r) r.tr = ev.tr; return !!r; }
 // 一轮里说过的每段话留在原处，步骤按段分组夹在中间（#203）。said 是 [第几步之前, 文字]；
 // 答完的：最后那句就是回答本身，由调用的地方画；干活中的：最后一组带 head 展开，正在写的字由 liveText 接在后面
 function flowHtml(steps, said, o = {}){
-  steps = steps || []; said = (said || []).filter(x => x[1] && x[1].trim());
+  steps = steps || []; said = (said || []).map((x, i) => [x[0], x[1], (o.zh || [])[i]]).filter(x => x[1] && x[1].trim());
   if (o.final != null && said.length && said[said.length - 1][0] >= steps.length && said[said.length - 1][1].trim() === (o.final || "").trim()) said = said.slice(0, -1);
   let out = "", pos = 0;
-  for (const [at, text] of said){
+  for (const [at, text, zh] of said){
     const k = Math.min(Math.max(at, pos), steps.length);
     if (k > pos) out += stepsHtml(steps.slice(pos, k));
     pos = k;
-    out += `<div class="answer said">${md(text)}</div>`;
+    out += `<div class="answer said">${trMd(text, zh)}</div>`;
   }
   const tail = steps.slice(pos);
   if (o.head == null) return out + stepsHtml(tail);
@@ -8453,6 +8500,7 @@ function msgActs(src, i, r){
   if (r.sending) return "";
   const ref = `${q(src)},${i}`;
   const btns = [`<button onclick="copyMsg(this,${ref})" title="复制">${ICON.copy}复制</button>`];
+  btns.push(trBtn(src, i, r));
   if (r.type === "answer") btns.push(`<button onclick="quoteMsg(this,${ref})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (EMBED_SIDE && r.type === "answer" && r.text) btns.push(`<button onclick="quoteMain(this,${ref})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
   if (r.type === "answer" && r.text && kbEnabled()) btns.push(`<button onclick="saveToKb(${ref})" title="以后可以在知识库里找到，也能挂到对话里用">${ICON.save}存到知识库</button>`);
@@ -8547,7 +8595,7 @@ function userFiles(r){
 }
 const swapNote = r => r.swap && r.swap.by ? `<div class="swap-note"><i></i>这条由 ${esc(modelName(r.swap.by))} 回答（${esc(modelName(r.swap.want))} 未接这轮）</div>` : "";
 function answerHtml(r,i,src,header=fromRow()){
-  return `${header}${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
+  return `${header}${flowHtml(r.steps, r.said, {final: r.text, zh: r.trRaw ? null : r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${trMd(r.text, trZh(r))}</div>${trNote(r, src === "log")}${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
 }
 // 用户消息的收件人和正文（#957）：句子里写了 @ 谁，就在原处画成标签；正文里没有的（只写在句首、默认带上的）才放在开头
 function userBubble(r){
@@ -8591,7 +8639,7 @@ function recHtml(r, i, src = "log"){
   if (r.type === "user"){
     const from = r.from_chat && (chatById(r.from_chat) || (detail.group && detail.group.id === r.from_chat ? detail.group : null));
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
-    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.kb_on && r.kb_on.length ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">基于：${esc(r.kb_on.join("、"))}</div>` : ""}${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}</div>` : ""}
+    return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.kb_on && r.kb_on.length ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">基于：${esc(r.kb_on.join("、"))}</div>` : ""}${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}${trEn(r)}</div>${trNote(r)}` : ""}
       ${userFiles(r)}
       ${r.text ? msgActs(src, i, r) : timeActs(r)}</div>${imOwnMessage(r,src)}</div>${src !== "log" ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
   }
@@ -8683,7 +8731,7 @@ function liveHtml(){
   const p = detail.progress || detail.ending; if (!p) return "";
   const last = p.steps[p.steps.length - 1];
   const head = `<span class="spin"></span>${p.retry ? `网络不稳，正在重试（第 ${p.retry} 次）` : last ? "正在" + esc(last.replace(/^(运行|读|改|搜索|查找|写)[：:]?\s*/, (m, v) => v + "：")) : "思考中"}`;
-  return `<div class="msg" id="live">${fromRow()}${flowHtml(p.steps, p.said, {head, open: true})}
+  return `<div class="msg" id="live">${fromRow()}${flowHtml(p.steps, p.said, {head, open: true, zh: p.said_zh})}
     ${stallBar(p, detail.id, ctxMachine)}${liveText(p)}</div>`;
 }
 // 一轮答完后还在跑的后台任务（#271）
@@ -8869,14 +8917,14 @@ function firstLine(text){
 }
 function editChapter(i){
   const r = detail.log[i], cur = (detail.chapters || {})[chapKey(r)];
-  dialog(cur ? "章节" : "标为章节", `<input id="chap-name" class="input" maxlength="40" value="${esc(cur || firstLine(r.text))}">`,
+  dialog(cur ? "章节" : "标为章节", `<input id="chap-name" class="input" maxlength="40" value="${esc(cur || firstLine(plainOf(r)))}">`,
     `${cur ? `<button class="btn" style="margin-right:auto" onclick="saveChapter(${i},'')">取消章节</button>` : ""}<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" onclick="saveChapter(${i})">保存</button>`);
   const el = $("#chap-name"); el.focus(); el.select();
   el.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) saveChapter(i); };
 }
 async function saveChapter(i, name){
   const r = detail.log[i];
-  if (name === undefined) name = $("#chap-name").value.trim() || firstLine(r.text);
+  if (name === undefined) name = $("#chap-name").value.trim() || firstLine(plainOf(r));
   closeDialog();
   const v = await act(() => api("/api/chat/chapter", {id: detail.id, key: chapKey(r), name}));
   detail.chapters = v.chapters;
@@ -10723,9 +10771,8 @@ function setSideBySide(btn, on){   // 这一页的几组一起换；点的这组
   if (now) box.scrollTop += now.getBoundingClientRect().top - top;
 }
 async function stopMention(rid){ await act(() => api("/api/chat/mention/stop", {rid}), "正在停下"); }
-function msgText(src, i){ return ((src === "earlier" ? detail.earlier : src === "elsewhere" ? detail.elsewhere : detail.log)[i] || {}).text || ""; }
 async function copyMsg(btn, src, i){
-  const text = msgText(src, i);
+  const text = shownText(spRow(src, i));
   try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
@@ -10747,7 +10794,7 @@ async function copyCode(btn){   // 消息里代码块右上角的「复制」（
 function quotePick(btn, src, i){
   const box = btn.closest(".msg"), sel = getSelection();
   const picked = sel && !sel.isCollapsed && box.contains(sel.anchorNode) ? sel.toString() : "";   // 选中了一段就只引用这段
-  return (picked || msgText(src, i)).trim();
+  return (picked || plainOf(spRow(src, i))).trim();
 }
 function quoteMsg(btn, src, i){ addQuote(quotePick(btn, src, i)); }
 function quoteMain(btn, src, i){ parent.sideToMain(quotePick(btn, src, i)); }   // 侧边栏里嵌着的（#476）：放进主对话的输入框
@@ -12899,7 +12946,7 @@ const SKC_AV = `<span class="skc-av">${ICON.star}</span>`;
 function skcRec(r, i){
   if (r.type === "user") return `<div class="skc-msg me ${r.sending ? "sending" : ""}"><div class="bubble">${esc(r.text)}</div></div>`;
   if (r.type === "answer" || r.type === "note") return `<div class="skc-msg"><div class="from-row">${SKC_AV}<b>Skill 助手</b></div>
-    ${flowHtml(r.steps, r.said, {final: r.text})}${r.text ? `<div class="answer">${md(r.text)}</div>` : ""}
+    ${flowHtml(r.steps, r.said, {final: r.text, zh: r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer">${trMd(r.text, trZh(r))}</div>${trNote(r)}` : ""}
     ${r.text ? `<div class="msg-acts"><button onclick="skcCopy(this,${i})" title="复制">${ICON.copy}复制</button></div>` : ""}</div>`;
   if (r.type === "card") {
     if (!(r.buttons && r.buttons.length) || r.color && r.color !== "orange") return `<div class="skc-msg"><div class="card-done">${esc(r.title || r.note || "")}</div></div>`;
@@ -12932,7 +12979,7 @@ function drawSkChat(){
         .map(t => `<button onclick="skcSend(${q(t)})">${esc(t)}</button>`).join("")}</div>` : "";
   const liveHead = `<span class="spin"></span>${p && p.retry ? "网络不稳，正在重试" : last ? "正在" + esc(last) : "思考中"}`;
   el.innerHTML = head + `<div class="skc-body" id="skc-body">${empty}${SKC.log.map(skcRec).join("")}
-      ${p ? `<div class="skc-msg"><div class="from-row">${SKC_AV}<b>Skill 助手</b></div>${flowHtml(p.steps, p.said, {head: liveHead})}
+      ${p ? `<div class="skc-msg"><div class="from-row">${SKC_AV}<b>Skill 助手</b></div>${flowHtml(p.steps, p.said, {head: liveHead, zh: p.said_zh})}
         ${stallBar(p, SKC.id, SKC.mid)}${liveText(p)}</div>` : ""}</div>
     <div class="skc-foot">${skcLooking()}<div class="skc-box"><textarea id="skc-in" rows="1" placeholder="${SKC.busy ? "补充说明，它做完这一步就会看到" : "让它帮你装、改、管理 Skill"}" aria-label="给 Skill 助手发消息"></textarea>
       <button class="send ${SKC.busy ? "stop" : ""}" aria-label="${SKC.busy ? "停下" : "发送"}" onclick="${SKC.busy ? "skcStop()" : "skcSend()"}">${SKC.busy ? ICON.stop : ICON.up}</button></div></div>`;
@@ -12986,7 +13033,8 @@ function skcEvent(ev){   // 推送：进度、记录
     const i = ev.type === "card" ? SKC.log.findIndex(r => r.type === "card" && r.id === ev.id) : -1;
     i >= 0 ? SKC.log[i] = rec : SKC.log.push(rec);
     if (ev.type === "answer") SKC.progress = null;
-  } else return;
+  } else if (ev.type === "tr") trPut(SKC.log, ev);
+  else return;
   drawSkChat();
 }
 async function renderSkills(){
@@ -13489,7 +13537,7 @@ async function saveToKb(src, i, picked){
   if (!r) return;
   let libs = [];
   try { libs = await kbLibs(); } catch {}
-  const text = (picked || r.text || "").trim();
+  const text = (picked || plainOf(r)).trim();
   const a = detail.agent ? agentOf(detail.agent) : null;
   kbSave = {text, lib: (() => { try { return localStorage.getItem("ccim.kbLast") || ""; } catch { return ""; } })(),
     source: {machine: ownerOf(detail.id) || ctxMachine || S.me, chat: detail.id, chat_title: detail.title, agent: detail.agent || null,
@@ -14502,7 +14550,7 @@ function msgMore(e, src, i){
   e.stopPropagation();
   document.querySelector(".msheet")?.remove();
   const el = document.createElement("div"); el.className = "scrim msheet";
-  el.innerHTML = `<div class="msheet-box list" role="menu" aria-label="更多"><div class="grip"></div><div class="pv">${esc(spPlain(r.text, 48, true))}</div>
+  el.innerHTML = `<div class="msheet-box list" role="menu" aria-label="更多"><div class="grip"></div><div class="pv">${esc(spPlain(plainOf(r), 48, true))}</div>
     ${items.map(([ic, l, d, js]) => `<button class="row" role="menuitem" onclick="${js}">${ic}<span>${l}<span class="d">${d}</span></span></button>`).join("")}
     <button class="cancel">取消</button></div>`;
   el.onclick = ev => { if (ev.target === el || ev.target.closest("button")) el.remove(); };
@@ -14513,8 +14561,8 @@ function spSrcOf(r){
 }
 async function spTodoMsg(src, i){
   const r = spRow(src, i); if (!r) return;
-  const text = await tdAsk(tdFirst(r.text), spPlain(r.text, 400, true)); if (!text) return;
-  const d = await act(() => api("/api/space/todo/add", {text, src: spSrcOf(r), quote: spPlain(r.text, 400, true)}, spM()));
+  const text = await tdAsk(tdFirst(plainOf(r)), spPlain(plainOf(r), 400, true)); if (!text) return;
+  const d = await act(() => api("/api/space/todo/add", {text, src: spSrcOf(r), quote: spPlain(plainOf(r), 400, true)}, spM()));
   useMark("act.todo");
   spaceLoad();
   spToast("已加到待办", [["撤销", () => api("/api/space/todo/del", {id: d.item.id}, spM()).then(() => spaceLoad(true))], ["去看看", () => { location.hash = "#/board/todo"; }]]);
@@ -15356,7 +15404,7 @@ function renderSettingsList(){
   const onModels = !onMachines && current.id === "models" || (!current.id && !narrow() && !S.hub);
   $("#list").innerHTML = `<div class="list-head"><h1>设置</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button></div><div class="scroll"><div class="gcard">
     <a class="item ${onModels ? "on" : ""}" href="#/settings/models" style="text-decoration:none;color:inherit"><span class="t"><span class="title">默认模型和思考深度</span><span class="sub">Agent 和对话没单独设置时用${multi() ? "，每台电脑各设各的" : ""}</span></span></a>
-    <a class="item ${onChats ? "on" : ""}" href="#/settings/chats" style="text-decoration:none;color:inherit"><span class="t"><span class="title">对话</span><span class="sub">已完成的对话、标签、工作区、日记、右下角助理</span></span></a>
+    <a class="item ${onChats ? "on" : ""}" href="#/settings/chats" style="text-decoration:none;color:inherit"><span class="t"><span class="title">对话</span><span class="sub">已完成的对话、标签、中英翻译、工作区、日记、右下角助理</span></span></a>
     <a class="item ${onMachines ? "on" : ""}" href="#/settings/machines" style="text-decoration:none;color:inherit"><span class="t"><span class="title">电脑${oldMachines().length ? `<span class="udot" style="margin-left:6px"></span>` : ""}</span><span class="sub">${oldMachines().length ? `${oldMachines().length} 台版本较旧，去升级` : multi() ? `${S.machines.length} 台电脑` : "文件、磁盘清理，添加别的电脑"}</span></span></a>
     ${devMachine() ? `<a class="item ${current.id === "dev" ? "on" : ""}" href="#/settings/dev" style="text-decoration:none;color:inherit"><span class="t"><span class="title">开发${devCount() ? `<span class="udot" style="margin-left:6px"></span>` : ""}</span><span class="sub">${devCount() ? `${devCount()} 件等你处理` : "验收、合并、升级"}</span></span></a>` : ""}
     ${!S.account || S.account.owner ? `<a class="item ${current.id === "apps" ? "on" : ""}" href="#/settings/apps" style="text-decoration:none;color:inherit"><span class="t"><span class="title">应用</span><span class="sub">在别的软件里用 Agent</span></span></a>` : ""}
@@ -16473,7 +16521,7 @@ function renderChatSettings(){
     </div>${ro ? "" : tagSettings()}<div class="sect"><h3>上下文提醒</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">上下文到多少 token 时提示开新对话<div class="muted" style="font-size:12.5px">隔了一小时以上再打开的对话，到一半就提示</div></div>
         <div class="seg" role="radiogroup">${CTX_TIPS.map(([v, l]) => `<button role="radio" aria-checked="${tipAt === v}" class="${tipAt === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setCtxTip('${v}')"`}>${l}</button>`).join("")}</div></div>
-    </div><div class="sect"><h3>工作区</h3>
+    </div>${trSettings(ro, (ro ? shared : S.global || {}).translate)}<div class="sect"><h3>工作区</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">在对话旁边看文件、改文件<div class="muted" style="font-size:12.5px">打开后，对话的三点菜单里有「打开工作区」</div></div>
         ${setSw(wsOn, `setWorkspace(${!wsOn})`, ro, "工作区")}</div>
     </div><div class="sect"><h3>知识库</h3>
@@ -16648,6 +16696,21 @@ async function setPocket(change){
   const {pocket} = await act(() => api("/api/pocket/settings", change, S.me));
   S.global = {...(S.global || {}), pocket};
   renderChatSettings(); drawPocket();
+}
+function trSettings(ro, t){   // 中英翻译（#966）
+  t = t || {};
+  const row = (l, sub, ctl, top) => `<div class="row" style="align-items:center;gap:16px;flex-wrap:wrap${top ? ";margin-top:12px" : ""}"><div style="flex:1;min-width:220px">${l}${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ""}</div>${ctl}</div>`;
+  return `<div class="sect"><h3>中英翻译</h3>
+    ${row("用英文和模型对话", "你发的中文译成英文，回答译成中文", setSw(t.on, `setTranslate({on:${!t.on}})`, ro, "用英文和模型对话"))}
+    ${t.on ? row("回答怎么显示", "", `<div class="seg" role="radiogroup" aria-label="回答怎么显示">${[["zh", "只看中文"], ["both", "中英对照"]].map(([v, l]) => { const c = (t.show || "zh") === v;
+      return `<button role="radio" aria-checked="${c}" class="${c ? "on" : ""}" ${ro ? "disabled" : `onclick="setTranslate({show:'${v}'})"`}>${l}</button>`; }).join("")}</div>`, true) : ""}</div>`;
+}
+async function setTranslate(v){   // 每台电脑各存一份，一起改
+  const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];
+  let fail = 0;
+  for (const mid of targets) { try { await api("/api/translate", v, mid); } catch { fail++; } }
+  toast(fail ? "有电脑没连上，那台下次再改" : "on" in v ? v.on ? "已打开" : "已关闭" : "已保存");
+  await loadState(); renderChatSettings();
 }
 async function setCtxTip(v){   // 上下文提醒（#686）：每台电脑各存一份，一起改
   const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];

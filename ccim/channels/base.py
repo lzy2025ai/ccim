@@ -35,6 +35,7 @@ class Incoming:
     queue: bool = False                         # /queue：正在干活时排到后面，不补充进这一轮（#79）
     speaker: dict = None                        # 多人群聊（#419）：{"fence": …} 这一轮按谁的权限跑，见 session.Speaker
     reply_in_group: bool = False               # 网页同时 @ 主助手和成员，回答带回这条消息的编号
+    raw: str = None                             # text 里用户自己说的那部分，中英翻译只译它（#966）；None = 整段都是，"" = 不译
 
 
 @dataclass

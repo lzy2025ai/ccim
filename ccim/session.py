@@ -387,13 +387,17 @@ class Chat:
         if not isinstance(prompt, translate.Said):
             return prompt
         job = prompt.start(self.told)
+        mark = getattr(self.b.channel, "translated", None) if prompt.mid else None
+        if mark and not job.done():
+            mark(self.chat_id, prompt.mid, {"wait": True})
         while not job.done() and not self.stopping:
             await asyncio.wait({job}, timeout=0.3)
         if not job.done():
+            if mark:
+                mark(self.chat_id, prompt.mid, {})
             return prompt
         en = None if job.cancelled() or job.exception() else job.result()
-        mark = getattr(self.b.channel, "translated", None)
-        if mark and prompt.mid:
+        if mark:
             mark(self.chat_id, prompt.mid, {"en": en} if en else {"fail": True})
         return prompt.put(en) if en else prompt
 

@@ -491,9 +491,11 @@ class WebChannel(Channel):
             self.on_answer(shown)
 
     def translated(self, chat_id, of, tr):
-        """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。"""
+        """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。
+        {wait} 正在译、{} 不译了只告诉网页，不进记录。"""
         chat_id = self.shown_in(chat_id)
-        self._emit(chat_id, self.logs.append(chat_id, {"type": "tr", "of": of, "tr": tr}))
+        rec = {"type": "tr", "of": of, "tr": tr}
+        self._emit(chat_id, self.logs.append(chat_id, rec) if tr and not tr.get("wait") else rec)
 
     def _read_zh(self, chat_id, rec):
         async def go():

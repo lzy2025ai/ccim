@@ -1108,10 +1108,11 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .steps li{padding:2px 0}
 .steps.bg li .t{color:var(--faint)}
 .answer.said{margin-bottom:12px}
-/* 中英翻译（#966）：对照时整段中文在上，隔一条线，整段原文小一号、浅一点放下面 */
+/* 中英翻译（#966）：对照时整段原文在上，小一号、浅一点，译好的中文隔一条线补在下面 */
 .tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
-.answer>.tr-src{margin:10px 0;padding-top:10px;border-top:1px solid var(--line)}
 .tr-src>:last-child{margin-bottom:0}
+.tr-zh{margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+.tr-zh>h3:first-child{margin-top:0}
 .answer .tr-src h3{font-size:1.04em;margin:10px 0 3px}
 .answer .tr-src h3:first-child{margin-top:0}
 .tr-src b{font-weight:500}
@@ -8392,19 +8393,33 @@ function stepsHtml(steps, open, head){
 // ---- 中英翻译（#966）----
 // 记录上的 tr：用户消息 {en}（发给模型的英文），回答 {zh, said}；{wait} 正在译，{fail} 没译成。r.trRaw：这一条切到看原文
 const trBoth = () => ((S.global || {}).translate || {}).show === "both";
-// 对照时放在中文下面的原文：代码块两边一样，上面已经有了，不重复。和后台 translate.source 一致
-const trSrc = t => String(t || "").replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm, "").replace(/\n[ \t]*\n\s*/g, "\n\n").trim();
-const trMd = (en, zh) => !zh ? md(en) : md(zh) + (trBoth() && trSrc(en) ? `<div class="tr-src">${md(trSrc(en))}</div>` : "");
+// 英文的（中文里夹着英文名词的不算）：正在译、正在写的英文先按原文的样子显示，译文补上时上面不变
+const trLike = t => { const p = String(t || "").replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, " "), w = (p.match(/[A-Za-z]{2,}/g) || []).length; return w > 0 && (p.match(/[\u3400-\u9fff]/g) || []).length < w * .5; };
+const trLive = t => trBoth() && !!S.global.translate.on && trLike(t);
+// 对照时放在译文上面的原文：代码块、本来就是中文的段落译文里有，这里用 ⋯ 代替。和后台 translate.source 一致
+const TR_FENCE = /^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm;
+function trSrc(en, zh){
+  const cutUp = t => String(t || "").replace(TR_FENCE, "\n\n⋯\n\n").split(/\n[ \t]*\n+/).map(p => p.replace(/^\n+|\n+$/g, "")).filter(p => p.trim());
+  const same = new Set(cutUp(zh).map(p => p.trim()));
+  return cutUp(en).map(p => /[\u3400-\u9fff]/.test(p) && same.has(p.trim()) ? "⋯" : p).filter((p, i, a) => p !== "⋯" || a[i - 1] !== "⋯").join("\n\n");
+}
+function trMd(en, zh, wait){
+  if (!trBoth()) return md(zh || en);
+  if (!zh) return wait ? `<div class="tr-src">${md(en)}</div>` : md(en);
+  const src = trSrc(en, zh);
+  return src && src !== "⋯" ? `<div class="tr-src">${md(src)}</div><div class="tr-zh">${md(zh)}</div>` : md(zh);
+}
 const trZh = r => r && r.type === "answer" && !r.trRaw && r.tr && r.tr.zh || "";
 const plainOf = r => trZh(r) || r && r.text || "";              // 引用、收藏、转待办用的那份：看到的是中文就给中文
 function shownText(r){                                          // 复制：和看到的一样
   const zh = trZh(r); if (!zh) return r && r.text || "";
-  return trBoth() && trSrc(r.text) ? zh + "\n\n---\n\n" + trSrc(r.text) : zh;
+  const src = trBoth() ? trSrc(r.text, zh) : "";
+  return src && src !== "⋯" ? src + "\n\n---\n\n" + zh : zh;
 }
 const trWaiting = r => r.tr && r.tr.wait && Date.now() / 1000 - (r.trAt || r.at || 0) < 180;
 function trNote(r, retry){
   if (!r.tr || r.tr.zh || r.tr.en) return "";
-  if (r.type === "user") return r.tr.fail ? `<div class="tr-note">没译成英文，发的是中文原文</div>` : "";
+  if (r.type === "user") return r.tr.wait ? `<div class="tr-note"><span class="spin"></span>正在译成英文</div>` : r.tr.fail ? `<div class="tr-note">没译成英文，发的是中文原文</div>` : "";
   return trWaiting(r) ? `<div class="tr-note"><span class="spin"></span>正在翻译</div>`
     : `<div class="tr-note">没译成中文${retry ? `<button onclick="trAgain(${q(r.tid)})">重试</button>` : ""}</div>`;
 }
@@ -8432,7 +8447,7 @@ function flowHtml(steps, said, o = {}){
     const k = Math.min(Math.max(at, pos), steps.length);
     if (k > pos) out += stepsHtml(steps.slice(pos, k));
     pos = k;
-    out += `<div class="answer said">${trMd(text, zh)}</div>`;
+    out += `<div class="answer said">${trMd(text, zh, o.head != null && trLive(text))}</div>`;
   }
   const tail = steps.slice(pos);
   if (o.head == null) return out + stepsHtml(tail);
@@ -8440,7 +8455,7 @@ function flowHtml(steps, said, o = {}){
 }
 function liveText(p){
   const said = p.said || [], last = said[said.length - 1];
-  return p.text && !(last && last[1] === p.text) ? `<div class="answer cursor">${md(p.text)}</div>` : "";
+  return p.text && !(last && last[1] === p.text) ? `<div class="answer cursor">${trMd(p.text, null, trLive(p.text))}</div>` : "";
 }
 // ---- 点头像：这个 Agent 最近的任务（#298）。点一条跳过去；悬停只有动效（#831） ----
 const avHov = (a, html) => a && a.id && agentOf(a.id) ? `<span class="av-hov" data-agent="${esc(a.id)}" tabindex="0" role="button" aria-label="${esc(a.name)}最近的任务">${html}</span>` : html;
@@ -8595,7 +8610,7 @@ function userFiles(r){
 }
 const swapNote = r => r.swap && r.swap.by ? `<div class="swap-note"><i></i>这条由 ${esc(modelName(r.swap.by))} 回答（${esc(modelName(r.swap.want))} 未接这轮）</div>` : "";
 function answerHtml(r,i,src,header=fromRow()){
-  return `${header}${flowHtml(r.steps, r.said, {final: r.text, zh: r.trRaw ? null : r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${trMd(r.text, trZh(r))}</div>${trNote(r, src === "log")}${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
+  return `${header}${flowHtml(r.steps, r.said, {final: r.text, zh: r.trRaw ? null : r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${trMd(r.text, trZh(r), trWaiting(r))}</div>${trNote(r, src === "log")}${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
 }
 // 用户消息的收件人和正文（#957）：句子里写了 @ 谁，就在原处画成标签；正文里没有的（只写在句首、默认带上的）才放在开头
 function userBubble(r){
@@ -12946,7 +12961,7 @@ const SKC_AV = `<span class="skc-av">${ICON.star}</span>`;
 function skcRec(r, i){
   if (r.type === "user") return `<div class="skc-msg me ${r.sending ? "sending" : ""}"><div class="bubble">${esc(r.text)}</div></div>`;
   if (r.type === "answer" || r.type === "note") return `<div class="skc-msg"><div class="from-row">${SKC_AV}<b>Skill 助手</b></div>
-    ${flowHtml(r.steps, r.said, {final: r.text, zh: r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer">${trMd(r.text, trZh(r))}</div>${trNote(r)}` : ""}
+    ${flowHtml(r.steps, r.said, {final: r.text, zh: r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer">${trMd(r.text, trZh(r), trWaiting(r))}</div>${trNote(r)}` : ""}
     ${r.text ? `<div class="msg-acts"><button onclick="skcCopy(this,${i})" title="复制">${ICON.copy}复制</button></div>` : ""}</div>`;
   if (r.type === "card") {
     if (!(r.buttons && r.buttons.length) || r.color && r.color !== "orange") return `<div class="skc-msg"><div class="card-done">${esc(r.title || r.note || "")}</div></div>`;

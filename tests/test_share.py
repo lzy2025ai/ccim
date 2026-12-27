@@ -64,8 +64,8 @@ class ShareTests(unittest.TestCase):
         guest = self.guest_agent()
         self.assertEqual(self.req("POST", "/api/translate", {"on": True, "show": "both"}, guest=None)[0], 200)
         look = lambda g: self.req("GET", "/api/state", guest=g)[1]["global"].get("translate")
-        self.assertEqual(look(None), {"on": True, "show": "both"})
-        self.assertEqual(look("a1"), {"on": False, "show": "zh"})
+        self.assertEqual(look(None), {"on": True, "show": "both", "bases": None})
+        self.assertEqual(look("a1"), {"on": False, "show": "zh", "bases": None})
         said = lambda acct: isinstance(translate.said("改一下", "改一下", acct=acct), translate.Said)
         self.assertEqual((said(None), said("a1")), (True, False))
         mine, theirs = (self.pf.call(self.pf.new_chat, agent=a, account=g) for a, g in ((self.owner_agent, None), (guest, "a1")))
@@ -78,6 +78,9 @@ class ShareTests(unittest.TestCase):
             return ch.logs.read(cid)[-1].get("tr")
         self.assertEqual(self.pf.run(answer(mine)), {"wait": True})
         self.assertIsNone(self.pf.run(answer(theirs)))
+        self.req("POST", "/api/translate", {"bases": ["codex"]}, guest=None)            # 只对 Codex 生效：这个是 Claude Code 的
+        self.assertIsNone(self.pf.run(answer(mine)))
+        self.req("POST", "/api/translate", {"bases": []}, guest=None)
         self.assertEqual(self.req("POST", "/api/translate", {"on": True})[0], 200)      # 访客自己打开
         self.assertEqual(self.pf.run(answer(theirs)), {"wait": True})
         self.req("POST", "/api/translate", {"on": False}, guest=None)

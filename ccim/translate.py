@@ -2,6 +2,7 @@
 
 - 开关每个账号各一份，互不影响：{"on", "show"}，show 是 zh（只看中文）或 both（中英对照）。电脑主人的存全局配置
   （~/.ccim/config.json）的 translate，共享电脑上访客的存它自己的记录（平台 state 的 guests），没设过就是关。
+  还有 bases：只对哪些底座生效，None 是全部（以后新加的底座也算）。
 - 用 haiku 译，和整理语音文字（voice.polish）一样另起一次、不留对话记录。译不出来就用原文，不挡着聊天。
 - 代码块不交出去译：换成 [[C1]] 占位，译完放回来；占位对不上、译文短得不正常都当没译成。
 """
@@ -64,11 +65,20 @@ def settings(acct=None):
     else:
         v = registry.global_config().get("translate")
     v = v if isinstance(v, dict) else {}
-    return {"on": bool(v.get("on")), "show": v.get("show") if v.get("show") in SHOWS else "zh"}
+    return {"on": bool(v.get("on")), "show": v.get("show") if v.get("show") in SHOWS else "zh",
+            "bases": _bases(v.get("bases"))}
 
 
-def on(acct=None):
-    return settings(acct)["on"]
+def _bases(v):
+    """去掉不认识的、排好序；一个没选或全选了都是 None（全部）。"""
+    v = [b for b in registry.BASES if b in v] if isinstance(v, (list, tuple)) else []
+    return v if 0 < len(v) < len(registry.BASES) else None
+
+
+def on(acct=None, base=None):
+    """这个账号在这个底座的对话里开没开。base 不传就只看总开关。"""
+    s = settings(acct)
+    return s["on"] and (not s["bases"] or not base or base in s["bases"])
 
 
 def save(body, acct=None):
@@ -79,6 +89,8 @@ def save(body, acct=None):
         if body["show"] not in SHOWS:
             raise ValueError("没有这个选项。")
         s["show"] = body["show"]
+    if "bases" in body:
+        s["bases"] = _bases(body["bases"])
     if acct:
         from . import share
         share.keep(acct, translate=s)
@@ -290,10 +302,10 @@ def both(en, zh):
     return f"{src}\n\n---\n\n{zh}" if src not in ("", "⋯") else zh
 
 
-async def reply(text, acct=None):
+async def reply(text, acct=None, base=None):
     """不能事后改消息的渠道（飞书、微信）：发出去之前译好，按设置只给中文或中英对照。"""
     s = settings(acct)
-    if not s["on"] or not english(text):
+    if not on(acct, base) or not english(text):
         return text
     zh = await to_zh(text)
     if not zh:
@@ -326,9 +338,9 @@ def strip(text):
     return text.replace(HEAD, "").replace(NOTE, "")
 
 
-def said(prompt, raw, mid=None, acct=None):
+def said(prompt, raw, mid=None, acct=None, base=None):
     """raw 是用户的原话；不用译的（没开、没有中文、命令）原样返回。"""
     raw = (raw or "").strip()
-    if not raw or raw.startswith("/") or raw not in prompt or not on(acct) or not chinese(raw):
+    if not raw or raw.startswith("/") or raw not in prompt or not on(acct, base) or not chinese(raw):
         return prompt
     return Said(prompt, raw, mid)

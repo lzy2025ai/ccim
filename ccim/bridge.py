@@ -229,7 +229,8 @@ class Bridge:
             from .session import Speaker
             prompt = Speaker(prompt, inc.speaker.get("fence"))
         else:
-            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self))   # 中英翻译（#966）
+            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self),
+                                    getattr(chat, "agent", None))   # 中英翻译（#966）
         if chat.busy and not queued:
             await self._ask_followup(chat, addr, prompt, text, reply_to, inc)
             return

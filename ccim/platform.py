@@ -452,7 +452,7 @@ class WebChannel(Channel):
                 rec["prompt"] = done["prompt"]
             if any(done.get("said_zh") or []):
                 rec["said_zh"] = done["said_zh"]
-            if translate.on(share.chat_owner(self.platform, chat_id)) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
+            if translate.on(share.chat_owner(self.platform, chat_id), self._base(chat_id)) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
                 rec.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
             if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
                 rec["swap"] = done["swap"]
@@ -489,6 +489,10 @@ class WebChannel(Channel):
             self._read_zh(shown, rec)
         if rec["type"] == "answer" and getattr(self, "on_answer", None):
             self.on_answer(shown)
+
+    def _base(self, chat_id):
+        m = self.platform.chats().get(chat_id)
+        return self.platform._effective(m)["base"] if m else None
 
     def translated(self, chat_id, of, tr):
         """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。
@@ -5958,7 +5962,7 @@ def set_pocket(body):
 
 
 def set_translate(body, acct=None):
-    """中英翻译（#966）：开关、只看中文还是中英对照。访客改的只管它自己的对话。"""
+    """中英翻译（#966）：开关、只看中文还是中英对照、对哪些底座生效。访客改的只管它自己的对话。"""
     try:
         return translate.save(body, acct)
     except ValueError as e:

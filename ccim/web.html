@@ -1117,6 +1117,7 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .answer .tr-src h3:first-child{margin-top:0}
 .tr-src b{font-weight:500}
 .bubble .tr-src{margin-top:7px;padding-top:7px;border-top:1px solid color-mix(in srgb,currentColor 28%,transparent);color:color-mix(in srgb,currentColor 78%,transparent)}
+.tr-bases{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .tr-note{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;line-height:1.5;color:var(--muted)}
 .tr-note .spin{width:10px;height:10px}
 .tr-note button{color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
@@ -8395,7 +8396,8 @@ function stepsHtml(steps, open, head){
 const trBoth = () => ((S.global || {}).translate || {}).show === "both";
 // 英文的（中文里夹着英文名词的不算）：正在译、正在写的英文先按原文的样子显示，译文补上时上面不变
 const trLike = t => { const p = String(t || "").replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, " "), w = (p.match(/[A-Za-z]{2,}/g) || []).length; return w > 0 && (p.match(/[\u3400-\u9fff]/g) || []).length < w * .5; };
-const trLive = t => trBoth() && !!S.global.translate.on && trLike(t);
+const trOn = base => { const t = (S.global || {}).translate || {}; return !!t.on && (!(t.bases || []).length || !base || t.bases.includes(base)); };
+const trLive = t => trBoth() && trOn(detail && detail.base) && trLike(t);
 // 对照时放在译文上面的原文：代码块、本来就是中文的段落译文里有，这里用 ⋯ 代替。和后台 translate.source 一致
 const TR_FENCE = /^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|(?![\s\S]))/gm;
 function trSrc(en, zh){
@@ -16718,7 +16720,21 @@ function trSettings(t){   // 中英翻译（#966）：每个账号各开各的�
   return `<div class="sect"><h3>中英翻译</h3>
     ${row("用英文和模型对话", "你发的中文译成英文，回答译成中文", setSw(t.on, `setTranslate({on:${!t.on}})`, false, "用英文和模型对话"))}
     ${t.on ? row("回答怎么显示", "", `<div class="seg" role="radiogroup" aria-label="回答怎么显示">${[["zh", "只看中文"], ["both", "中英对照"]].map(([v, l]) => { const c = (t.show || "zh") === v;
-      return `<button role="radio" aria-checked="${c}" class="${c ? "on" : ""}" onclick="setTranslate({show:'${v}'})">${l}</button>`; }).join("")}</div>`, true) : ""}</div>`;
+      return `<button role="radio" aria-checked="${c}" class="${c ? "on" : ""}" onclick="setTranslate({show:'${v}'})">${l}</button>`; }).join("")}</div>`, true) + trBaseRow(t) : ""}</div>`;
+}
+// 对哪些底座生效：几台电脑上装了的合起来列；一个都没单独选就是全部，以后新装的也算
+function trBaseRow(t){
+  const ms = S.machines && S.machines.length ? S.machines.map(m => m.id) : [S.me], cur = t.bases || [];
+  const has = k => cur.includes(k) || ms.some(id => { const b = basesInfo(id), g = ((S.machine_info || {})[id] || {}).guest;
+    return b ? !!(b[k] || {}).installed : k === "claude" || k === "codex" && (!g || g.codex); });
+  const ks = Object.keys(BASE).filter(has);
+  if (ks.length < 2) return "";
+  const chip = (k, l, on) => `<button class="tchip ${on ? "on" : ""}" aria-pressed="${on}" onclick="trBasePick(${q(k)})">${l}</button>`;
+  return `<div class="row" style="margin-top:12px"><div style="flex:1;min-width:0">对哪些底座生效<div class="tr-bases" role="group" aria-label="对哪些底座生效">${chip("", "全部", !cur.length)}${ks.map(k => chip(k, esc(BASE[k]), cur.includes(k))).join("")}</div></div></div>`;
+}
+function trBasePick(k){
+  const cur = ((((S.global || {}).translate) || (((S.machine_info || {})[S.me] || {}).global || {}).translate || {}).bases || []);
+  setTranslate({bases: !k ? [] : cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k]});
 }
 async function setTranslate(v){   // 每台电脑各存一份，一起改；共享给我的电脑上改的是我自己那份
   const targets = multi() ? (S.machines || []).filter(m => m.online).map(m => m.id) : [S.me];

@@ -37,12 +37,28 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
 class TextTests(Base):
     def test_settings(self):
-        self.assertEqual(translate.settings(), {"on": False, "show": "zh"})
+        self.assertEqual(translate.settings(), {"on": False, "show": "zh", "bases": None})
         translate.save({"on": True})
         translate.save({"show": "both"})
-        self.assertEqual(translate.settings(), {"on": True, "show": "both"})
+        self.assertEqual(translate.settings(), {"on": True, "show": "both", "bases": None})
         with self.assertRaises(ValueError):
             translate.save({"show": "x"})
+
+    async def test_only_some_bases(self):
+        self.model(lambda t: "修好了。")
+        translate.save({"on": True, "bases": ["codex", "kimi", "没有的"]})
+        self.assertEqual(translate.settings()["bases"], ["codex", "kimi"])
+        self.assertEqual([translate.on(None, b) for b in ("codex", "kimi", "claude")], [True, True, False])
+        self.assertIsInstance(translate.said("改一下", "改一下", base="codex"), translate.Said)
+        self.assertNotIsInstance(translate.said("改一下", "改一下", base="claude"), translate.Said)
+        self.assertEqual(await translate.reply("Fixed it.", base="claude"), "Fixed it.")
+        self.assertEqual(await translate.reply("Fixed it.", base="codex"), "修好了。")
+        translate.save({"on": False})
+        self.assertFalse(translate.on(None, "codex"))
+        for v in ([], list(registry.BASES), None):        # 没单独选、全选了：全部，以后新加的底座也算
+            translate.save({"on": True, "bases": v})
+            self.assertIsNone(translate.settings()["bases"])
+            self.assertTrue(translate.on(None, "claude"))
 
     def test_language(self):
         for t in ("帮我看下 a/b.py", "把按钮改成红色/蓝色", "修好main.py的报错"):
@@ -266,7 +282,7 @@ class PageTests(unittest.TestCase):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
         src = html[html.index("const trBoth ="):html.index("const trWaiting =")]
         script = r"""
-const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}; const md=t=>`<${t}>`;
+const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}, detail={base:"claude"}; const md=t=>`<${t}>`;
 """ + src + r"""
 const en="Fixed.\n\n```py\na\n\nb\n```\n\nPass.", zh="修好了。\n\n```py\na\n\nb\n```\n\n通过。";
 assert.equal(trSrc(en,zh),"Fixed.\n\n⋯\n\nPass."); assert.equal(trSrc("Hi\n\n稿子\n\n```\nx\n\ny","你好\n\n稿子"),"Hi\n\n⋯");
@@ -277,6 +293,7 @@ assert.equal(trMd(en,null,true),`<div class="tr-src"><${en}></div>`); assert.equ
 assert.equal(trMd(en,zh),`<div class="tr-src"><Fixed.\n\n⋯\n\nPass.></div><div class="tr-zh"><${zh}></div>`);
 assert.equal(shownText(r),"Fixed.\n\n⋯\n\nPass.\n\n---\n\n"+zh); assert.equal(plainOf({...r,trRaw:true}),en);
 assert.ok(trLive("I fixed it")); assert.ok(!trLive("我改了 session.py 的 inject"));
+S.global.translate.bases=["codex"]; assert.ok(!trLive("I fixed it")); detail.base="codex"; assert.ok(trLive("I fixed it"));
 """
         subprocess.run(["node", "-e", script], check=True, timeout=10)
 

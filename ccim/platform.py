@@ -452,7 +452,7 @@ class WebChannel(Channel):
                 rec["prompt"] = done["prompt"]
             if any(done.get("said_zh") or []):
                 rec["said_zh"] = done["said_zh"]
-            if translate.on() and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
+            if translate.on(share.chat_owner(self.platform, chat_id)) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
                 rec.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
             if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
                 rec["swap"] = done["swap"]
@@ -4986,7 +4986,7 @@ def _handler(pf):
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
                 "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
-                "/api/translate": lambda: set_translate(body),
+                "/api/translate": lambda: set_translate(body, acct),
                 "/api/chat/translate": lambda: pf.call(pf.read_again, b("id"), str(b("of") or "")),
                 "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
                 "/api/auto_tags": lambda: tags_mod.set_auto(bool(b("on"))),
@@ -5957,10 +5957,10 @@ def set_pocket(body):
     return {"pocket": s}
 
 
-def set_translate(body):
-    """中英翻译（#966）：开关、只看中文还是中英对照。"""
+def set_translate(body, acct=None):
+    """中英翻译（#966）：开关、只看中文还是中英对照。访客改的只管它自己的对话。"""
     try:
-        return translate.save(body)
+        return translate.save(body, acct)
     except ValueError as e:
         raise Problem(str(e))
 

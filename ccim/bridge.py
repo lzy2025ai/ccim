@@ -4,7 +4,7 @@ import asyncio, logging, os, re, time
 from . import asks, commands, registry, translate
 from .approval import Approvals
 from .channels.base import address
-from .session import Caffeinate, Chat
+from .session import Caffeinate, Chat, guest_of
 
 QUEUE = re.compile(r"^/(queue|排队)(?=\s|$)\s*", re.I)   # /queue 内容：排到后面，不补充进正在做的这一轮（#79）
 
@@ -229,7 +229,7 @@ class Bridge:
             from .session import Speaker
             prompt = Speaker(prompt, inc.speaker.get("fence"))
         else:
-            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id)   # 中英翻译（#966）
+            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self))   # 中英翻译（#966）
         if chat.busy and not queued:
             await self._ask_followup(chat, addr, prompt, text, reply_to, inc)
             return

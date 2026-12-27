@@ -1,6 +1,7 @@
 """中英翻译（#966）：用户的中文译成英文交给模型，模型的英文回答译成中文给人看。
 
-- 开关在全局配置（~/.ccim/config.json）的 translate：{"on", "show"}，show 是 zh（只看中文）或 both（中英对照）。
+- 开关每个账号各一份，互不影响：{"on", "show"}，show 是 zh（只看中文）或 both（中英对照）。电脑主人的存全局配置
+  （~/.ccim/config.json）的 translate，共享电脑上访客的存它自己的记录（平台 state 的 guests），没设过就是关。
 - 用 haiku 译，和整理语音文字（voice.polish）一样另起一次、不留对话记录。译不出来就用原文，不挡着聊天。
 - 代码块不交出去译：换成 [[C1]] 占位，译完放回来；占位对不上、译文短得不正常都当没译成。
 """
@@ -55,25 +56,34 @@ HAN = re.compile(r"[㐀-鿿]")
 
 # ---------- 开关 ----------
 
-def settings(config=None):
-    v = (registry.global_config() if config is None else config).get("translate")
+def settings(acct=None):
+    """acct：访客的账号，None 是电脑主人。"""
+    if acct:
+        from . import share
+        v = share.guest(acct).get("translate")
+    else:
+        v = registry.global_config().get("translate")
     v = v if isinstance(v, dict) else {}
     return {"on": bool(v.get("on")), "show": v.get("show") if v.get("show") in SHOWS else "zh"}
 
 
-def on():
-    return settings()["on"]
+def on(acct=None):
+    return settings(acct)["on"]
 
 
-def save(body):
-    s = settings()
+def save(body, acct=None):
+    s = settings(acct)
     if "on" in body:
         s["on"] = bool(body["on"])
     if "show" in body:
         if body["show"] not in SHOWS:
             raise ValueError("没有这个选项。")
         s["show"] = body["show"]
-    registry.set_global(translate=s)
+    if acct:
+        from . import share
+        share.keep(acct, translate=s)
+    else:
+        registry.set_global(translate=s)
     return {"translate": s}
 
 
@@ -249,6 +259,7 @@ async def _ask(ask, text):
     from .session import CLI
     opts = ClaudeAgentOptions(model=MODEL, max_turns=1, tools=[], setting_sources=[], system_prompt=ask,
                               thinking={"type": "disabled"}, cwd=os.path.expanduser("~"), cli_path=CLI,
+                              env={"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},   # 只发翻译这一个请求
                               extra_args={"no-session-persistence": None})   # 不留对话记录（#67）
     out = ""
     async for m in query(prompt="<text>\n" + text + "\n</text>", options=opts):
@@ -279,9 +290,9 @@ def both(en, zh):
     return f"{src}\n\n---\n\n{zh}" if src not in ("", "⋯") else zh
 
 
-async def reply(text):
+async def reply(text, acct=None):
     """不能事后改消息的渠道（飞书、微信）：发出去之前译好，按设置只给中文或中英对照。"""
-    s = settings()
+    s = settings(acct)
     if not s["on"] or not english(text):
         return text
     zh = await to_zh(text)
@@ -315,9 +326,9 @@ def strip(text):
     return text.replace(HEAD, "").replace(NOTE, "")
 
 
-def said(prompt, raw, mid=None):
+def said(prompt, raw, mid=None, acct=None):
     """raw 是用户的原话；不用译的（没开、没有中文、命令）原样返回。"""
     raw = (raw or "").strip()
-    if not raw or raw.startswith("/") or raw not in prompt or not on() or not chinese(raw):
+    if not raw or raw.startswith("/") or raw not in prompt or not on(acct) or not chinese(raw):
         return prompt
     return Said(prompt, raw, mid)

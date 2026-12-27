@@ -57,6 +57,34 @@ class ShareTests(unittest.TestCase):
         c.close()
         return out
 
+    def test_translate_per_account(self):
+        """中英翻译（#966）每个账号各开各的：主人打开不影响访客，访客自己的开关只管它的对话。"""
+        from types import SimpleNamespace
+        from ccim import translate
+        guest = self.guest_agent()
+        self.assertEqual(self.req("POST", "/api/translate", {"on": True, "show": "both"}, guest=None)[0], 200)
+        look = lambda g: self.req("GET", "/api/state", guest=g)[1]["global"].get("translate")
+        self.assertEqual(look(None), {"on": True, "show": "both"})
+        self.assertEqual(look("a1"), {"on": False, "show": "zh"})
+        said = lambda acct: isinstance(translate.said("改一下", "改一下", acct=acct), translate.Said)
+        self.assertEqual((said(None), said("a1")), (True, False))
+        mine, theirs = (self.pf.call(self.pf.new_chat, agent=a, account=g) for a, g in ((self.owner_agent, None), (guest, "a1")))
+
+        async def answer(cid):
+            ch = self.pf.channel
+            ch._read_zh = lambda *a: None
+            ch.done_steps[cid] = {"steps": [], "state": "done", "elapsed": 1, "done_at": __import__("time").monotonic()}
+            await ch.send_text(cid, "I fixed it and all tests pass.")
+            return ch.logs.read(cid)[-1].get("tr")
+        self.assertEqual(self.pf.run(answer(mine)), {"wait": True})
+        self.assertIsNone(self.pf.run(answer(theirs)))
+        self.assertEqual(self.req("POST", "/api/translate", {"on": True})[0], 200)      # 访客自己打开
+        self.assertEqual(self.pf.run(answer(theirs)), {"wait": True})
+        self.req("POST", "/api/translate", {"on": False}, guest=None)
+        self.assertEqual((look(None)["on"], look("a1")["on"], look("a2")["on"]), (False, True, False))
+        from ccim.session import guest_of
+        self.assertEqual(guest_of(SimpleNamespace(entry={"guest": "a1"})), "a1")
+
     def guest_agent(self, name="写作"):
         st, r = self.req("POST", "/api/agent/save", {"id": None, "fields": {"name": name, "chrome": True}})
         self.assertEqual(st, 200, r)

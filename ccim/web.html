@@ -16536,7 +16536,7 @@ function renderChatSettings(){
     </div>${ro ? "" : tagSettings()}<div class="sect"><h3>上下文提醒</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">上下文到多少 token 时提示开新对话<div class="muted" style="font-size:12.5px">隔了一小时以上再打开的对话，到一半就提示</div></div>
         <div class="seg" role="radiogroup">${CTX_TIPS.map(([v, l]) => `<button role="radio" aria-checked="${tipAt === v}" class="${tipAt === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setCtxTip('${v}')"`}>${l}</button>`).join("")}</div></div>
-    </div>${trSettings(ro, (ro ? shared : S.global || {}).translate)}<div class="sect"><h3>工作区</h3>
+    </div>${trSettings((ro ? shared : S.global || {}).translate)}<div class="sect"><h3>工作区</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">在对话旁边看文件、改文件<div class="muted" style="font-size:12.5px">打开后，对话的三点菜单里有「打开工作区」</div></div>
         ${setSw(wsOn, `setWorkspace(${!wsOn})`, ro, "工作区")}</div>
     </div><div class="sect"><h3>知识库</h3>
@@ -16712,18 +16712,18 @@ async function setPocket(change){
   S.global = {...(S.global || {}), pocket};
   renderChatSettings(); drawPocket();
 }
-function trSettings(ro, t){   // 中英翻译（#966）
+function trSettings(t){   // 中英翻译（#966）：每个账号各开各的，用别人共享的电脑也能改
   t = t || {};
   const row = (l, sub, ctl, top) => `<div class="row" style="align-items:center;gap:16px;flex-wrap:wrap${top ? ";margin-top:12px" : ""}"><div style="flex:1;min-width:220px">${l}${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ""}</div>${ctl}</div>`;
   return `<div class="sect"><h3>中英翻译</h3>
-    ${row("用英文和模型对话", "你发的中文译成英文，回答译成中文", setSw(t.on, `setTranslate({on:${!t.on}})`, ro, "用英文和模型对话"))}
+    ${row("用英文和模型对话", "你发的中文译成英文，回答译成中文", setSw(t.on, `setTranslate({on:${!t.on}})`, false, "用英文和模型对话"))}
     ${t.on ? row("回答怎么显示", "", `<div class="seg" role="radiogroup" aria-label="回答怎么显示">${[["zh", "只看中文"], ["both", "中英对照"]].map(([v, l]) => { const c = (t.show || "zh") === v;
-      return `<button role="radio" aria-checked="${c}" class="${c ? "on" : ""}" ${ro ? "disabled" : `onclick="setTranslate({show:'${v}'})"`}>${l}</button>`; }).join("")}</div>`, true) : ""}</div>`;
+      return `<button role="radio" aria-checked="${c}" class="${c ? "on" : ""}" onclick="setTranslate({show:'${v}'})">${l}</button>`; }).join("")}</div>`, true) : ""}</div>`;
 }
-async function setTranslate(v){   // 每台电脑各存一份，一起改
-  const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];
+async function setTranslate(v){   // 每台电脑各存一份，一起改；共享给我的电脑上改的是我自己那份
+  const targets = multi() ? (S.machines || []).filter(m => m.online).map(m => m.id) : [S.me];
   let fail = 0;
-  for (const mid of targets) { try { await api("/api/translate", v, mid); } catch { fail++; } }
+  for (const mid of targets) { try { await api("/api/translate", v, mid); } catch { if (!sharedM(mid) || targets.length === 1) fail++; } }
   toast(fail ? "有电脑没连上，那台下次再改" : "on" in v ? v.on ? "已打开" : "已关闭" : "已保存");
   await loadState(); renderChatSettings();
 }

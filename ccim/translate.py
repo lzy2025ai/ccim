@@ -3,14 +3,18 @@
 - 开关每个账号各一份，互不影响：{"on", "show"}，show 是 zh（只看中文）或 both（中英对照）。电脑主人的存全局配置
   （~/.ccim/config.json）的 translate，共享电脑上访客的存它自己的记录（平台 state 的 guests），没设过就是关。
   还有 bases：只对哪些底座生效，None 是全部（以后新加的底座也算）。
-- 用 haiku 译，和整理语音文字（voice.polish）一样另起一次、不留对话记录。译不出来就用原文，不挡着聊天。
+- 这台电脑填了 DeepSeek 的 Key（和 DeepSeek 底座共用一个）就用它译，一两秒出来；没填、出错、超时、译文不合格就用 haiku，
+  和整理语音文字（voice.polish）一样另起一次、不留对话记录。都译不出来就用原文，不挡着聊天。
 - 代码块不交出去译：换成 [[C1]] 占位，译完放回来；占位对不上、译文短得不正常都当没译成。
 """
 import asyncio
 import contextlib
+import http.client
+import json
 import logging
 import os
 import re
+import time
 from collections import OrderedDict
 
 from . import registry
@@ -18,6 +22,9 @@ from . import registry
 log = logging.getLogger("ccim.translate")
 
 MODEL = "haiku"
+FAST_HOST, FAST_MODEL = "api.deepseek.com", "deepseek-flash"
+FAST_WAIT = 4                                 # DeepSeek 最多等几秒（长的再加一点）
+FAST_FAILS, FAST_REST = 3, 300                # 连着这么多次没译成，就先停用这么多秒，不每次白等
 SHOWS = ("zh", "both")
 CHUNK = 3000                                  # 长回答按段落切开同时译：一次给太长又慢又容易漏
 SLOW_EN, WAIT_EN = 6, 15                      # 用户的消息：这么多秒没译好再发一份、最多等多久（长的再加一点）
@@ -149,6 +156,7 @@ def _in_chinese(src, out):
 
 _done, _going = OrderedDict(), {}
 _gate = {}
+_fast = {"key": None, "fails": 0, "until": 0}
 
 
 async def to_en(text, context=""):
@@ -228,7 +236,7 @@ async def _whole(text, ask, least, right, hurry=False):
 
 
 async def _part(text, ask, least, right, hurry):
-    """译一段。接口偶尔卡住，等久了就再发一份，哪份先译好用哪份；一共最多两份。"""
+    """译一段：先用 DeepSeek，不行再用 haiku。haiku 偶尔卡住，等久了就再发一份，哪份先译好用哪份；一共最多两份。"""
     if not re.search(r"\w", HOLD.sub("", text)):   # 整段只有代码块
         return text
     loop = asyncio.get_running_loop()
@@ -242,11 +250,17 @@ async def _part(text, ask, least, right, hurry):
         except Exception as e:
             log.warning("翻译出错：%s", e or type(e).__name__)
             return None
+        return good(out)
+
+    def good(out):
         if out and HOLD.findall(out) == HOLD.findall(text) and len(out) >= len(text) * least and right(text, out):
             return out
         log.warning("译文不对（原文 %d 字，译文 %d 字）", len(text), len(out or ""))
         return None
     jobs, sent, end = set(), 0, loop.time() + most
+    out = await _ask_fast(ask, text, good)
+    if out:
+        return out
     try:
         while loop.time() < end:
             if sent < 2:
@@ -266,6 +280,74 @@ async def _part(text, ask, least, right, hurry):
             j.cancel()
 
 
+async def _ask_fast(ask, text, good):
+    """用 DeepSeek 译一段；没填 Key、停用中、没译成都返回 None。报错只记状态码或类型：原文里可能带着 Key。"""
+    from . import dsh
+    key = dsh.read_key()
+    if not key:
+        return None
+    if key != _fast["key"]:                       # 换了 Key 马上重新试
+        _fast.update(key=key, fails=0, until=0)
+    if time.monotonic() < _fast["until"]:
+        return None
+    wait, out = FAST_WAIT + len(text) / 500, None
+    try:
+        out = good(await asyncio.wait_for(asyncio.to_thread(_post, key, ask, text, wait), wait))
+    except Refused as e:
+        log.warning("DeepSeek 翻译出错：HTTP %s", e.args[0])
+    except Exception as e:
+        log.warning("DeepSeek 翻译出错：%s", type(e).__name__)
+    if key != _fast["key"]:
+        return out
+    if out:
+        _fast.update(fails=0, until=0)
+    else:
+        _fast["fails"] += 1
+        if _fast["fails"] >= FAST_FAILS:
+            _fast["until"] = time.monotonic() + FAST_REST
+    return out
+
+
+class Refused(Exception):
+    """DeepSeek 没给 200，只带状态码。"""
+
+
+def _post(key, ask, text, wait):
+    """在线程里跑。等结果时对方会不断发空行，单靠 socket 的超时停不下来，所以边读边看时间。"""
+    import ssl
+    try:
+        import certifi
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        ctx = ssl.create_default_context()
+    end = time.monotonic() + wait
+    c = http.client.HTTPSConnection(FAST_HOST, timeout=wait, context=ctx)
+    try:
+        c.request("POST", "/chat/completions", headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                  body=json.dumps({"model": FAST_MODEL, "thinking": {"type": "disabled"}, "stream": False, "messages": [
+                      {"role": "system", "content": ask}, {"role": "user", "content": _wrap(text)}]}))
+        r = c.getresponse()
+        if r.status != 200:
+            raise Refused(r.status)
+        got = b""
+        while chunk := r.read1(65536):
+            got += chunk
+            if time.monotonic() > end:
+                raise TimeoutError
+        return _unwrap(json.loads(got)["choices"][0]["message"]["content"] or "")
+    finally:
+        c.close()
+
+
+def _wrap(text):
+    return "<text>\n" + text + "\n</text>"
+
+
+def _unwrap(out):
+    a, b = out.find("<out>"), out.rfind("</out>")
+    return out[a + 5:b].strip() if 0 <= a < b else None
+
+
 async def _ask(ask, text):
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
     from .session import CLI
@@ -274,13 +356,12 @@ async def _ask(ask, text):
                               env={"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},   # 只发翻译这一个请求
                               extra_args={"no-session-persistence": None})   # 不留对话记录（#67）
     out = ""
-    async for m in query(prompt="<text>\n" + text + "\n</text>", options=opts):
+    async for m in query(prompt=_wrap(text), options=opts):
         if isinstance(m, AssistantMessage):
             if getattr(m, "error", None):     # 没登录、额度用完：报错是当回答发回来的
                 raise RuntimeError(str(m.error))
             out += "".join(b.text for b in m.content if isinstance(b, TextBlock))
-    a, b = out.find("<out>"), out.rfind("</out>")
-    return out[a + 5:b].strip() if 0 <= a < b else None
+    return _unwrap(out)
 
 
 # ---------- 对照 ----------

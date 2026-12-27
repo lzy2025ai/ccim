@@ -1,14 +1,16 @@
 """中英翻译（#966）：译哪些、占位和校验、交给模型的内容、记录里的译文；不调用真实模型。"""
 import asyncio
+import json
 import re
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ccim import registry, translate
+from ccim import dsh, registry, translate
 from ccim.platform import Logs, WebChannel
 from ccim.session import Chat, Turn
 
@@ -22,7 +24,11 @@ class Base(unittest.IsolatedAsyncioTestCase):
         p = patch.object(registry, "HOME", self.dir.name)
         p.start()
         self.addCleanup(p.stop)
+        p = patch.object(dsh, "KEY", self.dir.name + "/api-key")      # 不碰这台电脑真的 Key
+        p.start()
+        self.addCleanup(p.stop)
         translate._done.clear()
+        translate._fast.update(key=None, fails=0, until=0)
         self.asked = []
 
     def model(self, fn):
@@ -250,6 +256,134 @@ class ChatTests(Base):
         self.assertEqual(t.zh, {"Reading files": "在读 files", "Running tests": "在跑 tests"})
         c._read_said(t)
         self.assertEqual(len(self.asked), 1)
+
+
+class FastTests(Base):
+    """填了 DeepSeek 的 Key 先用它，不行退回 haiku（self.asked 是交给 haiku 的）。"""
+
+    def fast(self, fn):
+        Path(dsh.KEY).write_text("sk-secret")
+        self.sent = []
+
+        def post(key, ask, text, wait):
+            self.sent.append((key, text))
+            return fn(text)
+        p = patch.object(translate, "_post", post)
+        p.start()
+        self.addCleanup(p.stop)
+        self.model(lambda t: "haiku 译的")
+
+    def boom(self, e):
+        def fn(text):
+            raise e
+        return fn
+
+    async def test_used_when_key_set(self):
+        self.fast(lambda t: t.replace("I fixed it.", "我修好了。").replace("All tests pass.", "测试全过了。"))
+        self.assertEqual(await translate.to_zh(EN), "我修好了。\n\n```py\nx = 1\n\ny = 2\n```\n\n测试全过了。")
+        self.assertEqual((len(self.sent), self.sent[0][0], self.asked), (1, "sk-secret", []))
+        self.assertNotIn("x = 1", self.sent[0][1])
+
+    async def test_no_key(self):
+        self.fast(lambda t: "不该用到")
+        Path(dsh.KEY).unlink()
+        self.assertEqual(await translate.to_zh("Fixed it."), "haiku 译的")
+        self.assertEqual(self.sent, [])
+
+    async def test_guest_uses_it_too(self):
+        self.fast(lambda t: "修好了。")
+        with patch.object(translate, "settings", lambda acct=None: {"on": acct == "g", "show": "zh", "bases": None}):
+            self.assertEqual(await translate.reply("Fixed it.", "g"), "修好了。")
+        self.assertEqual((len(self.sent), self.asked), (1, []))
+
+    async def test_errors_fall_back(self):
+        for e in (translate.Refused(401), translate.Refused(402), translate.Refused(429), OSError("x"),
+                  ValueError("Invalid header value b'Bearer sk-secret'")):
+            translate._done.clear()
+            translate._fast.update(fails=0, until=0)
+            self.fast(self.boom(e))
+            with self.assertLogs("ccim.translate") as logs:
+                self.assertEqual(await translate.to_zh("Fixed it."), "haiku 译的")
+            self.assertNotIn("sk-secret", "".join(logs.output))
+            self.assertEqual(len(self.sent), 1)
+
+    async def test_bad_output_falls_back(self):
+        for out in (None, "短", "word " * 100):        # 没按格式给、太短、没译
+            translate._done.clear()
+            self.fast(lambda t: out)
+            self.model(lambda t: "字" * 200)
+            self.assertEqual(await translate.to_zh("word " * 100), "字" * 200)
+            self.assertEqual(len(self.sent), 1)
+
+    async def test_timeout_does_not_block(self):
+        self.fast(lambda t: time.sleep(0.6))
+        ticks = []
+
+        async def tick():
+            while True:
+                ticks.append(1)
+                await asyncio.sleep(0.01)
+        job = asyncio.create_task(tick())
+        with patch.object(translate, "FAST_WAIT", 0.2):
+            at = time.monotonic()
+            self.assertEqual(await translate.to_zh("Fixed it."), "haiku 译的")
+            self.assertLess(time.monotonic() - at, 0.5)
+        job.cancel()
+        self.assertGreater(len(ticks), 5)
+
+    async def test_rests_after_failures(self):
+        self.fast(self.boom(translate.Refused(402)))
+        for i in range(translate.FAST_FAILS + 2):
+            self.assertEqual(await translate.to_zh(f"Fixed {i} things."), "haiku 译的")
+        self.assertEqual(len(self.sent), translate.FAST_FAILS)
+        Path(dsh.KEY).write_text("sk-new")                 # 换了 Key 马上重新用
+        await translate.to_zh("Fixed more things.")
+        self.assertEqual(self.sent[-1][0], "sk-new")
+        self.assertEqual(translate._fast["fails"], 1)
+        translate._fast.update(fails=translate.FAST_FAILS, until=time.monotonic() - 1)      # 停用时间到了再试，成了就清零
+        self.fast(lambda t: "修好了。")
+        Path(dsh.KEY).write_text("sk-new")
+        self.assertEqual(await translate.to_zh("Fixed the last one."), "修好了。")
+        self.assertEqual(translate._fast["fails"], 0)
+
+    def test_request(self):
+        """请求的样子、空行不断时按时间停下、出错只带状态码。"""
+        made = []
+
+        class Conn:
+            status, chunks = 200, []
+
+            def __init__(self, host, timeout, context):
+                self.host, self.left = host, list(Conn.chunks)
+                made.append(self)
+
+            def request(self, method, path, headers, body):
+                self.headers, self.body = headers, json.loads(body)
+
+            def getresponse(self):
+                return self
+
+            def read1(self, n):
+                if self.left is None:
+                    return b"\n"
+                return self.left.pop(0) if self.left else b""
+
+            def close(self):
+                self.closed = True
+        ok = json.dumps({"choices": [{"message": {"content": "<out>修好了。</out>"}}]}).encode()
+        with patch.object(translate.http.client, "HTTPSConnection", Conn):
+            Conn.chunks = [b"\n\n", ok[:20], ok[20:]]
+            self.assertEqual(translate._post("k", "ask", "Fixed it.", 2), "修好了。")
+            c = made[-1]
+            self.assertEqual((c.host, c.body["model"], c.body["thinking"]), ("api.deepseek.com", "deepseek-flash", {"type": "disabled"}))
+            self.assertEqual(c.headers["Authorization"], "Bearer k")
+            with patch.object(Conn, "getresponse", lambda self: setattr(self, "left", None) or self), self.assertRaises(TimeoutError):
+                translate._post("k", "ask", "Fixed it.", 0.05)
+            Conn.status = 402
+            with self.assertRaises(translate.Refused) as r:
+                translate._post("k", "ask", "Fixed it.", 2)
+            self.assertEqual(r.exception.args, (402,))
+            self.assertTrue(all(c.closed for c in made))
 
 
 class LogTests(Base):

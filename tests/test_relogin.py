@@ -45,7 +45,7 @@ class ReloginTests(unittest.IsolatedAsyncioTestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def chat(self, cls=Chat):
-        b = SimpleNamespace(channel=FakeChannel(), saved=lambda cid: {}, save=lambda cid, **kw: None)
+        b = SimpleNamespace(entry={}, channel=FakeChannel(), saved=lambda cid: {}, save=lambda cid, **kw: None)
         c = object.__new__(cls)
         c.b, c.chat_id, c.stopping, c.skipping, c.limited, c.parked, c.plain_error = b, "w-1", False, False, False, [], False
         c.current = (Task("去做"), None)

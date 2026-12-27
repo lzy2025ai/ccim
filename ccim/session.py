@@ -387,19 +387,23 @@ class Chat:
         if not isinstance(prompt, translate.Said):
             return prompt
         job = prompt.start(self.told)
+        mark = getattr(self.b.channel, "translated", None) if prompt.mid else None
+        if mark and not job.done():
+            mark(self.chat_id, prompt.mid, {"wait": True})
         while not job.done() and not self.stopping:
             await asyncio.wait({job}, timeout=0.3)
         if not job.done():
+            if mark:
+                mark(self.chat_id, prompt.mid, {})
             return prompt
         en = None if job.cancelled() or job.exception() else job.result()
-        mark = getattr(self.b.channel, "translated", None)
-        if mark and prompt.mid:
+        if mark:
             mark(self.chat_id, prompt.mid, {"en": en} if en else {"fail": True})
         return prompt.put(en) if en else prompt
 
     def _read_said(self, t):
         """网页：干活时说的每段话译成中文（#966）。一次译完当时攒下的几段，译的时候又说了的下次一起。"""
-        if t.reading and not t.reading.done() or not translate.on():
+        if t.reading and not t.reading.done() or not translate.on(guest_of(self.b), self.agent):
             return
         todo = [x for _, x in t.said if x not in t.zh and translate.english(x)]
         if not todo:
@@ -661,7 +665,7 @@ class Chat:
                 elif self.client and prompt is not AWAKE and self._stale():
                     log.info("[%s] 对话在别处接着聊过，重新接上", self.chat_id[-6:])
                     await self._disconnect()
-                en = isinstance(prompt, translate.Said) or self.english and translate.on()
+                en = isinstance(prompt, translate.Said) or self.english and translate.on(guest_of(self.b), self.agent)
                 if prompt is not AWAKE and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
                     self.english = en
                     await self._disconnect()
@@ -1243,10 +1247,10 @@ class Chat:
         elif self.stopping and not t.card_id:
             await self._safe_text("已停止。", reply_to)
         elif answer:
-            if translate.on():
+            if translate.on(guest_of(self.b), self.agent):
                 self.told = answer.strip()[-800:]
             if not getattr(self.b.channel, "live", False):   # 网页先显示原文，译好再换上（WebChannel.read_zh）
-                answer = await translate.reply(answer)
+                answer = await translate.reply(answer, guest_of(self.b), self.agent)
             if getattr(t, "answered", None) and not getattr(self.b.channel, "live", False):   # 网页另外标在回答下面
                 answer = f"{answer}\n\n{swap_text(t.answered)}"
             await self._deliver(answer, reply_to)

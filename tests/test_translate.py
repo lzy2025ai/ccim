@@ -37,12 +37,28 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
 class TextTests(Base):
     def test_settings(self):
-        self.assertEqual(translate.settings(), {"on": False, "show": "zh"})
+        self.assertEqual(translate.settings(), {"on": False, "show": "zh", "bases": None})
         translate.save({"on": True})
         translate.save({"show": "both"})
-        self.assertEqual(translate.settings(), {"on": True, "show": "both"})
+        self.assertEqual(translate.settings(), {"on": True, "show": "both", "bases": None})
         with self.assertRaises(ValueError):
             translate.save({"show": "x"})
+
+    async def test_only_some_bases(self):
+        self.model(lambda t: "修好了。")
+        translate.save({"on": True, "bases": ["codex", "kimi", "没有的"]})
+        self.assertEqual(translate.settings()["bases"], ["codex", "kimi"])
+        self.assertEqual([translate.on(None, b) for b in ("codex", "kimi", "claude")], [True, True, False])
+        self.assertIsInstance(translate.said("改一下", "改一下", base="codex"), translate.Said)
+        self.assertNotIsInstance(translate.said("改一下", "改一下", base="claude"), translate.Said)
+        self.assertEqual(await translate.reply("Fixed it.", base="claude"), "Fixed it.")
+        self.assertEqual(await translate.reply("Fixed it.", base="codex"), "修好了。")
+        translate.save({"on": False})
+        self.assertFalse(translate.on(None, "codex"))
+        for v in ([], list(registry.BASES), None):        # 没单独选、全选了：全部，以后新加的底座也算
+            translate.save({"on": True, "bases": v})
+            self.assertIsNone(translate.settings()["bases"])
+            self.assertTrue(translate.on(None, "claude"))
 
     def test_language(self):
         for t in ("帮我看下 a/b.py", "把按钮改成红色/蓝色", "修好main.py的报错"):
@@ -90,9 +106,42 @@ class TextTests(Base):
         self.assertEqual(len(self.asked), 1)
 
     def test_both(self):
-        self.assertEqual(translate.both(EN, "修好了。\n\n```py\nx = 1\n```\n\n全过。"),
-                         "修好了。\n\n```py\nx = 1\n```\n\n全过。\n\n---\n\nI fixed it.\n\nAll tests pass.")
+        zh = "修好了。\n\n```py\nx = 1\n```\n\n全过。"
+        self.assertEqual(translate.both(EN, zh), "I fixed it.\n\n⋯\n\nAll tests pass.\n\n---\n\n" + zh)
         self.assertEqual(translate.both("```\nx\n```", "```\nx\n```"), "```\nx\n```")
+
+    async def test_chinese_paragraphs_kept(self):
+        """替用户写的中文稿子前后带着英文说明：只译英文，稿子不交出去、也不重复显示。"""
+        text = "Here is the script for the next episode, ready to paste into the tool.\n\n建国：今天下雪了，咱去滑爬犁。\n\n英子：好啊。"
+        self.assertTrue(translate.english(text))
+        self.assertFalse(translate.english("改好了，用的是 Claude Code。\n\nOK\n\n都跑过了。"))
+        self.model(lambda t: t.replace("Here is the script for the next episode, ready to paste into the tool.", "这是下一集的脚本，可以直接粘贴。"))
+        zh = await translate.to_zh(text)
+        self.assertEqual(zh, "这是下一集的脚本，可以直接粘贴。\n\n建国：今天下雪了，咱去滑爬犁。\n\n英子：好啊。")
+        self.assertNotIn("建国", self.asked[0])
+        self.assertEqual(translate.source(text, zh), text.split("\n\n")[0] + "\n\n⋯")
+
+    async def test_names_kept(self):
+        self.model(lambda t: "Give me the script for the next episode of 建国英子")
+        self.assertIsNotNone(await translate.to_en("建国英子下一集脚本给我"))
+        self.assertEqual(len(self.asked), 1)
+
+    async def test_slow_one_raced(self):
+        n = []
+
+        async def ask(prompt, text):
+            n.append(1)
+            if len(n) == 1:
+                await asyncio.sleep(30)
+            return "Change it"
+        with patch.object(translate, "_ask", ask), patch.object(translate, "SLOW_EN", 0.05):
+            self.assertEqual(await asyncio.wait_for(translate.to_en("改一下"), 2), "Change it")
+        self.assertEqual(len(n), 2)
+
+        async def stuck(prompt, text):
+            await asyncio.sleep(30)
+        with patch.object(translate, "_ask", stuck), patch.object(translate, "SLOW_EN", 0.05), patch.object(translate, "WAIT_EN", 0.2):
+            self.assertIsNone(await asyncio.wait_for(translate.to_en("改两下"), 2))
 
     async def test_reply_for_other_channels(self):
         self.model(lambda t: "修好了。")
@@ -100,7 +149,7 @@ class TextTests(Base):
         translate.save({"on": True})
         self.assertEqual(await translate.reply("Fixed it."), "修好了。")
         translate.save({"show": "both"})
-        self.assertEqual(await translate.reply("Fixed it."), "修好了。\n\n---\n\nFixed it.")
+        self.assertEqual(await translate.reply("Fixed it."), "Fixed it.\n\n---\n\n修好了。")
         self.assertEqual(await translate.reply("本来就是中文"), "本来就是中文")
 
     def test_said(self):
@@ -127,7 +176,7 @@ class ChatTests(Base):
         translate.save({"on": True})
         c = object.__new__(Chat)
         self.marks = []
-        c.b = SimpleNamespace(channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
+        c.b = SimpleNamespace(entry={}, channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
         c.chat_id, c.told, c.stopping, c.skipping, c.as_fence = "w-1", "", False, False, None
         c.injecting, c.client, c.turn = asyncio.Lock(), Client(), Turn()
         c.turn.ready = 1
@@ -138,14 +187,14 @@ class ChatTests(Base):
         c = self.chat()
         s = translate.said("改一下", "改一下", "u-1")
         self.assertEqual(await c._to_model(s), translate.HEAD + "Change it" + translate.NOTE)
-        self.assertEqual(self.marks, [("w-1", "u-1", {"en": "Change it"})])
+        self.assertEqual(self.marks, [("w-1", "u-1", {"wait": True}), ("w-1", "u-1", {"en": "Change it"})])
         self.assertEqual(await c._to_model("原样"), "原样")
 
     async def test_failure_sends_original(self):
         self.model(lambda t: None)
         c = self.chat()
         self.assertEqual(await c._to_model(translate.said("改一下", "改一下", "u-1")), "改一下")
-        self.assertEqual(self.marks[0][2], {"fail": True})
+        self.assertEqual(self.marks[-1][2], {"fail": True})
 
     async def test_followups_keep_order(self):
         async def ask(prompt, text):
@@ -214,6 +263,8 @@ class LogTests(Base):
         ch.logs.append("w", {"type": "user", "id": "u-1", "text": "改一下"})
         rec = ch.logs.append("w", {"type": "answer", "tid": "a-1", "text": "Done", "tr": {"wait": True},
                                    "said": [[0, "Reading files"], [1, "Done"]]})
+        ch.translated("w", "u-1", {"wait": True})
+        self.assertNotIn("tr", ch.logs.read("w")[0])          # 正在译只告诉网页，重启后不会一直转圈
         ch.translated("w", "u-1", {"en": "Change it"})
         ch._read_zh("w", rec)
         await asyncio.gather(*ch.reading)
@@ -231,15 +282,18 @@ class PageTests(unittest.TestCase):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
         src = html[html.index("const trBoth ="):html.index("const trWaiting =")]
         script = r"""
-const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}; const md=t=>`<${t}>`;
+const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}, detail={base:"claude"}; const md=t=>`<${t}>`;
 """ + src + r"""
 const en="Fixed.\n\n```py\na\n\nb\n```\n\nPass.", zh="修好了。\n\n```py\na\n\nb\n```\n\n通过。";
-assert.equal(trSrc(en),"Fixed.\n\nPass."); assert.equal(trSrc("a\n\n```\nx\n\ny"),"a");
+assert.equal(trSrc(en,zh),"Fixed.\n\n⋯\n\nPass."); assert.equal(trSrc("Hi\n\n稿子\n\n```\nx\n\ny","你好\n\n稿子"),"Hi\n\n⋯");
 const r={type:"answer",text:en,tr:{zh}};
-assert.equal(trMd(en,zh),`<${zh}>`); assert.equal(trMd(en,null),`<${en}>`); assert.equal(shownText(r),zh);
-S.global.translate.show="both";
-assert.equal(trMd(en,zh),`<${zh}><div class="tr-src"><Fixed.\n\nPass.></div>`);
-assert.equal(shownText(r),zh+"\n\n---\n\nFixed.\n\nPass."); assert.equal(plainOf({...r,trRaw:true}),en);
+assert.equal(trMd(en,zh),`<${zh}>`); assert.equal(trMd(en,null,true),`<${en}>`); assert.equal(shownText(r),zh);
+S.global.translate={on:true,show:"both"};
+assert.equal(trMd(en,null,true),`<div class="tr-src"><${en}></div>`); assert.equal(trMd(en,null),`<${en}>`);
+assert.equal(trMd(en,zh),`<div class="tr-src"><Fixed.\n\n⋯\n\nPass.></div><div class="tr-zh"><${zh}></div>`);
+assert.equal(shownText(r),"Fixed.\n\n⋯\n\nPass.\n\n---\n\n"+zh); assert.equal(plainOf({...r,trRaw:true}),en);
+assert.ok(trLive("I fixed it")); assert.ok(!trLive("我改了 session.py 的 inject"));
+S.global.translate.bases=["codex"]; assert.ok(!trLive("I fixed it")); detail.base="codex"; assert.ok(trLive("I fixed it"));
 """
         subprocess.run(["node", "-e", script], check=True, timeout=10)
 

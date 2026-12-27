@@ -37,7 +37,7 @@ GUEST_POST = {
     "/api/agent/connect", "/api/channel/start", "/api/channel/stop", "/api/channel/restart", "/api/channel/disconnect",
     "/api/chat/continue", "/api/chat/people", "/api/chat/join",
     "/api/skills/install", "/api/skills/toggle", "/api/skills/delete", "/api/skills/update", "/api/skills/file/save", "/api/helper",
-    "/api/chat/side",
+    "/api/chat/side", "/api/translate",
     "/api/pocket",
     "/api/space/todo/add", "/api/space/todo/set", "/api/space/todo/del", "/api/space/todo/restore", "/api/space/todo/chat",
     "/api/space/avatar", "/api/space/me", "/api/space/star", "/api/space/note/save", "/api/space/note/del", "/api/space/vault",
@@ -74,6 +74,12 @@ def _plat():
 
 def guest(acct):
     return (registry.read_state(_plat()).get("guests") or {}).get(acct) or {}
+
+
+def keep(acct, **kw):
+    """访客自己的设置，记在它的记录里（remember 会留着）。"""
+    guests = registry.read_state(_plat()).get("guests") or {}
+    registry.write_state(_plat(), guests={**guests, acct: {**(guests.get(acct) or {}), **kw}})
 
 
 def _safe(name):
@@ -430,7 +436,9 @@ def filter_state(pf, st, acct):
         g = guest(acct)
         st["opc"] = None                      # 一人公司只给电脑主人（#470）
         st["global"] = {k: v for k, v in (st.get("global") or {}).items()     # 主人设的默认模型，只给它看（#154）
-                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags", "translate")}   # kb：知识库开关跟着主人（#477）
+                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags")}   # kb：知识库开关跟着主人（#477）
+        from . import translate
+        st["global"]["translate"] = translate.settings(acct)   # 中英翻译每人各开各的（#966），不跟着主人
         st["ccim"] = {k: v for k, v in (st.get("ccim") or {}).items() if k != "dev"}   # 开发页只给电脑主人
         st.pop("perms", None)
         st.pop("bases", None)

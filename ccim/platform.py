@@ -452,7 +452,7 @@ class WebChannel(Channel):
                 rec["prompt"] = done["prompt"]
             if any(done.get("said_zh") or []):
                 rec["said_zh"] = done["said_zh"]
-            if translate.on() and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
+            if translate.on(share.chat_owner(self.platform, chat_id), self._base(chat_id)) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
                 rec.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
             if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
                 rec["swap"] = done["swap"]
@@ -490,10 +490,16 @@ class WebChannel(Channel):
         if rec["type"] == "answer" and getattr(self, "on_answer", None):
             self.on_answer(shown)
 
+    def _base(self, chat_id):
+        m = self.platform.chats().get(chat_id)
+        return self.platform._effective(m)["base"] if m else None
+
     def translated(self, chat_id, of, tr):
-        """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。"""
+        """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。
+        {wait} 正在译、{} 不译了只告诉网页，不进记录。"""
         chat_id = self.shown_in(chat_id)
-        self._emit(chat_id, self.logs.append(chat_id, {"type": "tr", "of": of, "tr": tr}))
+        rec = {"type": "tr", "of": of, "tr": tr}
+        self._emit(chat_id, self.logs.append(chat_id, rec) if tr and not tr.get("wait") else rec)
 
     def _read_zh(self, chat_id, rec):
         async def go():
@@ -4984,7 +4990,7 @@ def _handler(pf):
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
                 "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
-                "/api/translate": lambda: set_translate(body),
+                "/api/translate": lambda: set_translate(body, acct),
                 "/api/chat/translate": lambda: pf.call(pf.read_again, b("id"), str(b("of") or "")),
                 "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
                 "/api/auto_tags": lambda: tags_mod.set_auto(bool(b("on"))),
@@ -5955,10 +5961,10 @@ def set_pocket(body):
     return {"pocket": s}
 
 
-def set_translate(body):
-    """中英翻译（#966）：开关、只看中文还是中英对照。"""
+def set_translate(body, acct=None):
+    """中英翻译（#966）：开关、只看中文还是中英对照、对哪些底座生效。访客改的只管它自己的对话。"""
     try:
-        return translate.save(body)
+        return translate.save(body, acct)
     except ValueError as e:
         raise Problem(str(e))
 

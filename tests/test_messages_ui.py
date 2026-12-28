@@ -75,7 +75,7 @@ const assert = require("node:assert/strict");
 let blocks;
 const t = {querySelectorAll: () => [], scrollHeight: 0};
 const $ = () => t, followBottom = () => false, EMBED = false, EMBED_IN = false, SHOW_RECENT = 60, current = {im: true};
-const esc = s => s, chapPill = () => "", recHtml = r => r.text, bgHtml = () => "", drawToc = () => {}, imTopicBar = () => {};
+const esc = s => s, chapPill = () => "", recHtml = r => r.text, bgHtml = () => "", drawToc = () => {}, imTopicBar = () => {}, fpKnown = () => {};
 const patchThread = (_, b) => { blocks = b.filter(Boolean); }, liveHtml = () => detail.progress ? "LIVE" : "";
 const now = Date.now() / 1000;
 const detail = {log: [{type: "user", at: now - 9000, text: "一"}, {type: "answer", at: now - 8990, text: "二"},

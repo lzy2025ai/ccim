@@ -2443,6 +2443,32 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .answer a{color:var(--qing)}
 .answer .fp.on{cursor:pointer;color:var(--qing);text-decoration:underline dotted;text-underline-offset:3px}
 .answer .fp.on:hover{text-decoration-style:solid}
+/* 出处（#986）：回答里引用了挂着的知识库里的笔记。链接文字只有数字的画成角标；「来源」里的笔记名是淡一点的文件链接。
+   角标的字放在 data-d 里用 ::after 画（统一成普通数字、上标排版），原来的字（¹ 或 1）留在 .n 里用 0 号字藏着，选中复制时带得上 */
+.answer .cite{position:relative;margin:0 1px 0 .5px;color:var(--link);font-size:.72em;font-weight:500;font-style:normal;line-height:0;vertical-align:super;cursor:pointer;
+  font-variant-numeric:tabular-nums;text-underline-offset:2px;-webkit-tap-highlight-color:transparent}
+.answer .cite .n{font-size:0}
+.answer .cite::after{content:attr(data-d)}
+.answer .cite::before{content:"";position:absolute;inset:-.7em -.4em}   /* 可点的范围比字大，看起来不变 */
+.answer .cite+.cite{margin-left:.32em} .answer .cite+.cite::before{left:-.16em} .answer .cite:has(+.cite)::before{right:-.16em}   /* 挨着的几个各管各的，不互相盖住 */
+.answer .cite:is(:hover,:focus-visible){text-decoration:underline}
+.answer .cite:focus-visible{outline:0}
+.answer .fp.on.cite-src{color:var(--muted)}
+.answer .fp.on.cite-src:is(:hover,:focus-visible){color:var(--link)}
+.answer .fp.cite-wait{visibility:hidden;animation:cite-late 0s 1.5s forwards}   /* 正在核对在不在：先空着，不先露出普通文字再变样；一直没结果就照常显示 */
+@keyframes cite-late{to{visibility:visible}}
+@media (pointer:coarse){.answer .cite::before{inset:-11px -10px}}
+.cite-card{position:fixed;z-index:40;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(360px,calc(100vw - 20px));padding:10px 13px 11px;background:var(--panel);color:var(--ink);
+  border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 10px 30px rgba(29,34,43,.16);font-size:12.5px;line-height:1.55;animation:cite-in .12s ease-out}
+@keyframes cite-in{from{opacity:0}}
+.cite-card b{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.cite-card .cite-at{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.cite-card .tx{margin-top:7px;padding-left:9px;border-left:2px solid var(--line-strong);color:var(--muted)}
+.cite-card .tx div{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap}
+.cite-card .tx .hit{color:var(--ink)}
+.cite-hit{animation:cite-hit 2.4s ease-out}
+@keyframes cite-hit{0%,45%{background-color:rgba(255,210,52,.45)}to{background-color:transparent}}
+html.embed.pk-dark .cite-card{background:var(--sunk);box-shadow:0 18px 44px -14px rgba(0,0,0,.7)}
 .answer img{max-width:100%;border-radius:8px}
 .note{max-width:760px;margin:-8px auto 18px;padding:0 22px;font-size:13px;color:var(--muted)}
 .note .answer{line-height:1.6}
@@ -3959,6 +3985,9 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 :root.embed-app[data-style] .answer{font-size:var(--u-fs);line-height:1.62;color:var(--ink)}
 :root.embed-app[data-style] .answer p{margin:0 0 8px}
 :root.embed-app[data-style] .answer code,:root.embed-app[data-style] code.fp{font:12px var(--u-mono);background:var(--sunk);border:0;border-radius:3px;padding:1px 4px;color:var(--ink)}
+:root.embed-app[data-style] .answer .cite{color:var(--accent)}
+:root.embed-app[data-style][data-style="ccim"] .answer .cite{color:var(--link)}
+:root.embed-app[data-style] .cite-card{background:var(--popbg,var(--popbg-d));border-color:var(--line-strong);border-radius:var(--u-r-pop)}
 :root.embed-app[data-style] .answer pre{font:12px/1.55 var(--u-mono);background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);border-radius:var(--u-r);padding:8px 10px}
 :root.embed-app[data-style] .answer pre code{background:none;padding:0}
 :root.embed-app[data-style] .code-copy{color:var(--muted);background:var(--raise);height:22px;font-size:11.5px;border-radius:5px}
@@ -6059,6 +6088,8 @@ const iconOf = (c, a, size = "", dot = false) => a ? seal(a, size, dot) : chatIc
 
 // ---- 回复里写到的文件路径（#296）：在对话工作目录里、确实存在的，点了能打开、在访达中显示、下载 ----
 const unesc = s => String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const fpLine = t => { const m = String(t).trim().match(/:(\d{1,7})(?::\d+)?$/); return m ? +m[1] : 0; };   // 路径后面的行号，从 1 数；没写给 0
+const fpAttr = (f, raw) => `data-fp="${esc(f)}"${fpLine(raw) ? ` data-ln="${fpLine(raw)}"` : ""}`;
 function fpLooks(t){   // 像不像路径：带 / 或者有扩展名；命令、代码片段不算。行号（a.py:12）去掉
   t = t.trim().replace(/:\d+(?::\d+)?$/, "");
   if (t.length < 3 || t.length > 300 || /[\n<>|*$`"';=(){}\[\]]|:\/\/|^-|\s-/.test(t)) return "";
@@ -6072,44 +6103,186 @@ function fpCtx(el){
   if (el.closest("#sidepane")) return SIDE && SIDE.cur ? {chat: SIDE.cur, mid: SIDE.mid || ctxMachine} : null;
   return el.closest("#main") && detail && detail.id && detail.id !== "new" ? {chat: detail.id, mid: ctxMachine} : null;
 }
-function fpScan(){
-  clearTimeout(fpTimer);
-  fpTimer = setTimeout(() => {
+// 知识库换了要重新核对（在不在挂着的文件夹里会变），所以挂着哪些也算进 key
+const fpDirs = c => detail && c.chat === detail.id ? (detail.kb_dirs || []).map(k => k.path) : [];
+const fpKey = c => `${c.mid || ""}|${c.chat}|${fpDirs(c).join("\n")}`;
+function fpScan(){       // 查过的马上画（赶在这一帧显示之前），没查过的攒一下一起问
+  fpKnown();
+  fpTimer = fpTimer || setTimeout(() => {
+    fpTimer = 0;
     const ask = new Map();
     document.querySelectorAll(".fp:not([data-ck])").forEach(el => {
       const c = fpCtx(el); if (!c) return;
-      const k = `${c.mid || ""}|${c.chat}|${el.dataset.fp}`, v = FP.get(k);
-      if (v === "wait") return;
-      el.dataset.ck = "1";
-      if (v !== undefined) return fpMark(el, v, c);
-      const g = `${c.mid || ""}|${c.chat}`;
+      const g = fpKey(c);
       if (!ask.has(g)) ask.set(g, {c, paths: new Set()});
-      ask.get(g).paths.add(el.dataset.fp); FP.set(k, "wait"); delete el.dataset.ck;
+      ask.get(g).paths.add(el.dataset.fp);
     });
-    for (const [g, {c, paths}] of ask) {
-      const ps = [...paths];
-      api("/api/ws/paths", {chat: c.chat, paths: ps}, c.mid)
-        .then(d => ps.forEach(p => FP.set(`${g}|${p}`, (d.paths || {})[p] || null)))
-        .catch(() => ps.forEach(p => FP.set(`${g}|${p}`, null)))
-        .finally(fpScan);
-    }
+    for (const {c, paths} of ask.values()) fpAsk(c, [...paths]);
   }, 120);
+}
+function fpAsk(c, paths){
+  const g = fpKey(c), ps = paths.filter(p => !FP.has(`${g}|${p}`));
+  if (!ps.length) return;
+  ps.forEach(p => FP.set(`${g}|${p}`, "wait"));
+  api("/api/ws/paths", {chat: c.chat, paths: ps}, c.mid).then(d => d.paths || {}, () => ({})).then(got => {
+    ps.forEach(p => FP.set(`${g}|${p}`, got[p] || null));
+    const t = $("#thread"), near = t && followBottom(t), h = t && t.scrollHeight;
+    fpKnown();
+    if (near && t.scrollHeight !== h) t.scrollTop = t.scrollHeight;
+  });
+}
+function fpKnown(){
+  const boxes = new Set();
+  document.querySelectorAll(".fp:not([data-ck])").forEach(el => {
+    const c = fpCtx(el); if (!c) return;
+    const v = FP.get(`${fpKey(c)}|${el.dataset.fp}`);
+    if (v === undefined || v === "wait") {
+      if (el.tagName !== "CODE" && fpDirs(c).some(d => !d || el.dataset.fp.replace(/^\.\//, "").startsWith(d + "/"))) el.classList.add("cite-wait");
+      return;
+    }
+    el.dataset.ck = "1"; el.classList.remove("cite-wait"); boxes.add(el.parentNode);
+    fpMark(el, v, c);
+  });
+  boxes.forEach(citeJoin);
 }
 function fpMark(el, v, c){
   if (!v || v.dir && !canReveal(c.mid)) return;   // 文件夹只能在访达里打开，打不开访达的就不给点
-  el.classList.add("on"); el.tabIndex = 0; el.setAttribute("role", "button");
-  el.onclick = e => { e.stopPropagation(); fpOpen(v, c); };
-  el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fpOpen(v, c); } };
+  const line = +el.dataset.ln || 0, go = () => fpOpen(v, c, line);
+  if (v.kb && el.tagName !== "CODE") {
+    const name = el.textContent.trim(), n = citeNum(name);
+    el._cite = {name, raw: el.dataset.fp, v, c, line};
+    if (n) { el.classList.add("cite"); el.dataset.d = n; el.innerHTML = `<span class="n">${esc(name)}</span>`; el.setAttribute("aria-label", `出处 ${n}`); }
+    else el.classList.add("on", "cite-src");
+  } else el.classList.add("on");
+  fpButton(el, go);
 }
+function fpButton(el, go){
+  el.tabIndex = 0; el.setAttribute("role", "button");
+  el.onclick = e => { e.stopPropagation(); go(e); };
+  el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } };
+}
+// ---- 出处（#986）：回答里 [¹](<路径:行号>) 指向挂着的知识库文件夹（kb_dirs）里的文件，画成角标 ----
+const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function citeNum(t){       // 链接文字只有数字（上标的、普通的都算）：给普通数字；不是就给空
+  t = String(t).trim();
+  return /^(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3}|\d{1,3})$/.test(t) ? [...t].map(ch => SUP.includes(ch) ? SUP.indexOf(ch) : ch).join("") : "";
+}
+function citeJoin(box){    // 角标贴着前面的字，连着几个挨着排：中间的空格去掉
+  for (const el of box.querySelectorAll(":scope > .cite")) {
+    let p = el.previousSibling;
+    while (p && p.nodeType === 3 && !p.data.trim() && p.previousSibling && p.previousSibling.classList?.contains("cite")) { const q = p.previousSibling; p.remove(); p = q; }
+    if (p && p.nodeType === 3 && /[ \t]+$/.test(p.data) && p.data.trim()) p.data = p.data.replace(/[ \t]+$/, "");
+  }
+}
+// 鼠标停在角标、来源上，键盘走到上面：笔记名、在哪、那一行附近的原文。触屏没有悬停，点了直接打开
+let citeOn = null, citeT = 0;
+function citeHide(){ clearTimeout(citeT); citeOn = null; document.querySelector(".cite-card")?.remove(); }
+function citeShow(el){
+  if (citeOn === el) return;
+  citeHide(); citeOn = el;
+  const x = el._cite, t0 = Date.now(), wait = new Promise(ok => setTimeout(ok, 1200));   // 原文迟迟取不到：先只显示在哪
+  citeT = setTimeout(async () => {
+    const got = await Promise.race([citeLines(x).catch(() => null), wait]);
+    await new Promise(ok => setTimeout(ok, 300 - (Date.now() - t0)));
+    if (citeOn !== el) return;
+    if (!el.isConnected || document.querySelector(".pop")) return citeHide();
+    const kb = x.v.kb, at = [kb.label, ...kb.path.split("/").slice(0, -1)].join(" / "), past = got && x.line > got.total;
+    const p = document.createElement("div"); p.className = "cite-card"; p.setAttribute("role", "tooltip");
+    p.innerHTML = `<b>${esc(kb.path.split("/").pop().replace(/\.(md|markdown)$/i, ""))}</b><div class="cite-at">${esc(at)}${x.line && !past ? ` · 第 ${x.line} 行` : ""}</div>`
+      + (got && got.lines.length ? `<div class="tx">${got.lines.map(([n, l]) => `<div${n === x.line ? ` class="hit"` : ""}>${esc(l)}</div>`).join("")}</div>` : "");
+    (document.querySelector(".app") || document.body).append(p); avPlace(p, el);
+  }, 120);
+}
+// 那一行和前一行、后几行；没写行号的给开头几行。边收边数，够了就不往下读
+async function citeLines(x){
+  if (!/\.(md|markdown|txt|org|rst|csv)$/i.test(x.v.path)) return null;
+  const r = await fetch(fileUrl(x.c.chat, x.v.path, x.c.mid || ctxMachine)); if (!r.ok) return null;
+  const rd = r.body.getReader(), dec = new TextDecoder(), need = x.line ? x.line + 3 : 60;
+  let ls = [""], size = 0, done = false;
+  while (!done && ls.length <= need && size < 4e6) {
+    const c = await rd.read(); done = c.done;
+    if (c.value) size += c.value.length;
+    const [first, ...more] = dec.decode(c.value || new Uint8Array(), {stream: !done}).split("\n");
+    ls[ls.length - 1] += first; for (const l of more) ls.push(l);
+  }
+  if (!done) rd.cancel().catch(() => {});
+  const cut = l => { const t = l.replace(/\r$/, ""); return t.length > 160 ? t.slice(0, 160) + "…" : t; };
+  let from = x.line ? Math.max(1, x.line - 1) : 1;
+  if (!x.line && /^---\s*$/.test(ls[0])) { const k = ls.findIndex((l, i) => i && /^---\s*$/.test(l)); if (k > 0) from = k + 2; }   // 开头的属性不算正文
+  const out = [];
+  for (let n = from; n <= ls.length && out.length < 4 && (!x.line || n <= need); n++) if (ls[n - 1].trim()) out.push([n, cut(ls[n - 1])]);
+  return {total: done ? ls.length : Infinity, lines: x.line > ls.length ? [] : out};
+}
+document.addEventListener("pointerover", e => {
+  if (e.pointerType !== "mouse") return;
+  const el = e.target.closest?.(".cite,.cite-src");
+  if (el && el._cite) citeShow(el); else if (citeOn && !(document.activeElement === citeOn && citeOn.matches(":focus-visible"))) citeHide();
+});
+document.addEventListener("focusin", e => { if (e.target._cite && e.target.matches(":focus-visible")) citeShow(e.target); });
+document.addEventListener("focusout", e => { if (e.target === citeOn) citeHide(); });
+document.documentElement.addEventListener("pointerleave", citeHide);
+for (const t of ["pointerdown", "wheel", "touchmove", "blur", "hashchange", "resize"]) addEventListener(t, citeHide, {passive: true});
+addEventListener("keydown", e => { if (e.key !== "Tab") citeHide(); }, true);
+// 边写边显示时，末尾没写完的链接、还可能接着往下写的一串出处先不画（写完一起出现，不先露出括号），趁这时候先核对
+const CITE_TAIL = /(?:[ \t]*\[[^\[\]\n]+\]\((?!https?:)(?:<[^<>\n]+>|[^()\s<]+)\))*[ \t]*(?:\[[^\[\]\n]*(?:\](?:\((?:<[^<>\n]*>?|[^()\s<]*))?)?)?$/;
+function citeLive(text){
+  if (!detail || !(detail.kb_dirs || []).length) return text;
+  const tail = (text.match(CITE_TAIL) || [""])[0];
+  if (!tail.trim()) return text;
+  const ps = [...tail.matchAll(/\]\((?:<([^<>\n]+)>|([^()\s<]+))\)/g)].map(m => mdPath(m[1] || m[2])).filter(Boolean);
+  if (ps.length) fpAsk({chat: detail.id, mid: ctxMachine}, ps);
+  return text.slice(0, text.length - tail.length);
+}
+// 复制（#986）：角标只留数字、来源只留笔记名，不带路径。整条复制的是原文，按这条消息里画出来的去认；选中一段复制时换回文字
+function citePlain(text, box){
+  const own = new Set([...box.querySelectorAll(".cite,.cite-src")].map(el => el._cite).filter(Boolean).map(x => x.raw));
+  if (!own.size) return text;
+  return text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/).map((x, k) => k % 2 ? x
+    : x.replace(/\[([^\]\n]+)\]\((?:<(.+?)>|([^)\s]+))\)/g, (all, t, a, b) => own.has(mdPath(a || b)) ? t : all)).join("");
+}
+document.addEventListener("copy", e => {
+  const sel = getSelection(); if (e.defaultPrevented || !sel || !sel.rangeCount || sel.isCollapsed) return;
+  const d = document.createElement("div"); d.append(sel.getRangeAt(0).cloneContents());
+  const cs = d.querySelectorAll(".cite,.cite-src"); if (!cs.length) return;
+  cs.forEach(el => el.replaceWith(el.textContent));
+  d.querySelectorAll(".fp").forEach(el => [...el.attributes].forEach(a => el.removeAttribute(a.name)));
+  e.clipboardData.setData("text/plain", sel.toString()); e.clipboardData.setData("text/html", d.innerHTML); e.preventDefault();
+});
 // 点路径（#523）：文件直接在右侧预览（下载、在访达中显示在面板右上角「⋯」里），预览不了的也开在右侧只给这两个按钮；
 // 文件夹预览不了，直接在访达里打开
-async function fpOpen(v, c){
-  if (EMBED_APP) return appSay("open_file", {path: v.path, dir: !!v.dir});   // 应用里嵌的：交给应用自己打开
+async function fpOpen(v, c, line){       // line：从 1 数的行号，没写就没有
+  if (EMBED_APP) return appSay("open_file", {path: v.path, dir: !!v.dir, line: line || undefined});   // 应用里嵌的：交给应用自己打开
   if (DOC && DOC.dirty && !await confirmBox("还没保存", "刚才改的内容还没保存，现在离开就丢掉了。", "丢掉")) return;
   DOC_BACK = null;
   if (v.dir) return openFolder(v.path, c.chat, c.mid || ctxMachine);
-  if (v.view !== false) return openDoc(v.path, null, c.chat);
+  if (v.view !== false) { await openDoc(v.path, null, c.chat); return line ? docLine(v.path, line) : undefined; }
   docOther(v.path, c.chat, c.mid || ctxMachine);
+}
+async function docLine(path, line){       // 预览打开后滚到那一行、闪一下（#986）；PDF、Word 这些没有行的不管
+  for (let k = 0; k < 50 && !(DOC && DOC.path === path && DOC.d); k++) await new Promise(ok => setTimeout(ok, 100));   // 工作区里是另外打开的，等它画好
+  const body = DOC && DOC.path === path && docRoot()?.querySelector(".doc-body"); if (!body) return;
+  const src = String(DOC.draft || "").split("\n"); if (line > src.length) return;
+  const ta = body.querySelector("textarea.code");
+  if (ta) { ta.scrollTop = (line - 1) * (parseFloat(getComputedStyle(ta).lineHeight) || 20) - ta.clientHeight / 3; return; }
+  let el = body.querySelector("#doc-live")?.children[line - 1];
+  if (!el) {
+    const bs = [...body.querySelectorAll("#wx-art [data-l]")].map(b => [b, ...b.dataset.l.split("-").map(Number)]);
+    const hit = bs.filter(([, a, b]) => a <= line - 1 && line - 1 <= b).pop() || bs.find(([, a]) => a >= line - 1) || bs.pop();
+    if (!hit) return;
+    const text = src[line - 1].replace(/^[\s>#*+\-|\d.)]+/, "").replace(/[*_`~\[\]|]/g, "").trim(), want = text.slice(0, 12);   // 一整个列表、一大段是一块：再找到那一项、那一行
+    el = want && [...hit[0].querySelectorAll("li,tr")].filter(x => x.textContent.includes(want)).pop();
+    if (want && !el) {
+      const w = document.createTreeWalker(hit[0], NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode()) && !n.data.includes(want));
+      if (n) {
+        n = n.splitText(n.data.indexOf(want)); if (n.data.length > text.length) n.splitText(text.length);
+        el = document.createElement("span"); n.replaceWith(el); el.append(n);
+      }
+    }
+    el = el || hit[0];
+  }
+  el.scrollIntoView({block: "center"});
+  el.classList.remove("cite-hit"); void el.offsetWidth; el.classList.add("cite-hit");
 }
 function docOther(path, chat, machine, error){   // 文档预览不了的文件：图片、视频、音频直接显示（#610），别的只给文件名和下载、在访达中显示
   if (SIDE) closeSide();
@@ -6216,12 +6389,12 @@ const bareUrls = s => s.replace(BARE_URL, (m, p, u) => {
 function md(src){
   const lines = String(src || "").replace(/\r/g, "").split("\n"), out = [];
   const inline = s => esc(s)
-    .replace(/`([^`]+)`/g, (_, c) => { const f = fpLooks(unesc(c)); return f ? `<code class="fp" data-fp="${esc(f)}">${c}</code>` : `<code>${c}</code>`; })
+    .replace(/`([^`]+)`/g, (_, c) => { const f = fpLooks(unesc(c)); return f ? `<code class="fp" ${fpAttr(f, unesc(c))}>${c}</code>` : `<code>${c}</code>`; })
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/\[([^\]]+)\]\((#\/[\w\-.~%\/]+(?:\?[\w\-.~%=&]+)?)\)/g, '<a href="$2">$1</a>')   // 站内链接（复盘里提到的对话，#284；日记回到那条，?m=记录，#363）：当前页打开
-    .replace(/\[([^\]]+)\]\((?:&lt;(.+?)&gt;|([^)\s]+))\)/g, (all, t, a, b) => { const f = mdPath(unesc(a || b)); return f ? `<span class="fp" data-fp="${esc(f)}">${t}</span>` : all; })   // 本机文件（#400）：和反引号路径一样认
+    .replace(/\[([^\]]+)\]\((?:&lt;(.+?)&gt;|([^)\s]+))\)/g, (all, t, a, b) => { const f = mdPath(unesc(a || b)); return f ? `<span class="fp" ${fpAttr(f, unesc(a || b))}>${t}</span>` : all; })   // 本机文件（#400）：和反引号路径一样认
     .split(/(<code[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)/).map((x, k) => k % 2 ? x : bareUrls(x).split(/(<a [\s\S]*?<\/a>)/)
       .map((y, j) => j % 2 ? y : y.replace(GREF, (m, w, n) => `<span class="gref" data-n="${n}">${m}</span>`)).join("")).join("");
   let i = 0;
@@ -8583,7 +8756,7 @@ function flowHtml(steps, said, o = {}){
 }
 function liveText(p){
   const said = p.said || [], last = said[said.length - 1];
-  return p.text && !(last && last[1] === p.text) ? `<div class="answer cursor">${trMd(p.text, null, trLive(p.text))}</div>` : "";
+  return p.text && !(last && last[1] === p.text) ? `<div class="answer cursor">${trMd(citeLive(p.text), null, trLive(p.text))}</div>` : "";
 }
 // ---- 点头像：这个 Agent 最近的任务（#298）。点一条跳过去；悬停只有动效（#831） ----
 const avHov = (a, html) => a && a.id && agentOf(a.id) ? `<span class="av-hov" data-agent="${esc(a.id)}" tabindex="0" role="button" aria-label="${esc(a.name)}最近的任务">${html}</span>` : html;
@@ -8979,6 +9152,7 @@ function drawThread(){
   patchThread(t, [more, earlier ? earlier + `<div class="note" style="text-align:center;margin:6px auto 22px">以上是${esc(detail.origin_source || "原来")}里的对话，以下是在网页里接着聊的</div>` : "",
     ...parts, ewUpTo(Infinity), liveAt < parts.length ? "" : liveHtml(), bgHtml(),
     current.im ? '<div class="msg" id="im-other"></div>' : ""]);
+  fpKnown();                              // 核对过的路径、出处标签马上画好，下面按画好的高度滚到底
   if (current.im) imTopicBar();
   for (const [sid, v, focus] of typed){
     const f = t.querySelector(`form[data-sid="${CSS.escape(sid)}"]`); if (!f) continue;
@@ -9034,7 +9208,7 @@ function drawLiveSoon(){
     const near = followBottom(t);
     const box = document.createElement("div"); box.innerHTML = liveHtml();
     const nu = box.firstElementChild; if (!nu) return drawThread();
-    el.replaceWith(nu);
+    el.replaceWith(nu); fpKnown();
     if (near) t.scrollTop = t.scrollHeight;
     if (EMBED_IN) pkScrolled(t);
   });
@@ -10917,7 +11091,7 @@ function setSideBySide(btn, on){   // 这一页的几组一起换；点的这组
 }
 async function stopMention(rid){ await act(() => api("/api/chat/mention/stop", {rid}), "正在停下"); }
 async function copyMsg(btn, src, i){
-  const text = shownText(spRow(src, i));
+  const text = citePlain(shownText(spRow(src, i)), btn.closest(".msg") || btn);
   try { await navigator.clipboard.writeText(text); }
   catch {
     const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
@@ -13769,7 +13943,14 @@ async function pickKbs(e, forDraft){
     detail.kbs = v.kbs; closePop(); drawKbRow();
   });
 }
+function kbRedraw(){                      // 挂着的文件夹变了：已经画出来的回答重画，出处标签跟着变（#986）
+  const t = $("#thread"); if (!t || !detail) return;
+  const now = (detail.kb_dirs || []).map(k => k.path).join("\n"), [id, was] = t._kb || [];
+  t._kb = [detail.id, now];
+  if (id === detail.id && was !== now) { t._blocks = []; drawThread(); }
+}
 function drawKbRow(){
+  kbRedraw();
   const el = $("#kbrow"); if (!el || !detail) return;
   const ks = kbEnabled() ? detail.kbs || [] : [];
   if (ks.length && !kbCache) { kbLibs().then(drawKbRow).catch(() => {}); return; }
@@ -18414,7 +18595,11 @@ function appHas(name){
   return !EMBED_APP || appCfg().features.includes(name);
 }
 // 来源核对过以后只发给连接时登记的那个来源；之前只发 ready、need_connect（不带内容）
-function appSay(type, data){ if (EMBED_APP) try { parent.postMessage({ccim: 1, type, ...(data || {})}, APP.origin || "*"); } catch {} }
+function appSay(type, data){            // 值是 undefined 的字段不发（应用那边就是「没有这个字段」）
+  if (!EMBED_APP) return;
+  const m = {ccim: 1, type}; for (const [k, v] of Object.entries(data || {})) if (v !== undefined) m[k] = v;
+  try { parent.postMessage(m, APP.origin || "*"); } catch {}
+}
 function appFrom(){ return (location.ancestorOrigins && location.ancestorOrigins[0]) || APP.initFrom || ""; }   // 嵌着这个页面的那一层
 async function appRelogin(){              // 服务器上：应用的连接令牌换登录（#616）；本机不需要，接口不存在就算了
   const tok = APP.init && APP.init.token, app = appCfg().app;

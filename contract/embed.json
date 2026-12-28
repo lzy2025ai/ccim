@@ -33,6 +33,7 @@
     {"ccim": 1, "type": "turn_done", "chat": "w-0123456789", "changed": [{"path": "/Users/me/notes/a.md", "new": false, "deleted": false}], "turns": ["3f2a"]},
     {"ccim": 1, "type": "turn_reverted", "chat": "w-0123456789", "turn": "3f2a", "files": ["/Users/me/notes/a.md"]},
     {"ccim": 1, "type": "open_file", "path": "/Users/me/notes/a.md", "dir": false},
+    {"ccim": 1, "type": "open_file", "path": "/Users/me/notes/a.md", "dir": false, "line": 31},
     {"ccim": 1, "type": "call", "call": "c1", "tool": "current_note", "args": {}},
     {"ccim": 1, "type": "kb_removed", "chat": "w-0123456789", "path": "资料"},
     {"ccim": 1, "type": "pick_agent", "current": "agent-1a2b",

@@ -1874,6 +1874,16 @@ class Platform:
         rows = profile.outputs([cid], self.channel.logs._f, lambda c: "")
         return self.prof_call(profile.ws_summary, root, rows)
 
+    def ws_paths(self, cid, items):
+        """回答里写到的路径（workspace.paths）；在挂着的文件夹知识库里的文件带上 kb：{label, path（在那个文件夹里的路径）}（#986）。"""
+        out = self.ws_call(cid, workspace.paths, items)
+        dirs = sorted(self.kb_dirs_of(cid), key=lambda x: -len(x[1]))     # 文件夹套着文件夹时算里面那个
+        for v in out["paths"].values():
+            d = None if v["dir"] else next((x for x in dirs if v["path"].startswith(x[1].rstrip(os.sep) + os.sep)), None)
+            if d:
+                v["kb"] = {"label": d[0], "path": os.path.relpath(v["path"], d[1]).replace(os.sep, "/")}
+        return out
+
     def ws_in(self, cid, path):
         """这个文件在不在对话的工作目录里（工作区里打开、预览、下载用）。"""
         if not cid or cid.startswith("x:") or cid == devices.FS_CHAT or cid not in self.chats():
@@ -5150,7 +5160,7 @@ def _handler(pf):
                 "/api/app/save": lambda: {"row": apps_mod.save(b("id"), b("coll"), b("rec")), "sig": apps_mod.data_sig(b("id"))},
                 "/api/app/del": lambda: {**apps_mod.delete(b("id"), b("coll"), b("rid")), "sig": apps_mod.data_sig(b("id"))},
                 "/api/app/rename": lambda: apps_mod.rename(b("id"), b("name")),
-                "/api/ws/paths": lambda: pf.ws_call(b("chat"), workspace.paths, b("paths") or []),
+                "/api/ws/paths": lambda: pf.ws_paths(b("chat"), b("paths") or []),
                 "/api/profile/mem/save": lambda: pf.profile_mem("save", b("chat"), b("kind"), b("name"), b("text"), b("mtime")),
                 "/api/profile/mem/delete": lambda: pf.profile_mem("delete", b("chat"), "mem", b("name")),
                 "/api/ws/reveal": lambda: pf.ws_call(b("chat"), workspace.reveal, b("path") or ""),

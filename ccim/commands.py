@@ -3,7 +3,7 @@ import asyncio, re, time
 
 from claude_agent_sdk import list_sessions
 
-from . import registry
+from . import registry, translate
 from .progress import clock
 
 MODELS = ["opus", "sonnet", "haiku", "fable"]   # 简称交给本机 claude 对应到具体版本
@@ -24,6 +24,7 @@ HELP = """\
 /usage　额度和用量：5 小时、每周还剩多少
 /model 名字　换模型：opus、sonnet、haiku、fable；/model 默认 回到默认
 /effort 等级　思考深度：low、medium、high、xhigh、max；/effort 默认 回到默认
+/cn2en　这个对话开、关中英翻译；后面写底座名就只对它生效；/cn2en 默认 跟随设置
 /help　显示这段说明
 
 也可以发图片和文件给我。"""
@@ -42,6 +43,7 @@ CODEX_HELP = """\
 /usage　额度还剩多少
 /model 名字　换模型；/model 默认 回到默认
 /effort 等级　思考深度：minimal、low、medium、high、xhigh；/effort 默认 回到默认
+/cn2en　这个对话开、关中英翻译；/cn2en 默认 跟随设置
 /help　显示这段说明
 
 也可以发图片和文件给我。"""
@@ -113,11 +115,83 @@ async def _resume(bridge, chat, arg, say):
 
 
 NAMES = {"/help", "/new", "/clear", "/resume", "/restart", "/usage", "/stop", "/skip", "/跳过", "/status", "/model", "/effort"}
+TRANSLATE = {"/cn2en", "/中译英"}
+NAMES |= TRANSLATE
 
 
 def ours(text):
     """是 handle 自己处理的命令（#823）：网页平台据此不在前面拼说明，免得命令不在开头、被当成普通消息交给 Agent。"""
     return (text or "").partition(" ")[0].lower() in NAMES
+
+
+def is_translate(text):
+    return (text or "").strip().partition(" ")[0].lower() in TRANSLATE
+
+
+BASE_WORDS = {"claude code": "claude", "claudecode": "claude", "kimi code": "kimi", "deepseek harness": "dsh", "deepseek": "dsh",
+              **{v.lower(): k for k, v in registry.BASE_NAMES.items()}}
+
+
+def _bases_in(arg):
+    """「codex、Claude Code」→ ["codex", "claude"]；有认不出的返回 None。"""
+    for word in sorted(BASE_WORDS, key=len, reverse=True):
+        arg = arg.replace(word, BASE_WORDS[word])
+    out = [w for w in re.split(r"[\s,，、+]+", arg) if w]
+    return out if all(w in registry.BASES for w in out) else None
+
+
+def _translate(bridge, chat, arg):
+    """/cn2en（#973）：这个对话单独开关中英翻译，优先于设置里的。群聊里发管所有成员；@ 成员发的在成员自己的对话上执行，只管它。"""
+    from . import agents
+    cid, saved = chat.chat_id, bridge.saved(chat.chat_id)
+    pf = getattr(bridge.channel, "platform", None)
+    if pf and translate.of_app(pf.chats_view(), cid):
+        return "没有改：这个对话是应用开的，翻译由应用决定。"
+    group = pf and saved.get("members") and not saved.get("mention_of")
+    here = {getattr(chat, "agent", None) or "claude"}          # 这个对话里用到的底座
+    if group:
+        for a in saved["members"]:
+            here.add((agents.get(a) or pf.mentions.far_agent(a) or {}).get("base") or "claude")
+    word, _, rest = arg.lower().strip().partition(" ")
+    names = lambda bs: "、".join(registry.base_name(b) for b in bs)
+    if word in ("默认", "default"):
+        val = None
+    elif word in ("关", "关闭", "off"):
+        val = {"on": False}
+    else:
+        bases = _bases_in(rest if word in ("开", "打开", "on") else arg.lower())
+        if bases is None:
+            return "没看懂。发 /cn2en 打开或关掉，/cn2en 默认 跟随设置；只对某个底座生效就写它的名字，比如 /cn2en codex。"
+        if bases and not here & set(bases):
+            return f"没有改：这个{'群里没有用' if group else '对话用的不是'} {names(bases)}" + (" 的 Agent。" if group else f"，是 {names(sorted(here))}。")
+        if not arg.strip() and chat._tr_on():
+            val = {"on": False}
+        else:
+            val = {"on": True, "bases": bases or None}
+    bridge.save(cid, translate=val)
+    if group:                                 # 对整个群重新设：成员以前单独设的不再算
+        chats = pf.chats()
+        for s in pf.mentions.member_subs(cid):
+            chats[s].pop("translate", None)
+        pf.store.write(chats)
+    if pf:                                    # 开着的网页重新取，显示跟着变
+        bridge.channel.events.publish({"type": "group", "chat": saved.get("mention_of") or cid})
+    one = pf and saved.get("mention_of")      # 输入框会带着上次 @ 的成员：说清楚只管它，免得以为整个群都开了
+    who = "群里" if group else f"「{bridge.name}」" if one else "这个对话"
+    more = "群里其他成员不变，要对整个群生效，去掉 @ 再发。" if one else ""
+    if val is None:
+        return f"{who}不再单独设，跟随{'群里的' if one else ''}设置，现在是{'开' if chat._tr_on() else '关'}着的。"
+    if not val["on"]:
+        return f"已关掉{who}的中英翻译。{more}"
+    part = f"，只对 {names(val['bases'])} 生效" if val["bases"] and (group or len(val["bases"]) > 1) else ""
+    return f"已打开{who}的中英翻译{part}：你发的中文译成英文，回答译成中文。{more or '再发一次 /cn2en 关掉。'}"
+
+
+def _translate_state(bridge, chat):
+    own = bridge.app_translate(chat.chat_id)
+    if own and own.get("on") and own.get("bases"):
+        return "只对 " + "、".join(registry.base_name(b) for b in own["bases"]) + " 开着"
+    return ("开" if chat._tr_on() else "关") + ("" if own else "（跟随设置）")
 
 
 async def handle(bridge, chat, text, reply_to, sender=None, say=None):
@@ -185,8 +259,11 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
                  _setting(chat),
                  *([f"**额度**：{q}"] if (q := await _quota(bridge.path, agent)) else []),
                  *([f"**上下文**：{_ctx(c)}"] if agent != "dsh" and agent not in registry.ACP_BASES and (c := bridge.saved(chat.chat_id).get("ctx")) else []),
+                 *([f"**中英翻译**：{_translate_state(bridge, chat)}"] if bridge.app_translate(chat.chat_id) or chat._tr_on() else []),
                  f"**对话**：{chat.session_id[:8] if chat.session_id else '新对话'}"]
         await say("\n".join(lines))
+    elif cmd in TRANSLATE:
+        await say(_translate(bridge, chat, arg))
     elif cmd in ("/model", "/effort") and arg.lower() in ("默认", "default"):
         key = "model" if cmd == "/model" else "effort"
         chat.follow(key)

@@ -8395,7 +8395,7 @@ function stepsHtml(steps, open, head){
 // 记录上的 tr：用户消息 {en}（发给模型的英文），回答 {zh, said}；{wait} 正在译，{fail} 没译成。r.trRaw：这一条切到看原文
 // 应用开的对话按应用声明的来（#971，detail.translate），没声明就是不译：以前译过的只显示中文，不带对照和提示
 const trCfg = () => detail && detail.translate || (S.global || {}).translate || {};
-const trOff = () => !!(detail && detail.translate && !detail.translate.on);
+const trOff = () => !!(detail && detail.translate && !detail.translate.own && !detail.translate.on);   // own：用 /cn2en 关掉的（#973），以前译过的照常能看原文
 const trBoth = () => trCfg().show === "both";
 // 英文的（中文里夹着英文名词的不算）：正在译、正在写的英文先按原文的样子显示，译文补上时上面不变
 const trLike = t => { const p = String(t || "").replace(/```[\s\S]*?(```|$)|`[^`\n]*`/g, " "), w = (p.match(/[A-Za-z]{2,}/g) || []).length; return w > 0 && (p.match(/[\u3400-\u9fff]/g) || []).length < w * .5; };
@@ -8414,14 +8414,14 @@ function trMd(en, zh, wait){
   const src = trSrc(en, zh);
   return src && src !== "⋯" ? `<div class="tr-src">${md(src)}</div><div class="tr-zh">${md(zh)}</div>` : md(zh);
 }
-const trZh = r => r && r.type === "answer" && !r.trRaw && r.tr && r.tr.zh || "";
+const trZh = r => r && (r.type === "answer" || r.type === "mention") && !r.trRaw && r.tr && r.tr.zh || "";
 const plainOf = r => trZh(r) || r && r.text || "";              // 引用、收藏、转待办用的那份：看到的是中文就给中文
 function shownText(r){                                          // 复制：和看到的一样
   const zh = trZh(r); if (!zh) return r && r.text || "";
   const src = trBoth() ? trSrc(r.text, zh) : "";
   return src && src !== "⋯" ? src + "\n\n---\n\n" + zh : zh;
 }
-const trWaiting = r => r.tr && r.tr.wait && Date.now() / 1000 - (r.trAt || r.at || 0) < 180;
+const trWaiting = r => r.tr && r.tr.wait && Date.now() / 1000 - (r.trAt || r.done_at || r.at || 0) < 180;
 function trNote(r, retry){
   if (!r.tr || r.tr.zh || r.tr.en || trOff()) return "";
   if (r.type === "user") return r.tr.wait ? `<div class="tr-note"><span class="spin"></span>正在译成英文</div>` : r.tr.fail ? `<div class="tr-note">没译成英文，发的是中文原文</div>` : "";
@@ -10340,6 +10340,7 @@ const SLASH = [
   ["/usage", "额度和用量", "", "claude codex", true],
   ["/model", "换模型", "名字"],
   ["/effort", "换思考深度", "等级"],
+  ["/cn2en", "开、关中英翻译", "底座（可选）", "", true],
   ["/review", "复盘：写下复盘哪段时间、看什么", "要求", "", true],   // 第五项：新对话页也能用（#364）
 ];
 const SKILLS = {};   // 电脑|目录|Agent → {skills, builtin}（取一次，刷新网页再取）
@@ -10423,7 +10424,7 @@ function liveOfMention(r){
 }
 function mentionActs(i, r, live){
   if (live || r.state === "queued") return `<div class="msg-acts" style="opacity:1"><button onclick="stopMention(${q(r.id)})">停下</button></div>`;
-  const btns = [];
+  const btns = [trBtn("log", i, r)];
   if (r.text) btns.push(`<button onclick="copyMsg(this,'log',${i})" title="复制">${ICON.copy}复制</button>`,
                         `<button onclick="quoteMsg(this,'log',${i})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (r.text && EMBED_SIDE) btns.push(`<button onclick="quoteMain(this,'log',${i})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
@@ -16869,9 +16870,10 @@ function replyBody(r, live){
     // 额度刷新后接着做（#563）：停下前做过的步骤（群里这条记着的）接在前面
     const pre = r.type === "mention" && r.steps || [], n = pre.length;
     const steps = n ? pre.concat(live.steps) : live.steps, said = n ? (r.said || []).concat((live.said || []).map(x => [x[0] + n, x[1]])) : live.said;
-    return flowHtml(steps, said, {head, open: true}) + stallBar(live, r.chat, r.machine || ctxMachine) + liveText(live);
+    return flowHtml(steps, said, {head, open: true, zh: n ? null : live.said_zh}) + stallBar(live, r.chat, r.machine || ctxMachine) + liveText(live);
   }
-  return flowHtml(r.steps, r.said, {final: r.text}) + (r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${md(r.text)}</div>` : "");
+  return flowHtml(r.steps, r.said, {final: r.text, zh: r.trRaw ? null : r.tr && r.tr.said || r.said_zh})
+    + (r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${trMd(r.text, trZh(r), trWaiting(r))}</div>${trNote(r, true)}` : "");
 }
 function whenTs(sec){
   if (!sec) return "";

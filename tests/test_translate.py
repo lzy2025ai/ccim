@@ -181,8 +181,8 @@ class TextTests(Base):
             self.assertIs(type(translate.said(t, t)), str, t)
         s = translate.said("（说明）\n改一下\n\n用户发来了文件", "改一下")
         self.assertEqual(s, "（说明）\n改一下\n\n用户发来了文件")
-        self.assertEqual(s.put("Change it"), translate.HEAD + "（说明）\nChange it\n\n用户发来了文件" + translate.NOTE)
-        self.assertEqual(translate.strip(s.put("Change it")), "（说明）\nChange it\n\n用户发来了文件")
+        self.assertEqual(s.tr.put(s, "Change it"), translate.HEAD + "（说明）\nChange it\n\n用户发来了文件" + translate.NOTE)
+        self.assertEqual(translate.strip(s.tr.put(s, "Change it")), "（说明）\nChange it\n\n用户发来了文件")
 
 
 class Client:
@@ -197,8 +197,8 @@ class ChatTests(Base):
     def chat(self):
         translate.save({"on": True})
         c = object.__new__(Chat)
-        self.marks = []
-        c.b = SimpleNamespace(entry={}, app_translate=lambda cid: None, save=lambda *a, **k: None, channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
+        self.marks, self.kept = [], {}
+        c.b = SimpleNamespace(entry={}, app_translate=lambda cid: None, saved=lambda cid: self.kept, save=lambda cid, **kw: self.kept.update(kw), channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
         c.chat_id, c.told, c.stopping, c.skipping, c.as_fence = "w-1", "", False, False, None
         c.injecting, c.client, c.turn = asyncio.Lock(), Client(), Turn()
         c.turn.ready = 1
@@ -211,6 +211,17 @@ class ChatTests(Base):
         self.assertEqual(await c._to_model(s), translate.HEAD + "Change it" + translate.NOTE)
         self.assertEqual(self.marks, [("w-1", "u-1", {"wait": True}), ("w-1", "u-1", {"en": "Change it"})])
         self.assertEqual(await c._to_model("原样"), "原样")
+
+    async def test_told_once_when_turned_off(self):
+        self.model(lambda t: "Change it")
+        c = self.chat()
+        await c._to_model(translate.said("改一下", "改一下", "u-1"))
+        self.assertEqual(await c._to_model("ok"), "ok")                    # 还开着：没有中文的照原样
+        translate.save({"on": False})
+        self.assertEqual(await c._to_model("/compact"), "/compact")
+        self.assertEqual(await c._to_model("再改一下"), "再改一下" + translate.BACK)
+        self.assertEqual(await c._to_model("还有"), "还有")                 # 只说一次
+        self.assertEqual(translate.strip("再改一下" + translate.BACK), "再改一下")
 
     async def test_failure_sends_original(self):
         self.model(lambda t: None)

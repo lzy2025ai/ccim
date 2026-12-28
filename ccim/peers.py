@@ -157,7 +157,7 @@ class Nonces:
 
 def post_changes_state(path):
     """应用保活、性能上报、问任务进度不改列表。其余 POST（包括新增的接口）仍按有改动处理。"""
-    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf", "/api/peer/job_state", "/api/text")
+    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf", "/api/peer/job_state", "/api/text", "/api/peer/reply")
 
 
 class Shared:

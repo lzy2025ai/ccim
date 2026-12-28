@@ -225,21 +225,44 @@ class Mentions:
         name = t.get("name") or t.get("model") or self._name(m, r)
         return name + (" · " + t["effort"] if t.get("effort") else "")
 
-    def read_reply(self, sub, key):
-        """只查当前所在对话的已完成回答。不能用传入的编号换群，也不返回用户原话和引用。"""
+    async def read_reply(self, sub, key):
+        """只查当前所在对话的已完成回答。不能用传入的编号换群，也不返回用户原话和引用。
+        群在别的电脑上（#1002）：去群那台按编号取，那台核对这个成员确实在群里。返回 (文字, 读不到的原因)。"""
         m = self.pf.meta(sub)
-        if m.get("mention_machine") or m.get("side_of") or m.get("side_at") or not key:
-            return None
+        if m.get("side_of") or m.get("side_at") or not key:
+            return None, ""
         cid = m.get("mention_of") or sub
+        if m.get("mention_machine"):
+            if not m.get("mention_of") or not m.get("remote_project"):
+                return None, ""
+            mid = m["mention_machine"]
+            d = await self._ask_far("/api/peer/reply", mid, {"chat": cid, "sub": sub, "agent": m.get("agent"), "key": key})
+            if d is None:
+                name = (next((x for x in self.pf.peers.machines() if x.get("id") == mid), None) or {}).get("name") or "群所在的电脑"
+                return None, f"群在「{name}」上，那台现在连不上或版本较旧，读不到。"
+            return d.get("text") or None, ""
+        return self.find_reply(cid, key), ""
+
+    def find_reply(self, cid, key, far=False):
         rows = self.pf.channel.logs.read(cid)
         for i, r in enumerate(rows):
             if r.get("type") not in ("answer", "mention") or r.get("by") or r.get("state", "done") != "done":
                 continue
             if key == self._reply_key(r) and r.get("text"):
                 files = self._turn_files(rows, i)
-                sent = "\n\n这一轮发的文件（图片可以直接读取查看）：\n" + "\n".join(f"- {f['name']}：{f['path']}" for f in files) if files else ""
+                where = f"，文件在「{self.pf.peers.me['name']}」上，要用时用 run_on_machine 取" if far else ""
+                sent = f"\n\n这一轮发的文件（图片可以直接读取查看{where}）：\n" + "\n".join(f"- {f['name']}：{f['path']}" for f in files) if files else ""
                 return self._reply_name(self.pf.meta(cid), r) + "（仅作参考）\n" + r["text"] + sent
         return None
+
+    def reply_far(self, cid, sub, aid, key):
+        """别的电脑上的群成员按编号读这个群里的回答（#1002）。只给这个群的成员，查法和本机成员一样。"""
+        from . import groups
+        from .platform import Problem
+        m = self.pf.chats().get(cid)
+        if not m or aid not in groups.known(m) or sub != self.sub(cid, aid) and not str(sub).startswith(f"m-{cid}-"):
+            raise Problem("找不到这个群聊，或者它已经不在这个群里了。")
+        return {"text": self.find_reply(cid, str(key or ""), far=True)}
 
     @staticmethod
     def _turn_files(rows, i):
@@ -699,6 +722,25 @@ class Mentions:
         if status != 200:
             log.info("群所在的电脑没接 %s（%s）", path, status)
         return status == 200
+
+    async def _ask_far(self, path, mid, payload):
+        """问群所在的电脑要东西，返回它给的 JSON；那台离线、旧版本、报错都返回 None。"""
+        import json
+        from .peers import Offline
+        try:
+            status, _, data = await asyncio.to_thread(self.pf.peers.forward, mid, "POST", path,
+                                                      json.dumps(dict(payload, machine=self.pf.peers.me["id"])).encode(),
+                                                      {"Content-Type": "application/json"})
+        except Offline:
+            return None
+        if status != 200:
+            log.info("群所在的电脑没接 %s（%s）", path, status)
+            return None
+        try:
+            d = json.loads(data or b"{}")
+        except ValueError:
+            return None
+        return d if isinstance(d, dict) else None
 
     async def awake_far(self, cid, sub, aid, mid, token):
         """别的电脑上的群成员自己开了一轮（#873）：群里记一条它的回答，照跨电脑 @ 它的取法去那台取进度和结果。"""

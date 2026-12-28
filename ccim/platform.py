@@ -5199,6 +5199,8 @@ def _handler(pf):
                     jobs.state, pf, str(b("id") or ""), str(b("chat") or ""))),
                 "/api/peer/card": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.card_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
+                "/api/peer/reply": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.reply_far,
+                    str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("key") or ""))),
                 "/api/peer/note": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.note_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), str(b("text") or ""), str(b("machine") or ""))),
                 "/api/agent/pin": lambda: (agents.update(b("id"), pinned=bool(b("on"))), {})[1],

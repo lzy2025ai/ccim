@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rewind, rowpush, share, tokens, translate, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -1821,6 +1821,53 @@ class Platform:
             raise Problem("已经有同名的了。")
         except OSError as e:
             raise Problem(f"没做成：{e.strerror or e}")
+
+    def _prof(self, cid):
+        """档案面板（#989）：对话的工作目录和底座。"""
+        if not cid or cid.startswith("x:") or cid == devices.FS_CHAT:
+            raise Problem("找不到这个对话。")
+        m = self.meta(cid)
+        a = agents.get(m["agent"]) if m.get("agent") else None
+        return m, self.chat_dir(cid), (a or {}).get("base") or (m.get("temp") or {}).get("base") or "claude"
+
+    def prof_call(self, fn, *args):
+        try:
+            return fn(*args)
+        except profile.Problem as e:
+            raise Problem(str(e))
+        except PermissionError:
+            raise Problem("没有权限。")
+        except OSError as e:
+            raise Problem(f"没做成：{e.strerror or e}")
+
+    def profile_memory(self, cid):
+        _, root, base = self._prof(cid)
+        return self.prof_call(profile.memory, root, claude_memory_dir(root), base)
+
+    def profile_mem(self, op, cid, kind, name, text=None, mtime=None):
+        _, root, base = self._prof(cid)
+        md = claude_memory_dir(root)
+        if op == "read":
+            return self.prof_call(profile.mem_read, root, md, base, kind, name)
+        if op == "save":
+            return self.prof_call(profile.mem_save, root, md, base, kind, name, text, mtime)
+        return self.prof_call(profile.mem_delete, root, md, base, name)
+
+    def _prof_chats(self, cid, scope):
+        m, _, _ = self._prof(cid)
+        if scope == "agent" and m.get("agent"):
+            return [c for c, x in self.chats_view().items() if x.get("agent") == m["agent"] and not c.startswith("x:")]
+        return [cid]
+
+    def profile_outputs(self, cid, scope):
+        chats = self._prof_chats(cid, scope)
+        view = self.chats_view()
+        return {"rows": self.prof_call(profile.outputs, chats, self.channel.logs._f, lambda c: (view.get(c) or {}).get("title") or "")}
+
+    def profile_ws(self, cid):
+        _, root, _ = self._prof(cid)
+        rows = profile.outputs([cid], self.channel.logs._f, lambda c: "")
+        return self.prof_call(profile.ws_summary, root, rows)
 
     def ws_in(self, cid, path):
         """这个文件在不在对话的工作目录里（工作区里打开、预览、下载用）。"""
@@ -4920,6 +4967,10 @@ def _handler(pf):
                 "/api/app/list": lambda: apps_mod.data_list(q.get("id", ""), q.get("dir", "")),
                 "/api/app/read": lambda: apps_mod.data_read(q.get("id", ""), q.get("path", "")),
                 "/api/ws/ls": lambda: pf.ws_call(q.get("chat", ""), workspace.ls, q.get("path", ""), q.get("hidden") == "1"),
+                "/api/profile/memory": lambda: pf.profile_memory(q.get("chat", "")),     # 档案面板（#989）
+                "/api/profile/mem": lambda: pf.profile_mem("read", q.get("chat", ""), q.get("kind", ""), q.get("name", "")),
+                "/api/profile/outputs": lambda: pf.profile_outputs(q.get("chat", ""), q.get("scope", "")),
+                "/api/profile/ws": lambda: pf.profile_ws(q.get("chat", "")),
                 "/api/agent": lambda: pf.shared.get(("agent", q.get("id", ""), acct), lambda: share.filter_agent_chats(pf, agent_view(pf, q.get("id", ""), detail=True), acct)),   # 同时到的只算一次（#440）
                 "/api/agent/recent": lambda: agent_recent(pf, q.get("id", ""), acct, at=q.get("at")),
                 "/api/opc/memory": lambda: pf.call(opc.memory, pf, q.get("id", "")),   # 一人公司（#470）
@@ -5071,7 +5122,6 @@ def _handler(pf):
                 "/api/chat/translate": lambda: pf.call(pf.read_again, b("id"), str(b("of") or "")),
                 "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
                 "/api/auto_tags": lambda: tags_mod.set_auto(bool(b("on"))),
-                "/api/workspace": lambda: set_workspace(bool(b("on"))),
                 "/api/kb_on": lambda: pf.call(pf.set_kb_on, bool(b("on"))),
                 "/api/diary_cards": lambda: set_diary_cards(bool(b("on"))),
                 "/api/diary_style": lambda: set_diary_style(str(b("value") or "")),
@@ -5093,6 +5143,8 @@ def _handler(pf):
                 "/api/app/del": lambda: {**apps_mod.delete(b("id"), b("coll"), b("rid")), "sig": apps_mod.data_sig(b("id"))},
                 "/api/app/rename": lambda: apps_mod.rename(b("id"), b("name")),
                 "/api/ws/paths": lambda: pf.ws_call(b("chat"), workspace.paths, b("paths") or []),
+                "/api/profile/mem/save": lambda: pf.profile_mem("save", b("chat"), b("kind"), b("name"), b("text"), b("mtime")),
+                "/api/profile/mem/delete": lambda: pf.profile_mem("delete", b("chat"), "mem", b("name")),
                 "/api/ws/reveal": lambda: pf.ws_call(b("chat"), workspace.reveal, b("path") or ""),
                 "/api/ws/new": lambda: pf.ws_call(b("chat"), workspace.create, b("path") or "", b("name"), bool(b("dir"))),
                 "/api/ws/rename": lambda: pf.ws_call(b("chat"), workspace.rename, b("path") or "", b("name")),
@@ -5989,12 +6041,6 @@ def set_side_tabs(v):
         raise Problem("没有这个选项。")
     registry.set_global(side_tabs=None if n == SIDE_TABS else n)
     return {"side_tabs": n}
-
-
-def set_workspace(on):
-    """工作区（#245）：在设置里打开后才能用，每台电脑各存一份。"""
-    registry.set_global(workspace="on" if on else None)
-    return {"workspace": on}
 
 
 def set_diary_cards(on):

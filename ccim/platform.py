@@ -1603,7 +1603,7 @@ class Platform:
         if not talk:
             return {"name": "", "role": ""}
         opts = ClaudeAgentOptions(model="sonnet", max_turns=1, allowed_tools=[], setting_sources=[],
-                                  cwd=os.path.expanduser("~"), cli_path=CLI, permission_mode="default",
+                                  cwd=os.path.expanduser("~"), cli_path=CLI, permission_mode="default", env=board_mod.PLAIN_TEXT,
                                   extra_args={"no-session-persistence": None})
         text = ""
         async for msg in query(prompt=DRAFT_PROMPT.format(talk=talk), options=opts):

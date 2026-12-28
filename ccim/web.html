@@ -4353,9 +4353,23 @@ html.ws-dark .gmem .danger-link:hover,html.pk-dark .gmem .danger-link:hover{back
 .afeed .feed-top{width:38px;height:38px;border:1.5px solid #E2DED6;box-shadow:0 6px 18px -6px rgba(60,50,30,.3)}
 .afeed-btn.on{border-color:var(--ink);color:#fff;background:var(--ink);box-shadow:none}
 @media (max-width:760px){.afeed-h{padding-top:calc(12px + env(safe-area-inset-top))}}
-/* ---- 档案面板（#989）：顶上四个标签（黑白分段），下面每块是浅灰底上的白卡片，和动态那一栏一样 ---- */
-.prof-av{display:inline-flex;cursor:pointer;border-radius:14px;flex:none}
-.prof-av:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* ---- 档案页（#989）：内容区整页，顶上名字和四个标签（黑白分段），下面每块是浅灰底上的白卡片，内容一栏居中 ---- */
+.afeed.prof-page{position:relative;inset:auto;z-index:auto;width:auto;height:100%;min-height:0;border-radius:0;box-shadow:none;animation:none;background:#F6F4F0;overflow:hidden}
+.prof-page .pp-head{flex:none;display:flex;align-items:center;gap:12px;padding:18px 24px 6px;width:100%;max-width:860px;margin:0 auto}
+.prof-page .pp-head .seal{width:44px;height:44px;border-radius:14px}
+.prof-page .pp-head .prof-id b{font:800 20px/1.3 var(--sans);letter-spacing:-.01em}
+.prof-page .pp-head .prof-id small{font-size:13px}
+.prof-page .pp-head .sp{flex:1}
+.prof-page .pp-head .btn.sm{padding:6px 14px;font-weight:700;text-decoration:none;color:var(--ink)}
+.pp-back{width:36px;height:36px;border-radius:50%;border:1.5px solid #E2DED6;background:#fff;display:grid;place-items:center;flex:none;color:var(--ink)}
+.pp-back svg{width:16px;height:16px}
+.prof-page .prof-tabs{width:calc(100% - 48px);max-width:460px;margin:10px auto 12px max(24px,calc((100% - 860px) / 2 + 24px))}
+.prof-page .afeed-body{width:100%}
+.prof-page .prof-scroll > *,.prof-page .feed-in{max-width:812px;margin-left:auto;margin-right:auto}
+.prof-page .prof-scroll .pf-grp,.prof-page .prof-scroll .pf-doc,.prof-page .prof-scroll .pf-edit{margin-left:max(12px,calc((100% - 812px) / 2));margin-right:max(12px,calc((100% - 812px) / 2))}
+.prof-page .pf-thumbs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+@media (min-width:1280px){body.doc-open .app:has(.prof-page){grid-template-columns:76px 1fr}body.doc-open .app:has(.prof-page) :is(.list,.resizer){display:none}}   /* 档案页里开预览：列表让位，不然档案被挤成一条 */
+@media (max-width:760px){.prof-page .pp-head{padding:12px 14px 4px}.app.phone-main .prof-page .pp-head{padding-left:48px}.prof-page .prof-tabs{margin:8px 14px 10px;width:auto;max-width:none}}
 .prof .afeed-h{gap:11px}
 .prof-id{display:flex;flex-direction:column;min-width:0}
 .prof-id b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -5909,7 +5923,7 @@ function useView(){                       // 当前页面算哪个功能；同�
   const f = v === "chats" ? (id === "new" ? "chats.new" : id ? "chats.chat" : "chats")
     : v === "schedules" ? (!id || id === "feed" ? "schedules.feed" : id === "new" || id.startsWith("edit-") ? "schedules.edit" : sub === "runs" ? "schedules.runs" : "schedules.task")
     : v === "board" ? (id === "todo" ? "board.todo" : id === "day" ? "board.day" : "board")
-    : v === "agents" ? (!id ? "agents" : id === "new" ? "agents.new" : sub === "settings" ? "agents.settings" : "agents.agent")
+    : v === "agents" ? (!id ? "agents" : id === "new" ? "agents.new" : sub === "settings" ? "agents.settings" : sub === "profile" ? "agents.profile" : "agents.agent")
     : v === "settings" ? (USE_NAMES["settings." + id] ? "settings." + id : "settings")
     : v === "space" ? (USE_NAMES["space." + id] ? "space." + id : "space") : v;
   const k = f + "|" + (id || "") + "|" + (sub || "");
@@ -8186,13 +8200,13 @@ function route(){
   } else if (prev.im) {
     IM.fileSeq++; IM.files=[]; IM.fileError="";
   }
-  if ((FEED_AG || PROF || PROF_BACK) && (prev.view !== current.view || prev.id !== current.id || prev.sub !== current.sub)) { PROF_BACK = null; closeProfile(); }   // 换了页面，右边的档案收起（#589、#989）
+  if ((FEED_AG || PROF) && (prev.view !== current.view || prev.id !== current.id || prev.sub !== current.sub)) { FEED_AG = null; FEED = null; PROF = null; }   // 换了页面就不在档案页了（#989）
   if (current.view === "agents" && prev.view !== "agents") agentsVisit = booted && !agentsViaNav;   // 从别处的链接进来的
   agentsViaNav = false;
   if (current.view === "agents" && (!current.id || current.id === "new")) agentsVisit = false;      // 到了总览就是在「AI 员工」里逛了
   if (current.view === "agents" && !EMBED) try {
     if (!agentsVisit) current.id && current.id !== "new" ? localStorage.setItem("ccim.lastAgents", hpath) : localStorage.removeItem("ccim.lastAgents");
-    if (current.id && current.id !== "new" && current.sub && current.sub !== "settings") {   // 每个 Agent 上次看的对话：从总览点进来时接着开它
+    if (current.id && current.id !== "new" && current.sub && current.sub !== "settings" && current.sub !== "profile") {   // 每个 Agent 上次看的对话：从总览点进来时接着开它
       const m = agentLastChats(); delete m[current.id]; m[current.id] = current.sub;
       const ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 200)).forEach(k => delete m[k]);
       localStorage.setItem("ccim.agentChats", JSON.stringify(m));
@@ -8260,6 +8274,7 @@ function route(){
     if (current.id === "new") renderAgentForm(null);
     else if (!current.id) renderAgentCards();
     else if (current.sub === "settings") renderAgent(current.id);
+    else if (current.sub === "profile") renderProfile(current.id);
     else if (current.sub) openChat(current.sub);
     else if (narrow()) renderAgentSide();
     else openAgentLatest(current.id);
@@ -9497,7 +9512,7 @@ function drawChat(){
   const st = c.staff && opcM(c.staff);   // 员工的窗口：头部是他的岗位、向谁汇报
   $(".app").classList.toggle("im-group", !!current.im && imGroup(c));   // 群里每条回答写上名字，单聊只留头像
   $("#main").innerHTML = `
-    ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${co ? opcMark() : profAv(c, a, a ? seal(a) : chatIcon(c))}
+    ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${co ? opcMark() : a ? seal(a) : chatIcon(c)}
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${host}${esc(a.name)}</a>` : host ? `<span class="muted" style="font-size:13px">${host}临时对话</span>` : ""}
         ${co || st ? "" : `${headMach(c, a)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${a && current.view === "agents" ? "" : chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
@@ -9505,7 +9520,6 @@ function drawChat(){
       ${wsHead(c)}
       ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
       ${groupHead(c)}
-      ${co || st ? "" : profBtn(c, a)}
       <button class="icon-btn" id="toc-btn" hidden aria-label="章节" title="章节" onclick="tocBtn(event)">${ICON.list}</button>
       ${sideOk(c) ? `<button class="icon-btn" aria-label="更多" title="更多" onclick="headMenu(event)">${ICON.more}</button>` : ""}
     </div>`}
@@ -14445,6 +14459,7 @@ function agentMenu(e, id){
     ["rename", "重命名", `renameAgent(${q(id)})`],
     ["pin", a.pinned ? "取消置顶" : "置顶", `pinAgent(${q(id)},${!a.pinned})`],
     ["swap", a.mate ? "转为项目员工" : "转为个人员工", `mateTurn(${q(id)},${!a.mate})`],
+    ["prof", "档案", `location.hash=${q("#/agents/" + encodeURIComponent(id) + "/profile")}`],
     ["trash", "删除", `deleteAgent(${q(id)},${q(a.name)})`, "danger"],
   ]));
 }
@@ -17576,53 +17591,31 @@ async function feedSend(rid){
   catch (e) { toast(e.message); p.replies = before; FEED.wait.delete(p.chat); FEED.draft[rid] = text; FEED.ask[rid] = ask; FEED.at[rid] = to; drawFeed(); }
 }
 let feedTimer = 0;
-// 对话页的档案面板（#989，原来的「动态」#589）：右边滑出，动态、成果、记忆、工作区四栏。只给 Agent 的对话，临时对话（c.temp，@ 过 Agent 后它是群主、c.agent 也有值）没有。
-// 动态还是「定时」页那一套 drawFeed（FEED_AG 不为空时画在 #afeed-body）；另外三栏画在 #prof-body，数据现取。
-// 从成果里打开文件时面板先收起、文件在右侧预览，关掉预览再回到面板原来那一栏（PROF_BACK）。
+// Agent 的档案页（#989，原来对话页的「动态」#589）：#/agents/<id>/profile，入口在 Agent 卡片的「⋯」里，内容区整页显示动态、成果、记忆、工作区。
+// 动态还是「定时」页那一套 drawFeed（FEED_AG 不为空时画在 #afeed-body，页面根节点沿用 #afeed 让 feedPage() 认得）；另外三栏画在 #prof-body，数据现取。
 const agentScheds = aid => (S.schedules || []).filter(x => { const t = x.target || {};
   return (!x.machine || x.machine === S.me) && (t.kind === "agent" ? t.id === aid : t.kind === "group" && (t.agents || []).length ? t.agents[0] === aid : t.kind === "chat" ? (x.target_chat || {}).agent === aid : false); });
-let PROF = null, PROF_BACK = null;
+let PROF = null;
 const PROF_TABS = [["feed", "动态"], ["out", "成果"], ["mem", "记忆"], ["ws", "工作区"]];
 const MEM_TYPE = {user: "关于你", feedback: "要求", project: "项目", reference: "参考"};
-function profOk(c){ return !!(c && c.agent && !c.temp && !c.readonly && !c.mention_of && !c.side_of && !c.company && !c.staff && !String(c.id).startsWith("x:")); }
 const profUnseen = aid => aid ? agentScheds(aid).reduce((m, x) => m + (+x.unseen || 0), 0) : 0;
-function profBtn(c, a){
-  if (!profOk(c)) return "";
-  const n = profUnseen(a && a.id);
-  return `<button class="btn afeed-btn prof-btn ${PROF && PROF.chat === c.id ? "on" : ""}" aria-label="档案" title="档案" onclick="toggleProfile()">${ICON.prof}<span class="afeed-t">档案</span>${n ? `<span class="bm-n">${n > 99 ? "99+" : n}</span>` : ""}</button>`;
-}
-function profAv(c, a, inner){   // 头部左上角的头像：点了也打开档案
-  return profOk(c) && !c.company && !c.staff ? `<span class="prof-av" role="button" tabindex="0" aria-label="档案" title="档案" onclick="openProfile()" onkeydown="if(event.key==='Enter')openProfile()">${inner}</span>` : inner;
-}
-function toggleProfile(){ PROF && detail && PROF.chat === detail.id ? closeProfile() : openProfile(); }
-function openProfile(tab, keep){
-  const c = detail; if (!profOk(c)) return;
-  const a = c.agent ? agentOf(c.agent) : null;
-  const tabs = PROF_TABS.filter(([k]) => k !== "feed" || a);
-  if (!tabs.some(([k]) => k === tab)) {
+function renderProfile(aid){
+  const a = agentOf(aid);
+  if (!a || a.shared) { $("#main").innerHTML = `<div class="empty"><p>找不到这个 Agent。</p></div>`; return; }
+  let tab = PROF && PROF.aid === aid ? PROF.tab : "";
+  if (!PROF_TABS.some(([k]) => k === tab)) {
     let last = ""; try { last = localStorage.getItem("ccim.profTab") || ""; } catch {}
-    tab = a && profUnseen(a.id) ? "feed" : tabs.some(([k]) => k === last) ? last : tabs[0][0];
+    tab = profUnseen(aid) ? "feed" : PROF_TABS.some(([k]) => k === last) ? last : "feed";
   }
-  closeProfile();
-  PROF = {chat: c.id, aid: a ? a.id : null, machine: ctxMachine, tab, scope: a ? "agent" : "chat", kind: "all", days: new Set(), ...(keep || {})};
-  const el = document.createElement("aside"); el.id = "afeed"; el.className = "afeed prof"; el.setAttribute("aria-label", "档案");
-  const role = a ? (a.role || "").trim().split("\n")[0] : "";
-  el.innerHTML = `<div class="afeed-h">${a ? seal(a, "sm", false) : chatIcon(c, "sm")}<div class="prof-id"><b>${esc(a ? a.name : c.title || "临时对话")}</b>${role ? `<small>${esc(role)}</small>` : ""}</div><span class="sp"></span>
-    ${a && !a.shared ? `<a class="btn sm" href="#/agents/${encodeURIComponent(a.id)}/settings" onclick="closeProfile()">设置</a>` : ""}<button class="icon-btn" aria-label="关闭" title="关闭" onclick="closeProfile()">${ICON.x}</button></div>
-    <div class="prof-tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}" class="${k === tab ? "on" : ""}" onclick="profTab('${k}')">${l}${k === "feed" && profUnseen(a.id) ? `<i>${profUnseen(a.id)}</i>` : ""}</button>`).join("")}</div>
-    <div class="afeed-body" id="afeed-body"></div>`;
-  document.body.append(el);
-  document.querySelector(".prof-btn")?.classList.add("on");
+  PROF = {aid, machine: ownerOf(aid) || ctxMachine, tab, kind: "all", days: new Set()};
+  const role = (a.role || "").trim().split("\n")[0], back = agentLastChats()[aid], n = profUnseen(aid);
+  $("#main").innerHTML = `<div class="afeed prof prof-page" id="afeed" aria-label="档案">
+    <div class="pp-head"><a class="icon-btn pp-back" href="#/agents/${encodeURIComponent(aid)}${back ? "/" + encodeURIComponent(back) : ""}" aria-label="回到对话" title="回到对话">${ICON.left}</a>
+      ${seal(a, "", false)}<div class="prof-id"><b>${esc(a.name)}</b>${role ? `<small>${esc(role)}</small>` : ""}</div><span class="sp"></span>
+      <a class="btn sm" href="#/agents/${encodeURIComponent(aid)}/settings" onclick="agentTab='edit'">设置</a></div>
+    <div class="prof-tabs" role="tablist">${PROF_TABS.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}" class="${k === tab ? "on" : ""}" onclick="profTab('${k}')">${l}${k === "feed" && n ? `<i>${n > 99 ? "99+" : n}</i>` : ""}</button>`).join("")}</div>
+    <div class="afeed-body" id="afeed-body"></div></div>`;
   profTab(tab);
-}
-function closeProfile(){
-  if (!PROF && !FEED_AG && !$("#afeed")) return;
-  $("#afeed")?.remove(); FEED_AG = null; FEED = null; PROF = null;
-  document.querySelector(".prof-btn")?.classList.remove("on");
-}
-function profBack(){   // 关掉从成果里打开的预览：回到面板
-  const b = PROF_BACK; PROF_BACK = null;
-  if (b && detail && detail.id === b.chat && !DOC) openProfile(b.tab, b);
 }
 function profTab(t){
   if (!PROF) return;
@@ -17646,47 +17639,42 @@ const profFt = n => { const e = profExt(n); return isImg(n || "") ? "img" : /^(P
 
 // ---- 成果 ----
 async function profOut(){
-  const P = PROF, d = await profGet(P, "out", `/api/profile/outputs?chat=${encodeURIComponent(P.chat)}&scope=${P.scope}`);
+  const P = PROF, d = await profGet(P, "out", `/api/profile/outputs?agent=${encodeURIComponent(P.aid)}`);
   if (!d || !profHere(P, "out")) return;
   P.out = d.rows || []; profOutDraw();
 }
 function profOutDraw(){
   const P = PROF, box = $("#prof-body"); if (!box) return;
+  const cols = Math.max(2, Math.floor((Math.min(812, box.clientWidth - 24) - 24 + 8) / 158));   // 缩略图一行几格（.pf-thumbs 最小 150 + 间距 8）
   const kinds = [["all", "全部"], ["doc", "文档"], ["image", "图片"], ["code", "代码"]];
   const rows = (P.out || []).filter(r => P.kind === "all" || r.kind === P.kind);
   P.view = rows;
   const days = [];
   rows.forEach((r, i) => { const k = feedDay(r.at); let g = days.find(x => x.k === k); if (!g) days.push(g = {k, image: [], doc: [], code: []}); g[r.kind].push(i); });
-  const item = i => { const r = rows[i], other = r.chat !== P.chat;
+  const item = i => { const r = rows[i];
     return `<div class="pf-row${r.exists ? "" : " gone"}" role="button" tabindex="0" onclick="profOpen(${i})" onkeydown="if(event.key==='Enter')profOpen(${i})">
       <span class="pf-ft ft-${r.kind === "code" ? "code" : profFt(r.name)}">${esc(profExt(r.name))}</span>
       <div class="b"><div class="fn" title="${esc(r.path)}">${esc(r.kind === "code" ? profRel(r.path) : r.name)}</div>
-      <div class="fs">${r.exists ? "" : `<span class="chip">已删除</span>`}${r.times > 1 && r.kind !== "code" ? `<span class="chip">第 ${r.times} 版</span>` : ""}<button class="pf-src" onclick="event.stopPropagation();profJump(${i})" title="在对话里看">${other ? `「${esc(r.chat_title || "对话")}」` : ""}${profHm(r.at)}</button></div></div></div>`; };
+      <div class="fs">${r.exists ? "" : `<span class="chip">已删除</span>`}${r.times > 1 && r.kind !== "code" ? `<span class="chip">第 ${r.times} 版</span>` : ""}<button class="pf-src" onclick="event.stopPropagation();profJump(${i})" title="在对话里看">「${esc(r.chat_title || "对话")}」${profHm(r.at)}</button></div></div></div>`; };
   const body = days.map(g => {
-    const many = P.kind === "all" && g.image.length > 6 && !P.days.has("img:" + g.k), shown = many ? g.image.slice(0, 5) : g.image;
-    const imgs = g.image.length ? `<div class="pf-thumbs">${shown.map(i => `<button class="pf-th" onclick="profOpen(${i})" title="${esc(rows[i].name)}"><img loading="lazy" src="${esc(fileUrl(rows[i].chat, rows[i].show || rows[i].path))}" alt="${esc(rows[i].name)}"></button>`).join("")}${many ? `<button class="pf-th pf-more" onclick="PROF.days.add(${q("img:" + g.k)});profOutDraw()">+${g.image.length - 5}</button>` : ""}</div>` : "";
+    const many = P.kind === "all" && g.image.length > cols && !P.days.has("img:" + g.k), shown = many ? g.image.slice(0, cols - 1) : g.image;   // 收起时一行正好排满
+    const imgs = g.image.length ? `<div class="pf-thumbs">${shown.map(i => `<button class="pf-th" onclick="profOpen(${i})" title="${esc(rows[i].name)}"><img loading="lazy" src="${esc(fileUrl(rows[i].chat, rows[i].show || rows[i].path))}" alt="${esc(rows[i].name)}"></button>`).join("")}${many ? `<button class="pf-th pf-more" onclick="PROF.days.add(${q("img:" + g.k)});profOutDraw()">+${g.image.length - cols + 1}</button>` : ""}</div>` : "";
     const fold = P.kind === "all" && g.code.length > 2 && !P.days.has(g.k);
     const code = fold ? `<button class="pf-row pf-fold" onclick="PROF.days.add(${q(g.k)});profOutDraw()"><span class="pf-ft ft-code">{ }</span><div class="b"><div class="fn">改了 ${g.code.length} 个代码文件</div></div>${ICON.chev}</button>` : g.code.map(item).join("");
     return `<div class="feed-day">${g.k}</div><div class="pf-grp">${imgs}${g.doc.map(item).join("")}${code}</div>`;
   }).join("");
-  const empty = P.kind === "all" ? (P.scope === "agent" ? "它做出的文件会按时间出现在这里。" : "这个对话里做出的文件会按时间出现在这里。") : "没有这一类的文件。";
-  box.innerHTML = `<div class="pf-filt"><div class="pf-seg" role="radiogroup">${kinds.map(([k, l]) => `<button role="radio" aria-checked="${P.kind === k}" class="${P.kind === k ? "on" : ""}" onclick="PROF.kind='${k}';profOutDraw()">${l}</button>`).join("")}</div>
-    ${P.aid ? `<div class="pf-seg" role="radiogroup">${[["chat", "这个对话"], ["agent", "全部对话"]].map(([k, l]) => `<button role="radio" aria-checked="${P.scope === k}" class="${P.scope === k ? "on" : ""}" onclick="profScope('${k}')">${l}</button>`).join("")}</div>` : ""}</div>
+  const empty = P.kind === "all" ? "它做出的文件会按时间出现在这里。" : "没有这一类的文件。";
+  box.innerHTML = `<div class="pf-filt"><div class="pf-seg" role="radiogroup">${kinds.map(([k, l]) => `<button role="radio" aria-checked="${P.kind === k}" class="${P.kind === k ? "on" : ""}" onclick="PROF.kind='${k}';profOutDraw()">${l}</button>`).join("")}</div></div>
     ${body || `<div class="empty"><p>${empty}</p></div>`}`;
 }
 function profRel(p){ const r = detail && detail.ws_root; return r && p.startsWith(r + "/") ? p.slice(r.length + 1) : tilde(p); }
-function profScope(s){ if (!PROF || PROF.scope === s) return; PROF.scope = s; PROF.out = null; PROF.days = new Set(); $("#prof-body").innerHTML = `<p class="muted prof-msg">正在加载…</p>`; profOut(); }
-function profKeep(){ const P = PROF; return P && {chat: P.chat, tab: P.tab, scope: P.scope, kind: P.kind, days: P.days}; }
 function profOpen(i){
   const r = PROF && PROF.view && PROF.view[i]; if (!r) return;
-  PROF_BACK = profKeep(); closeProfile();
   openDoc(r.show || r.path, null, r.chat, false, true);
 }
 function profJump(i){
   const r = PROF && PROF.view && PROF.view[i]; if (!r) return;
   jumpTo = r.rid ? {chat: r.chat, rid: r.rid} : {chat: r.chat, at: r.at};
-  closeProfile();
-  if (detail && detail.id === r.chat) return doJump();
   const c = rowOf(r.chat); if (c) location.hash = boardHref(c);
 }
 
@@ -17694,7 +17682,7 @@ function profJump(i){
 async function profMem(){
   const P = PROF;
   if (P.memOpen) return profMemOpen(P.memOpen.kind, P.memOpen.name);
-  const d = await profGet(P, "mem", `/api/profile/memory?chat=${encodeURIComponent(P.chat)}`);
+  const d = await profGet(P, "mem", `/api/profile/memory?agent=${encodeURIComponent(P.aid)}`);
   if (!d || !profHere(P, "mem")) return;
   P.memd = d; profMemList();
 }
@@ -17710,7 +17698,7 @@ function profMemList(){
 async function profMemOpen(kind, name){
   const P = PROF; if (!P) return;
   P.memOpen = {kind, name};
-  const d = await profGet(P, "mem", `/api/profile/mem?chat=${encodeURIComponent(P.chat)}&kind=${kind}&name=${encodeURIComponent(name)}`);
+  const d = await profGet(P, "mem", `/api/profile/mem?agent=${encodeURIComponent(P.aid)}&kind=${kind}&name=${encodeURIComponent(name)}`);
   if (!d) { P.memOpen = null; return; }
   if (!profHere(P, "mem") || !P.memOpen || P.memOpen.name !== name) return;
   P.memOpen = {kind, name, d, edit: false}; profMemDraw();
@@ -17739,7 +17727,7 @@ async function profMemEdit(on = true){
 }
 async function profMemSave(){
   const P = PROF, m = P && P.memOpen; if (!m || !$("#pf-ta")) return;
-  try { m.d = await api("/api/profile/mem/save", {chat: P.chat, kind: m.kind, name: m.name, text: $("#pf-ta").value, mtime: m.d.mtime}, P.machine); }
+  try { m.d = await api("/api/profile/mem/save", {agent: P.aid, kind: m.kind, name: m.name, text: $("#pf-ta").value, mtime: m.d.mtime}, P.machine); }
   catch (e) { return toast(e.message); }
   if (PROF !== P) return;
   m.edit = false; P.memd = null; profMemDraw(); toast("已保存");
@@ -17747,28 +17735,26 @@ async function profMemSave(){
 async function profMemDel(){
   const P = PROF, m = P && P.memOpen; if (!m) return;
   if (!await confirmBox("删除这条记忆", `删掉后它就不记得「${m.d.title || m.name}」这件事了。文件会放进废纸篓。`, "删除")) return;
-  try { await api("/api/profile/mem/delete", {chat: P.chat, name: m.name}, P.machine); } catch (e) { return toast(e.message); }
+  try { await api("/api/profile/mem/delete", {agent: P.aid, name: m.name}, P.machine); } catch (e) { return toast(e.message); }
   if (PROF !== P) return;
   P.memOpen = null; toast("已删除"); profMem();
 }
 
 // ---- 工作区 ----
 async function profWs(){
-  const P = PROF, d = await profGet(P, "ws", `/api/profile/ws?chat=${encodeURIComponent(P.chat)}`);
+  const P = PROF, d = await profGet(P, "ws", `/api/profile/ws?agent=${encodeURIComponent(P.aid)}`);
   if (!d || !profHere(P, "ws")) return;
-  const ok = !!(WS && WS.chat === P.chat);
+  P.wsChat = d.chat || null; const ok = !!P.wsChat;
   $("#prof-body").innerHTML = `<div class="pf-grp pf-ws"><div class="pf-wsh"><span class="pf-path" title="${esc(d.root)}">${esc(tilde(d.root))}</span>${d.branch ? `<span class="chip">${ICON.branch}${esc(d.branch)}</span>` : ""}</div>
       ${ok ? `<button class="btn primary pf-wsgo" onclick="profWsOpen()">${ICON.folder}打开工作区</button>` : ""}</div>
-    ${d.recent.length ? `<div class="feed-day">最近改过</div><div class="pf-grp">${d.recent.map(x => `<div class="pf-row" role="button" tabindex="0" onclick="profWsOpen(${q(x.path)})" onkeydown="if(event.key==='Enter')profWsOpen(${q(x.path)})">
+    ${d.recent.length ? `<div class="feed-day">最近改过</div><div class="pf-grp">${d.recent.map(x => `<div class="pf-row" role="button" tabindex="0" onclick="${ok ? `profWsOpen(${q(x.path)})` : `openDoc(${q(x.path)})`}" onkeydown="if(event.key==='Enter')this.click()">
       <span class="pf-ft ft-${profFt(x.rel)}">${esc(profExt(x.rel))}</span><div class="b"><div class="fn">${esc(x.rel)}</div><div class="fs"><span>${feedWhen(x.at)}</span></div></div></div>`).join("")}</div>` : ""}`;
 }
-function profWsOpen(path){
-  if (!WS || !PROF || WS.chat !== PROF.chat) return;
-  closeProfile();
-  if (path) return wsOpen(path);
-  narrow() ? wsGo("files") : wsSetMode(true);
+function profWsOpen(path){   // 打开这个 Agent 最近那个对话，工作区准备好后进去（wsMount 认 wsPending）
+  const P = PROF, cid = P && P.wsChat; if (!cid) return;
+  wsPending = {id: cid, path: path || ""};
+  location.hash = `#/agents/${encodeURIComponent(P.aid)}/${encodeURIComponent(cid)}`;
 }
-document.addEventListener("keydown", e => { if (e.key === "Escape" && PROF && !document.querySelector(".dialog, .pop") && !(PROF.memOpen && PROF.memOpen.edit)) closeProfile(); });
 function feedSoon(){ clearTimeout(feedTimer); feedTimer = setTimeout(() => { if (feedOn()) renderScheduleFeed(); }, 400); }
 function feedEvent(ev){                  // 跑出新结果、回复有了回答：重取一次（自己刚记的「看过」不算）
   if (!FEED || !feedOn()) return;
@@ -19319,7 +19305,6 @@ async function closeDoc(force){
   if (DOC.ws) { if (force || !WS) { DOC = null; return; } return narrow() ? wsGo("files") : wsCloseTab(DOC.path); }
   if (!force && DOC.dirty && !await confirmBox("还没保存", "刚才改的内容还没保存，关掉就丢掉了。", "丢掉")) return;
   DOC = null; DOC_BACK = null; drawDoc();
-  profBack();
 }
 // 预览还没出来时盖一层转圈（#695）：PPT 要先在电脑上转成 PDF，PDF 阅读器加载也要一会儿
 const docWait = t => `<div class="doc-wait"><span class="spin"></span>${esc(t)}</div>`;
@@ -20073,7 +20058,7 @@ const wsShown = () => !!(WS && (narrow() ? WS.scr === "file" || WS.scr === "file
 const wsEdShown = () => !!(WS && (narrow() ? WS.scr === "file" : WS.on));
 
 function wsMount(c){
-  if (!wsCan(c)) { if (WS && DOC && DOC.ws) DOC = null; WS = null; wsApply(); return; }
+  if (!wsCan(c)) { if (WS && DOC && DOC.ws) DOC = null; WS = null; wsPending = null; wsApply(); return; }
   if (!WS || WS.chat !== c.id) {
     if (WS && DOC && DOC.ws) DOC = null;
     const s = wsSaved(c.id);
@@ -20087,7 +20072,9 @@ function wsMount(c){
   wsFlagsFromLog(c);
   wsApply();
   if (wsShown()) wsShow();
+  if (wsPending && wsPending.id === c.id) { const p = wsPending.path; wsPending = null; setTimeout(() => p ? wsOpen(p) : narrow() ? wsGo("files") : wsSetMode(true)); }
 }
+let wsPending = null;   // 从档案页的「打开工作区」过来：{id 对话, path 要打开的文件}
 // 最近一次改了文件的回答：没打开看过的标出来（「AI 刚改的」）
 function wsFlagsFromLog(c){
   const r = [...(c.log || [])].reverse().find(x => x.type === "answer" && (x.changed || []).length);

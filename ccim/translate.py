@@ -177,8 +177,13 @@ _gate = {}
 _fast = {"key": None, "fails": 0, "until": 0}
 
 
+def tail(answer):
+    """一条回答的结尾，译用户下一句时当参考。先去掉代码块再截：代码不交出去，也不会从代码中间断开。"""
+    return re.sub(r"\n\s*\n\s*", "\n\n", FENCE.sub("", answer or "")).strip()[-800:]
+
+
 async def to_en(text, context=""):
-    """用户的话译成英文；译不出来返回 None。context：刚才那条回答，用来看懂「这个」「刚才说的」指什么。"""
+    """用户的话译成英文；译不出来返回 None。context：刚才那条回答的结尾（tail），用来看懂「这个」「刚才说的」指什么。"""
     ask = TO_EN
     if (context or "").strip():
         ask += ("\n\nFor reference only, the assistant's previous reply (use it to resolve pronouns and match terms, do not translate it):\n"

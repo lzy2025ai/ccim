@@ -100,6 +100,22 @@ class TextTests(Base):
         self.assertIsNone(await translate.to_zh("I restarted the server and all the tests pass now."))
         self.assertEqual(await translate.to_zh("LGTM"), "LGTM")
 
+    async def test_context_without_code(self):
+        code = "```py\n" + "SECRET = 1\n" * 200 + "```"
+        self.assertEqual(translate.tail(f"I fixed it.\n\n{code}\n\nAll tests pass."), "I fixed it.\n\nAll tests pass.")
+        self.assertEqual(translate.tail(f"Here it is:\n\n{code}"), "Here it is:")      # 结尾就是一大段代码，截 800 字会落在代码里
+        self.assertEqual(translate.tail(None), "")
+        self.assertEqual(len(translate.tail("word " * 500)), 800)
+        prompts = []
+
+        async def ask(prompt, text):
+            prompts.append(prompt)
+            return "Why?"
+        with patch.object(translate, "_ask", ask):
+            await translate.to_en("为什么", translate.tail(f"Here it is:\n\n{code}"))
+        self.assertIn("Here it is:", prompts[0])
+        self.assertNotIn("SECRET", prompts[0])
+
     async def test_long_split_keeps_order(self):
         self.model(lambda t: t.replace("para", "段"))
         text = "\n\n".join(f"para {i} " + "x" * 500 for i in range(20))

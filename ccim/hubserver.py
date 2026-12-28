@@ -19,7 +19,7 @@ import base64, hashlib, hmac, html, json, logging, os, queue, secrets, struct, t
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import registry, vault
+from . import appscope, registry, vault
 from .peers import OWNER, PAGE_GLOBAL, Server, post_changes_state
 
 log = logging.getLogger("ccim.hub")
@@ -28,6 +28,8 @@ WEB_PORT = 8977
 SESSION_DAYS = 30
 RESUME_SHARE = 10                             # 同一个设备令牌这么多秒内只自动登录一次（#603）
 DEVICE_DAYS = 90                              # 记住这台设备（#421）：这么久里登录不用再输动态码
+OLD_DEVICE = "old"                            # 分设备之前连接的那一个（#979）
+MAX_DEVICES = 30                              # 一个应用最多连着几台设备
 APP_SESSION_HOURS = 24                        # 应用里嵌的页面换到的登录（#616）：应用每次打开页面都会重新换
 INVITE_DAYS = 7
 OWNER_NAME = "admin"
@@ -136,6 +138,7 @@ class Hub:
         self.fails = {}                       # 地址 → [失败时间]
         self.resumed = {}                     # 设备令牌的哈希 → (刚换出的登录, 时间)，同时来的几个请求共用（#603）
         self.all_fails = []
+        self.app_gen = 0                      # 应用的连接有变化就加一，开着的推送据此重新核对（#979）
         self.pending_totp = {}                # 设置时：口令 → 新的验证器密钥（还没确认）
 
     # ----- 账号（#154） -----
@@ -489,86 +492,132 @@ class Hub:
                 self.peers.share(m["id"], aid, None)
         return {}
 
-    # ----- 连接 ccim 的应用（#616）：apps.json {账号: {应用: {id, name, origin, at, seen, tok}}}，tok 只存连接令牌的摘要 -----
+    # ----- 连接 ccim 的应用（#616） -----
+    # apps.json {账号: {应用: {id, name, origin, at, seen, devices: {设备: {id, name, origin, at, seen, tok}}}}}，tok 只存连接令牌的摘要。
+    # 每台设备一个令牌（#979）。以前一个应用只有一个，直接记在应用上（tok），照样能用，列成一台 OLD_DEVICE。
+
+    @staticmethod
+    def _devices(a):
+        """应用连着的设备：{设备编号: 记录}，连以前那种只有一个令牌的也算。"""
+        out = dict(a.get("devices") or {})
+        if a.get("tok"):
+            out[OLD_DEVICE] = {"id": OLD_DEVICE, "name": "较早连接的设备", "origin": a.get("origin"), "at": a.get("at"),
+                               "seen": a.get("seen"), "tok": a["tok"]}
+        return out
+
+    def _app_view(self, a):
+        ds = sorted(self._devices(a).values(), key=lambda d: d.get("at") or 0)
+        return {"id": a["id"], "name": a.get("name") or a["id"], "origin": a.get("origin"), "at": a.get("at"),
+                "seen": max((d.get("seen") or 0 for d in ds), default=0) or None,
+                "devices": [{k: v for k, v in d.items() if k != "tok"} for d in ds]}
 
     def apps_of(self, aid):
-        return sorted(({k: v for k, v in a.items() if k != "tok"} for a in (_load("apps.json", {}).get(aid) or {}).values()),
-                      key=lambda a: a.get("at") or 0)
+        return sorted((self._app_view(a) for a in (_load("apps.json", {}).get(aid) or {}).values()), key=lambda a: a.get("at") or 0)
 
     def app_get(self, aid, app_id):
         a = (_load("apps.json", {}).get(aid) or {}).get(app_id)
-        return {k: v for k, v in a.items() if k != "tok"} if a else None
+        return self._app_view(a) if a else None
 
     def app_origins(self):
         """所有账号连接过的应用的来源：首页只许这些嵌。"""
-        return sorted({a.get("origin") for m in _load("apps.json", {}).values() for a in m.values() if a.get("origin")})
+        return sorted({d["origin"] for m in _load("apps.json", {}).values() for a in m.values()
+                       for d in self._devices(a).values() if d.get("origin")})
 
-    def app_connect(self, aid, app_id, name, origin):
+    def app_connect(self, aid, app_id, name, origin, device=None, device_name=None):
+        """连接一台设备，返回 (连接令牌, 应用)。同一台设备（device 一样）重新连接时换掉它原来的令牌，别的设备不动。"""
         from . import appconn
         app_id, name, origin = appconn.clean_id(app_id), appconn.clean_name(name), appconn.clean_origin(origin)
         if not app_id:
             raise ValueError("缺少应用编号。")
         if not origin:
             raise ValueError("应用的来源不对，从应用里重新发起连接。")
-        tok = secrets.token_urlsafe(32)
+        did = appconn.clean_id(device)
+        if not did or did == OLD_DEVICE:
+            did = "d" + secrets.token_hex(6)
+        tok, now = secrets.token_urlsafe(32), time.time()
         with self.lock:
             d = _load("apps.json", {})
             mine = d.setdefault(aid, {})
-            old = mine.get(app_id) or {}
-            mine[app_id] = {"id": app_id, "name": name or old.get("name") or app_id, "origin": origin,
-                            "at": old.get("at") or time.time(), "seen": old.get("seen"),
-                            "tok": hashlib.sha256(tok.encode()).hexdigest()}   # 重新连接：以前发的令牌作废
+            a = mine.setdefault(app_id, {"id": app_id, "at": now, "origin": origin})
+            ds = a.setdefault("devices", {})
+            if did not in ds and len(ds) >= MAX_DEVICES:
+                raise ValueError("连接的设备太多了，先在「设置 → 应用」里断开不用的。")
+            a["name"] = name or a.get("name") or app_id
+            ds[did] = {"id": did, "name": appconn.clean_name(device_name) or "未命名的设备", "origin": origin, "at": now, "seen": None,
+                       "tok": hashlib.sha256(tok.encode()).hexdigest()}
             _save("apps.json", d)
-        self._drop_app_sessions(aid, app_id)
+            self._prune_app_sessions(d)
         return tok, self.app_get(aid, app_id)
 
-    def app_disconnect(self, aid, app_id):
+    def app_disconnect(self, aid, app_id, device=None):
+        """断开应用的一台设备；不给 device 是整个应用。最后一台断开了，应用也从列表里去掉。"""
         with self.lock:
             d = _load("apps.json", {})
-            if (d.get(aid) or {}).pop(app_id, None) is None:
+            mine = d.get(aid) or {}
+            a = mine.get(app_id)
+            if not a:
                 raise ValueError("没有这个应用。")
+            if device:
+                if device not in self._devices(a):
+                    raise ValueError("没有这台设备。")
+                if device == OLD_DEVICE:
+                    a.pop("tok")
+                else:
+                    a["devices"].pop(device)
+            if not device or not self._devices(a):
+                mine.pop(app_id)
             _save("apps.json", d)
-        self._drop_app_sessions(aid, app_id)
+            self._prune_app_sessions(d)
+        self.channel.events.publish({"type": "machines"})     # 叫醒开着的推送连接：断开了的马上停（_events）
 
-    def _drop_app_sessions(self, aid, app_id=None):
+    def _prune_app_sessions(self, apps):
+        """去掉令牌已经作废的登录。拿着锁调。"""
+        ok = {(aid, app, x["tok"]) for aid, m in apps.items() for app, a in m.items() for x in self._devices(a).values()}
         s = _load("app_sessions.json", {})
-        _save("app_sessions.json", {k: v for k, v in s.items() if not (v.get("acct") == aid and (app_id is None or v.get("app") == app_id))})
+        _save("app_sessions.json", {k: v for k, v in s.items() if (v.get("acct"), v.get("app"), v.get("tok")) in ok})
+        self.app_gen += 1
 
     def app_login(self, app_id, token):
         """应用交来连接令牌，换一个登录（只给这个应用里嵌的页面用）。"""
         h = hashlib.sha256(str(token or "").encode()).hexdigest()
-        d = _load("apps.json", {})
-        for aid, mine in d.items():
-            a = mine.get(str(app_id or ""))
-            if a and a.get("tok") and hmac.compare_digest(a["tok"], h) and self.active(self.account(aid)) \
-                    and (aid == OWNER or self.accounts_on()):
-                with self.lock:
-                    d = _load("apps.json", {})
-                    if app_id in (d.get(aid) or {}):
-                        d[aid][app_id]["seen"] = time.time()
-                        _save("apps.json", d)
-                tok = secrets.token_urlsafe(32)
+        app_id = str(app_id or "")
+        with self.lock:
+            d = _load("apps.json", {})
+            for aid, mine in d.items():
+                a = mine.get(app_id)
+                x = next((x for x in self._devices(a).values() if hmac.compare_digest(x["tok"], h)), None) if a else None
+                if not x or not self.active(self.account(aid)) or aid != OWNER and not self.accounts_on():
+                    continue
                 now = time.time()
+                (a if x["id"] == OLD_DEVICE else a["devices"][x["id"]])["seen"] = now
+                _save("apps.json", d)
+                tok = secrets.token_urlsafe(32)
                 s = {k: v for k, v in _load("app_sessions.json", {}).items() if v.get("exp", 0) > now}
                 s[hashlib.sha256(tok.encode()).hexdigest()] = {"exp": now + APP_SESSION_HOURS * 3600, "acct": aid,
-                                                               "app": app_id, "tok": a["tok"]}
+                                                               "app": app_id, "tok": x["tok"]}
                 _save("app_sessions.json", s)
                 return tok
         raise PermissionError("连接已失效，请在应用里重新连接 ccim。")
 
     def app_session(self, tok):
         """应用里嵌的页面的登录：(账号, 应用)，失效了返回 (None, None)。"""
+        return self.app_device(tok)[:2]
+
+    def app_device(self, tok):
+        """同上，再带上是哪台设备：(账号, 应用, 设备)。"""
+        none = None, None, None
         if not tok:
-            return None, None
+            return none
         v = _load("app_sessions.json", {}).get(hashlib.sha256(tok.encode()).hexdigest())
         if not v or v.get("exp", 0) <= time.time():
-            return None, None
+            return none
         a = (_load("apps.json", {}).get(v["acct"]) or {}).get(v.get("app"))
-        if not a or a.get("tok") != v.get("tok"):          # 断开、重新连接过
-            return None, None
+        x = next((x for x in self._devices(a).values() if x["tok"] == v.get("tok")), None) if a else None
+        if not x:                                          # 断开、重新连接过
+            return none
         if v["acct"] != OWNER and not self.accounts_on() or not self.active(self.account(v["acct"])):
-            return None, None
-        return v["acct"], v["app"]
+            return none
+        return v["acct"], v["app"], x
 
     # ----- 接口 -----
 
@@ -790,9 +839,9 @@ def _handler(hub):
 
         def _authed(self):
             """登录着的账号编号，没登录返回 None。应用里嵌的页面用应用换来的登录（#616），self.app 是哪个应用。"""
-            self.acct, self.app = hub.session_account(self._cookie()), None
+            self.acct, self.app, self.dev = hub.session_account(self._cookie()), None, None
             if not self.acct:
-                self.acct, self.app = hub.app_session(self._cookie("ccim_app"))
+                self.acct, self.app, self.dev = hub.app_device(self._cookie("ccim_app"))
             return self.acct
 
         def _app_cookie(self, tok, age=APP_SESSION_HOURS * 3600):
@@ -844,6 +893,8 @@ def _handler(hub):
                 return self._send(404, {"error": "not found"})
             if not self._authed():
                 return self._send(401, {"error": "登录过期了，刷新页面重新登录。"})
+            if self.app and not appscope.allowed(self.app, "GET", u.path, q):
+                return self._send(403, {"error": appscope.DENIED})
             if u.path == "/api/events":
                 return self._events()
             if u.path != "/api/file" and self.headers.get("X-CCIM") != "1":
@@ -856,7 +907,8 @@ def _handler(hub):
                 return self._send(200, {"apps": hub.apps_of(self.acct), "hub": True})
             if u.path == "/api/appconn/info":
                 a = hub.app_get(self.acct, q.get("app", ""))
-                return self._send(200, {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin")})
+                origin = (self.dev or a or {}).get("origin")      # 同一个应用在不同设备上来源可能不一样，按这台设备登记的核对
+                return self._send(200, {"connected": bool(a), "name": (a or {}).get("name"), "origin": origin})
             if u.path == "/api/accounts":
                 return self._send(200, hub.account_list()) if self.acct == OWNER and hub.accounts_on() \
                     else self._send(403, {"error": "forbidden"})
@@ -892,6 +944,8 @@ def _handler(hub):
                 return self._auth(u.path, body)
             if not self._authed():
                 return self._send(401, {"error": "登录过期了，刷新页面重新登录。"})
+            if self.app and not self._app_ok(u, body):
+                return self._send(403, {"error": appscope.DENIED})
             try:
                 if u.path == vault.SELECT:
                     args = json.loads(body or b"{}")
@@ -925,6 +979,15 @@ def _handler(hub):
                 if b.get("password"):
                     return self._send(400, {"error": "开机密码不能经过服务器，选「在那台电脑上弹授权窗口」。"})
             return self._forward(body, {k: v[0] for k, v in parse_qs(u.query).items()})
+
+        def _app_ok(self, u, body):
+            b = None
+            if u.path in appscope.POST and u.path not in appscope.RAW:
+                try:
+                    b = json.loads(body or b"{}")
+                except ValueError:
+                    return False
+            return appscope.allowed(self.app, "POST", u.path, {k: v[0] for k, v in parse_qs(u.query).items()}, b)
 
         def _auth(self, path, body):
             try:
@@ -972,16 +1035,15 @@ def _handler(hub):
             return self._send(404, {"error": "not found"})
 
         def _appconn(self, path, body):
-            """连接、断开应用（#616）：登记在服务器上，按账号。应用自己换来的登录不能用。"""
+            """连接、断开应用（#616）：登记在服务器上，按账号。应用自己换来的登录不能用（不在 appscope 的表里）。"""
             from . import appconn
-            if self.app:
-                return self._send(403, {"error": "forbidden"})
             b = json.loads(body or b"{}")
             if path == "/api/appconn/connect":
-                tok, a = hub.app_connect(self.acct, b.get("id"), b.get("name"), b.get("origin"))
+                tok, a = hub.app_connect(self.acct, b.get("id"), b.get("name"), b.get("origin"), b.get("device"),
+                                         b.get("device_name") or appconn.device_name(self.headers.get("User-Agent")))
                 return self._send(200, {"app": a, "token": tok, "back": appconn.clean_back(b.get("back")) or None,
                                         "url": hub.public_url or None})
-            hub.app_disconnect(self.acct, appconn.clean_id(b.get("id")))
+            hub.app_disconnect(self.acct, appconn.clean_id(b.get("id")), b.get("device") or None)
             return self._send(200, {})
 
         def _guest_ready(self, mid):
@@ -1039,7 +1101,7 @@ def _handler(hub):
 
         def _events(self):
             q = hub.channel.events.subscribe()
-            acct = self.acct
+            acct, gen = self.acct, hub.app_gen
             try:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -1051,11 +1113,15 @@ def _handler(hub):
                 while hub.channel.events.alive(q):
                     try:
                         ev = q.get(timeout=15)
-                        if not hub.visible(acct, ev):
-                            continue
-                        data = "data: " + json.dumps(ev, ensure_ascii=False) + "\n\n"
                     except queue.Empty:
-                        data = ": ping\n\n"
+                        ev = None
+                    if self.app and gen != hub.app_gen:       # 有设备断开、重新连接了：是这台就停
+                        gen = hub.app_gen
+                        if not hub.app_session(self._cookie("ccim_app"))[0]:
+                            break
+                    if ev and (not hub.visible(acct, ev) or self.app and not appscope.sees(ev)):
+                        continue
+                    data = "data: " + json.dumps(ev, ensure_ascii=False) + "\n\n" if ev else ": ping\n\n"
                     self.wfile.write(data.encode())
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, OSError):

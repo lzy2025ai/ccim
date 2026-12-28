@@ -1850,10 +1850,15 @@ html.embed .box .bar .opts{flex-wrap:wrap;overflow:visible;-webkit-mask-image:no
 .app-guide{margin:auto;max-width:320px;padding:24px;text-align:left}
 .app-guide h3{font:600 19px/1.4 var(--song);margin:0 0 8px;color:var(--ink)} .app-guide p{color:var(--muted);font-size:13.5px;line-height:1.7;margin:0 0 16px}
 .app-guide .row{display:flex;gap:8px;flex-wrap:wrap}
+html.app-cut .app-bar{display:none!important}
 .connect-app{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-height:100%}
 .ca-card{max-width:440px;width:100%;padding:28px;border:0;border-radius:22px;background:var(--panel);box-shadow:0 0 0 1.5px var(--line),0 2px 0 var(--line)}
 .ca-card h2{font:800 20px/1.4 var(--sans);margin:0 0 10px} .ca-card p{color:var(--ink-2);font-size:14px;line-height:1.7;margin:0 0 12px}
 .ca-card .ca-from{color:var(--muted);font-size:12.5px;word-break:break-all}
+.ac-app+.ac-app{border-top:1px solid var(--line)} .ac-app{padding:16px 0}
+.ac-top{display:flex;align-items:center;gap:12px} .ac-top .title{flex:1;min-width:0;font-size:15.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ac-who{width:180px;flex:none}
+.ac-devs{margin-top:6px} .ac-dev{display:flex;align-items:center;gap:12px;padding:8px 0} .ac-dev .t{flex:1;min-width:0} .ac-dev .t span{display:block} .ac-dev .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.app:has(.connect-app) .pback{display:none!important}
 .ca-card .row{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
 .ca-code{display:flex;gap:8px;align-items:center} .ca-code code{flex:1;min-width:0;word-break:break-all;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
 .pk-empty h3{font:600 19px/1.4 var(--song);margin:0 0 16px;color:var(--ink)}
@@ -5857,7 +5862,7 @@ async function api0(path, body, machine, again){
   // 别的电脑还没升级到有这个接口的版本（#74）
   if (r.status === 404 && d.error === "not found" && to && (to !== S.me || S.hub))
     throw new Error(`${(machineOf(to) || {name: "那台电脑"}).name}上的 ccim 版本较旧，先在「设置 → 电脑」里升级`);
-  if (!r.ok) throw new Error(d.error || "出错了，再试一次。");
+  if (!r.ok) throw Object.assign(new Error(d.error || "出错了，再试一次。"), {status: r.status});
   return d;
 }
 async function act(fn, ok){ try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message); throw e; } }
@@ -6825,7 +6830,9 @@ phoneNav.addEventListener("change",placeSpaceLink);
 function narrow(){ return innerWidth <= 760; }
 function portrait(){ return innerWidth > 760 && innerWidth <= 900; }
 // 手机：现在该看内容还是看列表
+const onConnectApp = () => !EMBED && /^#\/connect-app(\?|$)/.test(location.hash);
 function phoneMain(){
+  if (onConnectApp()) return true;         // 应用来连接（#979）
   if (!current.id) return false;
   if (current.view === "agents" && current.id !== "new") return !!current.sub;   // 进了 Agent 先看它的对话列表
   if (current.view === "kb") return !!current.sub;                                 // 进了知识库先看条目列表
@@ -7829,7 +7836,7 @@ function restoreHash(){
   return `#/chats/${encodeURIComponent(l.id)}`;
 }
 function route(){
-  if (!EMBED && /^#\/connect-app(\?|$)/.test(location.hash)) return renderConnectApp();   // 应用来连接（#616）
+  if (onConnectApp()) return renderConnectApp();   // 应用来连接（#616）
   if (EMBED_APP && !APP.origin) return;   // 应用里嵌的：没核对过连接之前什么都不显示（#616）
   if (EMBED_APP && location.hash !== EMBED_HASH && appRoute()) return;
   if (EMBED_IN && location.hash !== EMBED_HASH) {   // 面板里点到别处（单独聊、站内链接）：交给外面的页面打开
@@ -15433,10 +15440,21 @@ function renderSettingsList(){
     ${S.hub ? `<button class="item" onclick="logout()"><span class="t"><span class="title">退出登录</span><span class="sub">${esc([S.account && !S.account.owner ? S.account.name : "", S.hub.url || ""].filter(Boolean).join(" · "))}</span></span></button>` : ""}</div></div>`;
 }
 // ---- 应用连接 ccim（#616）：应用在浏览器里打开 #/connect-app?id=&name=&origin=&back=，用户点允许才登记 ----
+const CA_DEV = "ccim.appDevice";           // 应用没给设备编号时用这个浏览器的：同一台设备重新连接只换自己的令牌（#979）
+function caDevice(){
+  try {
+    let v = localStorage.getItem(CA_DEV);
+    if (!v) localStorage.setItem(CA_DEV, v = "b" + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, "0")).join(""));
+    return v;
+  } catch { return ""; }
+}
 function renderConnectApp(){
-  document.querySelector(".app").classList.add("list-off");
+  const app = document.querySelector(".app");
+  app.classList.remove("cards"); app.classList.add("list-off");
+  if (narrow()) app.classList.add("phone-main");
   const u = new URLSearchParams(location.hash.split("?")[1] || "");
   const id = u.get("id") || "", name = u.get("name") || id, origin = u.get("origin") || "", back = u.get("back") || "";
+  const device = u.get("device") || caDevice(), device_name = u.get("device_name") || "";
   if (window.top !== window) { $("#main").innerHTML = ""; return; }   // 连接页只在顶层显示
   const box = inner => { $("#main").innerHTML = `<div class="connect-app"><div class="ca-card">${inner}</div></div>`; };
   if (!id || !origin) return box(`<h2>连接不了</h2><p>连接信息不完整，请从应用里重新发起连接。</p>`);
@@ -15445,12 +15463,13 @@ function renderConnectApp(){
     <p class="ca-from">来自 ${esc(origin)}</p>
     <div class="row"><button class="btn" onclick="document.querySelector('.app').classList.remove('list-off');location.hash='#/chats'">取消</button><button class="btn primary" id="ca-ok">允许</button></div>`);
   $("#ca-ok").onclick = async () => {
-    const r = await act(() => api("/api/appconn/connect", {id, name, origin, back}));
+    const r = await act(() => api("/api/appconn/connect", {id, name, origin, back, device, device_name}));
+    let to = "";
     if (r.back) {                        // 跳回应用，服务器上把连接令牌一起交过去
       const p = new URLSearchParams({app: id}); if (r.token) p.set("token", r.token); if (r.url) p.set("url", r.url);
-      location.href = r.back + (r.back.includes("?") ? "&" : "?") + p;
+      location.href = to = r.back + (r.back.includes("?") ? "&" : "?") + p;
     }
-    box(`<h2>已连接</h2><p>回到「${esc(name)}」，刷新 ccim 面板就能用了。</p>${r.token && !r.back ? `
+    box(`<h2>已连接</h2><p>回到「${esc(name)}」就能用了。</p>${to ? `<div class="row"><a class="btn primary" href="${esc(to)}">打开「${esc(name)}」</a></div>` : ""}${r.token && !r.back ? `
       <p>在「${esc(name)}」里填入这串连接码：</p><div class="ca-code"><code>${esc(r.token)}</code><button class="btn" id="ca-copy">复制</button></div>` : ""}`);
     if ($("#ca-copy")) $("#ca-copy").onclick = () => navigator.clipboard.writeText(r.token).then(() => toast("已复制"));
   };
@@ -15465,7 +15484,14 @@ async function renderAppConns(){
     try { a.agent = (await api(`/api/appagent?app=${encodeURIComponent(a.id)}`, undefined, S.me)).bound; } catch {}
   }));
   const mine = (S.agents || []).filter(a => !a.shared && (a.machine || S.me) === S.me);
+  const day = t => { const d = new Date(t * 1000); return `${d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "年"}${d.getMonth() + 1}月${d.getDate()}日`; };
+  const devs = a => r.hub ? `<div class="ac-devs">${a.devices.map(d => `<div class="ac-dev"><span class="t"><span>${esc(d.name)}</span>
+      <span class="sub">${day(d.at)}连接 · ${d.seen ? `最近使用 ${when(stamp(d.seen))}` : "还没用过"}</span></span>
+      <button class="link" onclick="disconnectApp(${q(a.id)}, ${q(a.name)}, ${q(d.id)}, ${q(d.name)})">断开</button></div>`).join("")}</div>` : "";
   $("#ac-list").innerHTML = r.apps.map(a => {
+    if (r.hub) return `<div class="ac-app"><div class="ac-top"><span class="title">${esc(a.name)}</span>
+      <span class="ac-who">${dd("ac-" + a.id, [["", "临时对话", "不带角色说明和记忆"], ...mine.map(x => [x.id, x.name, BASE[x.base || "claude"]])], a.agent || "",
+        v => act(() => api("/api/appagent/bind", {app: a.id, agent: v || null}, S.me), "已改"))}</span></div>${devs(a)}</div>`;
     const seen = a.online ? `<span class="status on"><i></i>开着</span>` : a.seen ? `<span class="muted">最近 ${when(new Date(a.seen * 1000).toISOString())}</span>` : "";
     return `<div class="mem" style="padding:12px 0;gap:12px;align-items:center">
       <span class="t" style="flex:1;min-width:0"><span class="title">${esc(a.name)}</span><span class="sub">${esc(a.origin)}</span></span>
@@ -15475,9 +15501,10 @@ async function renderAppConns(){
       <button class="link" onclick="disconnectApp(${q(a.id)}, ${q(a.name)})">断开</button></div>`;
   }).join("");
 }
-async function disconnectApp(id, name){
-  if (!await confirmBox(`断开「${name}」？`, `「${name}」里的 ccim 面板会用不了，要用时在应用里重新连接。聊过的对话还在。`, "断开")) return;
-  await act(() => api("/api/appconn/disconnect", {id}, S.hub ? null : S.me), "已断开");
+async function disconnectApp(id, name, device, dname){
+  if (!await confirmBox(device ? `断开「${dname}」上的「${name}」？` : `断开「${name}」？`,
+    `${device ? "这台设备上" : ""}「${name}」里的 ccim 面板会用不了，要用时在应用里重新连接。聊过的对话还在。`, "断开")) return;
+  await act(() => api("/api/appconn/disconnect", {id, device}, S.hub ? null : S.me), "已断开");
   renderAppConns();
 }
 // ---- 账号（#154）：服务器上，主人建账号、按电脑开权限 ----
@@ -18107,7 +18134,8 @@ function appFrom(){ return (location.ancestorOrigins && location.ancestorOrigins
 async function appRelogin(){              // 服务器上：应用的连接令牌换登录（#616）；本机不需要，接口不存在就算了
   const tok = APP.init && APP.init.token, app = appCfg().app;
   if (!tok || !app) return false;
-  try { await api0("/auth/app", {app, token: tok}); return true; } catch { return false; }
+  try { await api0("/auth/app", {app, token: tok}); APP.cut = false; return true; }
+  catch (e) { if (e.status === 403 && booted && !APP.cut) { APP.cut = true; closePop(); closeDialog(); document.documentElement.classList.add("app-cut"); appGuide("cut"); } return false; }   // 用着的时候这台设备被断开了（#979）
 }
 // 打开时：等应用的 init，服务器上先换登录，再核对这个应用连接过、嵌它的就是连接时的那个来源（#616）
 async function appHello(){
@@ -18127,13 +18155,14 @@ async function appHello(){
 }
 function appConnectUrl(){
   const c = appCfg(), p = new URLSearchParams({id: c.app, name: c.name || c.app, origin: appFrom()});
-  if (APP.init && APP.init.back) p.set("back", String(APP.init.back));
+  for (const k of ["back", "device", "device_name"]) if (APP.init && APP.init[k]) p.set(k, String(APP.init[k]));
   return `${location.origin}/#/connect-app?${p}`;
 }
 function appGuide(kind){                  // 还没连接（或连接信息对不上）：不开对话，引导去连接
   const c = appCfg(), nm = esc(c.name || c.app || "这个应用");
   const t = kind === "bad" ? ["打不开", "缺少应用信息，请从应用里重新打开。"]
     : kind === "origin" ? ["需要重新连接", `「${nm}」的连接信息对不上，重新连接一次就好。`]
+    : kind === "cut" ? ["连接已断开", `重新连接后，就能在「${nm}」里接着聊。`]
     : ["先连接 ccim", `连接后就能在「${nm}」里和你的 Agent 对话。`];
   $("#main").innerHTML = `<div class="app-guide"><h3>${t[0]}</h3><p>${t[1]}</p>${kind === "bad" ? "" :
     `<div class="row"><button class="btn primary" onclick="appGoConnect()">去连接</button><button class="btn" onclick="location.reload()">已连接，刷新</button></div>`}</div>`;

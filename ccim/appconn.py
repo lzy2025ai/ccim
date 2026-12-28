@@ -82,6 +82,16 @@ def clean_back(v):
     return v
 
 
+def device_name(agent):
+    """连接页开在哪种设备的浏览器里：应用没给设备名时用。"""
+    ua = str(agent or "")
+    for key, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "安卓手机" if "Mobile" in ua else "安卓平板"),
+                      ("Macintosh", "Mac"), ("Windows", "Windows 电脑"), ("Linux", "Linux 电脑")):
+        if key in ua:
+            return name
+    return ""
+
+
 # ---------- 登记（本机） ----------
 
 def _public(a):

@@ -2632,9 +2632,18 @@ a.ac-it:hover .ac-cov{background:var(--line)}
 .chat-head .meta .path{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.path{background:none;border:0;padding:0;cursor:pointer;text-align:left}
 button.path:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-.who-pick{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:13px;color:var(--muted);background:none;border:0;padding:2px 6px 2px 0;border-radius:6px;cursor:pointer;flex-shrink:1;min-width:0}
-.who-pick svg{width:14px;height:14px;flex-shrink:0}
-.who-pick:hover,.who-pick.on{color:var(--ink)}
+.who-wrap{display:inline-flex;align-items:center;flex-shrink:1;min-width:0;border-radius:999px}
+.who-pick{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:13px;color:var(--muted);background:none;border:0;padding:2px 6px 2px 0;cursor:pointer;min-width:0;white-space:nowrap}
+.who-pick > svg{width:14px;height:14px;flex-shrink:0}
+.who-pick:hover{color:var(--ink)}
+.who-wrap.on{background:var(--qing-soft,rgba(43,76,111,.1));padding-left:3px}
+.who-wrap.on .who-pick{color:var(--ink);font-weight:500;padding:2px 2px 2px 0}
+.who-pick .seal.sm{width:18px;height:18px;border-radius:50%;padding:0;font-size:8px}
+.who-x{display:inline-grid;place-items:center;width:22px;height:22px;border:0;background:none;color:var(--muted);border-radius:50%;cursor:pointer;margin-right:2px}
+.who-x svg{width:12px;height:12px}
+.who-x:hover{color:var(--ink);background:var(--line)}
+.who-empty{display:flex;flex-direction:column;align-items:center;gap:10px;margin:80px auto;color:var(--muted);font-size:14px}
+.who-empty .seal.sm{width:40px;height:40px;border-radius:12px}
 @media (max-width:1100px){.app{grid-template-columns:64px var(--list-w,240px) 1fr;--rail-w:64px}.resizer{left:calc(var(--rail-w) + var(--list-w,240px) - 4px)}.app.list-off{grid-template-columns:64px 1fr}.rail a,.rail .unfold{width:52px}}
 .retry{color:var(--bad);font-size:13px}
 
@@ -8675,6 +8684,7 @@ function renderChatEmpty(){
 let quietOpen = null;
 async function openChat(id){
   const quiet = quietOpen === id, t0 = performance.now(); quietOpen = null;
+  if (detail?.id !== id) threadWho = {chat: "", who: ""};   // 按成员筛选只在这次看这个对话时有效（#990）
   if ((narrowGroup() || imPanelTight()) && detail?.id !== id) showGroup = false;   // 窄屏换对话：成员面板收起（#768）
   if (STALE) {                           // 刚打开、新的还没回来（#560）：上次存的就是它就先画出来，别的等新的回来再开
     const d = STALE.chat;
@@ -9228,6 +9238,7 @@ function drawThread(){
     const time = r.type === "user" ? imStamp(r, stamped) : ""; if (r.at) stamped = Math.max(stamped, r.at);
     return time + ewUpTo(r.at || 0) + `<i class="anc" id="rec-${i}"></i>` + (r.type === "mention" ? "" : chapPill(r, i)) + recHtml(r, i); });
   if (liveAt < parts.length && mainOk) parts.splice(liveAt, 0, liveHtml());
+  if (who && !parts.some(Boolean)) parts.push(`<div class="who-empty">${whoAv(who)}<div>${esc(whoAgent(who).name)} 在这个群里还没有回答</div><button class="btn sm" onclick="setWho('')">看全部成员</button></div>`);
   patchThread(t, [more, earlier ? earlier + `<div class="note" style="text-align:center;margin:6px auto 22px">以上是${esc(detail.origin_source || "原来")}里的对话，以下是在网页里接着聊的</div>` : "",
     ...parts, ewUpTo(Infinity), liveAt < parts.length || !mainOk ? "" : liveHtml(), mainOk ? bgHtml() : "",
     current.im ? '<div class="msg" id="im-other"></div>' : ""]);
@@ -9572,24 +9583,34 @@ function headMach(c, a){
 // 群聊按成员筛选（#990）：选一位只看它答过的那几轮（提问 + 它的回答），记在对话编号上，重新载入同一个对话不丢
 let threadWho = {chat: "", who: ""};
 const whoOf = () => detail && (detail.members || []).length && threadWho.chat === detail.id ? threadWho.who : "";
-function whoName(id){ return id === mainRecipient().id ? mainRecipient().name : (agentOf(id) || {name: "已删除的 Agent"}).name; }
+function whoAgent(id){ return id === mainRecipient().id ? mainRecipient() : agentOf(id) || {id, name: "已删除的 Agent", base: "claude"}; }
+function whoAv(id){ return id === mainRecipient().id && !detail.agent ? chatIcon(detail, "sm") : seal(whoAgent(id), "sm", false); }
 function whoBtn(){
   const w = whoOf();
-  return `<button class="who-pick${w ? " on" : ""}" id="who-pick" aria-haspopup="listbox" onclick="whoMenu(event)">${w ? esc(whoName(w)) : "全部成员"}${ICON.down}</button>`;
+  if (!w) return `<span class="who-wrap" id="who-pick"><button class="who-pick" aria-haspopup="listbox" onclick="whoMenu(event)">全部成员${ICON.down}</button></span>`;
+  return `<span class="who-wrap on" id="who-pick"><button class="who-pick" aria-haspopup="listbox" onclick="whoMenu(event)">${whoAv(w)}只看 ${esc(whoAgent(w).name)}${ICON.down}</button><button class="who-x" aria-label="看全部成员" title="看全部成员" onclick="setWho('')">${ICON.x}</button></span>`;
+}
+function setWho(who){
+  threadWho = {chat: detail.id, who};
+  const btn = $("#who-pick"); if (btn) btn.outerHTML = whoBtn();
+  const t = $("#thread"); if (t) t.upBy = false;
+  drawThread(); if (t) t.scrollTop = t.scrollHeight;
+}
+// 菜单里每位后面写答过几次：选之前就知道有没有东西可看
+function whoCount(id){
+  const main = id === mainRecipient().id;
+  return detail.log.filter(r => main ? r.type === "answer" : r.type === "mention" && r.agent === id).length;
 }
 function whoMenu(e){
   const host = mainRecipient(), w = whoOf(), ms = (detail.members || []).filter(id => id !== host.id);
+  const n = id => { const k = whoCount(id); return k ? `，答过 ${k} 次` : "，还没回答过"; };
   const row = (id, av, name, desc) => `<button data-w="${esc(id)}">${av}<span><div>${esc(name)}</div>${desc ? `<div class="desc">${desc}</div>` : ""}</span>${w === id ? `<span class="ck">✓</span>` : ""}</button>`;
   const pp = pop(e, row("", "", "全部成员", `${ms.length + 1} 位`)
-    + row(host.id, detail.agent ? seal(host, "sm", false) : chatIcon(detail, "sm"), host.name, "群主")
-    + ms.map(id => { const a = agentOf(id) || {id, name: "已删除的 Agent", base: "claude"}; return row(id, seal(a, "sm", false), a.name, "群成员"); }).join(""), true);
+    + `<div class="sec">只看某一位</div>`
+    + row(host.id, whoAv(host.id), host.name, "群主" + n(host.id))
+    + ms.map(id => row(id, whoAv(id), whoAgent(id).name, "群成员" + n(id))).join(""), true);
   pp.classList.add("at-menu");
-  pp.querySelectorAll("[data-w]").forEach(b => b.onclick = () => {
-    closePop(); threadWho = {chat: detail.id, who: b.dataset.w};
-    const btn = $("#who-pick"); if (btn) btn.outerHTML = whoBtn();
-    const t = $("#thread"); if (t) t.upBy = false;
-    drawThread(); if (t) t.scrollTop = t.scrollHeight;
-  });
+  pp.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { closePop(); setWho(b.dataset.w); });
 }
 // 只看一位时留哪些记录：群主看它的回答和它发的东西，成员看它的回答、它开的任务和发的文件；用户的提问跟着回答一起留
 function whoKeep(log, who){
@@ -9934,6 +9955,7 @@ async function sendChat(){
   if (!v && !files.length) return;
   if (detail.draft) { pkDraftSend = true; drawComposerState(); parent.sideRetry?.(); return; }   // 侧边对话还在建：建好就发（#490）
   closePop();
+  if (whoOf()) setWho("");               // 只看某一位时发消息：退回全部，不然自己刚发的和回答都看不到（#990）
   const back = () => { if ($("#input")!==entry) return; entry.value=raw; if (entry.atTags) atRestore(entry,tags); else saveDraft(); if (detail) quotes = {id: detail.id, list: qs}; drawQuotes(); };
   if (TODO.test(typed)) {
     $("#input").value = ""; saveDraft(); quotes.list = []; drawQuotes(); drawComposerState();

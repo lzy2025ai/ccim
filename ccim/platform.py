@@ -1827,13 +1827,12 @@ class Platform:
         except OSError as e:
             raise Problem(f"没做成：{e.strerror or e}")
 
-    def _prof(self, cid):
-        """档案面板（#989）：对话的工作目录和底座。"""
-        if not cid or cid.startswith("x:") or cid == devices.FS_CHAT:
-            raise Problem("找不到这个对话。")
-        m = self.meta(cid)
-        a = agents.get(m["agent"]) if m.get("agent") else None
-        return m, self.chat_dir(cid), (a or {}).get("base") or (m.get("temp") or {}).get("base") or "claude"
+    def _prof(self, aid):
+        """档案页（#989）：按 Agent 看，目录是它自己的工作目录。"""
+        a = agents.get(aid or "")
+        if not a or a.get("shared"):
+            raise Problem("找不到这个 Agent。")
+        return a, agents.cwd(a), a.get("base") or "claude"
 
     def prof_call(self, fn, *args):
         try:
@@ -1845,12 +1844,12 @@ class Platform:
         except OSError as e:
             raise Problem(f"没做成：{e.strerror or e}")
 
-    def profile_memory(self, cid):
-        _, root, base = self._prof(cid)
+    def profile_memory(self, aid):
+        _, root, base = self._prof(aid)
         return self.prof_call(profile.memory, root, claude_memory_dir(root), base)
 
-    def profile_mem(self, op, cid, kind, name, text=None, mtime=None):
-        _, root, base = self._prof(cid)
+    def profile_mem(self, op, aid, kind, name, text=None, mtime=None):
+        _, root, base = self._prof(aid)
         md = claude_memory_dir(root)
         if op == "read":
             return self.prof_call(profile.mem_read, root, md, base, kind, name)
@@ -1858,21 +1857,25 @@ class Platform:
             return self.prof_call(profile.mem_save, root, md, base, kind, name, text, mtime)
         return self.prof_call(profile.mem_delete, root, md, base, name)
 
-    def _prof_chats(self, cid, scope):
-        m, _, _ = self._prof(cid)
-        if scope == "agent" and m.get("agent"):
-            return [c for c, x in self.chats_view().items() if x.get("agent") == m["agent"] and not c.startswith("x:")]
-        return [cid]
-
-    def profile_outputs(self, cid, scope):
-        chats = self._prof_chats(cid, scope)
+    def _prof_rows(self, aid, titled=True):
+        """这个 Agent 在这台电脑上所有对话里做出的文件。"""
         view = self.chats_view()
-        return {"rows": self.prof_call(profile.outputs, chats, self.channel.logs._f, lambda c: (view.get(c) or {}).get("title") or "")}
+        chats = [c for c, x in view.items() if x.get("agent") == aid and not c.startswith("x:")]
+        return profile.outputs(chats, self.channel.logs._f, (lambda c: (view.get(c) or {}).get("title") or "") if titled else (lambda c: ""))
 
-    def profile_ws(self, cid):
-        _, root, _ = self._prof(cid)
-        rows = profile.outputs([cid], self.channel.logs._f, lambda c: "")
-        return self.prof_call(profile.ws_summary, root, rows)
+    def profile_outputs(self, aid):
+        self._prof(aid)
+        return {"rows": self.prof_call(self._prof_rows, aid)}
+
+    def profile_ws(self, aid):
+        """另带一个能打开工作区的对话：这个 Agent 最近的、就在它自己目录里干活的那个。"""
+        _, root, _ = self._prof(aid)
+        out = self.prof_call(profile.ws_summary, root, self._prof_rows(aid, False))
+        real = os.path.realpath(root)
+        mine = sorted(((str(x.get("last_active") or ""), c) for c, x in self.chats_view().items()
+                       if x.get("agent") == aid and not c.startswith("x:") and not x.get("mention_of") and not x.get("side_of")), reverse=True)
+        out["chat"] = next((c for _, c in mine if os.path.realpath(self.chat_dir(c)) == real), None)
+        return out
 
     def ws_paths(self, cid, items):
         """回答里写到的路径（workspace.paths）；在挂着的文件夹知识库里的文件带上 kb：{label, path（在那个文件夹里的路径）}（#986）。"""
@@ -4984,10 +4987,10 @@ def _handler(pf):
                 "/api/app/list": lambda: apps_mod.data_list(q.get("id", ""), q.get("dir", "")),
                 "/api/app/read": lambda: apps_mod.data_read(q.get("id", ""), q.get("path", "")),
                 "/api/ws/ls": lambda: pf.ws_call(q.get("chat", ""), workspace.ls, q.get("path", ""), q.get("hidden") == "1"),
-                "/api/profile/memory": lambda: pf.profile_memory(q.get("chat", "")),     # 档案面板（#989）
-                "/api/profile/mem": lambda: pf.profile_mem("read", q.get("chat", ""), q.get("kind", ""), q.get("name", "")),
-                "/api/profile/outputs": lambda: pf.profile_outputs(q.get("chat", ""), q.get("scope", "")),
-                "/api/profile/ws": lambda: pf.profile_ws(q.get("chat", "")),
+                "/api/profile/memory": lambda: pf.profile_memory(q.get("agent", "")),     # 档案页（#989）
+                "/api/profile/mem": lambda: pf.profile_mem("read", q.get("agent", ""), q.get("kind", ""), q.get("name", "")),
+                "/api/profile/outputs": lambda: pf.profile_outputs(q.get("agent", "")),
+                "/api/profile/ws": lambda: pf.profile_ws(q.get("agent", "")),
                 "/api/agent": lambda: pf.shared.get(("agent", q.get("id", ""), acct), lambda: share.filter_agent_chats(pf, agent_view(pf, q.get("id", ""), detail=True), acct)),   # 同时到的只算一次（#440）
                 "/api/agent/recent": lambda: agent_recent(pf, q.get("id", ""), acct, at=q.get("at")),
                 "/api/opc/memory": lambda: pf.call(opc.memory, pf, q.get("id", "")),   # 一人公司（#470）
@@ -5161,8 +5164,8 @@ def _handler(pf):
                 "/api/app/del": lambda: {**apps_mod.delete(b("id"), b("coll"), b("rid")), "sig": apps_mod.data_sig(b("id"))},
                 "/api/app/rename": lambda: apps_mod.rename(b("id"), b("name")),
                 "/api/ws/paths": lambda: pf.ws_paths(b("chat"), b("paths") or []),
-                "/api/profile/mem/save": lambda: pf.profile_mem("save", b("chat"), b("kind"), b("name"), b("text"), b("mtime")),
-                "/api/profile/mem/delete": lambda: pf.profile_mem("delete", b("chat"), "mem", b("name")),
+                "/api/profile/mem/save": lambda: pf.profile_mem("save", b("agent"), b("kind"), b("name"), b("text"), b("mtime")),
+                "/api/profile/mem/delete": lambda: pf.profile_mem("delete", b("agent"), "mem", b("name")),
                 "/api/ws/reveal": lambda: pf.ws_call(b("chat"), workspace.reveal, b("path") or ""),
                 "/api/ws/new": lambda: pf.ws_call(b("chat"), workspace.create, b("path") or "", b("name"), bool(b("dir"))),
                 "/api/ws/rename": lambda: pf.ws_call(b("chat"), workspace.rename, b("path") or "", b("name")),

@@ -2639,17 +2639,24 @@ a.ac-it:hover .ac-cov{background:var(--line)}
 .ws-backchat[hidden]{display:none}
 .ws-chatbtn.on{color:var(--qing);background:var(--qing-soft)}
 .ws-chatbtn[hidden]{display:none}
-.app.ws-mode{grid-template-columns:var(--rail-w,76px) 1fr}
-.app.ws-mode .list,.app.ws-mode .resizer{display:none!important}
+.app.app.ws-mode{grid-template-columns:minmax(0,1fr)!important}
+.app.ws-mode :is(.rail,.list,.resizer){display:none!important}
+html:has(.app.ws-mode) :is(#pocket,#pocket-fab){display:none!important}   /* 工作区保持清爽：不放助理挂件 */
 .chat-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);position:relative}
 .ws-convo{display:flex;flex-direction:column;min-height:0;min-width:0}
 .ws-tree,.ws-ed{display:none;min-width:0;min-height:0;flex-direction:column;overflow:hidden}
-#main.ws .chat-body{grid-template-columns:250px minmax(0,1fr) minmax(320px,30%)}
+#main.ws .chat-body{grid-template-columns:250px minmax(0,1fr) var(--ws-cw,minmax(320px,30%))}
 #main.ws.ws-nochat .chat-body{grid-template-columns:250px minmax(0,1fr)}
 #main.ws .ws-tree,#main.ws .ws-ed{display:flex}
 #main.ws .ws-tree{grid-column:1}
 #main.ws .ws-ed{grid-column:2}
-#main.ws .ws-convo{grid-column:3;border-left:1px solid var(--line);background:#FBFBFA}
+#main.ws .ws-convo{grid-column:3;border-left:1px solid var(--line);background:#FBFBFA;position:relative}
+.ws-cgrip{display:none}
+#main.ws .ws-cgrip{display:block;position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:4;touch-action:none}
+#main.ws .ws-cgrip::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:2px;background:transparent;transition:background .15s}
+#main.ws .ws-cgrip:hover::after,#main.ws .ws-cgrip.on::after{background:var(--qing)}
+body.ws-dragging{cursor:col-resize;user-select:none}
+body.ws-dragging iframe{pointer-events:none}
 #main.ws.ws-nochat .ws-convo{display:none}
 #main.ws .toc,#main.ws #toc-btn{display:none!important}
 #main.ws .msg,#main.ws .chap{padding:0 14px}
@@ -2704,9 +2711,16 @@ a.ac-it:hover .ac-cov{background:var(--line)}
 .ws-tab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;color:var(--faint)}
 .ws-tab .x:hover{background:var(--sunk);color:var(--ink)}
 .ws-tab .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-2)}
-.ws-ed .doc-top{min-height:46px;padding:6px 12px 6px 16px}
-.ws-ed .doc-top .nm{font-weight:500;font-size:13px;color:var(--muted)}
-.ws-ed .doc-top .nm b{color:var(--ink);font-weight:600}
+.ws-ed .doc-top{min-height:34px;padding:2px 8px 2px 16px;gap:2px}
+.ws-ed .doc-top .nm{font-weight:400;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:5px}
+.ws-ed .doc-top .nm i{font-style:normal;color:var(--faint)}
+.ws-ed .doc-top .nm b{color:var(--ink-2);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.ws-ed .doc-top .nm .dot{margin-left:2px;vertical-align:0;flex:none}
+.ws-ed .doc-top .icon-btn{width:28px;height:28px}
+.ws-ed .doc-top .icon-btn svg{width:16px;height:16px}
+.ws-ed .doc-top .icon-btn.on{color:var(--qing);background:var(--qing-soft)}
+.ws-ed .doc-top .vbtn{padding:3px 8px}
+.ws-ed .doc-body:has(.ws-md){background:var(--panel)}
 .ws-ed .doc-top .saved{font-size:12px;color:var(--faint);white-space:nowrap}
 .ws-ed .doc-top .ws-back{display:none}
 .ws-empty{margin:auto;text-align:center;color:var(--muted);padding:40px}
@@ -2795,14 +2809,14 @@ html.embed.pk-dark .td-lines .dl.del{background:#3A2220;color:#F0A493}
 .toast.ws-t button{color:#9CC3EA;padding:2px 8px;border-radius:6px}
 
 /* 切换动效：对话滑到右边，文件树像门一样从左边转进来，编辑区像书页翻开；手机上一层层推进去 */
-/* 对话 ⇄ 工作区（#237）：整页像卡片一样翻过去（视觉稿里的「翻转」），浅色那面翻到深色那面 */
+/* 对话 ⇄ 工作区（#237）：整页像卡片一样翻过去（视觉稿里的「翻转」） */
 html[data-vt=side] .ws-convo{view-transition-name:ws-convo}
 html[data-vt=push] .chat-head,html[data-vt=pop] .chat-head{view-transition-name:ws-head}
 html[data-vt=side]::view-transition-old(root),html[data-vt=side]::view-transition-new(root),
 html[data-vt=push]::view-transition-old(root),html[data-vt=push]::view-transition-new(root),
 html[data-vt=pop]::view-transition-old(root),html[data-vt=pop]::view-transition-new(root){animation:none}
 html[data-vt=push]::view-transition-new(ws-head),html[data-vt=pop]::view-transition-new(ws-head){animation:none}
-html[data-vt=to-ws],html[data-vt=to-chat]{background:#0E1013}
+html[data-vt=to-ws],html[data-vt=to-chat]{background:#E4E3DF}
 ::view-transition-group(root){animation-duration:.85s}
 html[data-vt=to-ws]::view-transition-old(root){animation:ws-flip-a .4s cubic-bezier(.4,0,1,.6) both}
 html[data-vt=to-ws]::view-transition-new(root){animation:ws-flip-b .45s .38s cubic-bezier(.2,.8,.35,1.08) both}
@@ -2842,11 +2856,11 @@ html[data-vt=push]::view-transition-old(ws-head),html[data-vt=pop]::view-transit
   .ws-tabs,.ws-drop{display:none}
   .ws-ed .doc-top{padding:8px 8px 8px 6px;min-height:52px}
   .ws-ed .doc-top .ws-back{display:grid}
-  .ws-ed .doc-top .nm .pre{display:none}
+  .ws-ed .doc-top .nm :is(.pre,i){display:none}
   .ws-ask{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:6px;background:var(--qing);color:#fff;border-radius:22px;padding:9px 16px;font-size:14px;box-shadow:0 6px 18px rgba(43,76,111,.35)}
   .ws-ask svg{width:16px;height:16px}
 }
-/* 工作区深色（#237）：换到工作区后整个界面换一套颜色（html.ws-dark，wsApply 里切），和对话模式一眼分开 */
+/* 深色变量：pk-dark 给嵌在助理面板里的对话页用。ws-dark 是工作区以前的深色，#1007 起工作区跟平台一样用浅色，不再加这个类 */
 html.ws-dark,html.pk-dark{   /* pk-dark：嵌在助理面板里的对话页跟着外面的页面（#294） */
   --paper:#16191E; --panel:#1C2026; --sunk:#272C34; --line:#2C3139; --line-strong:#3A4049;
   --ink:#E4E7EB; --ink-2:#C3C8CF; --muted:#9097A0; --faint:#6A717A;
@@ -2894,11 +2908,12 @@ html.ws-dark .code-ed .hl-t{color:#F08A7E}
 #main.ws .composer .opts{flex-wrap:wrap;row-gap:4px}
 /* iPad 横屏窄一些：文件树收窄；竖屏：对话栏浮在编辑区上面，不挤占编辑区 */
 @media (max-width:1280px) and (min-width:761px){
-  #main.ws .chat-body{grid-template-columns:210px minmax(0,1fr) minmax(300px,32%)}
+  #main.ws .chat-body{grid-template-columns:210px minmax(0,1fr) var(--ws-cw,minmax(300px,32%))}
   #main.ws.ws-nochat .chat-body{grid-template-columns:210px minmax(0,1fr)}
 }
 @media (max-width:1000px) and (min-width:761px){
   #main.ws .chat-body,#main.ws.ws-nochat .chat-body{grid-template-columns:190px minmax(0,1fr)}
+  #main.ws .ws-cgrip{display:none}
   #main.ws .ws-convo{grid-column:auto;position:absolute;top:0;right:0;bottom:0;width:min(400px,56%);z-index:6;box-shadow:-12px 0 32px rgba(0,0,0,.28)}
 }
 .ws-ask{display:none}
@@ -5829,6 +5844,7 @@ const ICON = {
   dnArrow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
   pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7"/></svg>',
   trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></svg>',
+  code:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/></svg>',
   eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   reply:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></svg>',
   phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/></svg>',
@@ -6280,7 +6296,7 @@ async function docLine(path, line){       // 预览打开后滚到那一行、�
   if (ta) { ta.scrollTop = (line - 1) * (parseFloat(getComputedStyle(ta).lineHeight) || 20) - ta.clientHeight / 3; return; }
   let el = body.querySelector("#doc-live")?.children[line - 1];
   if (!el) {
-    const bs = [...body.querySelectorAll("#wx-art [data-l]")].map(b => [b, ...b.dataset.l.split("-").map(Number)]);
+    const bs = [...body.querySelectorAll(":is(#wx-art,.ws-md) [data-l]")].map(b => [b, ...b.dataset.l.split("-").map(Number)]);
     const hit = bs.filter(([, a, b]) => a <= line - 1 && line - 1 <= b).pop() || bs.find(([, a]) => a >= line - 1) || bs.pop();
     if (!hit) return;
     const text = src[line - 1].replace(/^[\s>#*+\-|\d.)]+/, "").replace(/[*_`~\[\]|]/g, "").trim(), want = text.slice(0, 12);   // 一整个列表、一大段是一块：再找到那一项、那一行
@@ -9530,6 +9546,7 @@ function drawChat(){
     <aside class="ws-tree" id="ws-tree" aria-label="文件"></aside>
     <section class="ws-ed" id="ws-ed" aria-label="编辑区"></section>
     <div class="ws-convo">
+    <div class="ws-cgrip" onpointerdown="wsGrip(event)" ondblclick="wsGripReset()" title="拖动调整宽度"></div>
     <div class="chat-mid"><div class="thread" id="thread" onscroll="tocSpy()"></div><aside class="toc" id="toc" hidden></aside></div>
     <div class="composer">
       <div id="perm-strip"></div>
@@ -19294,7 +19311,7 @@ async function openDoc(path, v, chat, inWs, soft){   // soft：打不开预览�
   if (!inWs && SIDE) closeSide();
   if (DOC && DOC.dirty && !(DOC.path === path && v == null) && !await confirmBox("还没保存", "刚才改的内容还没保存，现在离开就丢掉了。", "丢掉")) return;
   const machine = DOC && DOC.chat === chat ? DOC.machine : ctxMachine;
-  if (!DOC || DOC.path !== path) { DOC = {chat, machine: inWs ? WS.machine : machine, path, d: null, mode: "view", draft: "", dirty: false, ws: !!inWs}; drawDoc(); }
+  if (!DOC || DOC.path !== path) { DOC = {chat, machine: inWs ? WS.machine : machine, path, d: null, mode: inWs && !narrow() ? "edit" : "view", draft: "", dirty: false, ws: !!inWs}; drawDoc(); }   // 电脑上的工作区像代码编辑器，打开就是源码（#1007）；手机上先看预览
   let d;
   try { d = await api(`/api/doc?chat=${encodeURIComponent(chat)}&path=${encodeURIComponent(path)}${v != null ? "&v=" + v : ""}`, undefined, machine); }
   catch (e) {
@@ -19331,9 +19348,10 @@ function docBody(){
   if (d.kind === "app") return `<iframe class="app-frame" sandbox="${APP_SANDBOX}" title="${esc(d.name)}"></iframe>`;
   if (d.kind === "other") return `<div class="ws-other"><b>${esc(d.name)}</b>${d.error ? `<p>${esc(d.error)}</p>` : `<p>这种文件不能在这里打开</p>`}<div class="ws-other-acts"><a class="btn" href="${esc(docFileUrl())}" download="${esc(d.name)}">${ICON.dl}下载</a>${!DOC.ws && canReveal(DOC.machine) ? `<button class="btn" onclick="docReveal()">在访达中显示</button>` : ""}</div></div>`;
   if (d.kind === "text") return codeEd(!d.latest);
-  if (DOC.mode === "edit" && d.kind === "md") return `<div id="doc-live" class="live-ed" contenteditable="true" spellcheck="false" autocapitalize="off" role="textbox" aria-multiline="true"></div>`;
+  if (DOC.mode === "edit" && d.kind === "md" && !DOC.ws) return `<div id="doc-live" class="live-ed" contenteditable="true" spellcheck="false" autocapitalize="off" role="textbox" aria-multiline="true"></div>`;
   if (DOC.mode === "edit" && (DOC.ws || d.kind === "html")) return codeEd(false);
   if (DOC.mode === "edit") return `<textarea id="doc-ta" spellcheck="false" oninput="docInput(this)" onkeydown="docKey(event)">${esc(DOC.draft)}</textarea>`;
+  if (d.kind === "md" && DOC.ws) return `<article class="doc-md ws-md">${docMd(DOC.draft, d.assets)}</article>`;   // 工作区里的预览就是普通排版，不套公众号主题（#1007）
   if (d.kind === "md") return wxView();   // Markdown 的预览直接按公众号主题排版（#392）
   if (d.kind === "docx") return `<article class="doc-md">${docxHtml(d)}</article>`;
   const html = DOC.dirty ? DOC.draft : d.html;     // 改过没保存：按改的预览（图片只认原来就有的）
@@ -19399,14 +19417,15 @@ const docRoot = () => DOC && DOC.ws ? $("#ws-ed") : $("#docpane");
 function drawWsDoc(){                    // 工作区：文档画在中间的编辑区，上面是标签
   const el = $("#ws-ed"); if (!el) return;
   const d = DOC.d, name = d ? d.name : DOC.path.split("/").pop(), rel = wsInside(DOC.path) ? wsRel(DOC.path) : name;
-  const modes = d && d.kind === "md" ? [["view", "预览"], ["edit", "编辑"]] : d && d.kind === "html" && d.latest ? [["view", "预览"], ["edit", "源码"]] : [];
+  const canView = d && d.latest && d.editable && (d.kind === "md" || d.kind === "html");
   const keep = el.querySelector(".doc-body")?.scrollTop || 0, same = el.dataset.path === DOC.path;
   el.dataset.path = DOC.path;
   el.innerHTML = `${wsTabs()}<div class="doc-top">
       <button class="icon-btn ws-back" aria-label="返回" onclick="wsGo('files')">${ICON.left}</button>
-      <div class="nm" title="${esc(rel)}"><span class="pre">${esc(rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "")}</span><b>${esc(name)}</b>${DOC.dirty ? `<span class="dot" title="没保存"></span>` : ""}</div>
+      <div class="nm" title="${esc(rel)}">${rel.split("/").slice(0, -1).map(x => `<span class="pre">${esc(x)}</span><i>›</i>`).join("")}<b>${esc(name)}</b>${DOC.dirty ? `<span class="dot" title="没保存"></span>` : ""}</div>
       ${DOC.savedAt ? `<span class="saved">已保存</span>` : ""}
-      ${modes.length ? `<span class="seg mini">${modes.map(([m, l]) => `<button class="${DOC.mode === m ? "on" : ""}" onclick="docMode('${m}')">${l}</button>`).join("")}</span>` : ""}
+      ${canView ? (DOC.mode === "edit" ? `<button class="icon-btn" aria-label="预览" title="预览" onclick="docMode('view')">${ICON.eye}</button>`
+        : `<button class="icon-btn on" aria-label="回到源码" title="回到源码" onclick="docMode('edit')">${ICON.code}</button>`) : ""}
       ${d && (d.kind === "pdf" || d.kind === "pptx" && d.pdf) ? pdfTab() : ""}
       ${diffBtn()}
       ${d && d.kind !== "other" ? docMoreBtn() : ""}
@@ -19477,7 +19496,7 @@ function docMode(m){
   if (m === "edit") { const r = docRoot(); r?.querySelector("#doc-ta")?.focus(); if (r?.querySelector("#doc-live")) liveFocus(); }
 }
 function docMounted(){   // 正文画好以后：预览里的图片工具、代码高亮、实时预览编辑器、标出改动
-  if (DOC.d && DOC.d.kind === "md" && DOC.mode === "view") wxImgTools();
+  if (DOC.d && DOC.d.kind === "md" && DOC.mode === "view" && !DOC.ws) wxImgTools();
   codeSync();
   liveMount();
   docDiff();
@@ -20094,6 +20113,35 @@ function wsFlagsFromLog(c){
 const wsFloat = () => innerWidth > 760 && innerWidth <= 1000;
 const wsNoChat = () => !!WS && (wsFloat() ? !WS.pchat : WS.nochat);
 addEventListener("resize", () => { if (WS && WS.on) wsApply(); });
+// 右边对话栏的宽度（#1007）：拖左边缘调，记在本浏览器；双击恢复默认。编辑区至少留 360，对话栏至少 300
+const WS_CW_KEY = "ccim.wsChatW";
+function wsCwClamp(w){
+  const body = $("#main .chat-body"), tree = $("#ws-tree");
+  const max = (body ? body.clientWidth : innerWidth) - (tree ? tree.offsetWidth : 250) - 360;
+  return Math.round(Math.max(300, Math.min(w, max)));
+}
+function wsCw(){
+  const m = $("#main"); if (!m) return;
+  const w = +localStorage.getItem(WS_CW_KEY) || 0;
+  if (w && m.classList.contains("ws") && !wsFloat()) m.style.setProperty("--ws-cw", wsCwClamp(w) + "px");
+  else m.style.removeProperty("--ws-cw");
+}
+function wsGrip(e){
+  if (e.button) return;
+  e.preventDefault();
+  const g = e.currentTarget, m = $("#main"), convo = g.parentElement;
+  const x0 = e.clientX, w0 = convo.offsetWidth;
+  g.setPointerCapture(e.pointerId); g.classList.add("on"); document.body.classList.add("ws-dragging");
+  const move = ev => m.style.setProperty("--ws-cw", wsCwClamp(w0 + x0 - ev.clientX) + "px");
+  const up = () => {
+    g.removeEventListener("pointermove", move); g.classList.remove("on"); document.body.classList.remove("ws-dragging");
+    try { localStorage.setItem(WS_CW_KEY, String(convo.offsetWidth)); } catch {}
+  };
+  g.addEventListener("pointermove", move);
+  g.addEventListener("pointerup", up, {once: true});
+  g.addEventListener("pointercancel", up, {once: true});
+}
+function wsGripReset(){ try { localStorage.removeItem(WS_CW_KEY); } catch {} wsCw(); }
 function wsApply(){
   const m = $("#main"), app = document.querySelector(".app");
   const on = !!(WS && WS.on && !narrow());
@@ -20102,7 +20150,7 @@ function wsApply(){
   m?.classList.toggle("ws-files", !!(WS && narrow() && WS.scr === "files"));
   m?.classList.toggle("ws-file", !!(WS && narrow() && WS.scr === "file"));
   app.classList.toggle("ws-mode", on);
-  document.documentElement.classList.toggle("ws-dark", on || !!(WS && narrow() && (WS.scr === "files" || WS.scr === "file")));
+  wsCw();
   const bb = $("#ws-backbtn"); if (bb) bb.hidden = !on;
   const cb = $("#ws-chatbtn"); if (cb) { cb.hidden = !on; cb.classList.toggle("on", !!WS && !wsNoChat()); cb.title = wsNoChat() ? "显示对话" : "收起对话"; }
   drawWsCtx();
@@ -20225,12 +20273,6 @@ function wsWalk(dir, depth){
 function drawWsTree(){
   const el = $("#ws-tree"); if (!el || !WS) return;
   const keep = $("#ws-tscroll")?.scrollTop || 0;
-  const changed = Object.keys(WS.flags);
-  const recent = changed.length ? `<div class="ws-sec">AI 刚改的 ${changed.length} 个<button onclick="wsClearFlags()">都看过了</button></div>`
-    + changed.map(p => `<button class="ws-row ${p === WS.cur ? "on" : ""}" style="--d:0" onclick="wsOpen(${q(p)})"><span class="chev none"></span>
-        <span class="ic">${ICON.file}</span><span class="nm">${esc(wsName(p))} <small>${esc(wsDir(wsRel(p)))}</small></span>
-        ${WS.writing.has(p) ? `<span class="ws-writing"></span>` : `<span class="ws-flag ${WS.flags[p]}">${WS.flags[p] === "new" ? "新" : "改"}</span>`}</button>`).join("")
-    + `<div class="ws-sec">全部文件</div>` : "";
   const writingNew = [...WS.writing].filter(p => !WS.flags[p] && wsInside(p));
   el.innerHTML = `<div class="ws-thead">
       <button class="icon-btn m-only" aria-label="返回" onclick="WS.phoneCtx=false;wsGo('chat')">${ICON.left}</button>
@@ -20239,7 +20281,7 @@ function drawWsTree(){
       <button class="icon-btn" aria-label="新建文件夹" title="新建文件夹" onclick="wsNew(true)">${ICON.newdir}</button>
       <button class="icon-btn" aria-label="上传" title="上传" onclick="$('#ws-upload').click()">${ICON.upload}</button>
       <input type="file" id="ws-upload" multiple hidden onchange="wsUpload(this.files, wsTargetDir());this.value=''"></div>
-    <div class="ws-tscroll" id="ws-tscroll">${WS.err && !WS.dirs[WS.root] ? `<div class="ws-err">${esc(WS.err)}</div>` : ""}${recent}
+    <div class="ws-tscroll" id="ws-tscroll">${WS.err && !WS.dirs[WS.root] ? `<div class="ws-err">${esc(WS.err)}</div>` : ""}
       ${writingNew.length ? writingNew.map(p => `<div class="ws-row"><span class="chev none"></span><span class="ic">${ICON.file}</span><span class="nm">${esc(wsName(p))}</span><span class="ws-writing"></span></div>`).join("") : ""}
       ${wsWalk(WS.root, 0)}<div class="ws-drop d-only">把文件拖到这里上传</div></div>`;
   $("#ws-tscroll").scrollTop = keep;
@@ -20251,11 +20293,6 @@ async function wsClick(p, isDir){
   if (WS.open.has(p)) WS.open.delete(p);
   else { WS.open.add(p); if (!WS.dirs[p]) { drawWsTree(); await wsLoad(p); } }
   wsStore(); drawWsTree();
-}
-function wsClearFlags(){
-  const now = Date.now() / 1000;
-  for (const p of Object.keys(WS.flags)) WS.seen[p] = now;
-  WS.flags = {}; wsStore(); drawWsTree(); wsApply();
 }
 const wsTargetDir = () => WS.cur && wsInside(WS.cur) ? wsDir(WS.cur) : WS.root;
 

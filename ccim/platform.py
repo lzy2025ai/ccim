@@ -900,13 +900,17 @@ def own_memory_note(a, path):
 
 def _app_of(v):
     """临时对话来自哪个应用（#550）：{id, name}，id 只留字母数字和 ._-、以字母数字开头，缺一样就不算。
-    translate（#971）：应用要这个对话中英翻译时写 zh（只看中文）或 both（中英对照），不写就不译。"""
+    translate（#971）：应用要这个对话中英翻译时写 zh（只看中文）或 both（中英对照），不写就不译。
+    features（#982）：应用要开的新功能，不写的都不开（appconn.wants）。"""
     if not isinstance(v, dict):
         return None
     aid = re.sub(r"[^\w.-]", "", str(v.get("id") or ""))[:64]
     name = " ".join(str(v.get("name") or "").split())[:40]
-    tr = {"translate": v["translate"]} if v.get("translate") in translate.SHOWS else {}
-    return {"id": aid, "name": name, **tr} if re.match(r"\w", aid) and name else None
+    more = {"translate": v["translate"]} if v.get("translate") in translate.SHOWS else {}
+    want = appconn.clean_features(v.get("features"))
+    if want:
+        more["features"] = want
+    return {"id": aid, "name": name, **more} if re.match(r"\w", aid) and name else None
 
 
 def app_bound(app_id):
@@ -1014,7 +1018,8 @@ def appconn_info(app_id, acct=None):
     """嵌入页、应用打开对话前问：这个应用连接过没有、登记的来源是什么。本机的应用没连接过就直接调 connect 登记。"""
     _owner_only(acct)
     a = appconn.get(app_id)
-    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin"), "api": APPCONN_API}
+    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin"), "api": APPCONN_API,
+            "features": sorted(appconn.FEATURES)}
 
 
 def appconn_connect(b, acct=None):

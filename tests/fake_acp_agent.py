@@ -1,6 +1,7 @@
 """测试用的 ACP Agent（tests/test_acp.py 起它）：按消息内容做不同的事。
 
 - 含 ask：先发一个要执行命令的 tool_call，再请求权限，把审批结果写进回复
+- 含 narrate：先说一句「先看看。」，再照其他几条做
 - 含 slow：一直等，直到收到 session/cancel，回 stopReason cancelled
 - 含 warn：像 agy 那样把报错当回复发：一段 ⚠ 开头的话
 - 含 login：session/new 报 Authentication required
@@ -40,6 +41,8 @@ def ask_client(method, params):
 
 def prompt(rid, params):
     text = "".join(b.get("text", "") for b in params.get("prompt") or [])
+    if "narrate" in text:
+        say("先看看。")
     if "ask" in text:
         update({"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Shell", "kind": "execute",
                 "rawInput": {"command": "rm -rf build"}, "status": "pending"})

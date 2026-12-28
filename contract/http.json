@@ -1,0 +1,193 @@
+{
+  "about": "应用在用的 ccim 接口，每个一份样例。字段只加不改；怎么读、怎么用见 README.md。",
+  "endpoints": [
+    {
+      "id": "appconn-info", "method": "GET", "path": "/api/appconn/info", "query": {"app": "demo"},
+      "response": {"connected": true, "name": "示例", "origin": "app://demo", "api": 1, "features": []},
+      "nullable": ["name", "origin"]
+    },
+    {
+      "id": "appconn-connect", "method": "POST", "path": "/api/appconn/connect",
+      "body": {"id": "demo", "name": "示例", "origin": "app://demo"},
+      "response": {"app": {"id": "demo", "name": "示例", "origin": "app://demo", "at": 1767225600.0}, "key": "应用凭据"}
+    },
+    {
+      "id": "appagent", "method": "GET", "path": "/api/appagent", "query": {"app": "demo"},
+      "response": {
+        "bases": {"claude": {"installed": true, "ready": true, "need": "login"}},
+        "base_list": [
+          {"id": "claude", "name": "Claude Code", "desc": "Anthropic 的编程 Agent", "ready": true, "need": "login",
+           "models": [["opus", "Opus", "复杂任务"]], "efforts": ["low", "medium", "high"], "default_model": "opus", "default_effort": "high"}
+        ],
+        "agents": [
+          {"id": "agent-1a2b", "name": "写手", "avatar": "01-navigator", "seal": "写手", "color": "qing", "base": "claude", "model": "opus",
+           "effort": "high", "role": "写公众号文章。", "busy": false, "used_at": "2026-01-02 10:00:00"}
+        ],
+        "bound": "agent-1a2b",
+        "avatars": ["01-navigator"],
+        "models": {"claude": [["opus", "Opus", "复杂任务", "claude-opus-5-5", "more"]]}
+      },
+      "maps": ["bases", "models"],
+      "nullable": ["bases.*.need", "base_list[].need", "base_list[].default_model", "base_list[].default_effort", "agents[].avatar",
+                   "agents[].model", "agents[].effort", "agents[].role", "agents[].used_at", "bound"]
+    },
+    {
+      "id": "appagent-bind", "method": "POST", "path": "/api/appagent/bind", "body": {"app": "demo", "agent": "agent-1a2b"},
+      "response": {"bound": "agent-1a2b"}, "nullable": ["bound"]
+    },
+    {
+      "id": "agent-save", "method": "POST", "path": "/api/agent/save",
+      "body": {"fields": {"name": "写手", "avatar": "01-navigator", "base": "claude", "model": null, "effort": null, "role": "写公众号文章。",
+                          "app": {"id": "demo", "name": "示例"}}},
+      "response": {"id": "agent-1a2b"}
+    },
+    {
+      "id": "chats", "method": "GET", "path": "/api/chats", "query": {"app": "demo"},
+      "response": {
+        "rows": [
+          {"id": "w-0123456789", "title": "整理笔记", "app": {"id": "demo", "name": "示例"}, "agent": "agent-1a2b", "agent_name": "写手", "temp": false,
+           "dir": "/Users/me/notes", "base": "claude", "busy": false, "unread": true, "attention": "done", "brief": "整理好了三篇", "pin": -1767225600.0,
+           "archived": true, "hidden": true, "mention_of": "w-9876543210", "side_of": "w-9876543210", "last_active": "2026-01-02 10:00:00"}
+        ],
+        "next": "2026-01-02 10:00:00|w-0123456789",
+        "next_done": "2026-01-01 10:00:00|w-0123456780"
+      },
+      "nullable": ["rows[].agent", "rows[].agent_name", "rows[].dir", "rows[].attention", "rows[].brief", "rows[].pin", "rows[].archived",
+                   "rows[].hidden", "rows[].mention_of", "rows[].side_of", "next", "next_done"],
+      "optional": ["next_done"]
+    },
+    {
+      "id": "chat-new", "method": "POST", "path": "/api/chat/new",
+      "body": {"temp": {"app": {"id": "demo", "name": "示例"}, "note": "这是用户的笔记仓库。", "dir": "/Users/me/notes", "base": "claude", "model": null,
+                        "effort": null, "bound": false}},
+      "response": {"id": "w-0123456789", "agent": "agent-1a2b"}, "nullable": ["agent"]
+    },
+    {
+      "id": "chat", "method": "GET", "path": "/api/chat", "query": {"id": "w-0123456789"},
+      "response": {
+        "id": "w-0123456789", "title": "整理笔记", "temp": true, "agent": "agent-1a2b", "agent_name": "写手", "app": {"id": "demo", "name": "示例"},
+        "base": "claude", "model": "opus", "effort": "high", "model_custom": false, "effort_custom": false, "dir": "/Users/me/notes", "busy": true,
+        "pin": -1767225600.0, "app_hidden": true, "bg_task": true, "archived": true,
+        "progress": {"state": "working", "steps": ["运行：ls"], "said": [[0, "先看看有哪些文件。"]], "text": "正在写的这句", "retry": 1, "elapsed": 3.2},
+        "sub_progress": {"m-w-0123456789-agent-3c4d": {"state": "working", "steps": ["运行：ls"], "said": [[0, "先看看。"]], "text": "", "retry": 1, "elapsed": 1.5}},
+        "log": [
+          {"type": "user", "id": "u-0123456789", "text": "帮我整理一下", "files": [{"name": "图.png", "path": "/Users/me/图.png", "size": 1024}], "to": ["agent-3c4d"], "at": 1767225600.0},
+          {"type": "answer", "text": "整理好了。", "steps": ["运行：ls"], "said": [[0, "先看看有哪些文件。"]], "state": "done", "elapsed": 12.5, "at": 1767225612.5,
+           "changed": [{"path": "/Users/me/notes/a.md", "new": false}], "turn": "3f2a"},
+          {"type": "note", "text": "额度用完了，刷新后接着做。", "at": 1767225612.5},
+          {"type": "card", "id": "card-0123456789", "title": "需要你批准", "color": "orange", "body": "**运行命令**：`rm -rf build`", "note": "也可以直接回复 y 或 n",
+           "buttons": [{"text": "允许", "style": "primary", "value": {"ccim": "approve", "id": "a1", "choice": "allow"}}], "at": 1767225612.5},
+          {"type": "mention", "id": "u-0123456789:agent-3c4d", "msg": "u-0123456789", "agent": "agent-3c4d", "chat": "m-w-0123456789-agent-3c4d", "state": "done",
+           "text": "我看过了。", "steps": ["运行：ls"], "said": [[0, "先看看。"]], "elapsed": 3.1, "at": 1767225612.5},
+          {"type": "file", "path": "/Users/me/notes/报告.pdf", "name": "报告.pdf", "size": 1024, "at": 1767225612.5},
+          {"type": "secret", "id": "sec-0123456789", "command": "launchctl load x", "reason": "要开机启动", "state": "pending", "at": 1767225612.5},
+          {"type": "app", "app": "todo", "name": "待办", "icon": "", "at": 1767225612.5},
+          {"type": "chatlog", "title": "群聊记录", "items": [{"name": "小明", "text": "好的"}], "text": "小明：好的", "at": 1767225612.5}
+        ]
+      },
+      "nullable": ["agent", "agent_name", "app", "model", "effort", "dir", "pin", "app_hidden", "bg_task", "archived", "progress", "progress.retry",
+                   "sub_progress.*.retry", "log[mention].text", "log[mention].steps", "log[mention].said", "log[mention].elapsed"],
+      "optional": ["log[user].id", "log[user].to", "log[user].files[].path", "log[user].files[].size", "log[answer].said", "log[answer].changed", "log[answer].turn",
+                   "log[card].buttons", "log[card].note", "log[card].body", "log[mention].text", "log[mention].steps", "log[mention].said", "log[mention].elapsed"],
+      "any": ["log[card].buttons[].value", "log[chatlog].items[]"],
+      "maps": ["sub_progress"],
+      "error": {"query": {"id": "w-gone"}, "status": 400, "error": "找不到这个对话。"}
+    },
+    {
+      "id": "chat-send", "method": "POST", "path": "/api/chat/send",
+      "body": {"id": "w-0123456789", "text": "帮我整理一下", "files": [{"key": "/Users/me/.ccim/uploads/0123456789-图.png", "name": "图.png", "size": 1024}]},
+      "response": {"ok": true, "chat": "w-0123456789"},
+      "error": {"body": {"id": "w-gone", "text": "在吗"}, "status": 400, "error": "找不到这个对话。"}
+    },
+    {
+      "id": "chat-mention", "method": "POST", "path": "/api/chat/mention",
+      "body": {"id": "w-0123456789", "text": "@助理 看看这个", "to": ["agent-3c4d"], "files": []},
+      "response": {"id": "u-0123456789", "chat": "w-0123456789"}
+    },
+    {"id": "chat-stop", "method": "POST", "path": "/api/chat/stop", "body": {"id": "w-0123456789"}, "response": {"stopped": true}},
+    {"id": "chat-skip", "method": "POST", "path": "/api/chat/skip", "body": {"id": "w-0123456789"}, "response": {"skipped": false}},
+    {
+      "id": "chat-action", "method": "POST", "path": "/api/chat/action",
+      "body": {"id": "w-0123456789", "mid": "card-0123456789", "value": {"ccim": "approve", "id": "a1", "choice": "allow"}},
+      "response": {"toast": "这个请求已经处理过了"}, "nullable": ["toast"]
+    },
+    {
+      "id": "chat-set", "method": "POST", "path": "/api/chat/set", "body": {"id": "w-0123456789", "key": "model", "value": "opus"},
+      "response": {"id": "w-0123456789", "model": "opus", "effort": "high", "model_custom": true, "effort_custom": false}, "nullable": ["model", "effort"]
+    },
+    {"id": "chat-seen", "method": "POST", "path": "/api/chat/seen", "body": {"id": "w-0123456789"}, "response": {}},
+    {
+      "id": "chat-mark", "method": "POST", "path": "/api/chat/mark", "body": {"id": "w-0123456789", "changes": {"title": "整理笔记", "pin": true, "bg_task": true, "app_hidden": true}},
+      "response": {"id": "w-0123456789", "title": "整理笔记", "pin": -1767225600.0, "bg_task": true, "app_hidden": true, "archived": true},
+      "nullable": ["pin", "bg_task", "app_hidden", "archived"]
+    },
+    {
+      "id": "chat-kb-dir", "method": "POST", "path": "/api/chat/kb_dir", "body": {"id": "w-0123456789", "path": "资料", "label": "资料库", "count": 12, "prompt": "先看目录。"},
+      "response": {"kb_dirs": [{"path": "资料", "label": "资料库", "count": 12}]}, "nullable": ["kb_dirs[].count"], "optional": ["kb_dirs[].count"]
+    },
+    {"id": "chat-delete", "method": "POST", "path": "/api/chat/delete", "body": {"id": "w-0123456789"}, "response": {}},
+    {
+      "id": "upload", "method": "POST", "path": "/api/upload", "headers": {"X-Name": "%E5%9B%BE.png", "Content-Type": "application/octet-stream"}, "body_raw": "文件内容",
+      "response": {"key": "/Users/me/.ccim/uploads/0123456789-图.png", "name": "图.png", "size": 1024}
+    },
+    {
+      "id": "file", "method": "GET", "path": "/api/file", "query": {"chat": "w-0123456789", "path": "/Users/me/notes/报告.pdf"}, "response_raw": "文件内容",
+      "error": {"query": {"chat": "w-0123456789", "path": "/etc/hosts"}, "status": 404}
+    },
+    {"id": "avatar", "method": "GET", "path": "/avatars/01-navigator.webp", "response_raw": "图片", "error": {"path": "/avatars/none.webp", "status": 404}},
+    {
+      "id": "recent", "method": "GET", "path": "/api/recent",
+      "response": {"folders": [{"path": "/Users/me/notes", "name": "notes", "home": "~/notes"}]}
+    },
+    {
+      "id": "slash", "method": "GET", "path": "/api/slash", "query": {"dir": "/Users/me/notes", "agent": "agent-1a2b"},
+      "response": {"skills": [{"name": "weekly", "desc": "写周报", "src": "项目"}]}
+    },
+    {"id": "global-dsh-key", "method": "POST", "path": "/api/global", "body": {"dsh_key": "sk-…"}, "response": {}},
+    {
+      "id": "turn-diff", "method": "GET", "path": "/api/chat/turn_diff", "query": {"id": "w-0123456789", "turn": "3f2a"},
+      "response": {"root": "/Users/me/notes", "mixed": false, "files": [{"path": "/Users/me/notes/a.md", "status": "M", "before": "旧", "after": "新"}]},
+      "nullable": ["files[].before", "files[].after"], "optional": ["files[].before", "files[].after"]
+    },
+    {
+      "id": "turn-revert", "method": "POST", "path": "/api/chat/turn_revert", "body": {"id": "w-0123456789", "turn": "3f2a", "dry_run": true},
+      "response": {"restore": ["/Users/me/notes/a.md"], "conflicts": ["/Users/me/notes/a.md"]}
+    },
+    {
+      "id": "schedule-save", "method": "POST", "path": "/api/schedule/save",
+      "body": {"fields": {"name": "早报", "prompt": "看看有没有新消息", "target": {"kind": "agent", "id": "agent-1a2b"}, "freq": "daily", "time": "08:30", "days": [], "dom": 1, "date": null,
+                          "every": 60, "app": "demo", "dest": {"kind": "append", "vault": "/Users/me/notes", "path": "早报.md"},
+                          "origin": {"vault": "/Users/me/notes", "path": "计划.md", "block": "t-ab12"}}},
+      "response": {"id": "s0123456789"}
+    },
+    {
+      "id": "schedule-list", "method": "GET", "path": "/api/schedule/list", "query": {"vault": "/Users/me/notes"},
+      "response": {
+        "ver": "8f14e45f",
+        "schedules": [
+          {"id": "s0123456789", "name": "早报", "prompt": "看看有没有新消息", "target": {"kind": "agent", "id": "agent-1a2b"}, "on": true, "running": false,
+           "freq": "daily", "time": "08:30", "days": [], "dom": 1, "date": "2026-01-02", "every": 60, "next_run": 1767313800.0, "last_state": "done",
+           "deliver": [], "session": "new", "quiet": false, "app": "demo",
+           "dest": {"kind": "append", "vault": "/Users/me/notes", "path": "早报.md"},
+           "origin": {"vault": "/Users/me/notes", "path": "计划.md", "block": "t-ab12"}}
+        ]
+      },
+      "nullable": ["schedules[].date", "schedules[].next_run", "schedules[].last_state", "schedules[].app", "schedules[].dest", "schedules[].origin"]
+    },
+    {"id": "schedule-list-same", "method": "GET", "path": "/api/schedule/list", "query": {"vault": "/Users/me/notes", "ver": "8f14e45f"}, "response": {"ver": "8f14e45f", "same": true}},
+    {
+      "id": "schedule", "method": "GET", "path": "/api/schedule", "query": {"id": "s0123456789"},
+      "response": {
+        "runs": [
+          {"id": "s0123456789:r1", "state": "done", "at": 1767313800.0, "done_at": 1767313830.0, "elapsed": 30.2, "chat": "s-s0123456789-r1", "text": "标题：早报\n两条新消息",
+           "wrote": {"path": "早报.md", "block": "r-0a1b2c"}, "write_error": "找不到这篇笔记", "write_note": "没找到这一行，写在了末尾"}
+        ]
+      },
+      "nullable": ["runs[].wrote", "runs[].write_error", "runs[].write_note"],
+      "optional": ["runs[].done_at", "runs[].elapsed", "runs[].chat", "runs[].text", "runs[].wrote", "runs[].write_error", "runs[].write_note"]
+    },
+    {"id": "schedule-toggle", "method": "POST", "path": "/api/schedule/toggle", "body": {"id": "s0123456789", "on": false}, "response": {}},
+    {"id": "schedule-run", "method": "POST", "path": "/api/schedule/run", "body": {"id": "s0123456789"}, "response": {}},
+    {"id": "schedule-delete", "method": "POST", "path": "/api/schedule/delete", "body": {"id": "s0123456789"}, "response": {}}
+  ]
+}

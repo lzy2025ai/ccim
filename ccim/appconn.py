@@ -92,6 +92,42 @@ def device_name(agent):
     return ""
 
 
+# ---------- 应用里默认关的功能（#982） ----------
+# 以后加的功能，只要会改变应用开的对话的行为（像中英翻译那样），就在这里登记名字，做的地方用 wants 判断：
+# 应用在 temp.app.features（嵌入页是 init 的 features）里写了才生效。网页里的新入口登记在 web.html 的 APP_FEATURES，名字别重复。
+FEATURES = {}                                 # 名字 → 一句说明；docs/应用接入.md「新功能默认关」里也要写
+
+
+def clean_features(v):
+    return [f for f in dict.fromkeys(v) if isinstance(f, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,39}", f)][:50] if isinstance(v, list) else []
+
+
+def owner(chats, cid):
+    """这个对话是哪个应用开的：返回记着应用的那条对话记录，不是应用开的返回 None。
+    按对话算，从网页里接着聊也一样；它里面 @ 的成员、侧边对话、分叉、派出去的任务跟着它。"""
+    for _ in range(8):
+        m = chats.get(cid)
+        if not isinstance(m, dict):
+            return None
+        if app_in(m) or m.get("bg_task") or m.get("app_run"):   # app_run：应用建的定时任务
+            return m
+        cid = next((m[k] for k in ("mention_of", "side_of", "shown_in", "parent", "dispatched_from") if m.get(k)), None)
+    return None
+
+
+def app_in(m):
+    return (m.get("temp") or {}).get("app") or m.get("app")
+
+
+def wants(chats, cid, name):
+    """新功能在这个对话里开不开：不是应用开的照常开；应用开的，应用声明了要才开。"""
+    if name not in FEATURES:
+        raise KeyError(f"先在 appconn.FEATURES 里登记：{name}")
+    m = owner(chats, cid)
+    app = app_in(m) if m else None
+    return m is None or isinstance(app, dict) and name in (app.get("features") or [])
+
+
 # ---------- 登记（本机） ----------
 
 def _public(a):

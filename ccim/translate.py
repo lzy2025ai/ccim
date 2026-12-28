@@ -88,16 +88,13 @@ def _bases(v):
 def of_app(chats, cid):
     """应用开的对话（#971）用应用自己声明的设置，没声明就是不译，不看网页的总开关：应用把回答的 text 当成最终内容用。
     按对话算，从网页里接着聊也一样；它里面 @ 的成员、侧边对话、分叉、派出去的任务跟着它。不是应用开的返回 None。"""
-    for _ in range(8):
-        m = chats.get(cid)
-        if not isinstance(m, dict):
-            return None
-        app = (m.get("temp") or {}).get("app") or m.get("app")
-        if app or m.get("bg_task") or m.get("app_run"):   # app_run：应用建的定时任务
-            show = app.get("translate") if isinstance(app, dict) else None
-            return {"on": show in SHOWS, "show": show if show in SHOWS else "zh", "bases": None}
-        cid = next((m[k] for k in ("mention_of", "side_of", "shown_in", "parent", "dispatched_from") if m.get(k)), None)
-    return None
+    from . import appconn
+    m = appconn.owner(chats, cid)
+    if m is None:
+        return None
+    app = appconn.app_in(m)
+    show = app.get("translate") if isinstance(app, dict) else None
+    return {"on": show in SHOWS, "show": show if show in SHOWS else "zh", "bases": None}
 
 
 def own(get, chat):

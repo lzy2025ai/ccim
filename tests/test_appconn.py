@@ -258,7 +258,17 @@ class AppInfoDefaultsTests(unittest.TestCase):
 
         class PF:
             def chats(self):
-                return {"w-1": {"agent": "a1", "busy": True}, "w-2": {"agent": "a2"}}
+                return {"w-1": {"agent": "a1", "busy": True}, "w-2": {"agent": "a2", "last_active": "2026-01-02 10:00:00"},
+                        "w-3": {"agent": "a2", "last_active": "2026-01-01 10:00:00"},
+                        # 不是用户自己和它聊的，都不算最近用过（#972）
+                        "w-4": {"agent": "a3", "last_active": "2026-01-03 10:00:00", "schedule": "s1"},
+                        "w-5": {"agent": "a3", "last_active": "2026-01-03 10:00:00", "bg_task": True},
+                        "w-6": {"agent": "a3", "last_active": "2026-01-03 10:00:00", "mention_of": "w-1"},
+                        "w-7": {"agent": "a3", "last_active": "2026-01-03 10:00:00", "dispatched_from": "w-1"},
+                        "w-8": {"agent": "a3", "last_active": "2026-01-03 10:00:00", "app": {"id": "x"}}}
+
+            def _blank_app(self, t):
+                return bool(t[2].get("app"))
         with patch.object(platform.agents, "all_agents", return_value=list(ags)), \
                 patch.object(platform.agents, "get", side_effect=ags.get), \
                 patch.object(platform, "_busy_of", side_effect=lambda a: [{"busy": True}] if a["id"] == "a3" else []), \
@@ -267,3 +277,4 @@ class AppInfoDefaultsTests(unittest.TestCase):
                 patch.object(platform, "models_now", return_value={}):
             r = platform.app_info("obsidian", None, PF())
         self.assertEqual({x["id"]: x["busy"] for x in r["agents"]}, {"a1": True, "a2": False, "a3": True})   # 网页对话或飞书、微信里在干活都算
+        self.assertEqual({x["id"]: x["used_at"] for x in r["agents"]}, {"a1": None, "a2": "2026-01-02 10:00:00", "a3": None})

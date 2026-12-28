@@ -6251,7 +6251,7 @@ document.addEventListener("copy", e => {
 // 点路径（#523）：文件直接在右侧预览（下载、在访达中显示在面板右上角「⋯」里），预览不了的也开在右侧只给这两个按钮；
 // 文件夹预览不了，直接在访达里打开
 async function fpOpen(v, c, line){       // line：从 1 数的行号，没写就没有
-  if (EMBED_APP) return appSay("open_file", {path: v.path, dir: !!v.dir, ...(line ? {line} : {})});   // 应用里嵌的：交给应用自己打开
+  if (EMBED_APP) return appSay("open_file", {path: v.path, dir: !!v.dir, line: line || undefined});   // 应用里嵌的：交给应用自己打开
   if (DOC && DOC.dirty && !await confirmBox("还没保存", "刚才改的内容还没保存，现在离开就丢掉了。", "丢掉")) return;
   DOC_BACK = null;
   if (v.dir) return openFolder(v.path, c.chat, c.mid || ctxMachine);
@@ -18595,7 +18595,11 @@ function appHas(name){
   return !EMBED_APP || appCfg().features.includes(name);
 }
 // 来源核对过以后只发给连接时登记的那个来源；之前只发 ready、need_connect（不带内容）
-function appSay(type, data){ if (EMBED_APP) try { parent.postMessage({ccim: 1, type, ...(data || {})}, APP.origin || "*"); } catch {} }
+function appSay(type, data){            // 值是 undefined 的字段不发（应用那边就是「没有这个字段」）
+  if (!EMBED_APP) return;
+  const m = {ccim: 1, type}; for (const [k, v] of Object.entries(data || {})) if (v !== undefined) m[k] = v;
+  try { parent.postMessage(m, APP.origin || "*"); } catch {}
+}
 function appFrom(){ return (location.ancestorOrigins && location.ancestorOrigins[0]) || APP.initFrom || ""; }   // 嵌着这个页面的那一层
 async function appRelogin(){              // 服务器上：应用的连接令牌换登录（#616）；本机不需要，接口不存在就算了
   const tok = APP.init && APP.init.token, app = appCfg().app;

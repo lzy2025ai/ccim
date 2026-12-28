@@ -76,6 +76,12 @@
 - 要能在 Python 3.11 上跑（pyproject 写的 >=3.11，别的电脑可能就是 3.11）：f-string 的 {} 里不能有反斜杠、不能用和外层相同的引号。
   改完用 3.11 过一遍：`for f in ccim/*.py ccim/channels/*.py; do python3.11 -c "import ast;ast.parse(open('$f').read())"; done`
 
+- **别弄坏接入的应用**（#541、#982）：
+  - 应用在用的接口、推送、嵌入页消息只加不改，样例在 `contract/`，`tests/test_contract.py` 守着；不过时改代码，不改样例。
+    加字段、加给应用用的接口，照 contract/README.md 最后一节做。
+  - 给网页对话页加新入口、加会改变行为的功能，应用里默认不出现：页面上的在 web.html 的 `APP_FEATURES` 登记名字、用 `appHas("名字")` 判断；
+    后台改对话行为的在 `appconn.FEATURES` 登记、用 `appconn.wants` 判断；名字写进 docs/应用接入.md「新功能默认关」。
+    修复、新的消息和卡片样式不用。拿不准算不算「改变行为」的，按算。
 - 卡片、回复、命令行输出里只写用户需要的信息，不写实现细节。
 - 本地验证不需要飞书：写个假渠道（实现 send_text / send_card / update_card / delete_message / add_reaction / send_file / download），
   在临时目录建项目，把 `registry.HOME` 指到临时目录，直接调 `Bridge.on_message`，就能跑真实的 Claude 会话。

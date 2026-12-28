@@ -30,4 +30,5 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.com
           git config --global init.defaultBranch main
+          git fetch -q --depth 1 origin main:refs/remotes/origin/main || true   # 约定测试要和 main 上的样例比
           python -m unittest discover -s tests

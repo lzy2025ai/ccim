@@ -1,0 +1,29 @@
+{
+  "about": "GET /api/events（SSE）里应用可以依赖的推送，每种一份样例。这里没有的类型应用要忽略。chat 是哪个对话的推送。",
+  "events": [
+    {"id": "progress", "sample": {"type": "progress", "chat": "w-0123456789", "state": "working", "steps": ["运行：ls"], "said": [[0, "先看看有哪些文件。"]], "text": "正在写的这句",
+                                  "retry": 1, "elapsed": 3.2, "stall": {"step": "运行：sleep 999", "secs": 180}},
+     "nullable": ["retry"], "optional": ["stall"], "values": {"state": ["working", "done", "stopped", "error"]}},
+    {"id": "user", "sample": {"type": "user", "chat": "w-0123456789", "id": "u-0123456789", "text": "帮我整理一下", "files": [{"name": "图.png", "path": "/Users/me/图.png", "size": 1024}],
+                              "to": ["agent-3c4d"], "at": 1767225600.0},
+     "optional": ["id", "to", "files[].path", "files[].size"]},
+    {"id": "answer", "sample": {"type": "answer", "chat": "w-0123456789", "text": "整理好了。", "steps": ["运行：ls"], "said": [[0, "先看看有哪些文件。"]], "state": "done", "elapsed": 12.5,
+                                "changed": [{"path": "/Users/me/notes/a.md", "new": false}], "turn": "3f2a", "at": 1767225612.5},
+     "optional": ["said", "changed", "turn"], "values": {"state": ["done", "stopped", "error"]}},
+    {"id": "note", "sample": {"type": "note", "chat": "w-0123456789", "text": "额度用完了，刷新后接着做。", "at": 1767225612.5}},
+    {"id": "card", "sample": {"type": "card", "chat": "w-0123456789", "id": "card-0123456789", "title": "需要你批准", "color": "orange", "body": "**运行命令**：`rm -rf build`",
+                              "note": "也可以直接回复 y 或 n", "buttons": [{"text": "允许", "style": "primary", "value": {"ccim": "approve", "id": "a1", "choice": "allow"}}], "at": 1767225612.5},
+     "optional": ["body", "note", "buttons"], "any": ["buttons[].value"]},
+    {"id": "mention", "sample": {"type": "mention", "chat": "w-0123456789", "id": "u-0123456789:agent-3c4d", "agent": "agent-3c4d", "msg": "u-0123456789", "rec_chat": "m-w-0123456789-agent-3c4d",
+                                 "state": "queued", "text": "我看过了。", "steps": ["运行：ls"], "said": [[0, "先看看。"]], "elapsed": 3.1, "at": 1767225612.5},
+     "nullable": ["text", "steps", "said", "elapsed"], "optional": ["agent", "msg", "rec_chat", "state", "text", "steps", "said", "elapsed"],
+     "values": {"state": ["queued", "done", "error", "stopped", "lost"]}},
+    {"id": "file", "sample": {"type": "file", "chat": "w-0123456789", "path": "/Users/me/notes/报告.pdf", "name": "报告.pdf", "size": 1024, "at": 1767225612.5}},
+    {"id": "secret", "sample": {"type": "secret", "chat": "w-0123456789", "id": "sec-0123456789", "command": "launchctl load x", "reason": "要开机启动", "state": "pending", "at": 1767225612.5},
+     "optional": ["command", "reason"]},
+    {"id": "app", "sample": {"type": "app", "chat": "w-0123456789", "app": "todo", "name": "待办", "icon": "", "at": 1767225612.5}},
+    {"id": "chatlog", "sample": {"type": "chatlog", "chat": "w-0123456789", "title": "群聊记录", "items": [{"name": "小明", "text": "好的"}], "text": "小明：好的", "at": 1767225612.5}, "any": ["items[]"]},
+    {"id": "brief", "sample": {"type": "brief", "chat": "w-0123456789", "title": "整理笔记", "brief": "整理好了三篇"}, "nullable": ["title", "brief"]},
+    {"id": "idle", "sample": {"type": "idle", "chat": "w-0123456789"}}
+  ]
+}

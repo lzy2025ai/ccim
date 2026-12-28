@@ -14,7 +14,7 @@ class AppSendTests(unittest.TestCase):
             i = html.index(start)
             return html[i:html.index(end, i)]
 
-        self.assertIn('appSay("ready", {version: 2, caps: ["kb", "send", "who"]})', html)
+        self.assertIn('appSay("ready", {version: 2, caps: ["kb", "send", "who", ...Object.keys(APP_FEATURES)]})', html)
         code = block("const appSettled =", "async function appKb(") + block("async function appNew(one){", "function appRoute(")
         script = r"""
 const assert = require("node:assert/strict");

@@ -17576,7 +17576,7 @@ async function feedSend(rid){
   catch (e) { toast(e.message); p.replies = before; FEED.wait.delete(p.chat); FEED.draft[rid] = text; FEED.ask[rid] = ask; FEED.at[rid] = to; drawFeed(); }
 }
 let feedTimer = 0;
-// 对话页的档案面板（#989，原来的「动态」#589）：右边滑出，动态、成果、记忆、工作区四栏。
+// 对话页的档案面板（#989，原来的「动态」#589）：右边滑出，动态、成果、记忆、工作区四栏。只给绑了 Agent 的对话。
 // 动态还是「定时」页那一套 drawFeed（FEED_AG 不为空时画在 #afeed-body）；另外三栏画在 #prof-body，数据现取。
 // 从成果里打开文件时面板先收起、文件在右侧预览，关掉预览再回到面板原来那一栏（PROF_BACK）。
 const agentScheds = aid => (S.schedules || []).filter(x => { const t = x.target || {};
@@ -17584,7 +17584,7 @@ const agentScheds = aid => (S.schedules || []).filter(x => { const t = x.target 
 let PROF = null, PROF_BACK = null;
 const PROF_TABS = [["feed", "动态"], ["out", "成果"], ["mem", "记忆"], ["ws", "工作区"]];
 const MEM_TYPE = {user: "关于你", feedback: "要求", project: "项目", reference: "参考"};
-function profOk(c){ return !!(c && !c.readonly && !c.mention_of && !c.side_of && !c.company && !c.staff && !String(c.id).startsWith("x:")); }
+function profOk(c){ return !!(c && c.agent && !c.readonly && !c.mention_of && !c.side_of && !c.company && !c.staff && !String(c.id).startsWith("x:")); }
 const profUnseen = aid => aid ? agentScheds(aid).reduce((m, x) => m + (+x.unseen || 0), 0) : 0;
 function profBtn(c, a){
   if (!profOk(c)) return "";
@@ -18099,8 +18099,11 @@ const sideOk = c => !EMBED_APP && !!c && !c.company && !c.staff && !notCreator()
 function headMenu(e){
   sideWarm();
   const on = SIDE && detail && SIDE.of === detail.id;
-  pop(e, menuHtml([["side", on ? "关掉侧边对话" : "侧边对话", on ? "closeSide()" : "openSide()"]]), true);
+  const ws = detail && !detail.agent && wsCan(detail), back = ws && WS && WS.on && !narrow();   // 临时对话没有档案面板：工作区从这里进（#989）
+  pop(e, menuHtml([ws && [back ? "chat" : "panel", back ? "回到对话" : "打开工作区", "wsFromHead()"],
+    ["side", on ? "关掉侧边对话" : "侧边对话", on ? "closeSide()" : "openSide()"]]), true);
 }
+function wsFromHead(){ closePop(); if (WS) narrow() ? wsGo("files") : wsSetMode(!WS.on); }
 function closeSide(){
   if (SIDE && SIDE.tabs) SIDE_PRE = {of: SIDE.of, mid: SIDE.mid, r: {open: SIDE.tabs.filter(t => !t.temp), closed: SIDE.closed}, at: Date.now()};   // 再开时照它先画（#490）
   SIDE = null; drawSide();

@@ -11869,9 +11869,9 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const a = paused && !c.limit ? agentOf(c.limited_crew?.[0]?.agent) || agentOf(c.agent)
     : byCrew ? agentOf(crew[0].agent) || agentOf(c.agent)
     : kind !== "work" && c.last_by ? agentOf(c.last_by) || agentOf(c.agent) : c.agent ? agentOf(c.agent) : null;
-  // 临时对话里 @ 来回答的 Agent（#991）：图标仍是临时对话的气泡，名字写成「小头像 @名字」，和跟它直接聊的对话分开
+  // 临时对话里 @ 来回答的 Agent（#991）：图标仍是临时对话的气泡，名字前面放它的小头像，和跟它直接聊的对话分开
   const atBy = !!a && !c.agent && !c.company && !(c.staff && opcM(c.staff));
-  const aName = a ? (atBy ? "@" : "") + a.name : "";
+  const aName = a ? a.name : "";
   const atSeal = atBy ? `<span class="bat">${seal(a, "sm", false)}</span>` : "";
   const doing = byCrew ? crew[0].doing : c.doing;
   const many = kind === "work" ? crewIds(c).length : 0;

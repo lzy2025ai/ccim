@@ -212,7 +212,7 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         tool = next(t for t in self.calls[-1][0]._tool_list() if t.name == "read_group_reply")
         result = await tool.handler({"id": first["rids"][0]})
         self.assertIn("答案 ", result["content"][0]["text"])
-        self.assertIsNone(self.pf.mentions.read_reply("other", first["rids"][0]))
+        self.assertIsNone((await self.pf.mentions.read_reply("other", first["rids"][0]))[0])
         await self.mention("参考这段\n\n> 引用第一段\n> 引用第二段\n\n给出评论", "editor")
         self.assertIn("引用第二段", self.calls[-1][1])
         await self.mention("你呢", "artist")

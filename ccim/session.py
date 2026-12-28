@@ -1676,8 +1676,8 @@ class Chat:
         async def read_group_reply(args):
             if not pf or chat.fenced() or chat._guest() or chat.b.entry.get("lent"):
                 return _err("请用户引用该条消息。")
-            text = pf.mentions.read_reply(chat.chat_id, args.get("id"))
-            return {"content": [{"type": "text", "text": text}]} if text else _err("这份回答不可用，请用户引用。")
+            text, why = await pf.mentions.read_reply(chat.chat_id, args.get("id"))
+            return {"content": [{"type": "text", "text": text}]} if text else _err((why or "这份回答不可用。") + "请用户引用。")
 
         if chat.b.entry.get("multi"):   # 多模型各自回答，不用查其他对话或派活
             return [send_file, read_group_reply] + _skill_tools(chat, full=False, sync=False)

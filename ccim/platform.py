@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rowpush, share, tokens, translate, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, rewind, rowpush, share, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -278,9 +278,9 @@ class Logs:
             pass
         return out
 
-    def truncate(self, chat, n):
-        """只留前 n 条（按合并后的算）。"""
-        self._rewrite(chat, self.read(chat)[:n])
+    def replace(self, chat, rows):
+        """退回（#24）：只留下这些记录。"""
+        self._rewrite(chat, rows)
 
     def drop(self, chat, rid):
         """去掉某一条（按 id）。"""
@@ -2232,6 +2232,8 @@ class Platform:
                 text = self._side_news(cid) + text
             if m.get("split_news") and text:      # 接着私聊（#873）：它后来在群里做的
                 text = self._split_news(cid, m) + text
+            if m.get("rewind_lost") and text:     # 退回后的第一句（#630）：之前没答完、会话里没有的话
+                text = rewind.lost_note(self, cid) + text
             if m.get("fork_note") and text and not m.get("side_of"):   # 分叉出来的第一轮（#507）：只带这一次
                 text = self._fork_note(cid, m) + text
             if refs and text:                     # 用户指了以前的对话：告诉它在哪读，不用自己搜
@@ -4316,7 +4318,7 @@ class Platform:
         if base != "claude" or not 0 <= i < len(rows) or rows[i].get("type") != "user" or rows[i].get("by"):
             return None
         own = [r.get("type") == "answer" and not r.get("run_chat") for r in rows]   # 定时任务另开会话答的不算（#632）
-        prev = [r for r, o in zip(rows[:i], own) if o]
+        prev = self._rewind_anchor(rows, i)
         sid = at = None
         if not prev and m and m.get("continued_at") and m.get("origin"):
             # 接着终端、桌面端的对话聊的第一条：接回转过来之前那边的最后一条回答
@@ -4328,23 +4330,43 @@ class Platform:
                 return None
             sid, at = m["origin"], before[-1]["uuid"]
         elif prev:
-            f = prev[-1].get("fork") or {}
+            f = prev.get("fork") or {}
             if not f.get("at"):
                 return None
             sid, at = f.get("sid"), f["at"]
         nxt = next((r for r, o in zip(rows[i + 1:], own[i + 1:]) if o), None)
         return (nxt or {}).get("prompt"), sid, at
 
+    @staticmethod
+    def _rewind_anchor(rows, i):
+        """第 i 条之前最近一份答完的回答：会话接到这里。出错、停止的那几轮没有能接的位置，往前找（#630）；一份都没有返回 None。"""
+        return next((r for r in reversed(rows[:i]) if r.get("type") == "answer" and not r.get("run_chat")
+                     and r.get("state") not in ("error", "stopped")), None)
+
     def rewindable(self, cid, rows):
         m = self.meta(cid)
         base = self._effective(m)["base"]
         out = {}
+        if base != "claude":
+            return out
+        turns, chats, bases = rewind.turns(rows), self.chats_view(), {}
         for i, r in enumerate(rows):
             if r.get("type") == "user":
                 p = self._rewind_plan(rows, i, base, m)
                 if p:
-                    out[i] = {"files": bool(p[0]), "turns": sum(1 for x in rows[i:] if x.get("type") == "user")}
+                    ps = rewind.plans(self, rows, i, turns, chats, bases)
+                    out[i] = {"files": bool(p[0]) or any(not x["stuck"] and not x["row"].get("multi") for x in ps),
+                              "turns": sum(1 for x in rows[i:] if x.get("type") == "user")}
+                    stuck = rewind.names(self, m, ps)
+                    if stuck:                 # 退不了的成员：确认框里说明
+                        out[i]["stuck"] = stuck
         return out
+
+    def _rewind_steps(self, cid, rows, index, files_at, plans):
+        """恢复文件要动哪些会话：群主和各成员，这几轮没改过文件的不用管。"""
+        mine = [r for r in rows[index:] if rewind.host_in([r])]
+        host = [{"chat": cid, "files_at": files_at, "since": mine[0].get("at") or 0, "touched": rewind.touched(mine)}] if mine else []
+        return [s for s in host + [rewind.step(self, p) for p in plans if not p["stuck"]] if s["files_at"]]
 
     async def rewind_preview(self, cid, index, at=None):
         """退回第 index 条时会恢复哪些文件（相对工作目录）。"""
@@ -4352,41 +4374,61 @@ class Platform:
         rows = self.channel.logs.read(cid)
         index = self._locate(rows, index, at, "user")
         plan = self._rewind_plan(rows, index if isinstance(index, int) else -1, self._effective(m)["base"], m)
-        if not plan or not plan[0] or m.get("busy"):
+        if not plan or m.get("busy") or rewind.busy(self, cid):
             return {"files": []}
-        c = self._bridge(cid).chat(cid, "p2p")
-        try:
-            files = await c.rewind(plan[0], None, None, dry=True)
-        except Exception:
-            log.warning("算不出会恢复哪些文件", exc_info=True)
-            return {"files": []}
-        base = os.path.realpath(self._bridge(cid).path)
-        return {"files": [os.path.relpath(f, base) if os.path.realpath(f).startswith(base + os.sep) else f for f in files]}
+        steps = self._rewind_steps(cid, rows, index, plan[0], rewind.plans(self, rows, index))
+        got = await asyncio.gather(*(self._bridge(s["chat"]).chat(s["chat"], "p2p").rewind(s["files_at"], None, None, dry=True)
+                                     for s in steps), return_exceptions=True)
+        top, files = os.path.realpath(self._bridge(cid).path), {}
+        for s, x in zip(steps, got):
+            if isinstance(x, BaseException):
+                log.warning("算不出会恢复哪些文件", exc_info=x)
+                continue
+            own = os.path.realpath(self._bridge(s["chat"]).path)
+            for f in map(os.path.realpath, x):
+                if f.startswith(top + os.sep):
+                    files[f] = os.path.relpath(f, top)
+                elif f.startswith(own + os.sep):   # 成员在自己的副本里改的：写明是谁的，几个人的副本里可能是同名文件
+                    files[f] = f"{os.path.relpath(f, own)}（{self.mentions._agent_name(self.meta(s['chat']).get('agent'))}）"
+                else:
+                    files[f] = f
+        return {"files": list(files.values())}
 
     async def rewind_chat(self, cid, index, files, at=None):
         m = self.meta(cid)
         if m.get("busy"):
             raise Problem("它还在回答，先停下再退回。")
+        if rewind.busy(self, cid):
+            raise Problem("群里还有人没答完，先停下再退回。")
         rows = self.channel.logs.read(cid)
         index = self._locate(rows, index, at, "user")
         plan = self._rewind_plan(rows, index if isinstance(index, int) else -1, self._effective(m)["base"], m)
         if not plan:
             raise Problem("这条消息退不回去。")
         files_at, sid, at = plan
+        members, host = rewind.plans(self, rows, index), rewind.host_in(rows[index:])
         left = {m.get("session_id"), m.get("codex_session_id")} | {(r.get("fork") or {}).get("sid") for r in rows[index:]
                                                                     if not r.get("run_chat")}
         left -= {m.get("origin")}             # 接着终端、桌面端聊的：原来那个对话照常列
-        c = self._bridge(cid).chat(cid, "p2p")
         try:
-            await c.rewind(files_at if files else None, sid, at)
+            if files:                         # 先恢复完文件再动会话：中途出错时会话都还在，可以重来
+                await rewind.restore(self, self._rewind_steps(cid, rows, index, files_at, members))
+            await rewind.sessions(self, members)
+            if host:                          # 只 @ 了成员、群主没参与：它的会话不用动
+                await self._bridge(cid).chat(cid, "p2p").rewind(None, sid, at)
         except RuntimeError as e:
             raise Problem(str(e))
         except Exception as e:
             raise Problem(f"退回失败：{e}")
-        self.channel.logs.truncate(cid, index)
+        # 补充进前一轮的那句被撤了，那份回答也一起撤（回答的是两句合起来的）
+        gone = {id(r) for p in members for r in p["cut"]}
+        rows, r = [x for x in rows[:index] if id(x) not in gone], rows[index]
+        self.channel.logs.replace(cid, rows)
         self.channel.progress_of.pop(cid, None)
-        self._leave_sids(cid, left)
-        r = rows[index]
+        rewind.forget(self, cid, rows, members)
+        if host:
+            self._leave_sids(cid, left)
+            rewind.host_forget(self, cid, rows, self._rewind_anchor(rows, len(rows)))
         return {"text": r.get("text") or "", "files": r.get("files") or []}
 
     def _leave_sids(self, cid, sids):

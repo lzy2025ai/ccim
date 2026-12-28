@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, tokens, translate, uselog, voice, workspace
+from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -4824,6 +4824,8 @@ def _handler(pf):
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
                 self._send(400, {"error": str(e.code)})
+            except textapi.Failed as e:
+                self._send(e.status, {"error": str(e), "code": e.code})
             except Exception as e:
                 log.exception("接口出错")
                 self._send(500, {"error": f"出错了：{e}"})
@@ -5120,6 +5122,7 @@ def _handler(pf):
                 "/api/chat/kb_dir": lambda: pf.call(pf.set_kb_dir, b("id"), b("path"), b("label"), b("count"), b("prompt"), bool(b("remove"))),
                 "/api/voice/prepare": lambda: voice.ENGINE.prepare(),
                 "/api/voice/polish": lambda: pf.run(voice.polish(str(b("text") or ""), str(b("context") or ""), bool(b("light"))), 120),
+                "/api/text": lambda: textapi.handle(pf, body, self._app_of()),   # 应用处理一小段文字（#983）
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
                 "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
@@ -5265,6 +5268,12 @@ def _handler(pf):
             if u.path in routes:
                 return self._api(routes[u.path])
             self._send(404, {"error": "not found"})
+
+        def _app_of(self):
+            """哪个应用发来的：本机的看应用凭据，经总控来的由总控写明；都没有是空的。"""
+            if self.headers.get("X-From-Peer"):
+                return "hub:" + appconn.clean_id(self.headers.get("X-App"))
+            return appconn.by_key(self.headers.get("X-CCIM-App")) or ""
 
         def _upload(self):
             n = int(self.headers.get("Content-Length") or 0)

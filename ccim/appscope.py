@@ -24,6 +24,7 @@ POST = {
     "/api/chat/kbs", "/api/chat/kb_dir",
     "/api/upload", "/api/ws/paths", "/api/doc/save",
     "/api/voice/prepare", "/api/voice/chunk", "/api/voice/transcribe", "/api/voice/polish",
+    "/api/text",                              # 处理一小段文字（#983）
     "/api/space/todo/cmd", "/api/space/todo/add", "/api/space/todo/del", "/api/chat/todo_card",   # 发 /todo、回答转成待办、撤销
     "/api/agent/save",                        # 只能新建
     "/api/appagent/bind", "/api/appconn/tools", "/api/appconn/ping", "/api/appconn/bye", "/api/appconn/result",   # 只能管自己这个应用

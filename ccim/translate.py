@@ -9,20 +9,16 @@
 """
 import asyncio
 import contextlib
-import http.client
-import json
 import logging
-import os
 import re
-import time
 from collections import OrderedDict
 
-from . import registry
+from . import oneshot, registry
 
 log = logging.getLogger("ccim.translate")
 
 MODEL = "haiku"
-FAST_HOST, FAST_MODEL = "api.deepseek.com", "deepseek-flash"
+FAST_MODEL = "deepseek-flash"
 FAST_WAIT = 4                                 # DeepSeek 最多等几秒（长的再加一点）
 FAST_FAILS, FAST_REST = 3, 300                # 连着这么多次没译成，就先停用这么多秒，不每次白等
 SHOWS = ("zh", "both")
@@ -319,87 +315,18 @@ async def _part(text, ask, least, right, hurry):
 
 
 async def _ask_fast(ask, text, good):
-    """用 DeepSeek 译一段；没填 Key、停用中、没译成都返回 None。报错只记状态码或类型：原文里可能带着 Key。"""
-    from . import dsh
-    key = dsh.read_key()
-    if not key:
-        return None
-    if key != _fast["key"]:                       # 换了 Key 马上重新试
-        _fast.update(key=key, fails=0, until=0)
-    if time.monotonic() < _fast["until"]:
-        return None
-    wait, out = FAST_WAIT + len(text) / 500, None
-    try:
-        out = good(await asyncio.wait_for(asyncio.to_thread(_post, key, ask, text, wait), wait))
-    except Refused as e:
-        log.warning("DeepSeek 翻译出错：HTTP %s", e.args[0])
-    except Exception as e:
-        log.warning("DeepSeek 翻译出错：%s", type(e).__name__)
-    if key != _fast["key"]:
-        return out
-    if out:
-        _fast.update(fails=0, until=0)
-    else:
-        _fast["fails"] += 1
-        if _fast["fails"] >= FAST_FAILS:
-            _fast["until"] = time.monotonic() + FAST_REST
-    return out
-
-
-class Refused(Exception):
-    """DeepSeek 没给 200，只带状态码。"""
+    """用 DeepSeek 译一段；没填 Key、停用中、没译成都返回 None。"""
+    wait = FAST_WAIT + len(text) / 500
+    return await oneshot.fast(_fast, lambda key: _post(key, ask, text, wait), good, wait, FAST_FAILS, FAST_REST, log, "翻译")
 
 
 def _post(key, ask, text, wait):
-    """在线程里跑。等结果时对方会不断发空行，单靠 socket 的超时停不下来，所以边读边看时间。"""
-    import ssl
-    try:
-        import certifi
-        ctx = ssl.create_default_context(cafile=certifi.where())
-    except ImportError:
-        ctx = ssl.create_default_context()
-    end = time.monotonic() + wait
-    c = http.client.HTTPSConnection(FAST_HOST, timeout=wait, context=ctx)
-    try:
-        c.request("POST", "/chat/completions", headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
-                  body=json.dumps({"model": FAST_MODEL, "thinking": {"type": "disabled"}, "stream": False, "messages": [
-                      {"role": "system", "content": ask}, {"role": "user", "content": _wrap(text)}]}))
-        r = c.getresponse()
-        if r.status != 200:
-            raise Refused(r.status)
-        got = b""
-        while chunk := r.read1(65536):
-            got += chunk
-            if time.monotonic() > end:
-                raise TimeoutError
-        return _unwrap(json.loads(got)["choices"][0]["message"]["content"] or "")
-    finally:
-        c.close()
-
-
-def _wrap(text):
-    return "<text>\n" + text + "\n</text>"
-
-
-def _unwrap(out):
-    a, b = out.find("<out>"), out.rfind("</out>")
-    return out[a + 5:b].strip() if 0 <= a < b else None
+    return oneshot.unwrap(oneshot.deepseek(key, ask, oneshot.wrap(text), wait, FAST_MODEL))
 
 
 async def _ask(ask, text):
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
-    from .session import CLI
-    opts = ClaudeAgentOptions(model=MODEL, max_turns=1, tools=[], setting_sources=[], system_prompt=ask,
-                              thinking={"type": "disabled"}, cwd=os.path.expanduser("~"), cli_path=CLI,
-                              env={"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},   # 只发翻译这一个请求
-                              extra_args={"no-session-persistence": None})   # 不留对话记录（#67）
-    out = ""
-    async for m in query(prompt=_wrap(text), options=opts):
-        if isinstance(m, AssistantMessage):
-            if getattr(m, "error", None):     # 没登录、额度用完：报错是当回答发回来的
-                raise RuntimeError(str(m.error))
-            out += "".join(b.text for b in m.content if isinstance(b, TextBlock))
-    return _unwrap(out)
+    return oneshot.unwrap(await oneshot.claude(oneshot.wrap(text), MODEL, tools=[], system_prompt=ask, thinking={"type": "disabled"},
+                                               env={"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}))   # 只发翻译这一个请求
 
 
 # ---------- 对照 ----------

@@ -1,0 +1,19 @@
+{
+  "about": "应用处理一小段文字的接口。失败时 text 不会出现，error 是给用户看的话，code 给应用判断。",
+  "endpoints": [
+    {
+      "id": "text", "method": "POST", "path": "/api/text",
+      "body": {"ask": "把这段改得更简洁通顺，保留原意和 Markdown 格式。", "text": "这个功能呢，主要的一个作用就是说可以改写文字。", "context": "", "tier": "fast"},
+      "response": {"text": "这个功能主要用来改写文字。", "by": "deepseek-flash"},
+      "errors": [
+        {"status": 400, "body": {"error": "缺少文字。", "code": "bad_request"}},
+        {"status": 400, "body": {"error": "文字太长了，最多 8000 字。", "code": "too_long"}},
+        {"status": 429, "body": {"error": "上一段还在处理，稍等再试。", "code": "busy"}},
+        {"status": 429, "body": {"error": "这一分钟用得太多了，过一会儿再试。", "code": "rate"}},
+        {"status": 502, "body": {"error": "没处理成，再试一次。", "code": "failed"}},
+        {"status": 503, "body": {"error": "这台电脑上没有能用的模型：先登录 Claude Code，或者在设置里填 DeepSeek 的 Key。", "code": "no_model"}},
+        {"status": 504, "body": {"error": "等太久了，再试一次，或者分成几段。", "code": "timeout"}}
+      ]
+    }
+  ]
+}

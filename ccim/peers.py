@@ -29,7 +29,7 @@ PUSH_WAIT = 0.15                              # 从本批第一条开始算，�
 ONLINE_WINDOW = 45                            # 这么久没来轮询就算离线
 SKEW = 120                                    # 签名时间戳允许的误差
 CODE_TTL = 600
-PASS_HEADERS = ("X-Name", "Content-Type", "X-Account", "X-Account-Name", "X-Account-Share")   # 转交时带过去的头；X-Account 只有服务器总控会加（#154）
+PASS_HEADERS = ("X-Name", "Content-Type", "X-Account", "X-Account-Name", "X-Account-Share", "X-App")   # 转交时带过去的头；X-Account（#154）、X-App（哪个应用，#983）只有服务器总控会加
 OWNER = "owner"                               # 服务器上的总控：主人的账号编号（hubserver.OWNER）
 STATE_TIMEOUT = 5
 STATE_REFRESH = 10                            # 别的电脑的 state 超过这么久，返回上次取的同时后台再取一次（有变化会推送过来，标记现取）
@@ -157,7 +157,7 @@ class Nonces:
 
 def post_changes_state(path):
     """应用保活、性能上报、问任务进度不改列表。其余 POST（包括新增的接口）仍按有改动处理。"""
-    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf", "/api/peer/job_state")
+    return urlparse(path).path not in ("/api/appconn/ping", "/api/perf", "/api/peer/job_state", "/api/text")
 
 
 class Shared:

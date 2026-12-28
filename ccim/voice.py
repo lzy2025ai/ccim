@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 
-from . import registry
+from . import oneshot, registry
 
 log = logging.getLogger("ccim.voice")
 
@@ -305,24 +305,13 @@ def vocab(limit=120):
 
 
 async def _polish(text, context="", light=False):
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
-    from .session import CLI
-    opts = ClaudeAgentOptions(model=POLISH_MODEL, max_turns=1, allowed_tools=[], setting_sources=[],
-                              cwd=os.path.expanduser("~"), cli_path=CLI, permission_mode="default",
-                              extra_args={"no-session-persistence": None})   # 不留对话记录（#67）
     prompt = LIGHT_PROMPT if light else POLISH_PROMPT
     words = await asyncio.to_thread(vocab)
     if words:
         prompt += "\n\n用户常提到的名字（同音的按这些写）：" + "、".join(words)
     if context.strip():
         prompt += "\n\n这段话发在下面这段对话里，里面出现的专有名词、术语按对话里的写法：\n<对话>\n" + context.strip() + "\n</对话>"
-    out = ""
-    async for m in query(prompt=prompt + "\n\n<原话>\n" + text + "\n</原话>", options=opts):
-        if isinstance(m, AssistantMessage):
-            for b in m.content:
-                if isinstance(b, TextBlock):
-                    out += b.text
-    return _unwrap(out)
+    return _unwrap(await oneshot.claude(prompt + "\n\n" + oneshot.wrap(text, "原话"), POLISH_MODEL, allowed_tools=[], permission_mode="default"))
 
 
 def _unwrap(out):

@@ -2699,8 +2699,7 @@ body.ws-dragging iframe{pointer-events:none}
 .ws-flag.mod{background:#F6ECDD;color:var(--zhe)}
 .ws-writing{width:7px;height:7px;border-radius:50%;background:var(--huang);flex:none;margin-right:6px;animation:ws-pulse 1s steps(3) infinite}
 @keyframes ws-pulse{50%{opacity:.25;transform:scale(.7)}}
-.ws-drop{margin:10px 8px 0;padding:12px;border:1.5px dashed var(--line-strong);border-radius:8px;text-align:center;font-size:12px;color:var(--faint)}
-.ws-tree.dragover .ws-drop{border-color:var(--qing);color:var(--qing);background:var(--qing-soft)}
+.ws-tree.dragover:not(:has(.ws-row.drop)) .ws-tscroll{box-shadow:inset 0 0 0 2px var(--qing);background:var(--qing-soft)}   /* 拖文件进来上传：放到根目录时整块标出来，放到文件夹上时只标那个文件夹 */
 .ws-err{margin:10px 8px;font-size:12.5px;color:var(--bad)}
 
 .ws-ed{background:var(--panel)}
@@ -2857,7 +2856,7 @@ html[data-vt=push]::view-transition-old(ws-head),html[data-vt=pop]::view-transit
   .ws-tree .m-only{display:grid}
   .ws-row{height:40px;font-size:15px}
   .ws-row .more{opacity:1}
-  .ws-tabbar,.ws-drop{display:none}
+  .ws-tabbar{display:none}
   .ws-ed .doc-top{padding:8px 8px 8px 6px;min-height:52px}
   .ws-ed .doc-top .ws-back{display:grid}
   .ws-ed .doc-top .nm :is(.pre,i){display:none}
@@ -20287,7 +20286,7 @@ function drawWsTree(){
       <input type="file" id="ws-upload" multiple hidden onchange="wsUpload(this.files, wsTargetDir());this.value=''"></div>
     <div class="ws-tscroll" id="ws-tscroll">${WS.err && !WS.dirs[WS.root] ? `<div class="ws-err">${esc(WS.err)}</div>` : ""}
       ${writingNew.length ? writingNew.map(p => `<div class="ws-row"><span class="chev none"></span><span class="ic">${ICON.file}</span><span class="nm">${esc(wsName(p))}</span><span class="ws-writing"></span></div>`).join("") : ""}
-      ${wsWalk(WS.root, 0)}<div class="ws-drop d-only">把文件拖到这里上传</div></div>`;
+      ${wsWalk(WS.root, 0)}</div>`;
   $("#ws-tscroll").scrollTop = keep;
   const r = $("#ws-ren"); if (r) { r.focus(); const k = r.value.lastIndexOf("."); r.setSelectionRange(0, k > 0 ? k : r.value.length); }
   wsTreeDnd(el);

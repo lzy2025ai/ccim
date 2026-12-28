@@ -96,18 +96,19 @@ def _hub_version():
     return json.loads(data)
 
 
-def latest(url, block=False):
-    """发布地址上最新的提交（GitHub 或总控），一小时问一次。取不到返回 None。"""
+def latest(url, block=False, fresh=False):
+    """发布地址上最新的提交（GitHub 或总控），一小时问一次。取不到返回 None。
+    fresh：后台那次不看缓存。下面「一分钟内不重复问」写的占位还没过期，以前后台那次把它当成缓存直接返回，从没真正问过（#1001）。"""
     m = re.match(r"(?:git\+)?https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url or "")
     if not m and url != HUB:
         return None
     hit = _latest.get(url)
-    if hit and time.time() - hit[0] < LATEST_TTL:
+    if hit and not fresh and time.time() - hit[0] < LATEST_TTL:
         return hit[1]
     if not block:                             # 网页要状态时不等网络：后台去问，这次先用上次的
         _latest[url] = (time.time() - LATEST_TTL + 60, hit[1] if hit else None)   # 一分钟内不重复问
         import threading
-        threading.Thread(target=latest, args=(url, True), daemon=True).start()
+        threading.Thread(target=_refresh_latest, args=(url, hit[1] if hit else None), daemon=True).start()
         return hit[1] if hit else None
     if url == HUB:
         try:
@@ -128,6 +129,12 @@ def latest(url, block=False):
         v = hit[1] if hit else None
     _latest[url] = (time.time(), v)
     return v
+
+
+def _refresh_latest(url, old):
+    """后台问到了：和上次不一样就通知网页重取状态。"""
+    if latest(url, True, fresh=True) != old and _shown.changed:
+        _shown.changed()
 
 
 def _current():

@@ -434,7 +434,7 @@ class LogTests(Base):
         self.assertEqual(rows[0]["tr"], {"en": "Change it"})
         self.assertEqual(rows[1]["tr"], {"zh": "好了", "said": ["在读 files", None]})
         self.assertEqual((rows[1]["text"], out[-1]["type"], out[-1]["of"]), ("Done", "tr", "a-1"))
-        ch.logs.truncate("w", 1)                          # 退回之后译文还在留下的那条上
+        ch.logs.replace("w", ch.logs.read("w")[:1])                          # 退回之后译文还在留下的那条上
         self.assertEqual(ch.logs.read("w")[0]["tr"], {"en": "Change it"})
 
 

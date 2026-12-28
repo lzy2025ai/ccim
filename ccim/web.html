@@ -6788,7 +6788,8 @@ function onEvent(ev){
         if (wk) deskCardSwap(wk, detail.log[i]); else drawThread();   // 总台：派活卡片更新只换这一张（#564）
         if (ev.type === "file" || ev.type === "edit") docChanged(rec, ev.chat);
         if (ev.type === "app") openAppPane(rec.app, rec.mid || ownerOf(ev.chat) || ctxMachine);
-        if (ev.type === "answer") { wsAnswer(rec); rewindSoon(); }
+        if (ev.type === "answer") wsAnswer(rec);
+        if (ev.type === "answer" || ev.type === "mention" && rec.state && rec.state !== "queued") rewindSoon();   // 群成员答完、出错、停下也算（#630）
       }
     }
     if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) markSeen(ev.chat, true);
@@ -8535,7 +8536,7 @@ function msgActs(src, i, r){
   if (notCreator()) return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;   // 被拉进群的人（#419）：分叉、退回这些只有建群的人能做
   if (!EMBED_APP && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
   if (!EMBED_APP && src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
-  if (src === "log" && r.type === "user" && !detail.busy && (detail.rewind || {})[i]) btns.push(`<button onclick="rewindAt(${i})" title="撤掉这条和之后的内容，原文放回输入框">${ICON.undo}退回到这里</button>`);
+  if (src === "log" && r.type === "user" && !detail.busy && (detail.rewind || {})[i] && !detail.log.some(x => x.type === "mention" && x.state === "queued")) btns.push(`<button onclick="rewindAt(${i})" title="撤掉这条和之后的内容，原文放回输入框">${ICON.undo}退回到这里</button>`);
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;
 }
 // 消息的发送时间（#288）：今天的只写时:分，更早的带日期，不是今年的带年份
@@ -8554,8 +8555,11 @@ function rewindSoon(){
     if (!d || !d.id || d.id.startsWith("x:")) return;
     let nd;
     try { nd = await api0(`/api/chat?id=${encodeURIComponent(d.id)}`); } catch { return; }
-    if (detail !== d || !nd || (nd.log || []).length !== d.log.length) return;   // 期间又来了新记录：下标对不上，等下一轮
-    d.rewind = nd.rewind || {};
+    if (detail !== d || !nd) return;
+    // 期间可能又来了新记录：按发送时间对，不按下标
+    const at = new Map(d.log.map((r, i) => [r.type === "user" ? r.at : null, i]));
+    d.rewind = {};
+    for (const [k, v] of Object.entries(nd.rewind || {})) { const i = at.get((nd.log[k] || {}).at); if (i != null) d.rewind[i] = v; }
     drawThread();
   }, 400);
 }
@@ -8569,6 +8573,7 @@ async function rewindAt(i){
   const later = info.turns - 1, id = detail.id;
   dialog("退回到这条消息之前？", `<div class="quote-box">${esc(r.text || "（文件）")}</div>
     <p style="margin:0 0 12px">${later ? `这条消息和之后的 ${later} 轮对话会撤掉，` : "这条消息和它的回答会撤掉，"}原文放回输入框，可以改了再发。</p>
+    ${info.stuck ? `<p style="margin:0 0 12px">撤掉的内容，${info.stuck.map(esc).join("、")}仍然记得。</p>` : ""}
     <div id="rw-files">${info.files ? `<p class="muted" style="margin:0;font-size:13px">正在查看改过的文件…</p>` : ""}</div>`,
     `<button class="btn" onclick="closeDialog()">取消</button><button class="btn danger" id="rw-ok" onclick="doRewind(${i})">退回</button>`);
   $("#rw-ok").focus();

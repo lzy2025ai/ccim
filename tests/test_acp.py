@@ -199,6 +199,36 @@ class LoginTest(unittest.TestCase):
         self.assertEqual(self.wait(v["id"], ("done", "failed"))["state"], "done")
         self.assertTrue(acp.status("kimi")["login"])
 
+    def test_open_on_this_machine(self):
+        """在那台电脑上打开登录页（#734）：用登录命令给浏览器的链接，授权后自动完成；没给就用打印的那条"""
+        from urllib.parse import parse_qs, urlsplit
+        from urllib.request import urlopen
+        seen = []
+
+        def authorize(url):
+            seen.append(url)
+            urlopen(parse_qs(urlsplit(url).query)["redirect_uri"][0].replace("localhost", "127.0.0.1"), timeout=5).close()
+            return 0
+
+        with mock.patch.dict(acp.LOGIN, {"agy": {"args": ["-I", LOGIN_FAKE, "callback"], "paste": True}}), \
+                mock.patch.object(acp, "CAN_OPEN", True), mock.patch.object(acp, "_open_url", side_effect=authorize):
+            v = acp.login_start("agy")
+            self.assertEqual((v["state"], v["url"], v["can_open"], v["opened"]), ("waiting", "https://example.com/auth?x=1", True, None))
+            self.assertEqual(seen, [])                # 没选之前不打开
+            v = acp.login_open(v["id"])
+            self.assertEqual(v["opened"], "auto")
+            self.assertEqual(self.wait(v["id"], ("done", "failed"))["state"], "done")
+            self.assertEqual([f for f in os.listdir(self.tmp) if f.endswith(".url")], [])
+            with self.assertRaises(ValueError):
+                acp.login_open(v["id"])
+
+    def test_open_falls_back_to_paste(self):
+        with mock.patch.object(acp, "CAN_OPEN", True), mock.patch.object(acp, "_open_url", return_value=0) as op:
+            v = acp.login_start("agy")
+            self.assertEqual(acp.login_open(v["id"])["opened"], "paste")
+            op.assert_called_once_with("https://example.com/auth?x=1")
+            acp.login_cancel(v["id"])
+
     def test_terminal_only(self):
         with self.assertRaises(ValueError):
             acp.login_start("hermes")

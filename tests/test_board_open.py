@@ -74,7 +74,7 @@ assert(boardRow({...solo,title:""},"work").includes(">继续<"));
 assert(boardRow({...solo,issue:{n:1,title:"修正目录"}},"work").includes(">#1 修正目录<"));
 """], check=True)
 
-    def test_temp_chat_at_agent_row(self):   # 临时对话里 @ 来回答的 Agent（#991）：气泡图标挂小头像、名字带 @
+    def test_temp_chat_at_agent_row(self):   # 临时对话里 @ 来回答的 Agent（#991）：气泡图标，名字前面小头像、带 @
         with open(HTML, encoding="utf8") as f:
             src = f.read()
         js = "\n".join(re.search(r"^const " + key + r" = .*?;", src, re.M).group(0)
@@ -87,12 +87,12 @@ const agentOf=id=>id?{name:id}:null, iconOf=(c,a)=>a?"[seal]":"[chat]", chatIcon
 const boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, openAge=()=>"", when=()=>"", q=JSON.stringify, ICON={}, opcM=()=>null;
 const temp = {id:"t", title:"t", last_by:"ccim", brief:"做完了", answered:true};
 const w = boardRow(temp, "wait");
-assert(w.includes("[chat]") && w.includes('class="bby">[seal:ccim]') && w.includes(">@ccim<"), w);
+assert(w.includes("[chat]") && w.includes('class="bat">[seal:ccim]</span><span class="btitle"') && w.includes(">@ccim<"), w);
 const work = boardRow({...temp, crew:[{agent:"ccim", doing:"读文件"}]}, "work");
-assert(work.includes('class="bby">[seal:ccim]') && work.includes(">@ccim<") && work.includes("读文件"), work);
+assert(work.includes("[chat]") && work.includes('class="bat">[seal:ccim]</span>@ccim<') && work.includes("读文件"), work);
 const own = boardRow({...temp, agent:"ccim"}, "wait");   // 直接跟 Agent 的对话：还是它的头像和名字
-assert(own.includes("[seal]") && !own.includes("bby") && !own.includes("@ccim"), own);
-assert(!boardRow({...temp, last_by:null}, "wait").includes("bby"));   // 没 @ 别人的临时对话照旧
+assert(own.includes("[seal]") && !own.includes("bat") && !own.includes("@ccim"), own);
+assert(!boardRow({...temp, last_by:null}, "wait").includes("bat"));   // 没 @ 别人的临时对话照旧
 """], check=True)
 
     def test_ask_while_busy(self):

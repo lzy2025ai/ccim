@@ -132,7 +132,7 @@ class HubAppTests(TmpHome):
         hubserver._save("accounts.json", {OWNER: {"name": "admin", "password": {"x": 1}}})
 
     def test_token_login_and_revoke(self):
-        tok, a = self.hub.app_connect(OWNER, "obsidian", "Obsidian", "app://obsidian.md")
+        tok, a = self.hub.app_connect(OWNER, "obsidian", "Obsidian", "app://obsidian.md", "d1")
         self.assertEqual(a["origin"], "app://obsidian.md")
         self.assertNotIn("tok", a)
         self.assertNotIn(tok, json.dumps(hubserver._load("apps.json", {})))   # 只存摘要
@@ -143,7 +143,7 @@ class HubAppTests(TmpHome):
             self.hub.app_login("other", tok)
         s = self.hub.app_login("obsidian", tok)
         self.assertEqual(self.hub.app_session(s), (OWNER, "obsidian"))
-        tok2, _ = self.hub.app_connect(OWNER, "obsidian", "Obsidian", "app://obsidian.md")   # 重新连接：旧的令牌和登录都作废
+        tok2, _ = self.hub.app_connect(OWNER, "obsidian", "Obsidian", "app://obsidian.md", "d1")   # 同一台设备重新连接：旧的令牌和登录都作废
         self.assertEqual(self.hub.app_session(s), (None, None))
         with self.assertRaises(PermissionError):
             self.hub.app_login("obsidian", tok)

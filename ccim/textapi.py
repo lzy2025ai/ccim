@@ -13,7 +13,7 @@ import threading
 import time
 from collections import deque
 
-from . import dsh, oneshot
+from . import oneshot
 
 log = logging.getLogger("ccim.text")
 
@@ -124,6 +124,7 @@ async def process(ask, text, context, tier):
     """按档位里的先后试，第一个做成的就用；总共最多等 wait 秒，前面的最多用掉一大半，留时间给后面的。"""
     system, user, good = _prompts(ask, text, context)
     wait = min(WAIT_MAX, WAIT + max(0, len(text) - 2000) / 100)
+    from . import dsh                         # 用到时再加载：它连带会话模块要 SDK，服务器总控不装 SDK（#999）
     models = [m for m in TIERS[tier] if m[0] != "deepseek" or dsh.read_key()]
     end, why = time.monotonic() + wait, "no_model"
     for i, (kind, model) in enumerate(models):

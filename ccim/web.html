@@ -2637,8 +2637,6 @@ a.ac-it:hover .ac-cov{background:var(--line)}
 .ws-backchat{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;font-size:13px}
 .ws-backchat svg{width:15px;height:15px}
 .ws-backchat[hidden]{display:none}
-.ws-chatbtn.on{color:var(--qing);background:var(--qing-soft)}
-.ws-chatbtn[hidden]{display:none}
 .app.app.ws-mode{grid-template-columns:minmax(0,1fr)!important}
 .app.ws-mode :is(.rail,.list,.resizer){display:none!important}
 html:has(.app.ws-mode) :is(#pocket,#pocket-fab){display:none!important}   /* 工作区保持清爽：不放助理挂件 */
@@ -2659,6 +2657,7 @@ body.ws-dragging{cursor:col-resize;user-select:none}
 body.ws-dragging iframe{pointer-events:none}
 #main.ws.ws-nochat .ws-convo{display:none}
 #main.ws .toc,#main.ws #toc-btn{display:none!important}
+#main.ws .chat-head>.grow~:not(.ws-backchat){display:none!important}   /* 工作区顶部只留「回到对话」（#1007） */
 #main.ws .msg,#main.ws .chap{padding:0 14px}
 #main.ws .composer{padding:0 12px;margin-bottom:12px}
 #main.ws .composer .hint{display:none}
@@ -2705,7 +2704,12 @@ body.ws-dragging iframe{pointer-events:none}
 .ws-err{margin:10px 8px;font-size:12.5px;color:var(--bad)}
 
 .ws-ed{background:var(--panel)}
-.ws-tabs{display:flex;align-items:flex-end;gap:1px;padding:6px 8px 0;border-bottom:1px solid var(--line);background:#F6F6F3;overflow-x:auto;flex:none;min-height:39px;scrollbar-width:none}
+.ws-tabbar{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:#F6F6F3;flex:none;min-height:39px}
+.ws-tabs{flex:1;min-width:0;display:flex;align-items:flex-end;gap:1px;padding:6px 8px 0;overflow-x:auto;scrollbar-width:none}
+.ws-tabbar .ws-chatbtn{flex:none;align-self:center;width:28px;height:28px;margin:0 8px 0 4px;border-radius:7px;border:0;background:none;box-shadow:none;color:var(--muted)}
+.ws-tabbar .ws-chatbtn svg{width:16px;height:16px}
+.ws-tabbar .ws-chatbtn:hover{background:var(--sunk);color:var(--ink)}
+.ws-tabbar .ws-chatbtn.on{color:var(--qing);background:var(--qing-soft)}
 .ws-tab{display:flex;align-items:center;gap:6px;height:32px;padding:0 5px 0 12px;border-radius:7px 7px 0 0;font-size:13px;color:var(--muted);white-space:nowrap;border:1px solid transparent;border-bottom:0;margin-bottom:-1px}
 .ws-tab.on{background:var(--panel);color:var(--ink);border-color:var(--line)}
 .ws-tab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;color:var(--faint)}
@@ -2853,7 +2857,7 @@ html[data-vt=push]::view-transition-old(ws-head),html[data-vt=pop]::view-transit
   .ws-tree .m-only{display:grid}
   .ws-row{height:40px;font-size:15px}
   .ws-row .more{opacity:1}
-  .ws-tabs,.ws-drop{display:none}
+  .ws-tabbar,.ws-drop{display:none}
   .ws-ed .doc-top{padding:8px 8px 8px 6px;min-height:52px}
   .ws-ed .doc-top .ws-back{display:grid}
   .ws-ed .doc-top .nm :is(.pre,i){display:none}
@@ -2870,7 +2874,7 @@ html.ws-dark,html.pk-dark{   /* pk-dark：嵌在助理面板里的对话页跟�
 html.ws-dark body{background:var(--paper);color:var(--ink)}
 html.ws-dark .ws-tree{background:#181B20}
 html.ws-dark #main.ws .ws-convo{background:#1A1D22}
-html.ws-dark .ws-tabs{background:#16191E}
+html.ws-dark .ws-tabbar{background:#16191E}
 html.ws-dark .ws-tab.on{background:var(--panel)}
 html.ws-dark .ws-ren{background:#0F1215;color:var(--ink)}
 html.ws-dark .ws-flag.new{background:#1F3A2A;color:#8FD3A8}
@@ -20152,14 +20156,14 @@ function wsApply(){
   app.classList.toggle("ws-mode", on);
   wsCw();
   const bb = $("#ws-backbtn"); if (bb) bb.hidden = !on;
-  const cb = $("#ws-chatbtn"); if (cb) { cb.hidden = !on; cb.classList.toggle("on", !!WS && !wsNoChat()); cb.title = wsNoChat() ? "显示对话" : "收起对话"; }
+  const cb = $("#ws-ed .ws-chatbtn"), t = wsNoChat() ? "显示对话" : "收起对话";   // 收起对话的按钮在标签栏最右边（#1007）
+  if (cb) { cb.classList.toggle("on", !!WS && !wsNoChat()); cb.title = t; cb.setAttribute("aria-label", t); }
   drawWsCtx();
 }
 function wsHead(c){
   if (!wsCan(c)) return "";
-  // 工作区是对话的补充（#206 第二轮）：入口在档案面板的「工作区」（#989），顶部只在工作区里时放一个「回到对话」
-  return `<button class="btn ws-backchat" id="ws-backbtn" hidden onclick="wsSetMode(false)">${ICON.chat}回到对话</button>
-    <button class="icon-btn ws-chatbtn" id="ws-chatbtn" hidden aria-label="收起对话" onclick="wsToggleChat()">${ICON.panel}</button>`;
+  // 工作区是对话的补充（#206 第二轮）：入口在档案面板的「工作区」（#989），顶部只在工作区里时放一个「回到对话」；收起对话的按钮在标签栏（#1007）
+  return `<button class="btn ws-backchat" id="ws-backbtn" hidden onclick="wsSetMode(false)">${ICON.chat}回到对话</button>`;
 }
 // 切换动效：浏览器支持 View Transitions 就用（对话滑到右边，文件树和编辑区展开），不支持或减弱动态效果时直接切
 function wsVt(kind, fn){
@@ -20342,8 +20346,10 @@ async function wsCloseTab(p, e){
   wsStore(); drawWsTree(); drawWsCtx();
 }
 function wsTabs(){
-  return `<div class="ws-tabs d-only">${WS.tabs.map(t => `<button class="ws-tab ${t === WS.cur ? "on" : ""}" onclick="wsActivate(${q(t)});drawWsTree()" title="${esc(wsRel(t))}">
-    ${esc(wsName(t))}${(WS.docs[t] || {}).dirty || (DOC && DOC.path === t && DOC.dirty) ? `<span class="dot"></span>` : ""}<span class="x" onclick="wsCloseTab(${q(t)},event)">${ICON.x}</span></button>`).join("")}</div>`;
+  const shut = wsNoChat();
+  return `<div class="ws-tabbar d-only"><div class="ws-tabs">${WS.tabs.map(t => `<button class="ws-tab ${t === WS.cur ? "on" : ""}" onclick="wsActivate(${q(t)});drawWsTree()" title="${esc(wsRel(t))}">
+    ${esc(wsName(t))}${(WS.docs[t] || {}).dirty || (DOC && DOC.path === t && DOC.dirty) ? `<span class="dot"></span>` : ""}<span class="x" onclick="wsCloseTab(${q(t)},event)">${ICON.x}</span></button>`).join("")}</div>
+    <button class="icon-btn ws-chatbtn ${shut ? "" : "on"}" aria-label="${shut ? "显示对话" : "收起对话"}" title="${shut ? "显示对话" : "收起对话"}" onclick="wsToggleChat()">${ICON.panel}</button></div>`;
 }
 function drawWsEditor(){
   const el = $("#ws-ed"); if (!el || !WS) return;

@@ -911,18 +911,33 @@ def app_info(app_id, acct=None, pf=None):
     if acct:
         raise Problem("只有这台电脑的主人能用。")
     web_busy = {c.get("agent") for c in pf.chats().values() if c.get("busy")} if pf else set()
+    used = _agents_used(pf) if pf else {}
     rows = []
     for aid in agents.all_agents():
         a = agents.get(aid)
         if a and not a.get("account"):       # 共享电脑上访客的 Agent 不列
             row = {k: a.get(k) for k in ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")}
             row["busy"] = aid in web_busy or bool(_busy_of(a))   # 和 Agent 页同一个判断（agent_view）
+            row["used_at"] = used.get(aid)
             rows.append(row)
     a = app_bound(_app_id(app_id))
     av = sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(__file__), "static", "avatars")) if f.endswith(".webp"))
     st, mods = bases.status(), models_now()
     return {"bases": st, "base_list": base_list(st, mods), "agents": rows, "bound": a["id"] if a else None, "avatars": av,
             "models": mods}
+
+
+def _agents_used(pf):
+    """{Agent: 最近一次和它聊的时间}（#972），应用排「最近用过」用。只算用户自己和它聊的对话（已完成的也算）：
+    定时任务、后台任务、群里被 @、别的 Agent 派的任务，还有应用开了没说过话的都不算。"""
+    out = {}
+    for cid, m in pf.chats().items():
+        aid, at = m.get("agent"), m.get("last_active")
+        if not aid or not at or at <= out.get(aid, "") or m.get("schedule") or m.get("account") or m.get("dispatched_from") \
+                or not board_mod.top_level(m, cid) or pf._blank_app(("", cid, m, None)):
+            continue
+        out[aid] = at
+    return out
 
 
 BASE_DESC = {"claude": "Anthropic 的编程 Agent", "codex": "OpenAI 的编程 Agent", "dsh": "DeepSeek 的编程 Agent",

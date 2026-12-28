@@ -1271,7 +1271,7 @@ class Chat:
             await self._safe_text("已停止。", reply_to)
         elif answer:
             if self._tr_on():
-                self.told = answer.strip()[-800:]
+                self.told = translate.tail(answer)
             if not getattr(self.b.channel, "live", False):   # 网页先显示原文，译好再换上（WebChannel.read_zh）
                 answer = await translate.reply(answer, guest_of(self.b), self.agent, self.b.app_translate(self.chat_id))
             if getattr(t, "answered", None) and not getattr(self.b.channel, "live", False):   # 网页另外标在回答下面

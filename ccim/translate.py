@@ -100,10 +100,28 @@ def of_app(chats, cid):
     return None
 
 
+def own(get, chat):
+    """这个对话单独设的开关（#973）：get(编号) 取对话的记录。自己没设就看它所在的群聊、主对话，飞书话题看它所在的群；都没有返回 None。"""
+    for _ in range(4):
+        m = get(chat) or {}
+        if isinstance(m.get("translate"), dict):
+            return m["translate"]
+        chat = m.get("mention_of") or m.get("side_of") or ("|" in str(chat) and chat.split("|")[0])
+        if not chat:
+            break
+    return None
+
+
+def single(chats, cid):
+    """这个对话自己的设置，有就不看账号的开关：应用开的由应用定（#971），其余看有没有用 /cn2en 单独设（#973）；都没有返回 None。"""
+    return of_app(chats, cid) or own(chats.get, cid)
+
+
 def on(acct=None, base=None, app=None):
-    """这个账号在这个底座的对话里开没开。base 不传就只看总开关。app：of_app 的结果，有就按它。"""
+    """这个账号在这个底座的对话里开没开。base 不传就只看总开关。app：这个对话自己的设置（single），有就按它。"""
     s = app or settings(acct)
-    return s["on"] and (not s["bases"] or not base or base in s["bases"])
+    only = _bases(s.get("bases"))
+    return bool(s.get("on")) and (not only or not base or base in only)
 
 
 def save(body, acct=None):
@@ -408,33 +426,47 @@ def both(en, zh):
 
 async def reply(text, acct=None, base=None, app=None):
     """不能事后改消息的渠道（飞书、微信）：发出去之前译好，按设置只给中文或中英对照。"""
-    s = app or settings(acct)
     if not on(acct, base, app) or not english(text):
         return text
     zh = await to_zh(text)
     if not zh:
         return text
-    return both(text, zh) if s["show"] == "both" else zh
+    return both(text, zh) if ((app or {}).get("show") or settings(acct)["show"]) == "both" else zh
 
 
-class Said(str):
-    """要译成英文再交给模型的一条消息：内容就是原来那段（排队、显示、出错重来都照旧用它），raw 是其中用户说的那部分。"""
+class Want:
+    """一条消息要译的部分：raw 是用户的原话；mid 是用户那条记录的编号、chat 是它在哪个对话里（译文记到那里，None 是当前对话）。
+    群里一句话 @ 了几个人时几份消息共用一个，只译一次。"""
 
-    def __new__(cls, text, raw, mid=None):
-        o = super().__new__(cls, text)
-        o.raw, o.mid, o.job = raw, mid, None
-        return o
+    def __init__(self, raw, mid=None, chat=None, context=""):
+        self.raw, self.mid, self.chat, self.context, self.job = raw, mid, chat, context, None
 
     def start(self, context=""):
         """收到就开始译，和连接 Claude 同时进行。"""
         if self.job is None:
-            self.job = asyncio.create_task(to_en(self.raw, context))
+            self.job = asyncio.create_task(to_en(self.raw, self.context or context))
         return self.job
 
-    def put(self, en):
+    def put(self, text, en):
         """用户那部分换成英文，前后 ccim 拼的说明不动。"""
-        a, _, b = str(self).rpartition(self.raw)
+        a, _, b = str(text).rpartition(self.raw)
         return HEAD + a + en + b + NOTE
+
+
+class Said(str):
+    """要译成英文再交给模型的一条消息：内容就是原来那段（排队、显示、出错重来都照旧用它），要译什么记在 tr（Want）上。
+    本来就带着别的信息的（session.Task、Speaker）不换类型，直接记上 tr。"""
+
+
+def want(prompt):
+    return getattr(prompt, "tr", None)
+
+
+def carry(new, old):
+    """换了一层包装：要译什么跟着带过去。"""
+    if want(old):
+        new.tr = old.tr
+    return new
 
 
 def strip(text):
@@ -442,9 +474,11 @@ def strip(text):
     return text.replace(HEAD, "").replace(NOTE, "").replace(BACK, "")
 
 
-def said(prompt, raw, mid=None, acct=None, base=None, app=None):
-    """raw 是用户的原话；不用译的（没开、没有中文、命令）原样返回。"""
+def said(prompt, raw, mid=None, acct=None, base=None, app=None, same=None):
+    """raw 是用户的原话；不用译的（没开、没有中文、命令）原样返回。same：和别的成员共用的那一份（Want）。"""
     raw = (raw or "").strip()
     if not raw or raw.startswith("/") or raw not in prompt or not on(acct, base, app) or not chinese(raw):
         return prompt
-    return Said(prompt, raw, mid)
+    out = Said(prompt) if type(prompt) is str else prompt
+    out.tr = same or Want(raw, mid)
+    return out

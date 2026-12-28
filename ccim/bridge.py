@@ -59,8 +59,8 @@ class Bridge:
         return self.store.read().get(chat_id, {})
 
     def app_translate(self, chat_id):
-        """应用开的对话要不要翻译，应用自己说了算（#971）；不是应用开的返回 None。"""
-        return translate.of_app((getattr(self.store, "view", None) or self.store.read)(), chat_id)
+        """这个对话自己的翻译设置：应用开的由应用定（#971），用 /cn2en 单独设的（#973）；都不是返回 None。"""
+        return translate.single((getattr(self.store, "view", None) or self.store.read)(), chat_id)
 
     def save(self, chat_id, **changes):
         chats = self.store.read()
@@ -232,9 +232,9 @@ class Bridge:
         if inc.speaker is not None:             # 多人群聊（#419）：这句按说话的人的权限跑
             from .session import Speaker
             prompt = Speaker(prompt, inc.speaker.get("fence"))
-        else:
-            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self),
-                                    getattr(chat, "agent", None), self.app_translate(addr))   # 中英翻译（#966）
+        if inc.speaker is None or inc.raw:
+            prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self),   # 中英翻译（#966）
+                                    getattr(chat, "agent", None), self.app_translate(addr))
         if chat.busy and not queued:
             await self._ask_followup(chat, addr, prompt, text, reply_to, inc)
             return

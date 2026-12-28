@@ -347,8 +347,8 @@ class Chat:
         """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。"""
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
         self.b.save(self.chat_id, type=self.chat_type, last_active=registry.now())
-        if isinstance(prompt, translate.Said):
-            prompt.start(self.told)
+        if translate.want(prompt):
+            prompt.tr.start(self.told)
         self.queue.put_nowait((prompt, reply_to, react))
         if not self.worker or self.worker.done():
             self.worker = asyncio.create_task(self._work())
@@ -385,25 +385,26 @@ class Chat:
 
     async def _to_model(self, prompt):
         """真正交给模型的内容：打开了中英翻译时，用户说的那部分换成英文（#966）。译不出来、等的时候被停下，就用原文。"""
-        if not isinstance(prompt, translate.Said):
+        w = translate.want(prompt)
+        if not w:
             return self._native(prompt)
-        job = prompt.start(self.told)
-        mark = getattr(self.b.channel, "translated", None) if prompt.mid else None
+        job, at = w.start(self.told), w.chat or self.chat_id
+        mark = getattr(self.b.channel, "translated", None) if w.mid else None
         if mark and not job.done():
-            mark(self.chat_id, prompt.mid, {"wait": True})
+            mark(at, w.mid, {"wait": True})
         while not job.done() and not self.stopping:
             await asyncio.wait({job}, timeout=0.3)
         if not job.done():
             if mark:
-                mark(self.chat_id, prompt.mid, {})
+                mark(at, w.mid, {})
             return prompt
         en = None if job.cancelled() or job.exception() else job.result()
         if mark:
-            mark(self.chat_id, prompt.mid, {"en": en} if en else {"fail": True})
+            mark(at, w.mid, {"en": en} if en else {"fail": True})
         if en and not self.was_en:
             self.was_en = True
             self.b.save(self.chat_id, tr_en=True)
-        return prompt.put(en) if en else prompt
+        return w.put(prompt, en) if en else prompt
 
     def _native(self, prompt):
         """前面用英文聊过、现在不译了（#971）：这条带上一句说明，不然它顺着上文接着说英文。"""
@@ -688,7 +689,7 @@ class Chat:
                 elif self.client and prompt is not AWAKE and self._stale():
                     log.info("[%s] 对话在别处接着聊过，重新接上", self.chat_id[-6:])
                     await self._disconnect()
-                en = isinstance(prompt, translate.Said) or self.english and self._tr_on()
+                en = bool(translate.want(prompt)) or self.english and self._tr_on()
                 if prompt is not AWAKE and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
                     self.english = en
                     await self._disconnect()
@@ -1025,7 +1026,7 @@ class Chat:
         try:
             await self._connect()
             own = prompt is AWAKE             # Claude 自己开的一轮，已经在跑了，不用提问
-            t.wording = isinstance(prompt, translate.Said)
+            t.wording = bool(translate.want(prompt))
             text = None if own else await self._to_model(prompt)   # 译好才算准备好：这之前来的补充等着（inject），不会抢在前面
             t.ready = time.monotonic()
             if not self.stopping:

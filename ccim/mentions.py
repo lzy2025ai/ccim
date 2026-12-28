@@ -12,7 +12,7 @@
 import asyncio, logging, os, re, subprocess, time, uuid
 from urllib.parse import quote
 
-from . import agents, appcard, multichat, registry
+from . import agents, appcard, multichat, registry, share, translate
 from .peers import OWNER
 
 log = logging.getLogger(__name__)
@@ -369,6 +369,9 @@ class Mentions:
             raise Problem("找不到要 @ 的 Agent。")
         if person and person["id"] != OWNER and any(home[a] != me for a in to):   # 访客的权限带不到别的电脑上（#419）
             raise Problem("群里的访客只能 @ 这台电脑上的 Agent。")
+        from . import commands
+        if not by and commands.is_translate(text) and any(home[a] != me for a in to):
+            raise Problem("它在别的电脑上，不能单独开关。直接在群里发 /cn2en 对所有成员生效，或者后面写上底座的名字。")
         side = m.get("side_of")               # 侧边对话里 @（#290）：被 @ 的只读，带上主对话的内容，不拉进群
         if side:
             for a in to:
@@ -437,6 +440,7 @@ class Mentions:
             if rid:                           # 斜杠命令（#794）：按这个成员自己的对话执行，结果回到群里
                 return {"id": mid, "rids": [rid]}
         main = self._main_ctx(cid, m, to) if side else {}
+        words = None                          # 要译成英文的话（#973）：几个成员共用，只译一次
         rids = []
         for aid in to:
             sub = self._active(cid, aid)
@@ -468,11 +472,15 @@ class Mentions:
                     prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]))
             workspace = self.pf.chats().get(sub) or {}
             branch = workspace.get("work_branch")
+            tr = not by and self._tr_on(cid, aid, sub, bool(person))
             if workspace.get("work_root") and not person:
                 if branch:
                     prompt = f"（已为你创建独立工作区，分支 {branch}。仅在当前副本中开发，保留改动，不合入原目录。）\n" + prompt
                 else:
                     prompt = f"（并行任务。只从 {workspace['work_root']} 读取原材料，产出写在当前独立目录。）\n" + prompt
+            if tr:
+                words = words or translate.Want(text.strip(), mid, cid, self._last_said(cid))
+                prompt = translate.said(prompt, text, app={"on": True}, same=words)
             if not (by or side or q) and home[aid] == me:
                 into = await self._inject(cid, aid, mid, prompt, text, user["at"], depth, shown)
                 if into:
@@ -523,6 +531,38 @@ class Mentions:
         note = (f"（这条同时 @ 了{'、'.join(names)}，有分工时只做自己的部分，没分工时各自独立回答。）" if names else "") + more
         self.pf.bg(self.pf.send(cid, text, files, who=who, call=True, logged=mid, hidden=note))
 
+    def _last_said(self, cid):
+        """群里最近一条回答的结尾：译用户的话时用来看懂「这个」指什么。代码块不带。"""
+        r = next((r for r in reversed(self.pf.channel.logs.read(cid)) if r.get("type") in ("answer", "mention") and r.get("text")), None)
+        return translate.FENCE.sub("", r["text"]).strip()[-800:] if r else ""
+
+    def _told_far(self, cid, aids):
+        chats = self.pf.chats()
+        if cid in chats:
+            chats[cid]["tr_far"] = aids
+            self.pf.store.write(chats)
+
+    def _tr_on(self, cid, aid, sub=None, crowd=False):
+        """群里这个成员开没开中英翻译（#973）：它自己的 /cn2en > 群聊的 > 账号的设置。
+        crowd：几个人的群聊，各人设置不一样，只看群里有没有用命令打开。"""
+        chats = self.pf.chats()
+        own = self.pf.app_translate(sub if sub in chats else cid)
+        if crowd and own is None:
+            return False
+        base = (agents.get(aid) or self.far_agent(aid) or {}).get("base") or "claude"
+        return translate.on(share.chat_owner(self.pf, cid), base, own)
+
+    def _read_zh(self, cid, upd, sub, last=None):
+        """成员的回答是英文：先照原文放进群里，译好了再换上，和主 Agent 的回答一样。返回要不要译。"""
+        from . import people
+        if upd.get("state") != "done" or upd.get("multi") or not translate.english(upd.get("text") or "") \
+                or not self._tr_on(cid, upd.get("agent"), sub, cid in people.visible_map(self.pf)):
+            return False
+        upd.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
+        if any((last or {}).get("said_zh") or []):
+            upd["said_zh"] = last["said_zh"]
+        return True
+
     async def _command(self, cid, aid, mid, text, cwd, title, person):
         """@ 一个成员发的是它认识的斜杠命令：在它的对话上执行，回复记成这条 @ 的回答；不认识的返回 None，照常交给它。"""
         from . import commands
@@ -557,7 +597,7 @@ class Mentions:
             return None
         from .progress import short
         from .session import Task
-        task = Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt)   # 来晚了、Claude 没接着处理时会单独排一轮，到时候按它自己的回答记；还在 Word 里开着的文档（#515）
+        task = translate.carry(Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt), prompt)   # 来晚了、Claude 没接着处理时会单独排一轮，到时候按它自己的回答记；还在 Word 里开着的文档（#515）
         if hasattr(prompt, "fence"):          # 多人群聊（#419）：权限不一样的不补进去（Chat.inject 会拒），照常排队
             task.fence = prompt.fence
         task.depth = depth
@@ -961,7 +1001,7 @@ class Mentions:
         """task：已经交给它的（补充进去后被单独排成一轮的，#304；重启后接着做的，#825），只等结果。
         files：群里这句话带的附件，它的对话里也显示（#825）。"""
         from .session import Task
-        start = time.time()
+        start, last = time.time(), None
         upd = {"type": "mention", "id": rid, **(extra or {})}
         try:
             if task is None:
@@ -975,7 +1015,7 @@ class Mentions:
                 # 它的对话里只显示用户说的那句，带过去的之前的内容不重复显示
                 self.pf.channel._emit(sub, self.pf.channel.logs.append(sub, {"type": "user", "text": text, "files": list(files), "from_chat": cid,
                                                                           **({"from_by": by} if by else {})}))
-                task = Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt)   # 还在 Word 里开着的文档（#515）
+                task = translate.carry(Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt), prompt)   # 还在 Word 里开着的文档（#515）
                 if hasattr(prompt, "fence"):  # 多人群聊（#419）：按 @ 它的人的权限跑
                     task.fence = prompt.fence
                 task.depth = depth
@@ -1006,7 +1046,10 @@ class Mentions:
             upd["limit"] = None
             self.running.discard(rid)
             self.tasks.pop(rid, None)
+        zh = self._read_zh(cid, upd, sub, last)
         self._settle(cid, upd)
+        if zh:
+            self.pf.channel._read_zh(cid, upd)
         self._unjoin(cid, rid, sub)
 
     async def _run_remote(self, cid, rid, sub, prompt, mid, aid, title, text, depth=0, side=False, token=None, extra=None):
@@ -1021,6 +1064,18 @@ class Mentions:
             status, _, data = await asyncio.to_thread(self.pf.peers.forward, mid, "POST", path,
                                                       json.dumps(payload).encode(), hdr)
             return status, json.loads(data or b"{}")
+        w = translate.want(prompt)
+        if w:                                 # 在这台电脑上译好再交过去（#973），那台不用管翻译
+            self.pf.channel.translated(cid, w.mid, {"wait": True})
+            en = await w.start()
+            self.pf.channel.translated(cid, w.mid, {"en": en} if en else {"fail": True})
+            prompt = w.put(prompt, en) if en else str(prompt)
+        told = (self.pf.chats().get(cid) or {}).get("tr_far") or []   # 对哪些别的电脑上的成员说过「用英文回答」
+        if w and en and aid not in told:
+            self._told_far(cid, told + [aid])
+        elif prompt and not w and aid in told and not self._tr_on(cid, aid):   # 关掉了：告诉它不用再用英文了
+            self._told_far(cid, [a for a in told if a != aid])
+            prompt = str(prompt) + translate.BACK
         try:
             deadline = time.time() + 12 * 3600
             while token is None and rid in self.running:   # 那台电脑离线就等它上线
@@ -1076,7 +1131,10 @@ class Mentions:
             self.running.discard(rid)
             self.tasks.pop(rid, None)
             self.far_progress.pop(sub, None)  # 网页上的等这条 @ 的结果到了再清，中间不空一下
+        zh = self._read_zh(cid, upd, sub)
         self._settle(cid, upd)
+        if zh:
+            self.pf.channel._read_zh(cid, upd)
         if upd.get("state") == "done" and not side:
             t = asyncio.ensure_future(self._far_ctx(cid, aid, mid, sub))
             self.pf.background.add(t)

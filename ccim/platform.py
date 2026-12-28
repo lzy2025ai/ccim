@@ -266,11 +266,13 @@ class Logs:
                         old = out[pos[r["id"]]]
                         # 卡片每次都是整张：处理过的卡片没有按钮，合并的话旧按钮会留下，看着还在等批准（#48）
                         out[pos[r["id"]]] = {**(r if r["type"] == "card" else {**old, **r}), "at": old["at"]}
+                        if r.get("tid"):              # 群成员的回答（#973）：译文按 tid 找它
+                            named[r["tid"]] = pos[r["id"]]
                         continue
                     if r.get("type") in MERGED and r.get("id"):
                         pos[r["id"]] = len(out)
-                    if r.get("type") in ("user", "answer") and (r.get("id") or r.get("tid")):
-                        named[r.get("id") or r["tid"]] = len(out)
+                    if r.get("tid") or r.get("type") == "user" and r.get("id"):
+                        named[r.get("tid") or r["id"]] = len(out)
                     out.append(r)
         except OSError:
             pass
@@ -452,8 +454,7 @@ class WebChannel(Channel):
                 rec["prompt"] = done["prompt"]
             if any(done.get("said_zh") or []):
                 rec["said_zh"] = done["said_zh"]
-            if translate.on(share.chat_owner(self.platform, chat_id), self._base(chat_id), self.platform.app_translate(chat_id)) \
-                    and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
+            if self.tr_on(chat_id) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
                 rec.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
             if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
                 rec["swap"] = done["swap"]
@@ -491,9 +492,12 @@ class WebChannel(Channel):
         if rec["type"] == "answer" and getattr(self, "on_answer", None):
             self.on_answer(shown)
 
-    def _base(self, chat_id):
-        m = self.platform.chats().get(chat_id)
-        return self.platform._effective(m)["base"] if m else None
+    def tr_on(self, chat_id, base=None):
+        """这个对话开没开中英翻译。base：群里某个成员的底座，不传就是对话自己的。"""
+        chats = self.platform.chats()
+        m = chats.get(chat_id)
+        base = base or (self.platform._effective(m)["base"] if m else None)
+        return translate.on(share.chat_owner(self.platform, chat_id), base, self.platform.app_translate(chat_id))
 
     def was_english(self, chat_id):
         """这个对话里有没有译成英文发出去的消息（#971）。"""
@@ -1283,7 +1287,7 @@ class Platform:
     def read_again(self, cid, of):
         """没译成的那条回答再译一次（#966）。"""
         self.meta(cid)
-        r = next((r for r in self.channel.logs.read(cid) if r.get("type") == "answer" and r.get("tid") == of), None) if of else None
+        r = next((r for r in self.channel.logs.read(cid) if r.get("type") in ("answer", "mention") and r.get("tid") == of), None) if of else None
         if not r or not r.get("text"):
             raise Problem("找不到这条回答。")
         self.channel._read_zh(cid, r)
@@ -1762,8 +1766,8 @@ class Platform:
         return view() if view else self.chats()
 
     def app_translate(self, cid):
-        """应用开的对话的翻译设置（#971）；不是应用开的返回 None。"""
-        return translate.of_app(self.chats_view(), cid)
+        """这个对话自己的翻译设置：应用开的由应用定（#971），用 /cn2en 单独设的（#973）；都不是返回 None。"""
+        return translate.single(self.chats_view(), cid)
 
     def meta(self, cid):
         """这个对话的记录，一份能改的副本：只复制这一个，不复制整份对话状态（#821）。"""
@@ -2193,7 +2197,8 @@ class Platform:
                                                                    **({"person": person} if person else {}),
                                                                    **({"at_people": list(at)} if at else {}),
                                                                    **({"call": True} if call and crowd else {})}))
-        if text and not m.get("title"):       # 用用户的原话当标题：交给助手的会拼上引用说明等前缀
+        from . import commands
+        if text and not m.get("title") and not commands.ours(text):   # 用用户的原话当标题：交给助手的会拼上引用说明等前缀
             chats = self.chats()
             if cid in chats and not chats[cid].get("title"):
                 chats[cid]["title"] = title_text(text)[:30]
@@ -2205,7 +2210,8 @@ class Platform:
         q = QUEUE.match((text or "")[head:])   # 前面还要拼别的内容，所以 /queue 在这里认出来
         if q:
             text = text[:head] + text[head + q.end():]
-        raw = "" if crowd or rv else text or ""   # 中英翻译只译用户自己说的（#966）；几个人的群聊、复盘不译
+        # 中英翻译只译用户自己说的（#966）；复盘不译；几个人的群聊各人设置不一样，在群里用 /cn2en 打开了才译（#973）
+        raw = "" if rv or crowd and not self.app_translate(cid) else text or ""
         from . import commands
         if not (commands.ours(text) and not files and not q):   # ccim 的命令（#823）：原样交过去，前面拼了说明就认不出了；说明留到下一句
             if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
@@ -3221,6 +3227,8 @@ class Platform:
         a = settings.agent(m.get("agent"))
         t = m.get("temp") or {}
         tr = self.app_translate(cid)
+        if tr and "show" not in tr:           # /cn2en 只管开关和底座（#973），怎么显示按账号的设置
+            tr = {**tr, "show": translate.settings(share.chat_owner(self, cid))["show"], "own": True}
         return {"id": cid, **({"translate": tr} if tr else {}), "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
                 "agent_name": a["name"] if a else None, "temp": bool(not m.get("agent")),
                 "dir": m.get("cwd") or (a.get("dir") if a else t.get("dir")), "busy": bool(m.get("busy")),

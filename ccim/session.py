@@ -300,6 +300,7 @@ class Chat:
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
     SNAP_BG = True                            # 这一轮开始前的快照放后台拍，工具调用前（_pre_tool）再等它（#835）；没有这个钩子的底座要关掉
     began_with = None                         # 这次连上时 Claude Code 报的模型（init），回答的模型和它比（#882）
+    was_en = None                             # 会话里用英文聊过、还没告诉它不译了（#971）；None 是还没查过
     english = False                           # 这次连接的系统提示里写了用英文说话（中英翻译，#966）
     swapped = None                            # 整个会话换了模型：{"want", "by"}，断开重连后按设置的模型重来
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
@@ -385,7 +386,7 @@ class Chat:
     async def _to_model(self, prompt):
         """真正交给模型的内容：打开了中英翻译时，用户说的那部分换成英文（#966）。译不出来、等的时候被停下，就用原文。"""
         if not isinstance(prompt, translate.Said):
-            return prompt
+            return self._native(prompt)
         job = prompt.start(self.told)
         mark = getattr(self.b.channel, "translated", None) if prompt.mid else None
         if mark and not job.done():
@@ -399,11 +400,33 @@ class Chat:
         en = None if job.cancelled() or job.exception() else job.result()
         if mark:
             mark(self.chat_id, prompt.mid, {"en": en} if en else {"fail": True})
+        if en and not self.was_en:
+            self.was_en = True
+            self.b.save(self.chat_id, tr_en=True)
         return prompt.put(en) if en else prompt
+
+    def _native(self, prompt):
+        """前面用英文聊过、现在不译了（#971）：这条带上一句说明，不然它顺着上文接着说英文。"""
+        if prompt.startswith("/") or self.was_en is False or self._tr_on():
+            return prompt
+        if self.was_en is None:
+            v = self.b.saved(self.chat_id).get("tr_en")
+            if v is None:                     # 加上 tr_en 之前聊的、分叉带过来的：看记录
+                v = getattr(self.b.channel, "was_english", lambda cid: False)(self.chat_id)
+            self.was_en = bool(v)
+        if not self.was_en:
+            return prompt
+        self.was_en = False
+        self.b.save(self.chat_id, tr_en=False)
+        return prompt + translate.BACK
+
+    def _tr_on(self):
+        """这个对话要不要中英翻译（#966）：应用开的看应用声明的（#971），其余看账号的开关。"""
+        return translate.on(guest_of(self.b), self.agent, self.b.app_translate(self.chat_id))
 
     def _read_said(self, t):
         """网页：干活时说的每段话译成中文（#966）。一次译完当时攒下的几段，译的时候又说了的下次一起。"""
-        if t.reading and not t.reading.done() or not translate.on(guest_of(self.b), self.agent):
+        if t.reading and not t.reading.done() or not self._tr_on():
             return
         todo = [x for _, x in t.said if x not in t.zh and translate.english(x)]
         if not todo:
@@ -665,7 +688,7 @@ class Chat:
                 elif self.client and prompt is not AWAKE and self._stale():
                     log.info("[%s] 对话在别处接着聊过，重新接上", self.chat_id[-6:])
                     await self._disconnect()
-                en = isinstance(prompt, translate.Said) or self.english and translate.on(guest_of(self.b), self.agent)
+                en = isinstance(prompt, translate.Said) or self.english and self._tr_on()
                 if prompt is not AWAKE and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
                     self.english = en
                     await self._disconnect()
@@ -1247,10 +1270,10 @@ class Chat:
         elif self.stopping and not t.card_id:
             await self._safe_text("已停止。", reply_to)
         elif answer:
-            if translate.on(guest_of(self.b), self.agent):
+            if self._tr_on():
                 self.told = answer.strip()[-800:]
             if not getattr(self.b.channel, "live", False):   # 网页先显示原文，译好再换上（WebChannel.read_zh）
-                answer = await translate.reply(answer, guest_of(self.b), self.agent)
+                answer = await translate.reply(answer, guest_of(self.b), self.agent, self.b.app_translate(self.chat_id))
             if getattr(t, "answered", None) and not getattr(self.b.channel, "live", False):   # 网页另外标在回答下面
                 answer = f"{answer}\n\n{swap_text(t.answered)}"
             await self._deliver(answer, reply_to)

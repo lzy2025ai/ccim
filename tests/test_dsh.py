@@ -56,6 +56,7 @@ class Turn(unittest.TestCase):
             finished, saved = [], {}
 
             class B:
+                app_translate = staticmethod(lambda cid: None)
                 path, entry = d, {}
                 channel = type("C", (), {"name": "fake", "label": "测试", "style": "简单"})()
                 def saved(self, chat_id): return {}

@@ -43,7 +43,7 @@ class FakeClient:
 
 def make_chat(cls=Chat, fail=False):
     store = {}
-    b = SimpleNamespace(entry={}, path="/tmp", channel=FakeChannel(fail),
+    b = SimpleNamespace(entry={}, app_translate=lambda cid: None, path="/tmp", channel=FakeChannel(fail),
                         saved=lambda cid: store.get(cid, {}),
                         save=lambda cid, **kw: store.setdefault(cid, {}).update(kw))
     c = object.__new__(cls)

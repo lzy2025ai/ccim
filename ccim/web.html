@@ -15998,9 +15998,8 @@ const clip = (t, n) => (t = String(t).replace(/\s+/g, " ").trim()).length > n ? 
 function devMac(){ const m = (S.machines || []).find(m => m.id === devMachine()); return m ? `「${m.name}」` : "开发机"; }   // 别的电脑、手机上看开发页也知道说的是哪台
 function onMac(t){ return String(t || "").replace(/这台 Mac/g, devMac()); }
 function devMachine(){ const m = (S.machines || []).find(m => m.online !== false && "dev" in (verOf(m) || {})); return m ? m.id : null; }
-function oldMachines(){   // 比服务器（最新）旧的电脑（开发版的那台归开发页管）
-  const lt = latestOf();
-  return lt ? (S.machines || []).filter(m => { const v = verOf(m); return m.online !== false && v && v.kind === "release" && v.commit && v.commit !== lt; }) : [];
+function oldMachines(){   // 能升级的电脑：比它自己升级来源上的最新版旧（开发版的那台归开发页管）
+  return (S.machines || []).filter(m => { const v = verOf(m), lt = v && upgradeTarget(v); return m.online !== false && v && v.kind === "release" && v.commit && lt && v.commit !== lt; });
 }
 function devCount(){ const m = devMachine(); return m ? (verOf(machineOf(m)) || {}).dev || 0 : 0; }
 // 网页顶部的推送（#862）：开发版那台电脑记的，每个需求一条，样子同开发页的需求条；关掉、撤回都交给那台
@@ -16372,10 +16371,19 @@ function verLine(m){
   const kind = v.kind === "dev" ? "开发版" : "";
   return ` · ${[kind, v.version, v.commit].filter(Boolean).map(esc).join(" ")}`;
 }
-function latestOf(){   // 最新版本：服务器上的（每次合并自动部署 main），没用服务器就看哪台电脑问到了 GitHub
+function latestOf(){   // 最新版本：哪台电脑问到了 GitHub 就用它的；都没问到再用服务器上的（合并后自动部署，部署没成功时会落后，#1001）
+  for (const m of S.machines || []) { const v = verOf(m); if (v && v.url !== "hub" && v.latest) return v.latest.commit; }
   if (S.hub && S.hub.commit) return S.hub.commit;
   for (const m of S.machines || []) { const v = verOf(m); if (v && v.latest) return v.latest.commit; }
   return null;
+}
+// 这台电脑点升级实际会装上的版本：它自己的升级来源上的最新提交。从 GitHub 装的去 GitHub 取，不看总控的版本：
+// 总控部署没成功时会比 GitHub 旧，拿它比会把降级显示成升级（#1001）。来源还没问到时，从总控装的用总控的，别的不猜
+function upgradeTarget(v){
+  if (v.latest && v.latest.commit) return v.latest.commit;
+  if (v.url !== "hub") return null;
+  const hub = (S.machines || []).find(m => m.hub);
+  return (S.hub && S.hub.commit) || (hub && (verOf(hub) || {}).commit) || null;
 }
 function upgradeBox(m){
   const v = verOf(m);
@@ -16390,7 +16398,7 @@ function upgradeBox(m){
   if (v.kind === "dev" && (v.behind !== undefined ? v.behind > 0 : latestOf() && v.commit && v.commit !== latestOf()) && !note)
     return `<a class="upg new" href="#/settings/dev">还没用上最新版本，去开发页更新</a>`;
   if (v.kind !== "release") return note;
-  const lt = latestOf();
+  const lt = upgradeTarget(v);
   if (lt && v.commit === lt) return note || `<span class="upg">已是最新</span>`;
   // 不知道最新版本（没用服务器、也连不上 GitHub）：「检查更新」，点了它自己去取，是最新就说已经是最新版
   const label = lt ? `升级到 ${esc(lt)}` : "检查更新";

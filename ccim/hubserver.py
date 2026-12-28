@@ -1082,6 +1082,8 @@ def _handler(hub):
                 return self._send(404, {"error": "没有这台电脑。"})
             name = next((m["name"] for m in hub.peers.machines() if m["id"] == mid), "那台电脑")
             hs = {k: self.headers[k] for k in ("X-Name", "Content-Type") if self.headers.get(k)}
+            if self.app:                               # 应用发来的：告诉那台电脑是哪个，用量按应用算（#983）
+                hs["X-App"] = self.app
             if hub.peers.guest_of(mid, self.acct):     # 别人共享给它的电脑：告诉那台电脑是谁（#154）
                 if not self._guest_ready(mid):
                     return self._send(409, {"error": f"「{name}」上的 ccim 版本较旧，请电脑的主人先升级。"})

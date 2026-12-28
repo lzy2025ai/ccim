@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ccim import dsh, registry, translate
+from ccim import dsh, oneshot, registry, translate
 from ccim.platform import Logs, WebChannel
 from ccim.session import Chat, Turn
 
@@ -324,7 +324,7 @@ class FastTests(Base):
         self.assertEqual((len(self.sent), self.asked), (1, []))
 
     async def test_errors_fall_back(self):
-        for e in (translate.Refused(401), translate.Refused(402), translate.Refused(429), OSError("x"),
+        for e in (oneshot.Refused(401), oneshot.Refused(402), oneshot.Refused(429), OSError("x"),
                   ValueError("Invalid header value b'Bearer sk-secret'")):
             translate._done.clear()
             translate._fast.update(fails=0, until=0)
@@ -359,7 +359,7 @@ class FastTests(Base):
         self.assertGreater(len(ticks), 5)
 
     async def test_rests_after_failures(self):
-        self.fast(self.boom(translate.Refused(402)))
+        self.fast(self.boom(oneshot.Refused(402)))
         for i in range(translate.FAST_FAILS + 2):
             self.assertEqual(await translate.to_zh(f"Fixed {i} things."), "haiku 译的")
         self.assertEqual(len(self.sent), translate.FAST_FAILS)
@@ -398,7 +398,7 @@ class FastTests(Base):
             def close(self):
                 self.closed = True
         ok = json.dumps({"choices": [{"message": {"content": "<out>修好了。</out>"}}]}).encode()
-        with patch.object(translate.http.client, "HTTPSConnection", Conn):
+        with patch.object(oneshot.http.client, "HTTPSConnection", Conn):
             Conn.chunks = [b"\n\n", ok[:20], ok[20:]]
             self.assertEqual(translate._post("k", "ask", "Fixed it.", 2), "修好了。")
             c = made[-1]
@@ -407,7 +407,7 @@ class FastTests(Base):
             with patch.object(Conn, "getresponse", lambda self: setattr(self, "left", None) or self), self.assertRaises(TimeoutError):
                 translate._post("k", "ask", "Fixed it.", 0.05)
             Conn.status = 402
-            with self.assertRaises(translate.Refused) as r:
+            with self.assertRaises(oneshot.Refused) as r:
                 translate._post("k", "ask", "Fixed it.", 2)
             self.assertEqual(r.exception.args, (402,))
             self.assertTrue(all(c.closed for c in made))

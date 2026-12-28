@@ -18095,7 +18095,7 @@ if (EMBED_IN) {                             // 外层调这几个
 // 消息都是 {ccim: 1, type, ...}，只认外面那一层发来的。协议见 docs/应用接入.md
 const APP = {init: null, waiters: [], chat: null, origin: null, initFrom: null, pick: undefined, tools: null,
              client: Math.random().toString(36).slice(2, 12), calls: {}, early: [], ins: [], making: 0, sent: null, first: null, binding: null, who: null};
-const appOwns = k => Array.isArray((APP.init || {}).owns) && APP.init.owns.includes(k);   // 应用声明由它自己画的部分（#972），目前有 who：「用谁」菜单
+const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」菜单由应用自己画（#972）
 // 来源核对过以后只发给连接时登记的那个来源；之前只发 ready、need_connect（不带内容）
 function appSay(type, data){ if (EMBED_APP) try { parent.postMessage({ccim: 1, type, ...(data || {})}, APP.origin || "*"); } catch {} }
 function appFrom(){ return (location.ancestorOrigins && location.ancestorOrigins[0]) || APP.initFrom || ""; }   // 嵌着这个页面的那一层
@@ -18177,7 +18177,7 @@ async function appCreate(one){
   if (c.app) temp.app = {id: c.app, name: c.name || c.app};
   const agent = pick.agent !== undefined ? pick.agent : c.agent;   // 在面板里换过 Agent 的用换的（空的是临时对话）
   if (c.dir) temp.dir = c.dir;            // 应用固定了目录就用它；没固定的，临时对话用面板里选的
-  else if (APP.dir && !agent && (pick.agent === "" || appOwns("who") && !appBound())) temp.dir = APP.dir;
+  else if (APP.dir && !agent && (pick.agent === "" || appDrawsWho() && !appBound())) temp.dir = APP.dir;
   if (c.note) temp.note = c.note;
   if (pick.base || c.base) temp.base = pick.base || c.base;
   if (pick.agent === "") temp.bound = false;
@@ -18343,7 +18343,7 @@ function appSetBound(id){
     try { await api0("/api/appagent/bind", {app: appCfg().app, agent: id || null}); } catch (e) { toast(e.message); return false; }
     await appInfo();
     if (APP.info) APP.info.bound = id || null;
-    APP.pick = appOwns("who") && !appCfg().agent ? undefined : id || ""; APP.base = "";
+    APP.pick = appDrawsWho() && !appCfg().agent ? undefined : id || ""; APP.base = "";
     if (id) document.querySelector(".app-hint")?.remove();
     appBarDraw();
     appSay("bound", {agent: id || null});
@@ -18407,7 +18407,7 @@ function appSetupNew(){
 function appWhoDraw(c){
   const el = $("#chip-who"); if (!el) return;
   el.hidden = false;
-  if (appOwns("who")) el.setAttribute("aria-expanded", String(APP.who === "open"));
+  if (appDrawsWho()) el.setAttribute("aria-expanded", String(APP.who === "open"));
   const a = c.agent ? agentOf(c.agent) : null;
   el.innerHTML = a ? `${seal(a, "sm", false)}<span>${esc(a.name)}</span>${ICON.down}` : `${baseLogo(c.base || "claude")}<span>${esc(BASE[c.base || "claude"] || c.base)}</span>${ICON.down}`;
   el.title = a ? "换成别的 Agent 或临时对话" : "换底座或 Agent";
@@ -18419,7 +18419,7 @@ function appWhoDraw(c){
   d.innerHTML = `${ICON.folder}<span>${p ? esc(p.split("/").filter(Boolean).pop() || p) : "工作目录"}</span>${ICON.down}`;
   d.title = p ? tilde(p, S.me) : "选工作目录";
 }
-function appDirPick(){ chooseFolder(p => { if (!p || p === APP.dir) return; APP.dir = p; const base = (detail || {}).base || APP.base; if (appOwns("who")) return appNew({agent: "", base}); APP.pick = ""; APP.base = base; appNew(); }, S.me); }
+function appDirPick(){ chooseFolder(p => { if (!p || p === APP.dir) return; APP.dir = p; const base = (detail || {}).base || APP.base; if (appDrawsWho()) return appNew({agent: "", base}); APP.pick = ""; APP.base = base; appNew(); }, S.me); }
 // 「用谁」菜单由应用画（#972）：点胶囊发 who_menu，应用弹自己的菜单，用 who_state 告诉这里开没开。
 // 应用收不到这个页面里的点击，所以点了别处、按 Esc、面板大小变了，由这里发 who_close 请它收起。
 // APP.who：null 没开；"asked" 问过了、应用没说开没开；"open" 应用说开着
@@ -18444,7 +18444,7 @@ function appIsDefault(c){                 // 现在这个对话用的就是新�
   return (c.agent || "") === want && (!!want || (c.base || "claude") === (appCfg().base || "claude"));
 }
 function appWhoMenu(e){
-  if (appOwns("who")) return appWhoAsk(e.currentTarget);
+  if (appDrawsWho()) return appWhoAsk(e.currentTarget);
   const c = detail || {}, curA = c.agent || "", curB = curA ? "" : (c.base || "claude"), bound = appBound();
   const ck = on => on ? `<span class="ck">✓</span>` : "";
   const need = b => b.need === "install" ? "这台电脑上还没装" : b.need === "key" ? "还没填 Key" : b.need === "gateway" ? "还没启动" : "还没登录";
@@ -18531,7 +18531,7 @@ function appBarDraw(){
     setInterval(() => { if (!document.hidden) appStatusLoad(); }, 10000);
   }
   const c = detail || {}, talked = (c.log || []).some(r => r.type === "user");
-  bar.querySelector(".new").disabled = !talked && !c.busy && !(appOwns("who") && c.id && !appIsDefault(c));   // 临时换了别的 Agent、还没说话：能点它回到默认（#972）
+  bar.querySelector(".new").disabled = !talked && !c.busy && !(appDrawsWho() && c.id && !appIsDefault(c));   // 临时换了别的 Agent、还没说话：能点它回到默认（#972）
   appTabsDraw(bar.querySelector(".apptabs"), c, talked);
 }
 function appTabsDraw(box, c, talked){

@@ -19,7 +19,7 @@ class AppWhoPageTests(unittest.TestCase):
             return html[i:html.index(end, i)]
 
         code = "\n".join([
-            block("const appOwns =", "// 来源核对过以后"), block("function appCfg(){", "function appAt("),
+            block("const appDrawsWho =", "// 来源核对过以后"), block("function appCfg(){", "function appAt("),
             block("async function appNew(one){", "function appRoute("), block("const appBound =", "const appName ="),
             block("// 换专用 Agent（空的是不用了）", "// 选专用 Agent 交给应用"), block("function appAgentRows(){", "function appPicked("),
             block("function appPicked(", "function appSetup(){"), block("const appWhoFrom =", "function appWhoMenu("),
@@ -51,7 +51,7 @@ const app = {id: "notes", name: "笔记"}, common = {app, dir: "/vault", note: "
   assert.deepEqual(made.splice(0), [{agent: "a2", ...common}, {agent: undefined, ...common, base: "codex", bound: false}]);
 
   // 声明了的：临时换 Agent、换底座只管这一个，下一个回到默认（由后台按专用 Agent 开）
-  APP.pick = undefined; APP.base = ""; APP.init.owns = ["who"];
+  APP.pick = undefined; APP.base = ""; APP.init.who_menu = true;
   await send({type: "new", agent: "a2", base: "codex"}); assert.equal(appIsDefault(detail), false);
   await send({type: "new", base: "codex"}); await send({type: "new", agent: 3}); await appNew();
   assert.deepEqual(made.splice(0), [{agent: "a2", ...common}, {agent: undefined, ...common, base: "codex", bound: false},

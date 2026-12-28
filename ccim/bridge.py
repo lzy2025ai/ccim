@@ -58,6 +58,10 @@ class Bridge:
     def saved(self, chat_id):
         return self.store.read().get(chat_id, {})
 
+    def app_translate(self, chat_id):
+        """应用开的对话要不要翻译，应用自己说了算（#971）；不是应用开的返回 None。"""
+        return translate.of_app((getattr(self.store, "view", None) or self.store.read)(), chat_id)
+
     def save(self, chat_id, **changes):
         chats = self.store.read()
         chats.setdefault(chat_id, {}).update(changes)
@@ -230,7 +234,7 @@ class Bridge:
             prompt = Speaker(prompt, inc.speaker.get("fence"))
         else:
             prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self),
-                                    getattr(chat, "agent", None))   # 中英翻译（#966）
+                                    getattr(chat, "agent", None), self.app_translate(addr))   # 中英翻译（#966）
         if chat.busy and not queued:
             await self._ask_followup(chat, addr, prompt, text, reply_to, inc)
             return

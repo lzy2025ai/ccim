@@ -452,7 +452,8 @@ class WebChannel(Channel):
                 rec["prompt"] = done["prompt"]
             if any(done.get("said_zh") or []):
                 rec["said_zh"] = done["said_zh"]
-            if translate.on(share.chat_owner(self.platform, chat_id), self._base(chat_id)) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
+            if translate.on(share.chat_owner(self.platform, chat_id), self._base(chat_id), self.platform.app_translate(chat_id)) \
+                    and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
                 rec.update(tid="a-" + uuid.uuid4().hex[:10], tr={"wait": True})
             if done.get("swap"):              # 这条是 Claude Code 换了模型后答的（#882）
                 rec["swap"] = done["swap"]
@@ -493,6 +494,10 @@ class WebChannel(Channel):
     def _base(self, chat_id):
         m = self.platform.chats().get(chat_id)
         return self.platform._effective(m)["base"] if m else None
+
+    def was_english(self, chat_id):
+        """这个对话里有没有译成英文发出去的消息（#971）。"""
+        return any(r.get("type") == "user" and (r.get("tr") or {}).get("en") for r in self.logs.read(chat_id))
 
     def translated(self, chat_id, of, tr):
         """一条消息的译文到了（#966）：记下来，开着这个对话的网页换上。用户的是 {en}，回答的是 {zh}，没译成是 {fail}。
@@ -890,12 +895,14 @@ def own_memory_note(a, path):
 
 
 def _app_of(v):
-    """临时对话来自哪个应用（#550）：{id, name}，id 只留字母数字和 ._-、以字母数字开头，缺一样就不算。"""
+    """临时对话来自哪个应用（#550）：{id, name}，id 只留字母数字和 ._-、以字母数字开头，缺一样就不算。
+    translate（#971）：应用要这个对话中英翻译时写 zh（只看中文）或 both（中英对照），不写就不译。"""
     if not isinstance(v, dict):
         return None
     aid = re.sub(r"[^\w.-]", "", str(v.get("id") or ""))[:64]
     name = " ".join(str(v.get("name") or "").split())[:40]
-    return {"id": aid, "name": name} if re.match(r"\w", aid) and name else None
+    tr = {"translate": v["translate"]} if v.get("translate") in translate.SHOWS else {}
+    return {"id": aid, "name": name, **tr} if re.match(r"\w", aid) and name else None
 
 
 def app_bound(app_id):
@@ -1753,6 +1760,10 @@ class Platform:
         """只读的对话状态，不复制（#821）：只用来查，绝不能改里面的东西。"""
         view = getattr(self.store, "view", None)
         return view() if view else self.chats()
+
+    def app_translate(self, cid):
+        """应用开的对话的翻译设置（#971）；不是应用开的返回 None。"""
+        return translate.of_app(self.chats_view(), cid)
 
     def meta(self, cid):
         """这个对话的记录，一份能改的副本：只复制这一个，不复制整份对话状态（#821）。"""
@@ -3209,7 +3220,8 @@ class Platform:
         settings = settings or self.ViewSettings()
         a = settings.agent(m.get("agent"))
         t = m.get("temp") or {}
-        return {"id": cid, "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
+        tr = self.app_translate(cid)
+        return {"id": cid, **({"translate": tr} if tr else {}), "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
                 "agent_name": a["name"] if a else None, "temp": bool(not m.get("agent")),
                 "dir": m.get("cwd") or (a.get("dir") if a else t.get("dir")), "busy": bool(m.get("busy")),
                 **({"member_hidden": True} if m.get("mention_of") and not _listed_member(self, cid, m, summ) else {}),

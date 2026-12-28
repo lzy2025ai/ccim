@@ -182,7 +182,7 @@ class ChatTests(Base):
         translate.save({"on": True})
         c = object.__new__(Chat)
         self.marks = []
-        c.b = SimpleNamespace(entry={}, channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
+        c.b = SimpleNamespace(entry={}, app_translate=lambda cid: None, save=lambda *a, **k: None, channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
         c.chat_id, c.told, c.stopping, c.skipping, c.as_fence = "w-1", "", False, False, None
         c.injecting, c.client, c.turn = asyncio.Lock(), Client(), Turn()
         c.turn.ready = 1
@@ -414,7 +414,7 @@ class LogTests(Base):
 class PageTests(unittest.TestCase):
     def test_pairs(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
-        src = html[html.index("const trBoth ="):html.index("const trWaiting =")]
+        src = html[html.index("const trCfg ="):html.index("const trWaiting =")]
         script = r"""
 const assert=require("node:assert/strict"); let S={global:{translate:{show:"zh"}}}, detail={base:"claude"}; const md=t=>`<${t}>`;
 """ + src + r"""

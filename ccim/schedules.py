@@ -674,7 +674,8 @@ class Schedules:
         chats = self.pf.chats()
         if cid not in chats:
             chats[cid] = {"type": "p2p", "agent": aid, "schedule": sid, "title": s["name"],
-                          "created": registry.now(), "last_active": registry.now()}
+                          "created": registry.now(), "last_active": registry.now(),
+                          **({"app_run": s["app"]} if s.get("app") else {})}   # 应用建的：不跟着网页的中英翻译开关走（#971）
             self.pf.store.write(chats)
         if s.get("session") == "same":
             if self._failing(sid, rid) and not chats[cid].get("busy"):   # 连续两次出错：换个新会话再跑，对话记录留着

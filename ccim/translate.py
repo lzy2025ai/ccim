@@ -56,6 +56,9 @@ NOTE = ("\n\n[ccim: this message was translated from Chinese. Write all chat tex
         "the user sees it in Chinese, so rules about replying in Chinese are already met. Content you write for the user to use (scripts, articles, copy, prompts, with their headings and labels) "
         "is in Chinese, and Chinese names stay in Chinese characters. Files, UI copy, commits and messages to other people "
         "keep their usual language (Chinese unless the project says otherwise).]")
+# 前面用英文聊过、现在不译了（#971）：只去掉系统提示，模型会顺着上文接着说英文，所以第一条消息带上这句，只带一次
+BACK = ("\n\n[ccim: translation is off from this message on. The user now reads exactly what you write, so the earlier notes about "
+        "writing chat text in English no longer apply. Reply in Chinese, including the short lines between steps, unless the user asks for another language.]")
 
 FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1[ \t]*$|\Z)")
 HOLD = re.compile(r"\[\[[CP]\d+\]\]")
@@ -82,9 +85,24 @@ def _bases(v):
     return v if 0 < len(v) < len(registry.BASES) else None
 
 
-def on(acct=None, base=None):
-    """这个账号在这个底座的对话里开没开。base 不传就只看总开关。"""
-    s = settings(acct)
+def of_app(chats, cid):
+    """应用开的对话（#971）用应用自己声明的设置，没声明就是不译，不看网页的总开关：应用把回答的 text 当成最终内容用。
+    按对话算，从网页里接着聊也一样；它里面 @ 的成员、侧边对话、分叉、派出去的任务跟着它。不是应用开的返回 None。"""
+    for _ in range(8):
+        m = chats.get(cid)
+        if not isinstance(m, dict):
+            return None
+        app = (m.get("temp") or {}).get("app") or m.get("app")
+        if app or m.get("bg_task") or m.get("app_run"):   # app_run：应用建的定时任务
+            show = app.get("translate") if isinstance(app, dict) else None
+            return {"on": show in SHOWS, "show": show if show in SHOWS else "zh", "bases": None}
+        cid = next((m[k] for k in ("mention_of", "side_of", "shown_in", "parent", "dispatched_from") if m.get(k)), None)
+    return None
+
+
+def on(acct=None, base=None, app=None):
+    """这个账号在这个底座的对话里开没开。base 不传就只看总开关。app：of_app 的结果，有就按它。"""
+    s = app or settings(acct)
     return s["on"] and (not s["bases"] or not base or base in s["bases"])
 
 
@@ -383,10 +401,10 @@ def both(en, zh):
     return f"{src}\n\n---\n\n{zh}" if src not in ("", "⋯") else zh
 
 
-async def reply(text, acct=None, base=None):
+async def reply(text, acct=None, base=None, app=None):
     """不能事后改消息的渠道（飞书、微信）：发出去之前译好，按设置只给中文或中英对照。"""
-    s = settings(acct)
-    if not on(acct, base) or not english(text):
+    s = app or settings(acct)
+    if not on(acct, base, app) or not english(text):
         return text
     zh = await to_zh(text)
     if not zh:
@@ -416,12 +434,12 @@ class Said(str):
 
 def strip(text):
     """对话记录里去掉上面加的说明，只留消息本身。"""
-    return text.replace(HEAD, "").replace(NOTE, "")
+    return text.replace(HEAD, "").replace(NOTE, "").replace(BACK, "")
 
 
-def said(prompt, raw, mid=None, acct=None, base=None):
+def said(prompt, raw, mid=None, acct=None, base=None, app=None):
     """raw 是用户的原话；不用译的（没开、没有中文、命令）原样返回。"""
     raw = (raw or "").strip()
-    if not raw or raw.startswith("/") or raw not in prompt or not on(acct, base) or not chinese(raw):
+    if not raw or raw.startswith("/") or raw not in prompt or not on(acct, base, app) or not chinese(raw):
         return prompt
     return Said(prompt, raw, mid)

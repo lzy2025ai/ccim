@@ -489,6 +489,8 @@ _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
 _URL = re.compile(r"https://[^\s\"'<>]+")
 _CODE = re.compile(r"(?:enter code|user code|code)[^\n]{0,40}?[:：\n]\s*([A-Z0-9]{3,}(?:-[A-Z0-9]{3,})+)", re.I)   # Codex 把码另起一行
 _OK = re.compile(r"logged in|login successful|successfully|authenticated|signed in", re.I)
+_BACK = re.compile(r"redirect_uri=http(?:%3A|:)(?:%2F|/){2}(?:localhost|127\.0\.0\.1)", re.I)   # 授权后回到登录命令自己
+CAN_OPEN = sys.platform == "darwin"
 _logins = {}
 
 
@@ -638,6 +640,21 @@ def login_hint(base, web):
     return f"{n} 还没登录：在这台电脑的终端里运行 `{a.get('login')}` 登录，登录好了再发一次。"
 
 
+def _url_saver():
+    """给登录命令当浏览器用的小脚本：不打开，只把链接记下来，用户选了在这台电脑上打开时再用。"""
+    p = os.path.join(ROOT, "save-url.sh")
+    os.makedirs(ROOT, exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write('#!/bin/sh\numask 077\n[ -n "$CCIM_LOGIN_URL" ] && printf "%s\\n" "$1" > "$CCIM_LOGIN_URL"\nexit 0\n')
+    os.chmod(p, 0o700)
+    return p
+
+
+def _open_url(url):
+    import subprocess
+    return subprocess.run(["open", url], capture_output=True, timeout=15).returncode
+
+
 class LoginJob:
     def __init__(self, base):
         import secrets
@@ -645,6 +662,8 @@ class LoginJob:
         self.out, self.url, self.code = "", None, None
         self.state, self.error = "starting", None   # starting → waiting（给了链接）→ checking（贴了码）→ done / failed
         self.started, self.pid, self.fd, self.lock = time.time(), None, None, __import__("threading").Lock()
+        self.auto = os.path.join(ROOT, f"login-{self.id}.url")   # 登录命令想在这台电脑上打开的链接
+        self.opened = None                    # 在这台电脑上打开过：auto 授权后自动完成；paste 还要贴授权码
 
     def start(self):
         import pty, subprocess, threading
@@ -652,7 +671,8 @@ class LoginJob:
         if not exe:
             raise RuntimeError(f"这台电脑上还没装 {name_of(self.base)}")
         env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(exe)] + _dirs()),
-               "BROWSER": "true", "TERM": "dumb", "NO_COLOR": "1"}   # 不在这台电脑上自动开浏览器：用户可能在手机上
+               "BROWSER": _url_saver(), "CCIM_LOGIN_URL": self.auto,   # 不在这台电脑上自动开浏览器：用户可能在手机上
+               "TERM": "dumb", "NO_COLOR": "1"}
         master, slave = pty.openpty()         # 不用 pty.fork：后台是多线程的，fork 之后子进程可能卡死
         try:
             self.proc = subprocess.Popen([exe] + LOGIN[self.base]["args"], stdin=slave, stdout=slave, stderr=slave,
@@ -700,9 +720,16 @@ class LoginJob:
     def _finish(self, ok, error=None):
         self.state = "done" if ok else "failed"
         self.error = None if ok else (error or "登录没有完成")
+        self._forget()
         if ok:
             mark_auth(self.base, True)
             self.kill()
+
+    def _forget(self):
+        try:
+            os.unlink(self.auto)
+        except OSError:
+            pass
 
     def submit(self, code):
         code = (code or "").strip()
@@ -736,7 +763,25 @@ class LoginJob:
                 self.kill()
                 self._finish(False, "授权码不对或已过期，重新登录一次")
 
+    def open_here(self):
+        """在这台电脑的浏览器里打开登录页。Claude Code 给浏览器的链接授权后会回到登录命令，不用贴授权码（#734）。"""
+        if self.state != "waiting" or not self.url:
+            raise ValueError("这次登录已经结束了，重新登录一次")
+        if not CAN_OPEN:
+            raise ValueError("这台电脑上打不开浏览器")
+        try:
+            with open(self.auto, encoding="utf-8") as f:
+                url = f.read().strip()
+        except OSError:
+            url = ""
+        if not _URL.fullmatch(url):
+            url = self.url
+        if _open_url(url):
+            raise RuntimeError("没能打开浏览器")
+        self.opened = "auto" if not LOGIN[self.base]["paste"] or _BACK.search(url) else "paste"
+
     def kill(self):
+        self._forget()
         if self.pid:
             try:
                 os.kill(self.pid, 9)
@@ -748,7 +793,8 @@ class LoginJob:
             self.kill()
             self.state, self.error = "failed", "等太久了，重新登录一次"
         return {"id": self.id, "base": self.base, "name": name_of(self.base), "state": self.state, "url": self.url,
-                "code": self.code, "paste": LOGIN[self.base]["paste"], "error": self.error}
+                "code": self.code, "paste": LOGIN[self.base]["paste"], "error": self.error,
+                "can_open": CAN_OPEN, "opened": self.opened}
 
 
 def login_start(base):
@@ -779,6 +825,14 @@ def login_code(jid, code):
     if not j:
         raise ValueError("找不到这次登录，重新开始一次")
     j.submit(code)
+    return j.view()
+
+
+def login_open(jid):
+    j = _logins.get(jid or "")
+    if not j:
+        raise ValueError("找不到这次登录，重新开始一次")
+    j.open_here()
     return j.view()
 
 

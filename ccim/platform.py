@@ -5202,6 +5202,7 @@ def _handler(pf):
                 "/api/bases/start": lambda: _bases_call(bases.start_gateway, b("base")),
                 "/api/acp/login": lambda: _acp_login("login_start", b("base")),
                 "/api/acp/login/code": lambda: _acp_login("login_code", b("id"), b("code")),
+                "/api/acp/login/open": lambda: _acp_login("login_open", b("id")),      # 在这台电脑的浏览器里打开登录页（#734）
                 "/api/acp/login/cancel": lambda: _acp_login("login_cancel", b("id")),
             }
             if u.path in routes:

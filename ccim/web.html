@@ -191,6 +191,13 @@ a.sp-src:hover span.t{text-decoration:underline}
 .cm-codeblock{font:13.5px/1.7 var(--mono);background:var(--sunk);padding:0 14px!important}
 .lg-code{display:flex;align-items:center;gap:10px;margin:12px 0 14px}
 .lg-code span{flex:1;font-family:var(--mono,ui-monospace,Menlo,monospace);font-size:22px;font-weight:600;letter-spacing:.08em;padding:8px 12px;background:var(--sunk);border-radius:8px;text-align:center;user-select:all;-webkit-user-select:all;cursor:text}
+.lg-open{display:flex;flex-wrap:wrap;gap:8px}
+.lg-open a.btn{text-decoration:none}
+html.ws-dark #lg-body .btn{background:var(--sunk);border-color:var(--line-strong);box-shadow:none}
+html.ws-dark #lg-body .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+html.ws-dark #lg-body .btn:hover{filter:brightness(1.1)}
+html.ws-dark #lg-body .input{border-color:var(--line-strong)}
+#lg-body .spin{display:inline-block;vertical-align:-2px;margin-right:4px}
 .lg-code .btn svg{width:14px;height:14px;margin-right:4px;vertical-align:-2px}
 .cm-code{font-family:var(--mono);font-size:.88em;background:var(--sunk);border-radius:4px;padding:1px 4px;color:#B5303A}
 .cm-codeblock .cm-code{background:none;padding:0;color:inherit}
@@ -5521,19 +5528,25 @@ document.addEventListener("click", e => {
   const a = e.target.closest?.('a[href^="#/login/"]');
   if (!a) return;
   e.preventDefault(); e.stopPropagation();
-  acpLogin(a.getAttribute("href").slice(8), detail ? machineOfChat(detail) : null);
+  acpLogin(a.getAttribute("href").slice(8), linkMachine(a));
 }, true);
 document.addEventListener("click", e => {   // 报错里的「启动网关」（#764）
   const a = e.target.closest?.('a[href^="#/start/"]');
   if (!a) return;
   e.preventDefault(); e.stopPropagation();
-  baseStart(a.getAttribute("href").slice(8), detail ? machineOfChat(detail) : null);
+  baseStart(a.getAttribute("href").slice(8), linkMachine(a));
 }, true);
+// 报错里的链接管的是哪台电脑：群聊里成员的回答按成员在的那台，其他按对话在的那台（#734）
+function linkMachine(a){
+  const s = a.closest("[data-fpmid]");
+  return s && s.dataset.fpmid || (detail ? machineOfChat(detail) : null);
+}
 let LOGIN = null;
 async function acpLogin(base, machine){
   if (LOGIN) api("/api/acp/login/cancel", {id: LOGIN.id}, LOGIN.machine).catch(() => {});
   const me = LOGIN = {base, machine: machine || undefined, id: null, chat: detail ? detail.id : null};
-  dialog(`登录 ${BASE[base] || base}`, `<div id="lg-body"><p class="muted">正在打开登录…</p></div>`);
+  const far = loginFar(machine);
+  dialog(far ? `登录「${far}」上的 ${BASE[base] || base}` : `登录 ${BASE[base] || base}`, `<div id="lg-body"><p class="muted">正在打开登录…</p></div>`);
   const s = document.querySelector(".scrim:not(.dirpick)");
   const done = () => { if (LOGIN === me) { if (me.id && me.state !== "done") api("/api/acp/login/cancel", {id: me.id}, me.machine).catch(() => {}); LOGIN = null; } };
   new MutationObserver((_, o) => { if (!s.isConnected) { o.disconnect(); done(); } }).observe(document.body, {childList: true});
@@ -5565,9 +5578,25 @@ function loginRetry(chatId){
   box.value = text;
   sendChat();
 }
+// 登录的是别的电脑时，那台的名字；就是这台时为空
+function loginFar(mid){ return mid && isRemote(mid) ? (machineOf(mid) || {}).name || "" : ""; }
+// 在那台电脑的浏览器里打开登录页（#734）。Claude Code 这样打开的，授权后自己完成，不用贴码
+async function loginOpenFar(){
+  const me = LOGIN; if (!me || !me.id) return;
+  try { const v = await api("/api/acp/login/open", {id: me.id}, me.machine); if (LOGIN === me) { me.here = false; acpLoginDraw(v); if (!$("#lg-far")) toast(`已在「${loginFar(me.machine)}」上打开`); } } catch (err) { toast(err.message); }
+}
+function loginOpenHere(){   // 等链接打开了再重画，不然点着的链接先没了
+  const me = LOGIN; if (!me) return;
+  me.here = true;
+  setTimeout(() => { if (LOGIN === me && me.last) acpLoginDraw(me.last); });
+}
 function acpLoginDraw(r){
   const box = $("#lg-body"); if (!box) return;
-  const open = r.url ? `<a class="btn primary" href="${esc(r.url)}" target="_blank" rel="noopener">打开登录页</a>` : "";
+  if (LOGIN) LOGIN.last = r;
+  const far = loginFar(LOGIN && LOGIN.machine), both = !!(far && r.can_open);
+  // 手机上多半不在那台电脑旁边，主按钮是在这里打开
+  const sent = r.opened === "auto" && r.paste && !(LOGIN && LOGIN.here), pri = on => on && !sent ? " primary" : "";
+  const open = !r.url ? "" : `<div class="lg-open">${both ? `<button class="btn${pri(!narrow())}" onclick="loginOpenFar()">在「${esc(far)}」上打开</button>` : ""}<a class="btn${pri(!both || narrow())}" href="${esc(r.url)}" target="_blank" rel="noopener" onclick="loginOpenHere()">${both ? "在这里打开" : "打开登录页"}</a></div>`;
   if (r.state === "done") {
     const info = basesInfo(LOGIN && LOGIN.machine || S.me); if (info && info[r.base]) Object.assign(info[r.base], {ready: true, need: null});
     const last = loginRetryText(LOGIN && LOGIN.chat);
@@ -5584,6 +5613,12 @@ function acpLoginDraw(r){
     return;
   }
   if (r.state === "checking") { box.innerHTML = `<p class="muted"><span class="spin"></span> 正在确认登录…</p>`; return; }
+  if (sent) {
+    if ($("#lg-far")) return;
+    box.innerHTML = `<p id="lg-far" style="margin:0 0 14px">登录页已在「${esc(far)}」上打开，去那台电脑上登录并授权。</p>
+      <p class="muted" style="margin:0 0 14px"><span class="spin"></span> 授权后这里会自动完成</p>${open}`;
+    return;
+  }
   if (r.paste) {
     if ($("#lg-code")) return;                // 已经画好了：别冲掉正在输入的授权码
     box.innerHTML = `<div class="form">
@@ -5600,7 +5635,7 @@ function acpLoginDraw(r){
   const code = r.code ? `<div class="lg-code"><span title="点一下全选">${esc(r.code)}</span>
       <button class="btn" onclick="lgCopy(this, ${q(r.code)})">${ICON.copy}复制</button></div>` : "";
   box.innerHTML = `<p style="margin:0">打开登录页，填入下面这串码，确认授权。</p>${code}
-    <div class="row" style="gap:12px;align-items:center">${open}<span class="muted"><span class="spin"></span> 授权后这里会自动完成</span></div>`;
+    <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${open}<span class="muted"><span class="spin"></span> 授权后这里会自动完成</span></div>`;
 }
 async function lgCopy(btn, text){   // 登录弹框里的设备码（#766）
   try { await navigator.clipboard.writeText(text); btn.innerHTML = `${ICON.check}已复制`; setTimeout(() => { if (btn.isConnected) btn.innerHTML = `${ICON.copy}复制`; }, 1500); }

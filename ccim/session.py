@@ -1618,11 +1618,12 @@ class Chat:
 
         @tool("send_app_card", "往当前聊天里发一张应用卡片：把某个应用（有自己网址的独立应用、工具）里的内容和入口给用户看，点了在新标签页打开。"
               "用在你刚往应用里加了、改了东西，或用户要看应用里的内容时。卡片上直接写内容（多了几条、是哪几条），不要只有名字和按钮；"
-              "都按纯文本显示，不认 Markdown。发了卡片，回答里就不用再重复一遍内容和链接。",
+              "都按纯文本显示，不认 Markdown。发了卡片，回答里就不用再重复一遍内容和链接。"
+              "连接过 ccim 的应用，app 写它的应用编号，名字、图标、底色自动用应用登记的，不用自己填。",
               {"type": "object", "properties": {
-                  "app": {"type": "string", "description": "应用名"},
-                  "icon": {"type": "string", "description": "图标：图片链接、本机图片路径，或一个字、一个 emoji；不写用应用名的第一个字"},
-                  "color": {"type": "string", "description": "图标是字时的底色，#RRGGBB"},
+                  "app": {"type": "string", "description": "连接过 ccim 的应用写应用编号（应用的说明、app_tools 里的那个编号），其他应用写应用名"},
+                  "icon": {"type": "string", "description": "没连接过 ccim 的应用才用：图片链接、本机图片路径，或一个字、一个 emoji；不写用应用名的第一个字"},
+                  "color": {"type": "string", "description": "没连接过 ccim 的应用才用：图标是字时的底色，#RRGGBB"},
                   "title": {"type": "string", "description": "一句话说清有什么，比如「新增 62 条」"},
                   "desc": {"type": "string", "description": "补充说明，一两行"},
                   "stats": {"type": "array", "maxItems": appcard.MAX_STATS, "description": "几个数字", "items": {"type": "object", "properties": {

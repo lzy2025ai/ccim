@@ -1017,14 +1017,14 @@ APPCONN_API = 1   # 应用接入接口的版本，应用打开对话前问 info 
 def appconn_info(app_id, acct=None):
     """嵌入页、应用打开对话前问：这个应用连接过没有、登记的来源是什么。本机的应用没连接过就直接调 connect 登记。"""
     _owner_only(acct)
-    a = appconn.get(app_id)
-    return {"connected": bool(a), "name": (a or {}).get("name"), "origin": (a or {}).get("origin"), "api": APPCONN_API,
-            "features": sorted(appconn.FEATURES)}
+    a = appconn.get(app_id) or {}
+    return {"connected": bool(a), "name": a.get("name"), "origin": a.get("origin"), "icon": a.get("icon"), "color": a.get("color"),
+            "api": APPCONN_API, "features": sorted(appconn.FEATURES)}
 
 
 def appconn_connect(b, acct=None):
     _owner_only(acct)
-    a, key = appconn.connect(b.get("id"), b.get("name"), b.get("origin"))
+    a, key = appconn.connect(b.get("id"), b.get("name"), b.get("origin"), b.get("icon"), b.get("color"))
     return {"app": a, "key": key, "back": appconn.clean_back(b.get("back")) or None}
 
 
@@ -1046,6 +1046,7 @@ def appconn_tools(pf, b, headers, acct=None):
         if not appconn.get(aid):
             raise Problem("这个应用还没连接 ccim。")
         appconn.touch(aid)
+        appconn.update(aid, b.get("name"), b.get("icon"), b.get("color"))   # 应用改了名字（init 里的 name）：登记跟着改（#1015）
     return pf.live.register(aid, b.get("name"), b.get("client"), b.get("tools") or [])
 
 

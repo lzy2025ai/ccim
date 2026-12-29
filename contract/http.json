@@ -3,13 +3,14 @@
   "endpoints": [
     {
       "id": "appconn-info", "method": "GET", "path": "/api/appconn/info", "query": {"app": "demo"},
-      "response": {"connected": true, "name": "示例", "origin": "app://demo", "api": 1, "features": []},
-      "nullable": ["name", "origin"]
+      "response": {"connected": true, "name": "示例", "origin": "app://demo", "icon": "https://example.com/logo.png", "color": "#E4572E", "api": 1, "features": []},
+      "nullable": ["name", "origin", "icon", "color"]
     },
     {
       "id": "appconn-connect", "method": "POST", "path": "/api/appconn/connect",
-      "body": {"id": "demo", "name": "示例", "origin": "app://demo"},
-      "response": {"app": {"id": "demo", "name": "示例", "origin": "app://demo", "at": 1767225600.0}, "key": "应用凭据"}
+      "body": {"id": "demo", "name": "示例", "origin": "app://demo", "icon": "https://example.com/logo.png", "color": "#E4572E"},
+      "response": {"app": {"id": "demo", "name": "示例", "origin": "app://demo", "at": 1767225600.0, "icon": "https://example.com/logo.png", "color": "#E4572E"}, "key": "应用凭据"},
+      "optional": ["app.icon", "app.color"]
     },
     {
       "id": "appagent", "method": "GET", "path": "/api/appagent", "query": {"app": "demo"},

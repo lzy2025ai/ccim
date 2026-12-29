@@ -9646,7 +9646,7 @@ function drawChat(){
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${co ? `<span class="muted" style="font-size:13px">${opcMs().length + 1} 人</span>` : st ? `<span class="muted" style="font-size:13px">${esc(opcLine(st))}</span>` : host ? whoBtn() : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${esc(a.name)}</a>` : ""}
         ${co || st ? "" : `${headMach(c, a)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${a && current.view === "agents" ? "" : chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}`}
-        ${co || st || !c.dir ? "" : canReveal(ctxMachine) ? `<button class="path" title="在访达中打开" onclick="revealDir()">${esc(tilde(c.dir))}</button>` : `<span class="path" title="${esc(tilde(c.dir))}">${esc(tilde(c.dir))}</span>`}</div></div>
+        ${co || st || !c.dir ? "" : !EMBED && canReveal(ctxMachine) ? `<button class="path" title="在访达中打开" onclick="revealDir()">${esc(tilde(c.dir))}</button>` : `<span class="path" title="${esc(tilde(c.dir))}">${esc(tilde(c.dir))}</span>`}</div></div>
       ${wsHead(c)}
       ${c.temp && !co && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
       ${groupHead(c)}

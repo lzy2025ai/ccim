@@ -13,7 +13,7 @@ thread.started（对话编号）→ turn.started → item.started / item.complet
 import asyncio, glob, json, logging, os, re, signal, sys, time, tomllib
 
 from .progress import describe_tool, short
-from . import devices, registry, share, usage
+from . import devices, history, registry, share, usage
 from .session import SKILL_SHARE, Chat, Turn, _can_sync, _tools_ready, guest_of, prompt_note, role_note
 
 log = logging.getLogger("ccim.codex")
@@ -48,6 +48,47 @@ def mcp_args(env):
         out += ["-c", f"mcp_servers.ccim.{k}={v}"]
     return out
 SEND_RE = re.compile(r"^\s*\[发送文件\]\s*(.+?)\s*$", re.M)
+FORK_WAIT = 60
+
+
+async def fork_thread(exe, thread_id, turn_id, env, cwd):
+    """从 Codex 对话的某一轮分出一个新对话，只带到这一轮为止（#1018），返回新对话的编号。
+    exec 的 fork 只能整个对话一起分，截到某一轮要走 app-server 的 thread/fork（lastTurnId）。"""
+    proc = await asyncio.create_subprocess_exec(
+        exe, "app-server", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL, cwd=cwd, limit=LINE_LIMIT, start_new_session=True, env=env)
+
+    async def call(i, method, params):
+        proc.stdin.write((json.dumps({"id": i, "method": method, "params": params}) + "\n").encode())
+        await proc.stdin.drain()
+        async for line in proc.stdout:
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if msg.get("id") == i:
+                if msg.get("error"):
+                    raise RuntimeError((msg["error"] or {}).get("message") or "Codex 分叉失败")
+                return msg.get("result") or {}
+        raise RuntimeError("Codex 分叉时意外退出")
+
+    async def go():
+        await call(1, "initialize", {"clientInfo": {"name": "ccim", "version": "1"}})
+        proc.stdin.write(b'{"method":"initialized"}\n')
+        r = await call(2, "thread/fork", {"threadId": thread_id, "lastTurnId": turn_id, "excludeTurns": True})
+        new = (r.get("thread") or {}).get("id")
+        if not new:
+            raise RuntimeError("Codex 没有返回分出来的对话")
+        return new
+    try:
+        return await asyncio.wait_for(go(), FORK_WAIT)
+    finally:
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+        await proc.wait()
 
 
 def _readable(msg):
@@ -163,8 +204,7 @@ class CodexChat(Chat):
 
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         super().__init__(bridge, chat_id, chat_type, fork_from)
-        self.fork_at = None                   # Codex 分支只能从整个对话分，不能截到某条消息
-        self.proc = None
+        self.proc = None                      # fork_at 是 Codex 的轮次编号：第一次开口前先分出到这一轮为止的对话（#1018）
 
     # ----- 和 Claude Code 不同的几处 -----
 
@@ -206,7 +246,7 @@ class CodexChat(Chat):
     async def _turn_inner(self, prompt, reply_to):
         t = self.turn = Turn()
         ticker = asyncio.create_task(self._tick(t, reply_to))
-        result, error, last_error = None, None, None
+        result, error, last_error, completed = None, None, None, False
         try:
             exe = find_codex()
             if not exe:
@@ -223,6 +263,16 @@ class CodexChat(Chat):
                          "-c", "features.network_proxy.enabled=true", "-c", 'features.network_proxy.domains={"*"="allow"}']
             await _tools_ready()
             env = self.ccim_env()
+            if not self.session_id and self.fork_from and self.fork_at:
+                try:
+                    self.session_id = await fork_thread(exe, self.fork_from, self.fork_at, {**os.environ, **env}, self.b.path)
+                except Exception as e:
+                    log.warning("Codex 分叉失败", exc_info=True)
+                    self.fork_from = self.fork_at = None   # 下一条消息改成新对话，不至于一直失败
+                    self.b.save(self.chat_id, fork_from=None, fork_at=None)
+                    raise RuntimeError(f"没能从那条回答分出来：{short(str(e), 200)}")
+                self.fork_from = self.fork_at = None
+                self.b.save(self.chat_id, fork_from=None, fork_at=None, **{self.SID_KEY: self.session_id})
             args += mcp_args(env)
             if self.model:
                 args += ["-m", self.model]
@@ -268,7 +318,7 @@ class CodexChat(Chat):
                         if d:
                             t.steps.append(d)
                 elif kind == "turn.completed":
-                    result = t.text
+                    result, completed = t.text, True
                 elif kind == "error":
                     # 不一定是失败：网络断了 Codex 会自己重连（「Reconnecting... 2/5」），之后照样回答。先记下，最后没有回答才算出错
                     last_error = ev.get("message") or last_error
@@ -285,6 +335,8 @@ class CodexChat(Chat):
             stderr = (await err_task).decode("utf-8", "replace")
             if not result and t.text and not error:
                 result = t.text                   # 没等到 turn.completed 也有回答：照发
+            if completed and result and self.session_id:   # 记下这是会话里的哪一轮，以后从这条回答分叉（#1018）
+                t.uuid = await asyncio.to_thread(history.codex_last_turn, self.session_id)
             if not result and not error and not self.stopping and last_error:
                 error = last_error
             if self.proc.returncode not in (0, None) and not result and not error and not self.stopping:

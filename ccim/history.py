@@ -134,6 +134,51 @@ def codex_file(thread_id):
     return max(hits, key=os.path.getmtime) if hits else None
 
 
+def _codex_turns(path, tail=None):
+    """Codex 会话记录里答完的每一轮：[(轮次编号, 最后那句回答)]。tail：只读文件最后这么多字节（取最近一轮用）。"""
+    out = []
+    try:
+        with open(path, "rb") as f:
+            if tail:
+                f.seek(max(0, os.path.getsize(path) - tail))
+            data = f.read().decode("utf-8", "replace")
+    except OSError:
+        return out
+    for line in data.splitlines():
+        if '"task_complete"' not in line:
+            continue
+        try:
+            p = json.loads(line).get("payload") or {}
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(p, dict) and p.get("type") == "task_complete" and p.get("turn_id"):
+            out.append((p["turn_id"], p.get("last_agent_message") or ""))
+    return out
+
+
+def codex_last_turn(thread_id):
+    """这个 Codex 对话最近答完的那一轮的编号（从这一轮的回答分叉用，#1018）。"""
+    path = codex_file(thread_id) if thread_id else None
+    if not path:
+        return None
+    turns = _codex_turns(path, tail=512 * 1024) or _codex_turns(path)
+    return turns[-1][0] if turns else None
+
+
+def codex_turn_of(thread_id, text):
+    """按回答内容找它是 Codex 对话里的哪一轮（以前没记下轮次的回答，#1018）；同样的回答有好几轮的取最后一轮。"""
+    path = codex_file(thread_id) if thread_id else None
+    want = " ".join((text or "").split())
+    if not path or not want:
+        return None
+    hit = None
+    for turn, said in _codex_turns(path):
+        s = " ".join(re.sub(r"^\s*\[发送文件\].*$", "", said, flags=re.M).split())   # 网页记的回答去掉了这几行
+        if s == want or len(want) >= 20 and want in s:
+            hit = turn
+    return hit
+
+
 def codex(thread_id, limit=200):
     path = codex_file(thread_id)
     if not path:

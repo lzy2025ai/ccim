@@ -2537,18 +2537,28 @@ class Platform:
         self.store.write(chats)
         return cid
 
-    def pocket_chat(self, account=None, fresh=False):
-        """右下角的助理（#294）：每个账号接着用最近那个；fresh 就新开一个，老的照常留在助理列表里。
-        助理是随手叫出来的临时对话（#1013）：新开的不选底座，用 Claude Code，模型、思考深度跟随全局默认。"""
+    def pocket_chat(self, account=None, fresh=False, base=None):
+        """右下角的助理（#294）：每个账号接着用最近那个；fresh 或换了底座（会话不通用）就新开一个，老的照常留在助理列表里。
+        和临时对话一样（#1013）：设置里不配默认值，还没开口时在输入框下面换底座（base）；点「新对话」沿用上一个的底座，
+        模型、思考深度跟随全局默认。"""
         mine = [(m.get("created") or "", cid) for cid, m in self.chats().items()
                 if m.get("pocket") and not m.get("archived") and (m.get("account") or None) == account]
         cur = max(mine)[1] if mine else None
-        if cur and not fresh:
+        old = (self.meta(cur).get("temp") or {}).get("base") if cur else None
+        base = base if base in registry.BASES else None
+        if cur and not fresh and (not base or old == base):
             return cur
-        if cur and not self.channel.logs.read(cur) and not self.meta(cur).get("busy"):
-            return cur                        # 还没开口：就用它，不另开，免得列表里一串空对话
+        empty = bool(cur) and not self.channel.logs.read(cur) and not self.meta(cur).get("busy")
+        if empty and (not base or old == base):
+            return cur                        # 还没开口：就用它，不另开
+        if empty:
+            self.store.deleted.add(cur)           # 还没开口就换了底座：那个不留着，免得列表里一串空对话
+            chats = self.chats()
+            chats.pop(cur, None)
+            self.store.write(chats)
+            self.bridges.pop("temp:" + cur, None)
         root = share.root(account) if account else None
-        cid = self.new_chat(temp={"base": "claude", "dir": root, "model": None, "effort": None}, account=account)
+        cid = self.new_chat(temp={"base": base or old or "claude", "dir": root, "model": None, "effort": None}, account=account)
         chats = self.chats()
         chats[cid]["pocket"] = True
         if not root:
@@ -5084,7 +5094,7 @@ def _handler(pf):
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},
                 "/api/desk/reassign": lambda: {"card": pf.run(desk_mod.reassign(pf, b("desk") or "", b("card") or "",
                                                                                 b("agent") or None, b("chat") or None))},
-                "/api/pocket": lambda: {"id": pf.call(pf.pocket_chat, acct, bool(b("fresh")))},
+                "/api/pocket": lambda: {"id": pf.call(pf.pocket_chat, acct, bool(b("fresh")), b("base"))},
                 "/api/pocket/settings": lambda: set_pocket(body),
                 "/api/chat/side": lambda: side_new(pf, b("id"), bool(b("fresh")), acct),
                 "/api/chat/sides": lambda: sides_of(pf, b("id"), bool(b("detail")), acct),

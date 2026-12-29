@@ -302,12 +302,16 @@ class ShareTests(unittest.TestCase):
         _, t = self.req("POST", "/api/chat/new", {"temp": {"base": "codex"}})
         self.assertEqual(self.pf.chats()[t["id"]]["temp"]["base"], "claude")
         self.assertEqual(self.pf.chats()[t["id"]]["temp"]["dir"], os.path.join(self.home, ".ccim", "shared", "家人"))
+        _, t = self.req("POST", "/api/pocket", {"fresh": True, "base": "codex"})   # 助理换底座也一样（#1013）
+        self.assertEqual(self.pf.chats()[t["id"]]["temp"]["base"], "claude")
         # 主人共享时勾了「也能用 Codex」
         with patch("ccim.web._codex", lambda: True):
             st, r = self.req("POST", "/api/agent/save", {"id": None, "fields": {"name": "c", "base": "codex"}}, codex=True)
         self.assertEqual(st, 200, r)
         self.assertTrue(share.codex_ok("a1"))
         _, t = self.req("POST", "/api/chat/new", {"temp": {"base": "codex"}}, codex=True)
+        self.assertEqual(self.pf.chats()[t["id"]]["temp"]["base"], "codex")
+        _, t = self.req("POST", "/api/pocket", {"fresh": True, "base": "codex"}, codex=True)
         self.assertEqual(self.pf.chats()[t["id"]]["temp"]["base"], "codex")
         self.req("GET", "/api/state?local=1")                # 主人又关掉了：下一次来就记下
         self.assertFalse(share.codex_ok("a1"))

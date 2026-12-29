@@ -311,6 +311,9 @@ def check(pf, acct, method, path, q, body):
             if t.get("base") != "codex" or not codex_ok(acct):
                 t["base"] = "claude"
             b["temp"] = t
+    elif path == "/api/pocket" and b.get("base"):  # 助理换底座：和临时对话一样，访客只能用主人放开的
+        if b["base"] != "codex" or not codex_ok(acct):
+            b["base"] = "claude"
     elif path == "/api/chat/send":
         m = pf.chats().get(b.get("id") or "") or {}
         if m.get("agent"):

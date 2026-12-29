@@ -5491,9 +5491,45 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 }
 @media(min-width:761px){#roster .rline>svg:last-child,#roster .rline.rall{display:none}}
 .rail #nav-me .rail-me{background:#e8dbcb;color:#594536}
+/* 单个 Agent 的桌面列表：只让外层滚动，分组之间用细线。手机保留逐条星标和摘要前的未读点。 */
+.agent-pin{display:none}
+@media(min-width:761px){
+  .ag-in #list :is(.side-card,.side-new,.scroll){width:auto;margin-inline:6px 14px}
+  .ag-in #list .side-card{border:0;padding:13px 16px;gap:11px;border-radius:18px}
+  .ag-in #list .side-card .nm{font-size:16px}
+  .ag-in #list .side-new{padding-block:8px;margin-bottom:12px;box-shadow:none;background:var(--panel);border-color:var(--line-strong)}
+  .ag-in #list .side-new:hover{background:var(--pop-hover)}
+  .ag-in #list .scroll{flex:0 1 auto;min-height:0;margin-bottom:14px;padding:5px 8px 6px;border-radius:20px;
+    background:var(--panel);outline:5px solid var(--paper);box-shadow:0 1px 2px rgba(60,50,30,.04)}
+  .ag-in #list .gcard{margin:0;padding:0;border-radius:0;background:none;outline:0;box-shadow:none}
+  .ag-in #list .gcard+.gcard{margin-top:8px;padding-top:4px;position:relative}
+  .ag-in #list .gcard+.gcard::before{content:"";position:absolute;inset:0 11px auto;height:1px;background:var(--line)}
+  .ag-in #list .group{display:flex;align-items:center;gap:6px;padding:11px 11px 5px;font-weight:600;line-height:18px}
+  .ag-in #list .arch-toggle{padding-block:10px 9px}
+  .ag-in #list .arch-toggle svg{margin-left:auto}
+  .ag-in #list .agent-pin{display:inline-flex;color:var(--huang)}
+  .ag-in #list .agent-pin svg{width:12px;height:12px}
+  .ag-in #list .item .mk.star,.ag-in #list .isub .udot{display:none}
+  .ag-in #list .item.ag{border-radius:11px;padding:9px 11px;gap:2px 8px}
+  .ag-in #list .item.ag .title{font-weight:400;color:var(--ink-2)}
+  .ag-in #list .item.ag:is(.on,.new:not(.work)) .title{font-weight:650;color:var(--ink)}
+  .ag-in #list .item.ag:hover{background:var(--pop-hover)}
+  .ag-in #list .item.ag.on{background:color-mix(in srgb,var(--ink) 3%,var(--sunk))}
+  .ag-in #list .when{font:400 12px/20px var(--num);font-variant-numeric:tabular-nums;color:var(--muted)}
+  .ag-in #list .on .when{color:color-mix(in srgb,var(--ink) 18%,var(--muted))}
+}
+/* 鼠标和键盘共用时间那一格；触屏仍常显更多按钮。 */
+@media(min-width:761px) and (hover:hover){
+  .ag-in #list .item.on:not(:hover,:focus-within) .when{display:inline}
+  .ag-in #list .item.on:not(:hover,:focus-within) .more{display:none}
+  .ag-in #list .item:focus-within .when{display:none}
+  .ag-in #list .item:focus-within .more{display:inline-flex;margin-left:32px}
+}
 /* 手机上点进一个 Agent：对话列表和总览、消息页一个样子 */
 @media(max-width:760px){
   .ag-in .list{background:var(--panel)}
+  .ag-in .list .item:has(>.isub) .udot.after{display:none}
+  .ag-in .list .isub{padding-left:var(--brief-indent)}
   .ag-in .list .list-head{padding:12px 10px 0}
   .ag-in .list .side-card{margin:0;padding:8px 14px 16px;gap:14px;background:none;box-shadow:none;border:0;border-radius:0;outline:0}
   .ag-in .list .side-card .seal{width:60px;height:60px;border-radius:16px}
@@ -8389,7 +8425,8 @@ function chatSections(rows, inAgent){
   const pinned = roots.filter(c => c._sec === "pin").sort((x, y) => x.pin - y.pin);
   const arch = roots.filter(c => c._sec === "arch");
   const card = inner => `<div class="gcard">${inner}</div>`;   // 每组一张白色卡片（#608）
-  let html = pinned.length ? card(`<div class="group">置顶</div>` + pinned.map(item).join("")) : "";
+  const pin = inAgent && pinned.length ? `<span class="agent-pin" aria-hidden="true">${ICON.star}</span>` : "";
+  let html = pinned.length ? card(`<div class="group">置顶${pin}</div>` + pinned.map(item).join("")) : "";
   for (const g of ["今天", "更早"]) {
     const items = roots.filter(c => !c._sec && group(c._latest || c.last_active) === g);
     if (items.length) html += card(`<div class="group">${g}</div>` + items.map(item).join(""));
@@ -8463,10 +8500,11 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
   const today = isToday(c.last_active) ? "today" : "";     // 今天聊过的：标题实一些，时间用主色（#52）
   if (inAgent) {                            // Agent 页里：不要印章，链接留在 Agent 页
     const href = `#/agents/${encodeURIComponent(inAgent)}/${encodeURIComponent(c.id)}`;
-    // 摘要只在有新回复没看时显示，红点放在摘要那行；没有摘要行时红点跟在标题后面（#626）
+    // 桌面未读点跟标题，手机有摘要时放在摘要前。两个位置由 CSS 切换，窗口跨过断点不用重画。
+    const marks = markOf(c);
     const subOn = !child && c.brief && c.attention && !working(c);
     const me = `<a class="item child ag ${today} ${(agentSide && agentSide.on || current.sub) === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="${href}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})" ${c.brief ? `title="${esc(c.brief)}"` : ""}>${working(c) ? ANTS : ""}
-      <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span>${c.attention && c.attention !== "ask" && !subOn ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? `<span class="minis">${seal(agentOf(c.agent) || {name: "?"}, "sm", false)}</span>` : ""}${spinMark(c)}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="padding-left:${Math.max(0, (markOf(c).match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
+      <span class="t">${marks}<span class="title">${esc(c.title)}</span>${c.attention && c.attention !== "ask" ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? `<span class="minis">${seal(agentOf(c.agent) || {name: "?"}, "sm", false)}</span>` : ""}${spinMark(c)}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="--brief-indent:${Math.max(0, (marks.match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
     return nest(c, me, kids, child, inAgent, depth);
   }
   // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
@@ -8674,6 +8712,7 @@ async function openChat(id){
   if (!current.im && detail.agent && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）留在对话页
     history.replaceState(null, "", `#/agents/${encodeURIComponent(detail.agent)}/${encodeURIComponent(id)}`);
     current = {view: "agents", id: detail.agent, sub: id};
+    $(".app").classList.add("ag-in");   // replaceState 不触发路由，列表样式也要切到 Agent 页
     document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === "agents"));
     if (agentSide && agentSide.id === detail.agent && !agentSide.chats.some(c => c.id === id)) {   // 刚分叉、刚开的：先插进列表，再整份重取
       const row = chatById(id);

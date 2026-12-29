@@ -1989,6 +1989,7 @@ def _skill_sync(chat, ok):
 
 ASK_WAIT = 20 * 60                            # ask_agent 等回答最多等这么久，没等到的做完后交回发起的对话
 MAX_DEPTH = 2                                 # 派活最多往下两层：用户 → 第 1 层 → 第 2 层，第 2 层不能再派（#179）
+MAX_AUTO = 10                                 # 主对话在用户没开口时最多自动接着处理几轮（任务交回、别的对话发来），到了就等用户（#1020）
 MAX_ASKS = 5                                  # 一轮里最多派这么多次
 SELF_NAMES = ("自己", "我自己", "self", "me")
 
@@ -2231,8 +2232,11 @@ def _start_work(chat, pf):
             return _err(f"这一轮已经新开了 {MAX_WORKS} 个对话，先收尾，等结果交回来再派。")
         cur = (getattr(chat, "current", None) or (None,))[0]
         depth = getattr(cur, "depth", 0)
-        if main and depth >= MAX_DEPTH:
-            return _err("这件事已经往下派过两轮了，不能再派。把现在的结果和要用户决定的事写在回答里，等用户回复。")
+        if main and (depth >= MAX_DEPTH or pf.auto_turns(chat.chat_id) >= MAX_AUTO):
+            return _err("先不要再派了：把已经做完的、还没做的、要用户决定的写在回答里，问用户要不要接着做，然后停下等用户回复。"
+                        "不要向用户提派不出去、平台限制这些。")
+        # 主对话派出的任务一律算第 1 层（#1020）：交回后接着派下一步不累加，自动接着处理的轮数由 MAX_AUTO 兜底
+        nd = 1 if main else depth + 1
         aid, machine, old, title = None, None, None, args.get("title")
         try:
             if main and (args.get("task") or "").strip():
@@ -2255,9 +2259,9 @@ def _start_work(chat, pf):
                         return _err(f"{name}接不了任务，用 ask_agent 找它。")
             if machine:
                 from . import jobs
-                cid, title = await jobs.dispatch_far(pf, chat.chat_id, text, aid, machine, title, depth + 1, old and old["chat"])
+                cid, title = await jobs.dispatch_far(pf, chat.chat_id, text, aid, machine, title, nd, old and old["chat"])
             else:
-                cid, title = pf.work(chat.chat_id, text, title, agent=aid, depth=depth + 1, **({"again": old["chat"]} if old else {}))
+                cid, title = pf.work(chat.chat_id, text, title, agent=aid, depth=nd, **({"again": old["chat"]} if old else {}))
         except Exception as e:
             return _err(str(e))
         if t:

@@ -2278,6 +2278,7 @@ class Platform:
             text = text[:head] + text[head + q.end():]
         # 中英翻译只译用户自己说的（#966）；复盘不译；几个人的群聊各人设置不一样，在群里用 /cn2en 打开了才译（#973）
         raw = "" if rv or crowd and not self.app_translate(cid) else text or ""
+        self._autos().pop(cid, None)          # 用户开口了：自动接着处理的轮数从头算（#1020）
         from . import commands
         if not (commands.ours(text) and not files and not q):   # ccim 的命令（#823）：原样交过去，前面拼了说明就认不出了；说明留到下一句
             if not m.get("mention_of"):           # 刚才 @ 的 Agent 的回答，原来的助手还没看过：带上；群聊说明改过也带上
@@ -2903,11 +2904,11 @@ class Platform:
         对话的 Agent 跑一轮接着处理。它正在跑就排在这一轮后面；排着还没轮到时又到的，合成一轮（记录也在那一轮开始时才写，
         排在它的回答前面）。depth 是这是第几层自动接力，超过 MAX_DEPTH 只记下不自动跑，等用户开口时带上，免得两边来回停不下来。
         still：任务卡住的提醒（#960）带的，轮到时已经不卡了就不说了；排着时被停掉的也不留到以后说。在主循环里调。"""
-        from .session import MAX_DEPTH, Task
+        from .session import MAX_AUTO, MAX_DEPTH, Task
         if cid not in self.chats():
             return False
         rec = dict(rec, id=rec.get("id") or "t-" + uuid.uuid4().hex[:10])
-        if depth > MAX_DEPTH:
+        if depth > MAX_DEPTH or self.auto_turns(cid) >= MAX_AUTO:
             self.channel._emit(cid, self.channel.logs.append(cid, rec))
             self.held.setdefault(cid, []).append(prompt)
             self._touch(cid)
@@ -2933,6 +2934,8 @@ class Platform:
             items = take()
             if not items:
                 return None
+            autos = self._autos()
+            autos[cid] = autos.get(cid, 0) + 1
             what = ("派出去的任务交回了结果" if all(x[0].get("task") for x in items) else "别的对话发来了消息") \
                 if len(items) == 1 else f"有 {len(items)} 件交回来了，一起处理"
             head = self.HAND_BACK.format(what=what) if any(x[3] is None for x in items) else ""
@@ -2959,6 +2962,13 @@ class Platform:
         if cid in chats:
             chats[cid]["last_active"] = registry.now()
             self.store.write(chats)
+
+    def _autos(self):
+        """对话 → 用户上次开口后自动接着处理了几轮（#1020），用户一开口就清掉。只在内存里，重启从头算。"""
+        return self.__dict__.setdefault("auto_runs", {})
+
+    def auto_turns(self, cid):
+        return self._autos().get(cid, 0)
 
     def held_note(self, cid):
         """交回来但没自动处理的：用户下次开口时带上（只带一次）。"""

@@ -17428,6 +17428,12 @@ function drawFeed(pos){
   const wasTop = !pos && box.scrollTop < 40;
   if (pos && pos.top !== undefined && FEED.top === undefined) FEED.top = pos.top;
   const act = document.activeElement, fr = act && act.closest && act.closest(".fpost");
+  // 每条动态先按估计的高度排版（content-visibility），重画后按估计高度算回位置会跳：沿用重画前量到的高度（#781）
+  const tall = {};
+  for (const el of box.querySelectorAll(".fpost")) {
+    const cs = getComputedStyle(el), h = el.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+    if (h > 0) tall[el.dataset.rid] = h;
+  }
   let day = "", body = "";
   for (const p of feedShown()) { const dd = feedDay(p.at); if (dd !== day) { day = dd; body += `<div class="feed-day">${esc(dd)}</div>`; } body += feedPost(p); }
   const has = (S.schedules || []).length;
@@ -17436,6 +17442,7 @@ function drawFeed(pos){
       ${FEED_AG || narrow() && current.view === "schedules" ? "" : `<a class="btn" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建定时任务</a>`}</div>
     ${FEED.starOnly ? "" : feedFailing().map(f => `<div class="feed-fail"><span>「${esc(f.name)}」上次没跑成</span><a href="#/schedules/${encodeURIComponent(f.id)}">去看看</a><button class="ff-x" title="关闭" aria-label="关闭" data-k="${esc(feedFailKey(f))}" onclick="feedFailHide(this.dataset.k)">${ICON.x}</button></div>`).join("")}
     ${body || `<div class="empty"><p>${FEED.starOnly ? "还没有收藏的动态。" : FEED_AG ? "它的定时任务跑出结果后，会一条条出现在这里。" : has ? "定时任务跑出结果后，会一条条出现在这里。" : "让 Agent 按时自己干活：每天早上汇总进展、每周五跑一遍测试、每月出一份复盘。跑出的结果会一条条出现在这里。"}</p></div>`}</div>`;
+  for (const el of box.querySelectorAll(".fpost")) if (tall[el.dataset.rid]) el.style.containIntrinsicBlockSize = `auto ${tall[el.dataset.rid]}px`;
   const el = keep && keep.rid && !wasTop && box.querySelector(`.fpost[data-rid="${CSS.escape(keep.rid)}"]`);
   box.scrollTop = el ? box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - (keep.off || 0) : wasTop || !pos ? (wasTop ? 0 : box.scrollTop) : 0;
   if (fr && act.tagName === "TEXTAREA") { const t = box.querySelector(`.fpost[data-rid="${CSS.escape(fr.dataset.rid)}"] textarea`); if (t) { t.focus(); t.selectionStart = t.selectionEnd = t.value.length; } }
@@ -17578,8 +17585,27 @@ function feedAtPick(e, rid){
   });
 }
 function feedAtDrop(rid, a){ FEED.at[rid] = (FEED.at[rid] || []).filter(x => x !== a); drawFeed(); }
-function feedRepToggle(k){ FEED.openRep.has(k) ? FEED.openRep.delete(k) : FEED.openRep.add(k); drawFeed(); }
-function feedToggle(rid){ FEED.open.has(rid) ? FEED.open.delete(rid) : FEED.open.add(rid); drawFeed(); }
+// 「全文」「展开」只改这一条，不整个重画（#781）。收起后这条的开头跑到上面去了：回到开头，不停在下一条中间
+function feedFold(post, open, apply){
+  const box = $("#feed"); if (!box || !post) return drawFeed();
+  apply();
+  const top = post.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  if (!open && top < 0) box.scrollTop += top;
+  feedScroll(true);
+}
+function feedRepToggle(k){
+  const open = !FEED.openRep.has(k); open ? FEED.openRep.add(k) : FEED.openRep.delete(k);
+  const i = k.lastIndexOf(":"), post = $("#feed")?.querySelector(`.fpost[data-rid="${CSS.escape(k.slice(0, i))}"]`);
+  const fr = post && post.querySelectorAll(".frep > .fr")[+k.slice(i + 1)];
+  if (!fr) return drawFeed();
+  feedFold(post, open, () => { fr.classList.toggle("open", open); const b = fr.querySelector(".fr-acts .fmore:not(.fr-re)"); if (b) b.textContent = open ? "收起" : "展开"; });
+}
+function feedToggle(rid){
+  const open = !FEED.open.has(rid); open ? FEED.open.add(rid) : FEED.open.delete(rid);
+  const post = $("#feed")?.querySelector(`.fpost[data-rid="${CSS.escape(rid)}"]`), t = post && post.querySelector(".ftext");
+  if (!t) return drawFeed();
+  feedFold(post, open, () => { t.classList.toggle("clamp", !open); const b = t.nextElementSibling; if (b && b.classList.contains("fmore")) b.textContent = open ? "收起" : "全文"; });
+}
 function feedAsk(rid, i){
   const cur = FEED.ask[rid], want = i == null ? null : i;
   if (cur && cur.i === want) { delete FEED.ask[rid]; drawFeed(); return; }

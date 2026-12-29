@@ -1,4 +1,5 @@
-"""右下角助理当临时对话用（#1013）：设置只有开关，新对话不选底座，用 Claude Code、模型和思考深度跟随全局默认。
+"""右下角助理当临时对话用（#1013）：设置只有开关；和临时对话一样，还没开口时能换底座，点「新对话」沿用上一个的底座，
+模型和思考深度跟随全局默认。
 临时目录里跑，不碰真实主目录。"""
 import asyncio
 import os
@@ -56,6 +57,25 @@ class PocketTempTests(unittest.TestCase):
             nu = self.pf.pocket_chat(fresh=True)
         self.assertNotEqual(nu, cid)
         self.assertEqual(self.pf.meta(nu)["temp"]["base"], "claude")
+
+
+    def test_switch_base_before_first_message(self):
+        cid = self.pf.pocket_chat()
+        nu = self.pf.pocket_chat(fresh=True, base="codex")       # 还没开口就换底座：那个空的换掉，不留
+        self.assertNotEqual(nu, cid)
+        self.assertNotIn(cid, self.pf.chats())
+        self.assertEqual(self.pf.meta(nu)["temp"]["base"], "codex")
+        self.assertEqual(self.pf.pocket_chat(fresh=True, base="codex"), nu)   # 选的就是现在的：不动
+        self.assertEqual(self.pf.pocket_chat(fresh=True), nu)                 # 空的点新对话：就用它
+        with patch.object(self.pf.channel.logs, "read", return_value=[{"type": "user", "text": "hi"}]):
+            again = self.pf.pocket_chat(fresh=True)                           # 开过口：新开，沿用上一个的底座
+        self.assertNotEqual(again, nu)
+        self.assertIn(nu, self.pf.chats())
+        self.assertEqual(self.pf.meta(again)["temp"]["base"], "codex")
+
+    def test_unknown_base_ignored(self):
+        cid = self.pf.pocket_chat(base="nope")
+        self.assertEqual(self.pf.meta(cid)["temp"]["base"], "claude")
 
 
 if __name__ == "__main__":

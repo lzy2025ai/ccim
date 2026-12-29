@@ -1869,6 +1869,8 @@ html.app-cut .app-bar{display:none!important}
 .ca-card .row{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
 .ca-code{display:flex;gap:8px;align-items:center} .ca-code code{flex:1;min-width:0;word-break:break-all;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
 .pk-empty h3{font:600 19px/1.4 var(--song);margin:0 0 16px;color:var(--ink)}
+.pk-empty .pk-base{margin:-6px 0 14px;display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 9px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink)}   /* 还没开口时选底座（#1013） */
+.pk-empty .pk-base .blogo{width:14px;height:14px;margin:0}
 .pk-sugg{border-top:1px solid var(--line)}
 .pk-sugg button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 2px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink-2)}
 .pk-sugg button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -18696,6 +18698,10 @@ if (EMBED_IN) {                             // 外层调这几个
       if (pkDraftSend) pkSendOnOpen = id;
       pkDraftSend = false; detail = null;
     }
+    if (pkCarry !== null) {               // 助理换了底座（#1013）：输入框里的字带过去
+      try { if (pkCarry.trim()) localStorage.setItem(DRAFT + "c:" + id, pkCarry); } catch {}
+      pkCarry = null;
+    }
     if (EMBED_SIDE || EMBED_TODO) ctxMachine = mid || null;
     if (jump) jumpTo = {chat: id, ...jump};
     const same = EMBED_TODO && EMBED_HASH === `#/chats/${encodeURIComponent(id)}`;
@@ -19403,9 +19409,30 @@ function pocketSuggest(){   // 空对话：最近在助理里交代过的事，�
     .sort((a, b) => String(b.last_active || "").localeCompare(String(a.last_active || "")))
     .filter(c => !seen.has(c.ask) && seen.add(c.ask)).slice(0, 3).map(c => c.ask);
 }
+// 助理和临时对话一样能选底座（#1013）：还没开口时空白页标题下面有底座按钮，换了由外层用新底座重开这个空对话。
+// 不放输入框底栏：面板只有 400 宽，底栏再多一个按钮就挤成两行
+function pkBaseChip(){
+  const c = detail, m = ctxMachine || S.me;
+  if (!c || c.readonly || basesOf(m).length < 2) return "";
+  return `<button class="chip pk-base" onclick="pkBasePick(event)" aria-haspopup="listbox" title="用哪个 Agent">${baseLogo(c.base)}${esc(BASE[c.base] || c.base)}${ICON.down}</button>`;
+}
+let pkCarry = null;   // 换底座时输入框里的字：带到新开的对话
+function pkBasePick(e){
+  const m = ctxMachine || S.me, cur = (detail || {}).base, hasCodex = ((S.machine_info || {})[m] || {}).codex ?? S.codex;
+  const p = pop(e, `<div class="sec">用哪个 Agent</div>` + basesOf(m).map(b => {
+    const off = b === "codex" && !hasCodex;
+    return `<button role="option" class="bopt" aria-selected="${cur === b}" ${off ? "disabled" : ""} onclick="closePop();pkBaseSet('${b}')">${baseLogo(b, "lg")}<span><div>${BASE[b]}</div><div class="desc">${off ? "这台电脑上还没装" : BASE_DESC[b] || ""}</div></span>${cur === b ? `<span class="ck">✓</span>` : ""}</button>`;
+  }).join(""), true);
+  popKeys(p);
+}
+function pkBaseSet(b){
+  if (!detail || detail.base === b) return;
+  pkCarry = $("#input") ? $("#input").value : "";
+  parent.pocketLoad({fresh: true, base: b}).finally(() => { pkCarry = null; });
+}
 function pocketEmpty(){
   const list = pocketSuggest();
-  return `<div class="pk-empty"><h3>有什么要交代的</h3>${list.length ? `<div class="pk-sugg">${list.map(t =>
+  return `<div class="pk-empty"><h3>有什么要交代的</h3>${pkBaseChip()}${list.length ? `<div class="pk-sugg">${list.map(t =>
     `<button onclick="pocketFill(${q(t)})"><span>${esc(t)}</span>${ICON.chev}</button>`).join("")}</div>` : ""}</div>`;
 }
 function pkScrolled(t){   // 右下角助理里：对话往上翻过，面板头部下面才出现分隔线

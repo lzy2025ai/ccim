@@ -9681,7 +9681,7 @@ function drawChat(){
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
           ${c.readonly || inviteOnly(c) ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
           ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button><button class="chip dir" id="chip-dir" hidden onclick="appDirPick()"></button>` : ""}
-          ${EMBED_KIND === "pocket" ? `<button class="chip" id="chip-base" hidden onclick="pkBasePick(event)" title="用哪个 Agent" aria-label="用哪个 Agent" aria-haspopup="listbox"></button>` : ""}
+          ${!EMBED_APP && EMBED_KIND === "pocket" ? `<button class="chip" id="chip-base" hidden onclick="pkBasePick(event)" title="用哪个 Agent" aria-label="用哪个 Agent" aria-haspopup="listbox"></button>` : ""}
           <span class="mfx"><button class="chip" id="chip-model" onclick="chatModel(event)"></button><button class="chip" id="chip-effort" onclick="chatEffort(event)"></button></span>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>` : `
           <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>

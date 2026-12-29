@@ -2605,8 +2605,11 @@ class Platform:
         done = [i for i, r in enumerate(rows) if r.get("type") == "answer"]
         upto, fork, at = 0, None, None
         if sid and base == "codex":
-            if not m.get("busy"):             # Codex 只能从整个对话分；正在写的那一轮不分进来
+            f = rows[done[-1]].get("fork") or {} if done else {}
+            if not m.get("busy"):             # 没在干活：整个对话分过来
                 fork, upto = sid, len(rows)
+            elif f.get("at"):                 # 干活中：接到最后一条答完的那一轮，正在写的那一轮不分进来（#1018）
+                fork, at, upto = f.get("sid") or sid, f["at"], done[-1] + 1
         elif sid and done:
             f = rows[done[-1]].get("fork") or {}
             if f.get("at"):
@@ -4218,12 +4221,17 @@ class Platform:
         fork = rows[index].get("fork") or {}
         sid = m.get(registry.sid_key(base))
         busy = bool(m.get("busy"))
-        # 执行中（#634）：只能按记下的位置分（Claude Code），不能「接到最新」，否则会带上正在做的这一轮
-        if busy and (base == "codex" or not fork.get("at")):
+        if (base == "codex" and not fork.get("at") and not rows[index].get("run_chat")
+                and (busy or index != last)):    # 以前的 Codex 回答没记轮次（#1018）：按内容在会话记录里找
+            from . import history
+            turn = history.codex_turn_of(sid, rows[index].get("text"))
+            fork = {"sid": sid, "at": turn} if turn else fork
+        # 执行中（#634）：只能按记下的位置分，不能「接到最新」，否则会带上正在做的这一轮
+        if busy and not fork.get("at"):
             raise Problem("等它这一轮做完再分叉。")
         if index == last and sid and not busy:
             at = None if base == "codex" else fork.get("at")
-        elif fork.get("at") and base != "codex":
+        elif fork.get("at"):                  # Codex 的 at 是轮次编号，第一次开口时截到这一轮（codex.fork_thread）
             sid, at = fork.get("sid") or sid, fork["at"]
         else:
             raise Problem("这条回答之后的内容分不开，只能从最后一条回答分叉。")
@@ -4281,6 +4289,15 @@ class Platform:
             sid, at = f.get("sid") or m.get(registry.sid_key(base)), f["at"]
         elif mine and base == "codex" and mine[-1] == main[-1] and not m.get("busy"):
             sid = m.get(registry.sid_key(base))
+        elif mine and base == "codex":        # 截到这一问之前它自己的最后一条回答那一轮（#1018）
+            from . import history
+            r = rows[mine[-1]]
+            f = r.get("fork") or {}
+            cur = m.get(registry.sid_key(base))
+            if not f.get("at") and not r.get("run_chat"):
+                f = {"sid": cur, "at": history.codex_turn_of(cur, r.get("text"))}
+            if f.get("at"):
+                sid, at = f.get("sid") or cur, f["at"]
         if mine and not sid:                  # 会话截不到这里：把之前的问答写给它
             extra["fork_text"] = True
         new, subs = self._fork_new(cid, m, rows, keep, row, sid, at, extra)

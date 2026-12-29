@@ -189,12 +189,12 @@ def member_used(pf, cid, aid):
 
 
 def _resume(pf, rec, old, sub, rows, last, whole):
-    """子会话接到 last 这份回答：Claude Code 按记下的位置分；Codex 只能分整个会话，后面没再问过才行；其余在第一次追问时写成文字。"""
+    """子会话接到 last 这份回答：按记下的位置分（Codex 以前的回答没记，只能分整个会话，后面没再问过才行）；其余在第一次追问时写成文字。"""
     base = pf._effective(old)["base"]
     node = last.get("node") or next((a.get("fork") for a in reversed(pf.channel.logs.read(sub)) if a.get("type") == "answer"
                                      and last["at"] <= a.get("at", 0) <= (last.get("done_at") or 0)), None) or {}
     sid = node.get("sid") or old.get(registry.sid_key(base))
-    if base == "claude" and sid and node.get("at"):
+    if base in ("claude", "codex") and sid and node.get("at"):   # Codex 的 at 是轮次编号（#1018）
         rec.update(fork_from=sid, fork_at=node["at"])
     elif base == "codex" and sid and whole and not old.get("busy"):
         rec.update(fork_from=sid, fork_whole={"chat": sub, "done": last.get("done_at")})

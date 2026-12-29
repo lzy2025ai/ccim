@@ -8983,9 +8983,11 @@ function canFork(i, r, src = "log"){
   if (src === "elsewhere" || r.type !== "answer") return false;
   if (src === "earlier" || detail.readonly) return !detail.busy && !!r.uuid && detail.base === "claude";   // 终端、桌面端里的回答
   if (r.state !== "done") return false;
-  if (detail.busy) return !!(r.fork && r.fork.at) && detail.base === "claude";   // 执行中：已经答完的回答照样能分（#634）
+  // Codex：记了轮次的按轮次分，以前的回答后台按内容找（#1018）；定时任务另开会话答的没记就找不到
+  const codex = detail.base === "codex" && (!r.run_chat || !!(r.fork && r.fork.at));
+  if (detail.busy) return !!(r.fork && r.fork.at) && detail.base === "claude" || codex;   // 执行中：已经答完的回答照样能分（#634）
   const last = detail.log.map(x => x.type).lastIndexOf("answer");
-  return i === last || (!!r.fork && detail.base === "claude");
+  return i === last || (!!r.fork && detail.base === "claude") || codex;
 }
 // 刚发的图片（#802）：服务器那条到了以后这一页里继续用本地那份显示，不再从服务器重新加载一遍（会先空一下）
 const localImgs = new Map();

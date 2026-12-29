@@ -1,6 +1,7 @@
 """接入 ccim 的外部应用（#616）：连接登记、应用开着时给 Agent 提供的工具、工具调用的往返。
 
-登记存在 ~/.ccim/connected_apps.json（旧的「应用」用的是 ~/.ccim/apps/，两回事）：{应用编号: {id, name, origin, at, seen, key}}。
+登记存在 ~/.ccim/connected_apps.json（旧的「应用」用的是 ~/.ccim/apps/，两回事）：{应用编号: {id, name, origin, at, seen, key, icon?, color?}}。
+name、icon、color 是应用自己报的（#1015）：重新登记、嵌入页登记工具时更新，应用卡片按它显示，不用 Agent 每次自己填。
 origin 是应用里嵌对话页的那一层页面的来源（如 app://obsidian.md）：本机网页只许它嵌，应用桥也只认它发来的消息。
 key 是登记时发给应用的凭据（#724）：应用调本机接口时放在 X-CCIM-App 头里，平台按这个应用处理，不再查请求是哪个进程发的。
 只在登记时交给应用，列表、info 里都不给；断开时作废。
@@ -82,6 +83,23 @@ def clean_back(v):
     return v
 
 
+def clean_icon(v):
+    """应用图标：http / https 图片链接、本机图片的绝对路径，或一两个字、一个 emoji。认不出返回空。"""
+    v = str(v or "").strip()
+    if not v or len(v) > 2000 or re.search(r"[\x00-\x1f]", v):
+        return ""
+    if re.match(r"https?://", v, re.I):
+        return v if not re.search(r"\s", v) else ""
+    if v.startswith(("/", "~")):
+        return v if re.search(r"\.(png|jpe?g|gif|webp)$", v, re.I) else ""
+    return v if len(v) <= (8 if not v.isascii() else 2) and " " not in v else ""
+
+
+def clean_color(v):
+    v = str(v or "").strip()
+    return v if re.fullmatch(r"#[0-9a-fA-F]{6}", v) else ""
+
+
 def device_name(agent):
     """连接页开在哪种设备的浏览器里：应用没给设备名时用。"""
     ua = str(agent or "")
@@ -157,8 +175,9 @@ def origins():
     return sorted({a["origin"] for a in _read().values() if a.get("origin")})
 
 
-def connect(app_id, name, origin):
-    """登记应用，返回 (登记信息, 凭据)。重新登记时凭据不变，免得同一个应用开着的别的窗口失效。"""
+def connect(app_id, name, origin, icon=None, color=None):
+    """登记应用，返回 (登记信息, 凭据)。重新登记时凭据不变，免得同一个应用开着的别的窗口失效。
+    icon、color 没给或认不出时留着原来的（不报这两样的旧应用照常）。"""
     aid, nm, org = clean_id(app_id), clean_name(name), clean_origin(origin)
     if not aid:
         raise Problem("缺少应用编号。")
@@ -169,8 +188,39 @@ def connect(app_id, name, origin):
         old = d.get(aid) or {}
         d[aid] = {"id": aid, "name": nm or old.get("name") or aid, "origin": org, "at": old.get("at") or time.time(),
                   "seen": old.get("seen"), "key": old.get("key") or secrets.token_urlsafe(24)}
+        for k, v in (("icon", clean_icon(icon) or old.get("icon")), ("color", clean_color(color) or old.get("color"))):
+            if v:
+                d[aid][k] = v
         _write(d)
     return _public(d[aid]), d[aid]["key"]
+
+
+def update(app_id, name=None, icon=None, color=None):
+    """应用报了自己现在的名字、图标、底色（#1015）：和登记的不一样就更新。没登记过的不管；没给、认不出的不动。"""
+    aid = clean_id(app_id)
+    new = {k: v for k, v in (("name", clean_name(name)), ("icon", clean_icon(icon)), ("color", clean_color(color))) if v}
+    if new.get("name") == aid:                # 嵌入页没给名字时拿编号顶上，不算改名
+        new.pop("name")
+    with _lock:
+        d = _read()
+        if aid not in d or all(d[aid].get(k) == v for k, v in new.items()):
+            return False
+        d[aid].update(new)
+        _write(d)
+    return True
+
+
+def identity(app):
+    """按编号或名字找已连接的应用，返回 {id, name, icon, color}（icon、color 没报过是 None）；找不到返回 None。"""
+    key = str(app or "").strip()
+    if not key:
+        return None
+    d = _read()
+    a = d.get(clean_id(key)) if clean_id(key) == key else None
+    a = a or next((x for x in d.values() if isinstance(x, dict) and str(x.get("name") or "").lower() == key.lower()), None)
+    if not isinstance(a, dict) or not a.get("id"):
+        return None
+    return {"id": a["id"], "name": a.get("name") or a["id"], "icon": a.get("icon"), "color": a.get("color")}
 
 
 def disconnect(app_id):

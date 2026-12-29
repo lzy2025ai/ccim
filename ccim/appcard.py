@@ -47,8 +47,13 @@ def _rows(args, key, limit, what):
     return v
 
 
-def clean(args):
-    """整理工具参数。icon、cover 先原样留着（链接、本机路径或一两个字），由 store_images 换成存好的图片。"""
+def clean(args, lookup=None):
+    """整理工具参数。icon、cover 先原样留着（链接、本机路径或一两个字），由 store_images 换成存好的图片。
+    app 写的是已连接应用的编号或名字时（#1015），名字、图标、底色用连接登记里的（lookup，默认 appconn.identity），不用 Agent 填的。"""
+    reg = (lookup or _identity)(args.get("app"))
+    if reg:
+        args = {**{k: v for k, v in args.items() if k not in ("icon", "color")}, "app": reg["name"],
+                **{k: reg[k] for k in ("icon", "color") if reg.get(k)}}
     card = {"name": _text(args.get("app"), 30), "title": _text(args.get("title"), 80)}
     if not card["name"] or not card["title"]:
         raise Problem("app（应用名）和 title（标题）都要写。")
@@ -57,6 +62,8 @@ def clean(args):
     icon = str(args.get("icon") or "").strip()
     if icon:
         card["icon"] = icon
+        if reg and reg.get("icon"):
+            card["icon_reg"] = True           # 应用自己登记的图标：本机路径不受项目目录的限制
     color = str(args.get("color") or "").strip()
     if color:
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
@@ -86,6 +93,11 @@ def clean(args):
         raise Problem("buttons 要有 1 到 3 个，每个写 text（按钮上的字）和 url。")
     card.update({k: v for k, v in (("stats", stats), ("items", items), ("buttons", buttons)) if v})
     return card
+
+
+def _identity(app):
+    from . import appconn
+    return appconn.identity(app)
 
 
 def _kind(data):
@@ -122,20 +134,22 @@ def store_images(card, folder, sendable):
     if not card["items"]:
         card.pop("items")
     jobs = []
-    icon = card.pop("icon", "")
+    icon, trusted = card.pop("icon", ""), card.pop("icon_reg", False)
     if icon and _is_image_src(icon):
-        jobs.append((card, "icon_img", icon, "图标"))
+        jobs.append((card, "icon_img", icon, "图标", trusted))
     elif icon:
         card["icon"] = icon[:8] if len(icon) <= 8 and not icon.isascii() else icon[:2]   # 一个 emoji 可能由好几个字符组成
     for it in card.get("items") or []:
         src = it.pop("cover", None)
         if src:
-            jobs.append((it, "cover", src, f"「{it['title'][:20]}」的封面"))
+            jobs.append((it, "cover", src, f"「{it['title'][:20]}」的封面", False))
 
     def one(job):
-        to, key, src, what = job
+        to, key, src, what, trusted = job
         try:
-            if not re.match(r"https?://", src, re.I):
+            if trusted and not re.match(r"https?://", src, re.I):
+                src = os.path.expanduser(src)
+            elif not re.match(r"https?://", src, re.I):
                 src, bad = sendable(src)
                 if bad:
                     return f"{what}：{bad}"

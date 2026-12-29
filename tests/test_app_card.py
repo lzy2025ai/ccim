@@ -1,4 +1,5 @@
-"""应用卡片（#943）：字段检查、图标封面存一份、记录和文件放行、群里带回、网页里能不能点。"""
+"""应用卡片（#943）：字段检查、图标封面存一份、记录和文件放行、群里带回、网页里能不能点。
+名字、图标、底色以连接登记为准（#1015）：登记跟着应用报的更新、卡片按登记显示。临时目录里跑，不碰真实登记表。"""
 import asyncio
 import http.server
 import json
@@ -11,8 +12,9 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from ccim import appcard
+from ccim import appcard, appconn, platform, registry
 from ccim.channels.base import Channel
 from ccim.platform import Logs, Platform, WebChannel
 
@@ -31,7 +33,16 @@ class Srv(http.server.BaseHTTPRequestHandler):
         pass
 
 
-class CleanTests(unittest.TestCase):
+class TmpHome(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.home, True)
+        p = patch.object(registry, "HOME", self.home)
+        p.start()
+        self.addCleanup(p.stop)
+
+
+class CleanTests(TmpHome):
     def test_links_must_be_http(self):
         for bad in ("javascript:alert(1)", "file:///etc/passwd", "/new", "http://", "http://a b", "data:text/html,x", "http://a:99999/"):
             with self.assertRaises(appcard.Problem, msg=bad):
@@ -54,8 +65,90 @@ class CleanTests(unittest.TestCase):
             self.assertEqual(appcard.is_local(u), want, u)
 
 
-class PostTests(unittest.TestCase):
+class IdentityTests(TmpHome):
+    """连接登记里的名字、图标、底色（#1015）。"""
+
+    def connect(self, **kw):
+        return appconn.connect("liked", kw.pop("name", "点赞收藏"), "http://127.0.0.1:8936", **kw)[0]
+
+    def test_connect_keeps_icon_color(self):
+        a = self.connect(icon="http://127.0.0.1:8936/logo.png", color="#e4572e")
+        self.assertEqual((a["icon"], a["color"]), ("http://127.0.0.1:8936/logo.png", "#e4572e"))
+        a2, k2 = appconn.connect("liked", "收藏盒", "http://127.0.0.1:8936")           # 旧版本应用不报图标、底色：原来的留着
+        self.assertEqual((a2["name"], a2["icon"], a2["color"]), ("收藏盒", "http://127.0.0.1:8936/logo.png", "#e4572e"))
+        self.assertEqual(appconn.by_key(k2), "liked")                                 # 凭据不变
+        a3 = self.connect(icon="javascript:alert(1)", color="red;")                     # 认不出的不改
+        self.assertEqual((a3["icon"], a3["color"]), ("http://127.0.0.1:8936/logo.png", "#e4572e"))
+        self.assertNotIn("key", appconn.get("liked"))
+
+    def test_clean_icon(self):
+        for ok in ("https://a.com/x.png", "http://127.0.0.1:1/logo", "/Users/me/app/logo.png", "~/x.webp", "藏", "📚", "AB"):
+            self.assertEqual(appconn.clean_icon(ok), ok)
+        for bad in ("", "/etc/passwd", "javascript:alert(1)", "ABC", "一二三四五六七八九", "https://a.com/x y.png", "a\nb"):
+            self.assertEqual(appconn.clean_icon(bad), "", bad)
+
+    def test_old_registry_file(self):
+        with open(os.path.join(self.home, "connected_apps.json"), "w", encoding="utf-8") as f:
+            json.dump({"liked": {"id": "liked", "name": "点赞收藏", "origin": "http://127.0.0.1:8936", "at": 1, "seen": None, "key": "k"}}, f)
+        self.assertEqual(appconn.identity("liked"), {"id": "liked", "name": "点赞收藏", "icon": None, "color": None})
+        self.assertEqual(appconn.identity("点赞收藏")["id"], "liked")
+        self.assertIsNone(appconn.identity("别的"))
+        self.assertIsNone(appconn.identity(""))
+
+    def test_update(self):
+        self.connect()
+        self.assertFalse(appconn.update("nope", "收藏盒"))                                # 没连接过的不登记
+        self.assertFalse(appconn.update("liked", "liked"))                               # 嵌入页没给名字，拿编号顶上的
+        self.assertTrue(appconn.update("liked", "收藏盒", "/Users/me/logo.png", "#112233"))
+        self.assertFalse(appconn.update("liked", "收藏盒"))                               # 一样的不再写
+        self.assertEqual(appconn.identity("liked"), {"id": "liked", "name": "收藏盒", "icon": "/Users/me/logo.png", "color": "#112233"})
+        self.assertEqual(appconn.identity("收藏盒")["id"], "liked")
+        self.assertIsNone(appconn.identity("点赞收藏"))
+
+    def test_endpoints(self):
+        self.connect()
+        self.assertEqual((platform.appconn_info("liked")["icon"], platform.appconn_info("liked")["color"]), (None, None))
+        r = platform.appconn_connect({"id": "liked", "name": "点赞收藏", "origin": "http://127.0.0.1:8936", "icon": "📚", "color": "#123456"})
+        self.assertEqual((r["app"]["icon"], r["app"]["color"]), ("📚", "#123456"))
+        pf = SimpleNamespace(live=appconn.Live(lambda ev: None))
+        platform.appconn_tools(pf, {"app": "liked", "name": "收藏盒", "client": "c1", "tools": []}, {})
+        info = platform.appconn_info("liked")
+        self.assertEqual((info["name"], info["icon"], info["color"]), ("收藏盒", "📚", "#123456"))
+
+    def test_card_uses_registry(self):
+        self.connect(icon="http://127.0.0.1:8936/logo.png", color="#E4572E")
+        appconn.update("liked", "收藏盒")
+        for app in ("liked", "收藏盒"):
+            c = appcard.clean({**OK, "app": app, "icon": "藏", "color": "#000000"})
+            self.assertEqual((c["name"], c["icon"], c["color"], c.get("icon_reg")), ("收藏盒", "http://127.0.0.1:8936/logo.png", "#E4572E", True))
+        c = appcard.clean({**OK, "app": "点赞收藏", "icon": "藏", "color": "#000000"})        # 对不上的：照 Agent 写的
+        self.assertEqual((c["name"], c["icon"], c["color"]), ("点赞收藏", "藏", "#000000"))
+        self.assertNotIn("icon_reg", c)
+
+    def test_registry_without_icon_drops_typed(self):
+        self.connect()
+        c = appcard.clean({**OK, "app": "liked", "icon": "藏", "color": "#000000"})
+        self.assertEqual(c["name"], "点赞收藏")
+        self.assertNotIn("icon", c)                                                    # 网页上用应用名的第一个字
+        self.assertNotIn("color", c)
+
+    def test_registry_icon_path_is_fetched(self):
+        logo = os.path.join(self.home, "logo.png")
+        Path(logo).write_bytes(PNG)
+        self.connect(icon=logo)
+        no = lambda p: (p, "只能发送项目里的文件。")
+        card, missed = appcard.store_images(appcard.clean({**OK, "app": "liked"}), os.path.join(self.home, "snaps"), no)
+        self.assertEqual(missed, [])
+        self.assertEqual(Path(card["icon_img"]).read_bytes(), PNG)
+        self.assertNotIn("icon_reg", card)
+        card, missed = appcard.store_images(appcard.clean({**OK, "icon": logo}), os.path.join(self.home, "snaps"), no)
+        self.assertEqual(len(missed), 1)                                               # Agent 自己填的本机路径照旧受限
+        self.assertNotIn("icon_img", card)
+
+
+class PostTests(TmpHome):
     def setUp(self):
+        super().setUp()
         self.dir = tempfile.mkdtemp()
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Srv)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()

@@ -17176,22 +17176,11 @@ async function openDiary(app){
   const r = await act(() => api("/api/diary/open", {app}, DYW.home.machine));
   if (r.pick) toast(`在 Obsidian 里把文件夹「${DYW.info.path}」作为仓库打开`);
 }
-function pocketSettings(){   // 右下角的助理（#294）：在 S.me 那台电脑上，设置也存在那台
-  const g = pocketCfg(), seg = (opts, cur, js) => `<div class="seg" role="radiogroup">${opts.map(([v, l, off]) =>
-    `<button role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" ${off ? "disabled" : `onclick="${js(v)}"`}>${l}</button>`).join("")}</div>`;
-  const row = (t, sub, ctl) => `<div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">${t}${sub ? `<div class="muted" style="font-size:12.5px">${sub}</div>` : ""}</div>${ctl}</div>`;
-  const mopts = modelOpts(g.base, "跟随默认", g.model || "", S.me), eopts = effortOpts(g.base, "跟随默认");
-  const lab = (opts, v) => esc(((opts.find(o => o[0] === (v || "")) || [])[1]) || v || "跟随默认");
+function pocketSettings(){   // 右下角的助理（#294）：在 S.me 那台电脑上，设置也存在那台；只有开关，助理是临时对话，不选底座（#1013）
+  const g = pocketCfg();
   return `<div class="sect"><h3>右下角助理</h3>
-    ${row("在页面右下角放一个助理", "电脑上显示，手机上不显示", setSw(g.on, `setPocket({on:${!g.on}})`, false, "右下角助理"))}
-    ${g.on ? row("底座", "", seg([["claude", BASE.claude], ["codex", BASE.codex, !S.codex]], g.base, v => `setPocket({base:'${v}'})`))
-      + row("模型", "", `<button class="chip" onclick="pocketPick(event,'model')">${lab(mopts, g.model)}${ICON.down}</button>`)
-      + row("思考深度", "", `<button class="chip" onclick="pocketPick(event,'effort')">${lab(eopts, g.effort)}${ICON.down}</button>`) : ""}
+    <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">在页面右下角放一个助理<div class="muted" style="font-size:12.5px">电脑上显示，手机上不显示</div></div>${setSw(g.on, `setPocket({on:${!g.on}})`, false, "右下角助理")}</div>
   </div>`;
-}
-function pocketPick(e, key){
-  const g = pocketCfg(), opts = key === "model" ? modelOpts(g.base, "跟随默认", g.model || "", S.me) : effortOpts(g.base, "跟随默认");
-  pop(e, `<div class="sec">${key === "model" ? "模型" : "思考深度"}</div>` + optList(opts, g[key] || "", v => `closePop();setPocket({${key}:${q(v)}})`), true);
 }
 async function setPocket(change){
   const {pocket} = await act(() => api("/api/pocket/settings", change, S.me));
@@ -18595,7 +18584,7 @@ if (EMBED_DESK) document.documentElement.classList.add("embed-desk");
 if (EMBED_TODO) document.documentElement.classList.add("embed-todo");
 if (EMBED_APP) { document.documentElement.classList.add("embed-app"); document.documentElement.dataset.style = ["ccim", "minimal"].includes(new URLSearchParams(location.search).get("style")) ? new URLSearchParams(location.search).get("style") : "native"; }
 const POCKET = {open: false, id: null, src: null, busy: false, unread: false, subs: new Set(), synced: false, idle: false};
-function pocketCfg(){ return {on: true, base: "claude", model: null, effort: null, ...((S.global || {}).pocket || {})}; }
+function pocketCfg(){ return {on: true, ...((S.global || {}).pocket || {})}; }
 function pocketShown(){ return !EMBED && !narrow() && !!S.me && pocketCfg().on && current.view !== "skills" && !(current.view === "board" && current.id === "desk"); }   // 总台本身就是助手（#543）
 function pocketRow(){ return POCKET.id ? chatById(POCKET.id) : null; }
 function pocketSync(){   // 打开页面时：接着最近那个助理对话的状态（在干活、有没看过的回答）
@@ -18635,7 +18624,7 @@ function drawPocket(){
   p.inert = !POCKET.open;
   const r = pocketRow(), title = r && r.title && r.title !== "新对话" ? r.title : "助理";
   $("#pk-head").innerHTML = `<span class="pk-av" aria-hidden="true">${ICON.pocketSm}</span><div class="pk-title">${esc(title)}</div>
-    <button class="pk-btn" title="新对话" aria-label="新对话" onclick="pocketNewMenu(event)">${ICON.compose}</button>
+    <button class="pk-btn" title="新对话" aria-label="新对话" onclick="pocketLoad({fresh:true})">${ICON.plus}</button>
     <button class="pk-btn" title="放大" aria-label="放大" ${POCKET.id ? "" : "disabled"} onclick="pocketExpand()">${ICON.grow}</button>
     <button class="pk-btn" title="收起" aria-label="收起" onclick="pocketClose()">${ICON.collapse}</button>`;
   if (POCKET.id && POCKET.src !== POCKET.id) {
@@ -18668,7 +18657,6 @@ async function pocketLoad(body){
   try {
     const {id} = await api("/api/pocket", body, S.me);
     if (id !== POCKET.id) { POCKET.id = id; POCKET.busy = false; POCKET.subs.clear(); }
-    if (body.base) POCKET.base = body.base;
     if (!chatById(id)) loadState().then(drawPocket);
     drawPocket(); pocketFocus();
   } catch (e) { toast(e.message); }
@@ -18677,12 +18665,6 @@ function pocketClose(){
   const inside = $("#pocket")?.contains(document.activeElement);
   POCKET.open = false; closePop(); drawPocket();
   if (inside) $("#pocket-fab")?.focus();
-}
-function pocketNewMenu(e){   // 装了 Codex 才要选底座，默认是这个对话现在的底座
-  const cur = (pocketRow() || {}).base || POCKET.base || pocketCfg().base;
-  if (!S.codex) return pocketLoad({fresh: true, base: cur});
-  pop(e, `<div class="sec">新对话</div>` + ["claude", "codex"].map(b =>
-    `<button role="option" class="bopt" onclick="closePop();pocketLoad({fresh:true,base:'${b}'})">${baseLogo(b, "lg")}<span><div>${BASE[b]}</div></span>${cur === b ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
 }
 async function pocketExpand(){   // 放大过的挂件对话才出现在对话列表里（#326）
   const id = POCKET.id, c = pocketRow(); pocketClose(); if (!id) return;

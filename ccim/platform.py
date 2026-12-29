@@ -2536,30 +2536,18 @@ class Platform:
         self.store.write(chats)
         return cid
 
-    def pocket_chat(self, account=None, fresh=False, base=None):
-        """右下角的助理（#294）：每个账号接着用最近那个；fresh 或换了底座（会话不通用）就新开一个，老的照常留在助理列表里。
-        新开的用设置里的默认底座、模型、思考深度；换成别的底座时模型、思考深度跟随全局默认。"""
-        g = pocket_settings()
+    def pocket_chat(self, account=None, fresh=False):
+        """右下角的助理（#294）：每个账号接着用最近那个；fresh 就新开一个，老的照常留在助理列表里。
+        助理是随手叫出来的临时对话（#1013）：新开的不选底座，用 Claude Code，模型、思考深度跟随全局默认。"""
         mine = [(m.get("created") or "", cid) for cid, m in self.chats().items()
                 if m.get("pocket") and not m.get("archived") and (m.get("account") or None) == account]
         cur = max(mine)[1] if mine else None
-        base = base if base in ("claude", "codex") else None
-        if cur and not fresh and (not base or (self.meta(cur).get("temp") or {}).get("base") == base):
+        if cur and not fresh:
             return cur
-        empty = bool(cur) and not self.channel.logs.read(cur) and not self.meta(cur).get("busy")
-        if empty and (not base or (self.meta(cur).get("temp") or {}).get("base") == base):
-            return cur                        # 还没开口：就用它，不另开
-        base = base or g["base"]
-        same = base == g["base"]
-        if empty:
-            self.store.deleted.add(cur)           # 还没开口的那个不留着，免得列表里一串空对话
-            chats = self.chats()
-            chats.pop(cur, None)
-            self.store.write(chats)
-            self.bridges.pop("temp:" + cur, None)
+        if cur and not self.channel.logs.read(cur) and not self.meta(cur).get("busy"):
+            return cur                        # 还没开口：就用它，不另开，免得列表里一串空对话
         root = share.root(account) if account else None
-        cid = self.new_chat(temp={"base": base, "dir": root, "model": g["model"] if same else None,
-                                  "effort": g["effort"] if same else None}, account=account)
+        cid = self.new_chat(temp={"base": "claude", "dir": root, "model": None, "effort": None}, account=account)
         chats = self.chats()
         chats[cid]["pocket"] = True
         if not root:
@@ -5095,7 +5083,7 @@ def _handler(pf):
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},
                 "/api/desk/reassign": lambda: {"card": pf.run(desk_mod.reassign(pf, b("desk") or "", b("card") or "",
                                                                                 b("agent") or None, b("chat") or None))},
-                "/api/pocket": lambda: {"id": pf.call(pf.pocket_chat, acct, bool(b("fresh")), b("base"))},
+                "/api/pocket": lambda: {"id": pf.call(pf.pocket_chat, acct, bool(b("fresh")))},
                 "/api/pocket/settings": lambda: set_pocket(body),
                 "/api/chat/side": lambda: side_new(pf, b("id"), bool(b("fresh")), acct),
                 "/api/chat/sides": lambda: sides_of(pf, b("id"), bool(b("detail")), acct),
@@ -6088,11 +6076,11 @@ def set_diary_style(v):
     return {"diary_style": v}
 
 
-POCKET = {"on": True, "base": "claude", "model": None, "effort": None}
+POCKET = {"on": True}
 
 
 def pocket_settings():
-    """右下角助理的设置（#294）：开不开、新开对话时默认的底座、模型、思考深度（空 = 跟随全局默认）。"""
+    """右下角助理的设置（#294）：只有开不开。以前存过的默认底座、模型、思考深度不再用（#1013）。"""
     g = registry.global_config().get("pocket") or {}
     return {**POCKET, **{k: g[k] for k in POCKET if k in g}}
 
@@ -6101,15 +6089,6 @@ def set_pocket(body):
     s = pocket_settings()
     if "on" in body:
         s["on"] = bool(body["on"])
-    if "base" in body:
-        if body["base"] not in ("claude", "codex"):
-            raise Problem("没有这个底座。")
-        if body["base"] != s["base"]:
-            s.update(model=None, effort=None)  # 两个底座的模型名和档位不一样
-        s["base"] = body["base"]
-    for k in ("model", "effort"):
-        if k in body:
-            s[k] = str(body[k] or "").strip()[:60] or None
     registry.set_global(pocket=s)
     return {"pocket": s}
 

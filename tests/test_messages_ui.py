@@ -77,6 +77,7 @@ const t = {querySelectorAll: () => [], scrollHeight: 0};
 const $ = () => t, followBottom = () => false, EMBED = false, EMBED_IN = false, SHOW_RECENT = 60, current = {im: true};
 const esc = s => s, chapPill = () => "", recHtml = r => r.text, bgHtml = () => "", drawToc = () => {}, imTopicBar = () => {}, fpKnown = () => {};
 const patchThread = (_, b) => { blocks = b.filter(Boolean); }, liveHtml = () => detail.progress ? "LIVE" : "";
+const whoOf = () => "", whoKeep = () => null, mainRecipient = () => ({id: ""});   // 没按成员筛选（#990）
 const now = Date.now() / 1000;
 const detail = {log: [{type: "user", at: now - 9000, text: "一"}, {type: "answer", at: now - 8990, text: "二"},
                       {type: "user", at: now, text: "三"}], progress: {steps: []}};

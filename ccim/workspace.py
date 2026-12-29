@@ -243,11 +243,11 @@ def repo_url(root):
 
 
 def reveal(root, rel):
-    """在访达里选中它（#296）。只在这台电脑上的网页能用。"""
+    """在访达里选中它（#296）。只在这台电脑上的网页能用。不给路径的打开工作目录本身（#990）。"""
     p = resolve(root, os.path.expanduser(rel or ""))
     if not os.path.exists(p):
         raise Problem("找不到这个文件了。")
-    subprocess.run(["open", "-R", p], capture_output=True)
+    subprocess.run(["open", p] if not rel and os.path.isdir(p) else ["open", "-R", p], capture_output=True)
 
 
 def changed_since(root, t0, known=(), skip=None, created=()):

@@ -1686,7 +1686,7 @@ html.ws-dark .blogo.mono,html.pk-dark .blogo.mono{filter:invert(1)}
 .skc-box textarea{flex:1;resize:none;border:0;outline:0;padding:5px 0;font:inherit;font-size:14px;line-height:1.55;background:none;color:var(--ink);max-height:220px}
 .skc-box .send{margin:0;flex:none}
 .skc-box .send.stop{background:var(--ink)}
-/* 右下角的助理（#294）：按钮 + 浮在页面上的面板，面板里嵌的是这个对话的对话页（html.embed，按 400 宽重新排） */
+/* 右下角的助理（#294）：按钮 + 浮在页面上的面板，面板里嵌的是这个对话的对话页（html.embed，按窄面板重新排）；440 宽，底栏放得下底座按钮（#1013） */
 #pocket-fab{position:fixed;right:20px;bottom:20px;z-index:19;width:48px;height:48px;border-radius:15px;background:var(--qing);color:#fff;display:grid;place-items:center;
   box-shadow:0 1px 2px rgba(43,76,111,.28),0 8px 20px -6px rgba(43,76,111,.5),inset 0 1px 0 rgba(255,255,255,.16);
   transition:transform .15s,box-shadow .15s,opacity .12s}
@@ -1699,7 +1699,7 @@ html.ws-dark .blogo.mono,html.pk-dark .blogo.mono{filter:invert(1)}
 #pocket-fab.new .dot{display:block;background:var(--zhu)}
 #pocket-fab.on{opacity:0;transform:scale(.85);pointer-events:none}
 @keyframes pkring{0%{opacity:.5;transform:scale(1)}100%{opacity:0;transform:scale(1.6)}}
-#pocket{position:fixed;right:20px;bottom:20px;z-index:19;width:400px;height:min(680px,calc(100vh - 40px));background:var(--panel);
+#pocket{position:fixed;right:20px;bottom:20px;z-index:19;width:min(440px,calc(100vw - 40px));height:min(680px,calc(100vh - 40px));background:var(--panel);
   border:1px solid #D3D7CF;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transform-origin:100% 100%;
   box-shadow:0 0 0 1px rgba(29,34,43,.05),0 2px 6px rgba(29,34,43,.05),0 18px 40px -14px rgba(29,34,43,.24),0 44px 80px -36px rgba(43,76,111,.32);
   opacity:0;visibility:hidden;pointer-events:none;transform:translateY(8px) scale(.94);
@@ -1869,8 +1869,8 @@ html.app-cut .app-bar{display:none!important}
 .ca-card .row{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
 .ca-code{display:flex;gap:8px;align-items:center} .ca-code code{flex:1;min-width:0;word-break:break-all;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
 .pk-empty h3{font:600 19px/1.4 var(--song);margin:0 0 16px;color:var(--ink)}
-.pk-empty .pk-base{margin:-6px 0 14px;display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 9px;border:1px solid var(--line-strong);border-radius:999px;background:transparent;color:var(--ink)}   /* 还没开口时选底座（#1013） */
-.pk-empty .pk-base .blogo{width:14px;height:14px;margin:0}
+html.embed #box .bar #chip-base:not([hidden]){display:inline-flex;align-items:center;gap:4px}   /* 助理还没开口时选底座（#1013） */
+html.embed #box .bar #chip-base .blogo{width:14px;height:14px;margin:0}
 .pk-sugg{border-top:1px solid var(--line)}
 .pk-sugg button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 2px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--ink-2)}
 .pk-sugg button span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -9681,6 +9681,7 @@ function drawChat(){
           <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
           ${c.readonly || inviteOnly(c) ? "" : `<button class="icon-btn at-btn" id="chip-at" aria-label="@ Agent" title="@ Agent" onclick="chatAt(event)">@</button>`}
           ${EMBED_APP ? `<button class="chip who" id="chip-who" hidden onclick="appWhoMenu(event)" aria-haspopup="listbox"></button><button class="chip dir" id="chip-dir" hidden onclick="appDirPick()"></button>` : ""}
+          ${EMBED_KIND === "pocket" ? `<button class="chip" id="chip-base" hidden onclick="pkBasePick(event)" title="用哪个 Agent" aria-label="用哪个 Agent" aria-haspopup="listbox"></button>` : ""}
           <span class="mfx"><button class="chip" id="chip-model" onclick="chatModel(event)"></button><button class="chip" id="chip-effort" onclick="chatEffort(event)"></button></span>
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>` : `
           <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
@@ -9755,6 +9756,7 @@ function drawComposerState(){
   $("#chip-effort").innerHTML = EMBED ? `${esc(c.effort || "默认")}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
     : `<span class="cl">思考</span><span class="cv">${esc(c.effort || "默认")}</span>${ICON.down}`;
   drawPerm(c);
+  pkBaseDraw(c);
   if (EMBED_APP) { appWhoDraw(c); appBarDraw(); }
   drawCtxRing(c);
   const s = $("#send");
@@ -19409,12 +19411,12 @@ function pocketSuggest(){   // 空对话：最近在助理里交代过的事，�
     .sort((a, b) => String(b.last_active || "").localeCompare(String(a.last_active || "")))
     .filter(c => !seen.has(c.ask) && seen.add(c.ask)).slice(0, 3).map(c => c.ask);
 }
-// 助理和临时对话一样能选底座（#1013）：还没开口时空白页标题下面有底座按钮，换了由外层用新底座重开这个空对话。
-// 不放输入框底栏：面板只有 400 宽，底栏再多一个按钮就挤成两行
-function pkBaseChip(){
-  const c = detail, m = ctxMachine || S.me;
-  if (!c || c.readonly || basesOf(m).length < 2) return "";
-  return `<button class="chip pk-base" onclick="pkBasePick(event)" aria-haspopup="listbox" title="用哪个 Agent">${baseLogo(c.base)}${esc(BASE[c.base] || c.base)}${ICON.down}</button>`;
+// 助理和临时对话一样能选底座（#1013）：还没开口时输入框底栏有底座按钮，换了由外层用新底座重开这个空对话
+function pkBaseDraw(c){
+  const b = $("#chip-base"); if (!b) return;
+  const on = !c.readonly && !c.busy && !c.log.length && !c.progress && !(c.earlier || []).length && basesOf(ctxMachine || S.me).length > 1;
+  b.hidden = !on;
+  if (on) b.innerHTML = baseLogo(c.base) + ICON.down;
 }
 let pkCarry = null;   // 换底座时输入框里的字：带到新开的对话
 function pkBasePick(e){
@@ -19432,7 +19434,7 @@ function pkBaseSet(b){
 }
 function pocketEmpty(){
   const list = pocketSuggest();
-  return `<div class="pk-empty"><h3>有什么要交代的</h3>${pkBaseChip()}${list.length ? `<div class="pk-sugg">${list.map(t =>
+  return `<div class="pk-empty"><h3>有什么要交代的</h3>${list.length ? `<div class="pk-sugg">${list.map(t =>
     `<button onclick="pocketFill(${q(t)})"><span>${esc(t)}</span>${ICON.chev}</button>`).join("")}</div>` : ""}</div>`;
 }
 function pkScrolled(t){   // 右下角助理里：对话往上翻过，面板头部下面才出现分隔线

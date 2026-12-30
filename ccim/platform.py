@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
+from . import bases, devices, docs, storage, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -1118,6 +1118,7 @@ class Platform:
         self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
         skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
+        self.storage = storage.Store(registry.pdir(home), lambda: storage.refs_of(self))   # ccim 自己的占用（#1024）
         from . import devpanel                # 开发页（#156）：只在跑开发版的电脑上有
         self.dev = devpanel.Dev(self) if devpanel.enabled() else None
         self.titles = devpanel.Titles(self)  # 任务面板上对话在做的 issue 的标题（#157）
@@ -4858,7 +4859,7 @@ def _handler(pf):
                 return
             try:
                 body = fn() or {}
-            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
+            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, storage.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
@@ -5035,6 +5036,7 @@ def _handler(pf):
                 "/api/fs/info": lambda: devices.overview(registry.pdir(pf.home)),
                 "/api/fs/ls": lambda: devices.ls(q.get("path") or "~", q.get("hidden") == "1"),
                 "/api/fs/scan": lambda: pf.cleaner.view(),
+                "/api/fs/ccim": lambda: pf.storage.view(),
                 "/api/fs/perms": lambda: {"perms": devices.perms(fresh=True)},
                 "/api/fs/res": lambda: devices.resources(),
                 "/api/bases/jobs": lambda: bases.jobs(),
@@ -5297,6 +5299,9 @@ def _handler(pf):
                 "/api/fs/put": lambda: devices.put(registry.pdir(pf.home), b("key"), b("path"), b("name")),
                 "/api/fs/scan": lambda: pf.cleaner.start(),
                 "/api/fs/clean": lambda: pf.cleaner.clean(b("paths") or []),
+                "/api/fs/ccim/scan": lambda: pf.storage.start(),
+                "/api/fs/ccim/clean": lambda: pf.storage.clean(b("names") or [], b("trees") or []),
+                "/api/fs/ccim/restore": lambda: pf.storage.restore(b("id") or ""),
                 "/api/fs/perm": lambda: devices.open_perm(b("key"), bool(b("reveal"))),
                 "/api/bases/install": lambda: _bases_call(bases.install, b("base")),
                 "/api/bases/login": lambda: _bases_call(bases.open_login, b("base")),

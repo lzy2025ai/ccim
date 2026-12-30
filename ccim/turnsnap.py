@@ -6,6 +6,8 @@
   只往仓库里写对象，不动分支、暂存区、提交记录、stash。只拍工作目录这一棵子树。
 - 不在 git 仓库里：在 ~/.ccim/snapshots/<目录摘要>/ 下建一个外置的 git-dir，work-tree 指向工作目录，做同样的事。
 主目录、根目录、文件太多或太大的目录不拍。快照记录存在 ~/.ccim/snapshots/turns/<对话>.json，按天数和轮数清理。
+外置 git-dir 里单个超过 BIG_FILE 的文件不拍（视频、压缩包之类，#1024），这些文件这一轮的改动不能撤销；
+~/.ccim/snapshots 加起来超过 MAX_TOTAL 时，从最旧的记录开始删，最近 MIN_KEEP_DAYS 天的留着。
 """
 import hashlib, json, os, shutil, subprocess, tempfile, threading, time, uuid
 
@@ -19,6 +21,9 @@ KEEP_DAYS = 10                            # 快照记录留几天（外置 git-d
 KEEP_TURNS = 60                           # 每个对话最多留几轮
 KEEP_INDEX_DAYS = 2                       # 留着接着用的 index 多久没用就删
 MAX_DIFF = 400 << 10                      # 一个文件的对比超过这么大就不给内容
+BIG_FILE = 20 << 20                       # 不在 git 仓库里的目录：单个文件超过这么大不拍，也不算进 MAX_BYTES（#1024）
+MAX_TOTAL = 2 << 30                       # ~/.ccim/snapshots 加起来最多这么大
+MIN_KEEP_DAYS = 1                         # 超了也留着最近这么多天的记录
 # 易变、没意义的文件：不拍
 EXCLUDE = ["node_modules/", ".DS_Store", ".obsidian/workspace*.json", ".obsidian/cache", ".obsidian/plugins/*/data.json", ".trash/", "__pycache__/",
            ".venv/", "venv/", ".next/", ".cache/", ".pytest_cache/", ".idea/"]
@@ -59,20 +64,51 @@ def _toplevel(root):
     return os.path.realpath(top) if top else None
 
 
-def _too_big(root):
-    """不在 git 仓库里的目录：文件太多、太大，或者数不完。"""
-    n, size, deadline = 0, 0, time.monotonic() + SCAN_SECONDS
+def _scan(root):
+    """不在 git 仓库里的目录：(太多、太大或数不完, [超过 BIG_FILE 的文件的相对路径])。大文件不算进总大小。"""
+    n, size, deadline, big = 0, 0, time.monotonic() + SCAN_SECONDS, []
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
         n += len(files)
         for f in files:
             try:
-                size += os.lstat(os.path.join(d, f)).st_size
+                st = os.lstat(os.path.join(d, f))
             except OSError:
-                pass
+                continue
+            if st.st_size > BIG_FILE:
+                big.append(os.path.relpath(os.path.join(d, f), root))
+            else:
+                size += st.st_size
         if n > MAX_FILES or size > MAX_BYTES or time.monotonic() > deadline:
-            return True
-    return False
+            return True, big
+    return False, big
+
+
+def _too_big(root):
+    return _scan(root)[0]
+
+
+def _glob_escape(rel):
+    """相对路径写成排除规则里的一行：只认这一个文件。"""
+    out = "".join("\\" + c if c in "*?[]\\!#" else c for c in rel.replace(os.sep, "/"))
+    if out.endswith(" "):
+        out = out[:-1] + "\\ "
+    return "/" + out
+
+
+def _write_exclude(gd, big=()):
+    """外置 git-dir 的排除规则：易变文件加上这次数到的大文件。内容没变不重写。"""
+    os.makedirs(os.path.join(gd, "info"), exist_ok=True)
+    text = "\n".join(EXCLUDE + [_glob_escape(b) for b in sorted(big)]) + "\n"
+    p = os.path.join(gd, "info", "exclude")
+    try:
+        with open(p, encoding="utf-8") as f:
+            if f.read() == text:
+                return
+    except OSError:
+        pass
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def where(root):
@@ -89,7 +125,8 @@ def where(root):
             return None
         prefix = os.path.relpath(root, top)
         return {"kind": "git", "root": root, "top": top, "git_dir": gd, "prefix": "" if prefix == "." else prefix}
-    if _too_big(root):
+    too, big = _scan(root)
+    if too:
         return None
     gd = os.path.join(_home(), hashlib.sha1(root.encode()).hexdigest()[:16], "git")
     if not os.path.isdir(gd):
@@ -98,10 +135,8 @@ def where(root):
         _git(["config", "gc.auto", "0"], git_dir=gd)
         with open(os.path.join(os.path.dirname(gd), "root"), "w") as f:
             f.write(root)
-    os.makedirs(os.path.join(gd, "info"), exist_ok=True)
-    with open(os.path.join(gd, "info", "exclude"), "w") as f:
-        f.write("\n".join(EXCLUDE) + "\n")
-    return {"kind": "own", "root": root, "top": root, "git_dir": gd, "prefix": ""}
+    _write_exclude(gd, big)
+    return {"kind": "own", "root": root, "top": root, "git_dir": gd, "prefix": "", "_big": big}
 
 
 def _pathspec(w):
@@ -238,10 +273,13 @@ def _add(w, env, kw):
     return _git(["write-tree"], env=env, **kw).strip()
 
 
-def snap(w, reuse=True):
+def snap(w, reuse=True, scan=True):
     """拍一次：返回树对象编号。
     上一轮拍完的 index 留着（~/.ccim/snapshots/index/），这一轮校验通过就接着用：git 按大小和修改时间跳过没改的文件，
-    没被 git 跟踪的文件（不在仓库 index 里）也不用每次重读。校验不过、用的时候出错，就照原来的做法重新拍。"""
+    没被 git 跟踪的文件（不在仓库 index 里）也不用每次重读。校验不过、用的时候出错，就照原来的做法重新拍。
+    外置 git-dir 拍之前重新数一遍大文件（这一轮里新做出来的也不拍）；scan=False 是刚数过（where 里）。"""
+    if scan and w["kind"] == "own":
+        _write_exclude(w["git_dir"], _scan(w["root"])[1])
     d = _keep_dir(w)                      # 临时 index 和留着的放一起，改名不跨磁盘
     try:
         os.makedirs(d, exist_ok=True)
@@ -288,9 +326,19 @@ def changes(w, a, b):
     parts, rows = out.split("\0"), []
     for i in range(0, len(parts) - 1, 2):
         st, p = parts[i], parts[i + 1]
+        if st[:1] == "D" and w["kind"] == "own" and _big_now(os.path.join(w["top"], p)):
+            continue                      # 变成大文件、不拍了的：不算删掉，撤销时也不去动它
         if st[:1] in "AMDT":
             rows.append({"path": os.path.join(w["top"], p), "status": "M" if st[:1] == "T" else st[:1]})
     return rows
+
+
+def _big_now(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return st.st_size > BIG_FILE
 
 
 def _rel(w, path):
@@ -380,7 +428,8 @@ def begin(root):
     w = where(root)
     if not w:
         return None
-    return {"w": w, "before": snap(w), "t0": time.time()}
+    big = w.pop("_big", None)
+    return {"w": w, "before": snap(w, scan=False), "t0": time.time(), "big": big or []}
 
 
 def finish(chat, pending, mixed=False):
@@ -390,6 +439,9 @@ def finish(chat, pending, mixed=False):
     if after == pending["before"]:
         return None
     files = changes(w, pending["before"], after)
+    if pending.get("big"):                # 开始前是大文件（没拍）、这一轮变小了的：不算新建，撤销时不能把它删掉
+        was = {os.path.join(w["top"], b) for b in pending["big"]}
+        files = [f for f in files if not (f["status"] == "A" and f["path"] in was)]
     if not files:
         return None
     tid = uuid.uuid4().hex[:12]
@@ -542,7 +594,8 @@ def _drop_tmp(gd):
 
 
 def cleanup():
-    """清过期的：外置 git-dir 里没有记录在用、又放了够久的对象，中断留下的临时文件，很久没用的 index。
+    """清过期的：外置 git-dir 里没有记录在用、又放了够久的对象，中断留下的临时文件，很久没用的 index；
+    拍的目录已经不在、也没有记录在用的外置 git-dir 整个删掉；加起来还超过 MAX_TOTAL 就从最旧的记录开始删（#1024）。
     快照记录本身按天数、轮数算，过期的读的时候就不算了。"""
     base = _home()
     if not os.path.isdir(base):
@@ -552,8 +605,12 @@ def cleanup():
         gd = os.path.join(base, name, "git")
         if not os.path.isdir(gd):
             continue
+        trees = live.get(os.path.realpath(gd), set())
+        if not trees and _root_gone(os.path.dirname(gd)):
+            shutil.rmtree(os.path.dirname(gd), ignore_errors=True)
+            continue
         try:
-            _pin(gd, live.get(os.path.realpath(gd), set()))
+            _pin(gd, trees)
             _git(["prune", f"--expire={KEEP_DAYS}.days.ago"], git_dir=gd, timeout=120)
         except (Problem, OSError, subprocess.SubprocessError):
             pass
@@ -567,3 +624,62 @@ def cleanup():
                 shutil.rmtree(d, ignore_errors=True)
         except OSError:
             pass
+    _shrink()
+
+
+def _root_gone(d):
+    try:
+        with open(os.path.join(d, "root"), encoding="utf-8") as f:
+            root = f.read().strip()
+    except OSError:
+        return False                      # 认不出拍的是哪儿：留着
+    return bool(root) and not os.path.isdir(root)
+
+
+def size():
+    """~/.ccim/snapshots 占了多少（字节）。"""
+    total = 0
+    for d, _, files in os.walk(_home()):
+        for f in files:
+            try:
+                total += os.lstat(os.path.join(d, f)).st_blocks * 512
+            except OSError:
+                pass
+    return total
+
+
+def _shrink(limit=None):
+    """加起来超过上限：外置 git-dir 的记录从旧往新删（最近 MIN_KEEP_DAYS 天的留着），删一批清一次，降到上限以下为止。
+    在仓库里的目录对象存在仓库自己的 .git 里，不占这里，记录不动。正在拍的对象不到一小时，不会被清。"""
+    limit = MAX_TOTAL if limit is None else limit
+    if size() <= limit:
+        return
+    base = _home()
+    turns = os.path.join(base, "turns")
+    for days in [d for d in (7, 5, 3, 2) if d < KEEP_DAYS and d > MIN_KEEP_DAYS] + [MIN_KEEP_DAYS]:
+        cut = time.time() - days * 86400
+        with _lock:
+            for n in os.listdir(turns) if os.path.isdir(turns) else []:
+                p = os.path.join(turns, n)
+                rows = _read(p)
+                keep = [r for r in rows if (r.get("w") or {}).get("kind") != "own" or r.get("t1", r.get("t0", 0)) >= cut]
+                if len(keep) != len(rows):
+                    tmp = p + ".tmp"
+                    try:
+                        with open(tmp, "w", encoding="utf-8") as f:
+                            json.dump(keep, f, ensure_ascii=False)
+                        os.replace(tmp, p)
+                    except OSError:
+                        pass
+        live = _live()
+        for name in os.listdir(base):
+            gd = os.path.join(base, name, "git")
+            if not os.path.isdir(gd):
+                continue
+            try:
+                _pin(gd, live.get(os.path.realpath(gd), set()))
+                _git(["prune", "--expire=1.hour.ago"], git_dir=gd, timeout=300)
+            except (Problem, OSError, subprocess.SubprocessError):
+                pass
+        if size() <= limit:
+            return

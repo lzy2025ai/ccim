@@ -1502,6 +1502,20 @@ button.nm:hover span{text-decoration:underline;text-underline-offset:3px}
 .cbar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-top:8px;
   background:var(--panel);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.08)}
 .dev-body{container-type:inline-size}
+.cc-cats{padding:4px 0}
+.cc-cats .frow{min-height:36px;border-bottom:0}
+.cc-cats .nm{flex:0 0 150px}
+.cc-bar{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.cc-bar i{display:block;height:100%;background:var(--muted);border-radius:3px}
+.cc-more{width:100%;background:none;border:0;border-top:1px solid var(--line);color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.cc-more:hover{color:var(--ink)}
+.cc-more .nm svg{width:14px;height:14px;transition:transform .15s}
+.cc-more[aria-expanded="true"] .nm svg{transform:rotate(90deg)}
+.frow .ck-sp{width:18px;flex:none}
+.cbar.cc-go{margin-right:52px}
+.cc-act{width:110px;text-align:right;flex:none;font-size:12.5px}
+.frow .nm.t a.title{color:inherit;text-decoration:none}
+.frow .nm.t a.title:hover{text-decoration:underline}
 .dev-page .tabs button,.fhead button{white-space:nowrap}
 @container (max-width:560px){
   .frow .tm,.fhead .tm{display:none}
@@ -16631,7 +16645,7 @@ async function leaveHub(){
 // ================= 设备管理（#100）：某台电脑的概况、文件、磁盘清理 =================
 const FS_CHAT = "@fs";
 let DEV = {mid: null};
-function devReset(mid){ DEV = {mid, path: "~", hidden: false, sel: new Set(), ls: null, sort: "name", info: null, scan: null, csel: new Set()}; }
+function devReset(mid){ DEV = {mid, path: "~", hidden: false, sel: new Set(), ls: null, sort: "name", info: null, scan: null, csel: new Set(), cc: null, ccsel: new Set(), ccopen: new Set()}; }
 const devHref = (mid, tab) => `#/settings/machines/${encodeURIComponent(mid)}${tab && tab !== "overview" ? "/" + tab : ""}`;
 function bytes(n){
   if (n == null) return "";
@@ -16655,15 +16669,15 @@ function renderDevice(mid, tab){
   if (!m) { location.hash = "#/settings/machines"; return; }
   if (DEV.mid !== mid) devReset(mid);
   ctxMachine = mid;
-  tab = ["files", "clean"].includes(tab) ? tab : "overview";
+  tab = ["files", "clean", "ccim"].includes(tab) ? tab : "overview";
   $("#main").innerHTML = `<div class="agent-page dev-page"><div class="agent-top"><div class="grow">
       <a class="crumb" href="#/settings/machines">电脑</a><h2>${esc(m.name)}${m.me ? `<span class="mo-me">这台</span>` : ""}</h2></div>
       <span class="status ${m.online ? "on" : ""}"><i></i>${m.online ? "在线" : "离线"}</span></div>
-    <div class="tabs" role="tablist">${[["overview", "概况"], ["files", "文件"], ["clean", "磁盘清理"]].map(([k, n]) =>
+    <div class="tabs" role="tablist">${[["overview", "概况"], ["files", "文件"], ["clean", "磁盘清理"], ["ccim", "ccim 占用"]].map(([k, n]) =>
       `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" onclick="location.hash=${q(devHref(mid, k))}">${n}</button>`).join("")}</div>
     <div class="pane dev-body" id="dev-body">${m.online ? `<div class="doc-loading">…</div>` : `<p class="muted">这台电脑离线，连上后才能管理。</p>`}</div></div>`;
   if (!m.online) return;
-  (tab === "files" ? devFiles : tab === "clean" ? devClean : devOverview)();
+  (tab === "files" ? devFiles : tab === "clean" ? devClean : tab === "ccim" ? devCcim : devOverview)();
 }
 const devBody = () => $("#dev-body");
 const devOn = mid => DEV.mid === mid && devBody();
@@ -17010,6 +17024,91 @@ function devCleanAgent(){
   const lines = r.items.slice(0, 60).map(x => `- [${names[x.group]}] ${x.path}（${bytes(x.size)}${x.used ? `，上次使用 ${day(x.used)}` : ""}）`);
   const text = `这是这台电脑的磁盘扫描结果，帮我看看哪些可以放心清理、哪些最好留着，说说理由：\n${lines.join("\n")}${r.items.length > 60 ? `\n（还有 ${r.items.length - 60} 项更小的没列）` : ""}\n`;
   devTalk(mid, null, null, text);
+}
+// ---- ccim 占用（#1024）：各类占用；闲置的临时文件夹、合并过的代码副本勾选后移到废纸篓，能恢复 ----
+async function devCcim(){
+  const mid = DEV.mid;
+  let d;
+  try { d = await devApi("/api/fs/ccim"); } catch (e) { if (devOn(mid)) devBody().innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (!devOn(mid)) return;
+  if (!d.at && d.job.state === "idle") { try { d = await devApi("/api/fs/ccim/scan", {}); } catch {} if (!devOn(mid)) return; }
+  DEV.cc = d;
+  drawCcim();
+  clearTimeout(window._ccT);
+  if (d.job.state === "running") window._ccT = setTimeout(() => { if (devOn(mid) && current.sub === mid && current.tab === "ccim") devCcim(); }, 1500);
+}
+async function ccScan(){ await act(() => devApi("/api/fs/ccim/scan", {})); DEV.ccsel = new Set(); devCcim(); }
+const ccKey = (k, id) => k + ":" + id;
+function ccRow(k, x, pick, pad){
+  const key = ccKey(k, k === "s" ? x.name : x.path), on = DEV.ccsel.has(key);
+  const title = k === "s" ? (x.chats.length ? x.chats.map(c => c.title).join("、") : x.name) : x.name;
+  const big = k === "s" && x.top.length ? `最大的：${x.top.map(([n, z]) => `${n.split("/").pop()} ${bytes(z)}`).join("、")}` : "";
+  const sub = x.why.length ? x.why[0] : k === "s" ? big || `${x.files} 个文件` : [x.repo, x.branch].filter(Boolean).join(" · ");
+  const open = k === "s" && x.chats.length === 1 ? `<a class="title" href="#/chats/${encodeURIComponent(x.chats[0].id)}" onclick="ctxMachine=${q(DEV.mid)}">${esc(title)}</a>` : `<span class="title">${esc(title)}</span>`;
+  return `<div class="frow ${on ? "sel" : ""}">${pick ? `<button class="ck" role="checkbox" aria-checked="${on}" aria-label="选中 ${esc(title)}" onclick="ccPick(${q(key)})">${on ? ICON.check : ""}</button>` : pad ? `<span class="ck-sp"></span>` : ""}
+    <span class="nm t">${open}<span class="sub">${esc(sub)}</span></span>
+    <span class="sz">${bytes(k === "s" && pick ? x.free : x.size)}</span><span class="tm">${x.last ? day(x.last) : ""}</span></div>`;
+}
+function ccGroup(k, name, rows, desc){
+  const d = DEV.cc, can = rows.filter(x => !x.why.length), kept = rows.filter(x => x.why.length), pick = d.trash;
+  const keys = can.map(x => ccKey(k, k === "s" ? x.name : x.path)), all = keys.length && keys.every(c => DEV.ccsel.has(c));
+  const size = can.reduce((t, x) => t + (k === "s" ? x.free : x.size), 0), open = DEV.ccopen.has(k), LIM = 60;
+  return `<div class="sect cgroup"><div class="cg-head">${pick && can.length ? `<button class="ck" role="checkbox" aria-checked="${!!all}" aria-label="全选${esc(name)}" onclick="ccPickAll(${q(k)})">${all ? ICON.check : ""}</button>` : ""}
+      <h3>${esc(name)} <span class="muted" style="font:400 13px var(--sans)">${can.length ? `能腾出 ${bytes(size)}` : "没有能清的"}</span></h3></div>
+    <p class="muted cg-desc" style="${pick && can.length ? "" : "margin-left:12px"}">${esc(desc)}</p>
+    ${can.map(x => ccRow(k, x, pick)).join("")}
+    ${kept.length ? `<button class="frow cc-more" onclick="ccToggle(${q(k)})" aria-expanded="${open}"><span class="nm">${ICON.chev}留着的 ${kept.length} 个</span><span class="sz">${bytes(kept.reduce((t, x) => t + x.size, 0))}</span><span class="tm"></span></button>
+      ${open ? kept.slice(0, LIM).map(x => ccRow(k, x, false, pick && can.length)).join("") + (kept.length > LIM ? `<div class="frow"><span class="nm muted">还有 ${kept.length - LIM} 个更小的</span></div>` : "") : ""}` : ""}</div>`;
+}
+function drawCcim(){
+  const d = DEV.cc, j = d.job;
+  if (j.state === "running" && !d.at) {
+    devBody().innerHTML = `<div class="scan-run"><span class="spin"></span><div><b>正在统计：${esc(j.step || "")}</b><div class="muted">一般要半分钟</div></div></div>`;
+    return;
+  }
+  if (!d.at) {
+    devBody().innerHTML = `<div class="sect">${j.state === "failed" ? `<p class="danger-link">统计出错了：${esc(j.error || "")}</p>` : ""}<button class="btn primary" onclick="ccScan()">统计占用</button></div>`;
+    return;
+  }
+  const max = Math.max(...d.cats.map(c => c.size), 1);
+  const picked = [...DEV.ccsel].map(k => k.startsWith("s:") ? d.scratch.find(x => "s:" + x.name === k) : d.trees.find(x => "t:" + x.path === k)).filter(x => x && !x.why.length);
+  const ps = picked.reduce((t, x) => t + (x.free ?? x.size), 0);
+  const hist = d.history || [];
+  devBody().innerHTML = `
+    <div class="ftool"><div><b>ccim 一共占 ${bytes(d.total)}</b><span class="muted"> · ${j.state === "running" ? "正在重新统计…" : day(d.at) + " 统计"}</span></div>
+      <div class="row" style="margin-left:auto"><button class="btn" onclick="ccScan()" ${j.state === "running" ? "disabled" : ""}>重新统计</button></div></div>
+    <div class="sect cgroup cc-cats">${d.cats.filter(c => c.size > 0).sort((a, b) => b.size - a.size).map(c => `<div class="frow"><span class="nm">${esc(c.name)}</span>
+      <span class="cc-bar"><i style="width:${Math.max(2, Math.round(c.size / max * 100))}%"></i></span><span class="sz">${bytes(c.size)}</span></div>`).join("")}</div>
+    ${ccGroup("s", "临时对话的文件夹", d.scratch, `闲置超过 ${d.idle_days} 天的；移到废纸篓，能恢复`)}
+    ${d.trees.length ? ccGroup("t", "代码副本", d.trees, `分支已合进主分支、没有改动、闲置超过 ${d.tree_idle_days} 天的；移到废纸篓，能恢复`) : ""}
+    ${hist.length ? `<div class="sect cgroup"><div class="cg-head" style="padding-bottom:10px"><h3>最近清理</h3></div>
+      ${hist.slice(0, 10).map(h => `<div class="frow"><span class="nm t"><span class="title">${esc((h.titles || []).filter(Boolean).join("、") || h.path.split("/").pop())}</span>
+        <span class="sub">${day(h.at)} · ${h.kind === "tree" ? "代码副本" : "临时文件夹"}</span></span><span class="sz">${bytes(h.size)}</span>
+        <span class="cc-act">${h.restored ? `<span class="muted">已恢复</span>` : h.can ? `<button class="btn sm" onclick="ccRestore(${q(h.id)})">恢复</button>` : `<span class="muted">废纸篓里没有了</span>`}</span></div>`).join("")}</div>` : ""}
+    ${picked.length ? `<div class="cbar cc-go"><span>已选 ${picked.length} 项，能腾出 <b>${bytes(ps)}</b></span><button class="btn primary" onclick="ccClean()">移到废纸篓</button></div>` : ""}`;
+}
+function ccPick(k){ DEV.ccsel.has(k) ? DEV.ccsel.delete(k) : DEV.ccsel.add(k); drawCcim(); }
+function ccPickAll(k){
+  const rows = (k === "s" ? DEV.cc.scratch : DEV.cc.trees).filter(x => !x.why.length).map(x => ccKey(k, k === "s" ? x.name : x.path));
+  const all = rows.every(c => DEV.ccsel.has(c));
+  rows.forEach(c => all ? DEV.ccsel.delete(c) : DEV.ccsel.add(c)); drawCcim();
+}
+function ccToggle(k){ DEV.ccopen.has(k) ? DEV.ccopen.delete(k) : DEV.ccopen.add(k); drawCcim(); }
+async function ccClean(){
+  const keys = [...DEV.ccsel], names = keys.filter(k => k.startsWith("s:")).map(k => k.slice(2)), trees = keys.filter(k => k.startsWith("t:")).map(k => k.slice(2));
+  const n = names.length + trees.length;
+  if (!await confirmBox(`把 ${n} 项移到废纸篓？`, "清空废纸篓以前，都能在「最近清理」里恢复。", "移到废纸篓")) return;
+  const r = await act(() => devApi("/api/fs/ccim/clean", {names, trees}));
+  toast(r.skipped.length ? `腾出 ${bytes(r.freed)}，${r.skipped.length} 项留着：${r.skipped[0].why}` : `腾出 ${bytes(r.freed)}`);
+  DEV.ccsel = new Set();
+  if (r.done.length) try { await devApi("/api/fs/ccim/scan", {}); } catch {}   // 各类占用跟着变：后台重新统计，先接着显示刚才的
+  devCcim();
+}
+async function ccRestore(id){
+  const r = await act(() => devApi("/api/fs/ccim/restore", {id}));
+  toast(r.left && r.left.length ? `已恢复，${r.left.length} 个重名的留在废纸篓` : "已恢复");
+  try { await devApi("/api/fs/ccim/scan", {}); } catch {}
+  devCcim();
 }
 const gs = {};
 // 设置里的开关（#612）：「关 / 开」两格换成拨动开关；只能看时不能点

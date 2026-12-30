@@ -28,6 +28,7 @@ QUIET = "[无需通知]"
 FEED_NOTE = "\n\n（回答的第一行用一句话写最重要的结论，不加标题符号，后面再展开。）"
 FEED_DAYS = 30            # 动态里显示最近几天的
 FEED_MAX = 80
+TASK_MAX = 200           # 一个任务的历史最多显示几条
 IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 QUIET_NOTE = (f"\n\n（这是定时任务到点自动发来的，用户这时不一定在看。这次没有值得告诉用户的新情况时，"
               f"只回复「{QUIET}」这几个字，不要别的；有就照常回答。）")
@@ -320,13 +321,17 @@ class Schedules:
                 n, last = n + 1, max(last, at)
         return n, last
 
-    def feed(self, sids, agent=None):
+    def feed(self, sids, agent=None, task=None):
         """动态（#520）：这些定时任务最近跑出的结果，新的在前。没新情况的不算；每隔几分钟跑的一天合成一条（最近那次）。
         出错的不当动态，最近一次出错的任务放在 failing。new：晚于上次看过。
-        agent：只要这个 Agent 发的（对话页的「动态」，#589），发帖人和动态里显示的一样按 _poster 算。"""
+        agent：只要这个 Agent 发的（对话页的「动态」，#589），发帖人和动态里显示的一样按 _poster 算。
+        每个任务只留最新一条（latest），更早的只留收藏的（给「收藏」用，#1032）。
+        task：只看这个任务的全部历史，「不显示这条」藏起来的也在（hidden），能恢复。"""
         data, chats, posts, failing = self.all(), self.pf.chats(), [], []
         if agent:
             sids = [sid for sid in sids if sid in data and self._poster(data[sid], chats) == agent]
+        if task:
+            sids = [task] if task in sids else []
         since = time.time() - FEED_DAYS * 86400
         for sid in sids:
             s = data.get(sid)
@@ -337,10 +342,11 @@ class Schedules:
             if ended and ended[-1]["state"] == "error":
                 failing.append({"id": sid, "name": s["name"], "at": ended[-1].get("done_at") or ended[-1].get("at")})
             seen = s.get("seen_at") or 0
-            day = {}
+            day, mine = {}, []
             for r in runs:
                 at = r.get("done_at") or r.get("at") or 0
-                if r["id"] in (s.get("hidden") or []):    # 不显示这条（#537）
+                hidden = r["id"] in (s.get("hidden") or [])
+                if hidden and not task:                   # 不显示这条（#537）
                     continue
                 star = r["id"] in (s.get("stars") or [])
                 if r.get("state") != "done" or (at < since and not star) or not (r.get("text") or "").strip() or is_quiet(r.get("text")):
@@ -349,16 +355,30 @@ class Schedules:
                 post = {"sid": sid, "rid": r["id"], "chat_meta": {"title": c.get("title") or "", "color": c.get("color")} if c else None, "name": s["name"], "at": at, "start": r.get("at") or at, "text": r["text"], "chat": r.get("chat"),
                         "agent": self._poster(s, chats), "kind": s["target"]["kind"],
                         "new": at > max(seen, (chats.get(r.get("chat") or "") or {}).get("seen_at") or 0), "count": 1, "star": star}
-                if s.get("freq") == "every" and not star:
+                if hidden:
+                    post["hidden"] = True
+                if s.get("freq") == "every" and not star and not hidden:
                     k = dt.datetime.fromtimestamp(at).date()
                     if k in day:
                         post["count"] = day[k]["count"] + 1
                         post["new"] = post["new"] or day[k]["new"]
-                        posts.remove(day[k])
+                        mine.remove(day[k])
                     day[k] = post
-                posts.append(post)
+                mine.append(post)
+            if task:
+                posts += mine
+                continue
+            shown = [p for p in mine if not p.get("hidden")]
+            if shown:
+                top = max(shown, key=lambda p: p["at"])
+                top["latest"] = True
+                top["new"] = any(p["new"] for p in shown)   # 更早没看的也算在最新这条上
+                posts += [p for p in shown if p is top or p["star"]]
         posts.sort(key=lambda p: -p["at"])
-        posts = posts[:FEED_MAX] + [p for p in posts[FEED_MAX:] if p["star"]]
+        if task:
+            posts = posts[:TASK_MAX]
+        else:
+            posts = posts[:FEED_MAX] + [p for p in posts[FEED_MAX:] if p["star"]]
         # 同一对话里的多次运行共用一次读取。只保留当前对话的日志，输出仍按原来的时间排序。
         by_chat = {}
         for p in posts:

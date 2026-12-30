@@ -59,8 +59,14 @@ class FeedTests(unittest.TestCase):
         with patch.object(sc.pf.channel.logs, "read", wraps=sc.pf.channel.logs.read) as read:
             r = sc.feed(["a", "b"])
             self.assertEqual([c.args[0] for c in read.call_args_list].count("s-a-x"), 1)
+        self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "b:2"])   # 每个任务只留最新一条（#1032），b 一天合成一条
+        self.assertTrue(all(p["latest"] for p in r["posts"]))
+        r = sc.feed(["a", "b"], None, "a")                                   # 一个任务的全部历史
+        self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "a:0"])
+        self.assertEqual(r["failing"], [])
         ps = {p["rid"]: p for p in r["posts"]}
-        self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "b:2", "a:0"])   # 新的在前，b 一天合成一条
+        r = sc.feed(["a", "b"])
+        ps.update({p["rid"]: p for p in r["posts"]})
         self.assertEqual(ps["b:2"]["count"], 2)
         self.assertTrue(ps["a:1"]["new"])
         self.assertFalse(ps["a:0"]["new"])
@@ -75,9 +81,10 @@ class FeedTests(unittest.TestCase):
         logs["s-a-x"].append({"type": "user", "text": "新问题", "at": now - 10})
         r = sc.feed(["a", "b"], "x")
         self.assertEqual(r["posts"][0]["replies"][-1]["text"], "新问题")
-        self.assertEqual([p["rid"] for p in r["posts"]], ["a:1", "a:0"])
+        self.assertEqual([p["rid"] for p in r["posts"]], ["a:1"])
         self.assertEqual(r["failing"], [])
         self.assertEqual([p["rid"] for p in sc.feed(["a", "b"], "y")["posts"]], ["b:2"])
+        self.assertEqual(sc.feed(["b"], None, "a")["posts"], [])            # 不是自己的任务看不到
         # 待办右边打开那次结果的对话（#606）：带回那一轮回答的时间，网页滚到那
         sc.pf.store = type("St", (), {"write": lambda self, c: None})()
         got = sc.bring("a", "a:1")
@@ -103,6 +110,26 @@ class FeedTests(unittest.TestCase):
         reps = r["posts"][0]["replies"]
         self.assertEqual(reps[0]["at_agents"], ["y"])
         self.assertEqual((reps[1]["agent"], reps[1]["text"]), ("y", "我来答"))
+        # 任务的历史里藏起来的也在，带 hidden，能恢复（#1032）
+        ps = sc.feed(["a"], None, "a")["posts"]
+        self.assertEqual([(p["rid"], bool(p.get("hidden"))) for p in ps], [("a:2", False), ("a:1", True)])
+        # 最新那条藏起来：前一条顶上来
+        data["a"]["hidden"] = ["a:2"]
+        self.assertEqual([p["rid"] for p in sc.feed(["a"])["posts"]], ["a:1"])
+
+    def test_latest_and_stars(self):
+        """每个任务只留最新一条；更早的收藏的还在（给「收藏」），没看过的算在最新这条上"""
+        now = time.time()
+        logs = {"schedule-a": [
+            {"type": "run", "id": f"a:{i}", "state": "done", "at": now - 90000 * (3 - i), "done_at": now - 90000 * (3 - i) + 5, "text": f"第{i}次", "chat": "c1"}
+            for i in range(3)], "c1": []}
+        data = {"a": {"name": "t", "freq": "daily", "target": {"kind": "chat", "id": "c1"}, "seen_at": now - 200000, "stars": ["a:0"]}}
+        sc = make(logs, data, {"c1": {"agent": "x"}})
+        sc._log = lambda sid: f"schedule-{sid}"
+        ps = sc.feed(["a"])["posts"]
+        self.assertEqual([(p["rid"], bool(p.get("latest")), p["star"]) for p in ps], [("a:2", True, False), ("a:0", False, True)])
+        self.assertTrue(ps[0]["new"])
+        self.assertEqual(len(sc.feed(["a"], None, "a")["posts"]), 3)
 
     def test_hidden(self):
         """动态里回复的那几轮对话里不显示，带进对话的照常；等批准的卡片总显示"""

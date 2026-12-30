@@ -355,6 +355,29 @@ def open_rows(pf, chats, keep=None, summaries=None):
     return rows
 
 
+def tasks(pf, keep=None, limit=20):
+    """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
+    等你处理的先放等你确认的（attention 是 ask），再按最近排，只给前 limit 个，另给总数。"""
+    busy, waiting = [], []
+    settings = pf.ViewSettings()
+    for cid, m in pf.chats().items():
+        if not _counted(cid, m, keep) or m.get("archived") or m.get("bg_task") or m.get("helper"):
+            continue
+        s = summary(pf.channel.logs, cid)
+        if board_kind(pf.channel.logs, cid, m, s) != "top":
+            continue
+        if m.get("busy"):
+            busy.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
+        elif answered(m, s):
+            waiting.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
+    recent = lambda r: r.get("last_active") or ""
+    busy.sort(key=recent, reverse=True)
+    waiting.sort(key=recent, reverse=True)
+    waiting.sort(key=lambda r: r.get("attention") != "ask")
+    return {"busy": busy, "waiting": waiting[:max(0, limit)], "waiting_total": len(waiting),
+            "ask_total": sum(1 for r in waiting if r.get("attention") == "ask")}
+
+
 def day(pf, d, keep=None, everything=True, acct=None):
     """某一天（#240）：那天聊过的对话（几点到几点、发了几条、Token）、按小时的分布、这台电脑那天的 Token、
     那天标为已完成的对话（#369）。"""

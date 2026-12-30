@@ -58,6 +58,23 @@
       "optional": ["next_done"]
     },
     {
+      "id": "tasks", "method": "GET", "path": "/api/tasks", "query": {"limit": "20"},
+      "response": {
+        "busy": [
+          {"id": "w-0123456788", "title": "写选题", "app": null, "agent": "agent-1a2b", "agent_name": "写手", "temp": false, "dir": "/Users/me/notes",
+           "base": "claude", "busy": true, "unread": false, "attention": null, "brief": "在写第 3 段", "last_active": "2026-01-02 10:05:00"}
+        ],
+        "waiting": [
+          {"id": "w-0123456789", "title": "整理笔记", "app": {"id": "demo", "name": "示例"}, "agent": "agent-1a2b", "agent_name": "写手", "temp": false,
+           "dir": "/Users/me/notes", "base": "claude", "busy": false, "unread": true, "attention": "ask", "brief": "整理好了三篇", "last_active": "2026-01-02 10:00:00"}
+        ],
+        "waiting_total": 1,
+        "ask_total": 1
+      },
+      "nullable": ["busy[].app", "busy[].agent", "busy[].agent_name", "busy[].dir", "busy[].attention", "busy[].brief",
+                   "waiting[].app", "waiting[].agent", "waiting[].agent_name", "waiting[].dir", "waiting[].attention", "waiting[].brief"]
+    },
+    {
       "id": "chat-new", "method": "POST", "path": "/api/chat/new",
       "body": {"temp": {"app": {"id": "demo", "name": "示例"}, "note": "这是用户的笔记仓库。", "dir": "/Users/me/notes", "base": "claude", "model": null,
                         "effort": null, "bound": false}},

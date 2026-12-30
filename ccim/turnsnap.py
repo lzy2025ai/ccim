@@ -6,8 +6,9 @@
   只往仓库里写对象，不动分支、暂存区、提交记录、stash。只拍工作目录这一棵子树。
 - 不在 git 仓库里：在 ~/.ccim/snapshots/<目录摘要>/ 下建一个外置的 git-dir，work-tree 指向工作目录，做同样的事。
 主目录、根目录、文件太多或太大的目录不拍。快照记录存在 ~/.ccim/snapshots/turns/<对话>.json，按天数和轮数清理。
-外置 git-dir 里单个超过 BIG_FILE 的文件不拍（视频、压缩包之类，#1024），这些文件这一轮的改动不能撤销；
-~/.ccim/snapshots 加起来超过 MAX_TOTAL 时，从最旧的记录开始删，最近 MIN_KEEP_DAYS 天的留着。
+外置 git-dir 里单个超过 BIG_FILE 的文件不拍（视频、压缩包之类，#1024），这些文件这一轮的改动不能撤销。
+用户在这台电脑上打开「快照总量上限」后（全局设置 snap_limit），~/.ccim/snapshots 加起来超过 MAX_TOTAL 时从最旧的记录开始删，
+最近 MIN_KEEP_DAYS 天的留着；拍的目录确实已经删掉的外置 git-dir 也整份删掉。没打开就只按天数、轮数清。
 """
 import hashlib, json, os, shutil, subprocess, tempfile, threading, time, uuid
 
@@ -600,13 +601,14 @@ def cleanup():
     base = _home()
     if not os.path.isdir(base):
         return
+    on = limit_on()
     live = _live()
     for name in os.listdir(base):
         gd = os.path.join(base, name, "git")
         if not os.path.isdir(gd):
             continue
         trees = live.get(os.path.realpath(gd), set())
-        if not trees and _root_gone(os.path.dirname(gd)):
+        if not trees and on and _root_gone(os.path.dirname(gd)):
             shutil.rmtree(os.path.dirname(gd), ignore_errors=True)
             continue
         try:
@@ -624,16 +626,41 @@ def cleanup():
                 shutil.rmtree(d, ignore_errors=True)
         except OSError:
             pass
-    _shrink()
+    if on:
+        _shrink()
+
+
+def limit_on():
+    """这台电脑打开了快照总量上限（网页「ccim 占用」里打开）。"""
+    return registry.global_config().get("snap_limit") == "on"
+
+
+def _root_of(d):
+    try:
+        with open(os.path.join(d, "root"), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 def _root_gone(d):
+    """拍的目录确实删掉了。认不出拍的是哪儿、外接盘没接上、上一级也不在、没权限看，都当还在。"""
+    root = _root_of(d)
+    if not root or not os.path.isabs(root):
+        return False
+    parts = root.split(os.sep)
+    if len(parts) > 2 and parts[1] == "Volumes" and not os.path.ismount(os.sep.join(parts[:3])):
+        return False
+    parent = os.path.dirname(root)
+    if not os.path.isdir(parent) or not os.access(parent, os.R_OK | os.X_OK):
+        return False
     try:
-        with open(os.path.join(d, "root"), encoding="utf-8") as f:
-            root = f.read().strip()
+        os.lstat(root)
+    except FileNotFoundError:
+        return True
     except OSError:
-        return False                      # 认不出拍的是哪儿：留着
-    return bool(root) and not os.path.isdir(root)
+        return False
+    return False
 
 
 def size():
@@ -683,3 +710,37 @@ def _shrink(limit=None):
                 pass
         if size() <= limit:
             return
+
+
+def preview():
+    """打开总量上限会动到什么（给网页确认用）：现在多大、上限、超没超；超了最多删多少轮（最近 MIN_KEEP_DAYS 天的不删）、涉及几个对话；
+    拍的目录已经删掉、会整份删掉的有几份、多大。"""
+    base = _home()
+    total = size() if os.path.isdir(base) else 0
+    cut = time.time() - MIN_KEEP_DAYS * 86400
+    turns, chats, oldest = 0, set(), None
+    tdir = os.path.join(base, "turns")
+    for n in os.listdir(tdir) if os.path.isdir(tdir) else []:
+        for r in _read(os.path.join(tdir, n)):
+            if (r.get("w") or {}).get("kind") == "own" and r.get("t1", r.get("t0", 0)) < cut:
+                turns += 1
+                chats.add(n)
+                t = r.get("t1", r.get("t0", 0))
+                oldest = t if oldest is None else min(oldest, t)
+    live = _live()
+    gone, gone_size = 0, 0
+    for name in os.listdir(base) if os.path.isdir(base) else []:
+        d = os.path.join(base, name)
+        gd = os.path.join(d, "git")
+        if os.path.isdir(gd) and not live.get(os.path.realpath(gd)) and _root_gone(d):
+            gone += 1
+            for x, _, files in os.walk(d):
+                for f in files:
+                    try:
+                        gone_size += os.lstat(os.path.join(x, f)).st_blocks * 512
+                    except OSError:
+                        pass
+    over = total > MAX_TOTAL
+    return {"on": limit_on(), "size": total, "limit": MAX_TOTAL, "keep_hours": MIN_KEEP_DAYS * 24, "over": over,
+            "turns": turns if over else 0, "chats": len(chats) if over else 0, "oldest": oldest if over else None,
+            "gone": gone, "gone_size": gone_size}

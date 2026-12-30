@@ -2,11 +2,12 @@
 
 - 统计在后台线程里跑（du + 逐个看临时文件夹和代码副本），结果存 storage.json；能不能清每次看的时候按当前的对话状态重新判断。
 - 只清两类，都要用户勾选、确认；执行前每一项重新统计、重新查引用；一律移到废纸篓，记在 storage-history.json 里，能恢复：
-  · 临时对话的文件夹（~/.ccim/scratch 下面那一层）：闲置超过 IDLE_DAYS 天、只属于一个对话、没有下面任何一种情况：
-    正在干活、置顶、几个对话共用、右下角助理共用、成了 Agent 的工作目录、定时任务还在用、找不到对应的对话、
-    里面有发给用户而别处没有副本的文件（同一份文件有别的硬链接就算有副本）。
+  · 临时对话的文件夹（~/.ccim/scratch 下面那一层）：只属于一个对话、对话标了完成、闲置超过 IDLE_DAYS 天，而且没有下面任何一种情况：
+    正在干活、置顶、几个对话共用、右下角助理共用、成了 Agent 的工作目录、定时任务还在用、找不到对应的对话、有程序开在里面、
+    里面还有发给用户的文件（是不是唯一的一份确认不了，就当是）。对话记录、定时任务、Agent 设置读不到的，一律不清。
   · 代码副本（~/.ccim/worktrees 里的 git worktree）：没有未提交和没跟踪的改动、HEAD 已经在主分支里、没被对话或 Agent 当工作目录、
     不是正在试的那个、没上锁、闲置超过 TREE_IDLE_DAYS 天。整个目录移到废纸篓，git 里的登记和分支不动，搬回来就能接着用。
+- 移到废纸篓不腾地方，清空废纸篓才腾；清空后就不能恢复了。网页上分开写「移到废纸篓的」和「清空后约能腾出的」。
 - 废纸篓只认 macOS 的；别的系统上只统计，不清。
 """
 import json, logging, os, shutil, subprocess, sys, threading, time, uuid
@@ -27,7 +28,8 @@ CATS = [("scratch", "临时对话的文件夹"), ("snapshots", "每轮改动的�
 REASONS = {
     "busy": "正在干活", "pin": "置顶了", "shared": "几个对话共用", "pocket": "右下角助理共用",
     "agent": "是 Agent 的工作目录", "schedule": "定时任务还在用", "orphan": "找不到对应的对话",
-    "sent": "里面有发给你的文件，别处没有副本", "recent": "最近用过", "link": "是个链接", "partial": "文件太多，没数完",
+    "sent": "里面有发给你的文件", "unfinished": "对话还没标完成", "noread": "读不到对话记录",
+    "norefs": "读不到对话状态", "recent": "最近用过", "link": "是个链接", "partial": "文件太多，没数完",
     "dirty": "有没提交的改动", "unmerged": "分支还没合进主分支", "inuse": "有对话、Agent 或程序正在用", "trying": "正在试用",
     "locked": "上了锁", "norepo": "找不到原来的仓库", "gone": "已经不在了",
 }
@@ -135,9 +137,11 @@ def refs_of(pf):
             t = s.get("target") or {}
             if s.get("on", True) and t.get("id"):
                 sched.add(t["id"])
-    except Exception:
-        log.warning("读定时任务出错", exc_info=True)
-    adirs = [os.path.realpath(agents.cwd(dict(a, id=aid))) for aid, a in agents.all_agents().items()]
+        af = agents._file()
+        roster = registry.load_json(af) if os.path.exists(af) else {}   # 读坏了要报出来，不能当成没有 Agent
+    except Exception as e:
+        raise Problem("读不到定时任务或 Agent 的设置，先不清理。") from e
+    adirs = [os.path.realpath(agents.cwd(dict(a, id=aid))) for aid, a in roster.items()]
     t = runtime.trying()
     return {"chats": {c: m for c, m in chats.items() if c not in deleted}, "agent_dirs": adirs, "sched": sched,
             "trying": os.path.realpath(t["src"]) if t else None, "logs": pf.channel.logs._f}
@@ -162,39 +166,42 @@ def _owners(refs):
 
 
 def _last(m):
+    """对话最后一次活动的时间；记录里没有、认不出来返回 None（当成刚用过）。"""
     try:
         return time.mktime(time.strptime((m.get("last_active") or "")[:19], "%Y-%m-%d %H:%M:%S"))
     except ValueError:
-        return 0
+        return None
 
 
-def sent_unique(path, owners, refs):
-    """对话里发给用户的文件，还在这个文件夹里、又没有别的副本（硬链接）的：[相对路径]。"""
+class Unreadable(Exception):
+    pass
+
+
+def sent_files(path, owners, refs):
+    """对话里发给用户、现在还在这个文件夹里的文件：[相对路径]。是不是唯一的一份确认不了（硬链接的另一份可能也在这里，
+    也可能在同一批要清的文件夹里），所以只要还在就算。记录读不到、有认不出的行，抛 Unreadable。"""
     out = []
     for c in owners:
         try:
             f = open(refs["logs"](c), encoding="utf-8")
-        except OSError:
-            continue
+        except OSError as e:
+            raise Unreadable(c) from e
         with f:
             for line in f:
                 if '"file"' not in line:
                     continue
                 try:
                     r = json.loads(line)
-                except ValueError:
-                    continue
-                p = r.get("path") if r.get("type") == "file" else None
+                except ValueError as e:
+                    raise Unreadable(c) from e
+                p = r.get("path") if isinstance(r, dict) and r.get("type") == "file" else None
                 if not p:
                     continue
                 p = os.path.realpath(p)
-                try:
-                    if _inside(path, p) and p != path and os.path.isfile(p) and os.lstat(p).st_nlink <= 1:
-                        rel = os.path.relpath(p, path)
-                        if rel not in out:
-                            out.append(rel)
-                except OSError:
-                    pass
+                if _inside(path, p) and p != path and os.path.lexists(p):
+                    rel = os.path.relpath(p, path)
+                    if rel not in out:
+                        out.append(rel)
     return out
 
 
@@ -221,13 +228,20 @@ def judge_scratch(path, info, refs, owners=None, now=None):
         why.append("shared")
     if any(c in refs["sched"] for c in owners):
         why.append("schedule")
+    if owners and not all(refs["chats"][c].get("archived") for c in owners):
+        why.append("unfinished")
     if info.get("partial"):
         why.append("partial")
-    last = max([info.get("mtime") or 0] + [_last(refs["chats"][c]) for c in owners])
+    lasts = [_last(refs["chats"][c]) for c in owners]
+    last = now if None in lasts else max([info.get("mtime") or 0] + lasts)
     if now - last < IDLE_DAYS * DAY:
         why.append("recent")
-    if owners and not why and sent_unique(path, owners, refs):
-        why.append("sent")
+    if owners and not why:
+        try:
+            if sent_files(path, owners, refs):
+                why.append("sent")
+        except Unreadable:
+            why.append("noread")
     return why, owners, last
 
 
@@ -428,7 +442,37 @@ class Store:
                 trees.append(tree_info(wt, cache))
             except (OSError, subprocess.SubprocessError):
                 log.warning("看代码副本出错：%s", wt, exc_info=True)
-        return {"at": time.time(), "total": total, "cats": cats, "scratch": scratch, "trees": trees, "cwds": proc_cwds()}
+        self._step("改动快照")
+        return {"at": time.time(), "total": total, "cats": cats, "scratch": scratch, "trees": trees, "cwds": proc_cwds(),
+                "snap": self._snap_preview()}
+
+    # ----- 快照总量上限（每台电脑自己打开） -----
+
+    @staticmethod
+    def _snap_preview():
+        from . import turnsnap
+        try:
+            return turnsnap.preview()
+        except Exception:
+            log.warning("算快照会删多少出错", exc_info=True)
+            return None
+
+    def snap_preview(self):
+        p = self._snap_preview()
+        if not p:
+            raise Problem("没算出来，稍后再试。")
+        return p
+
+    def snap_limit(self, on):
+        """打开、关掉快照总量上限。打开后马上在后台清一次。"""
+        from . import turnsnap
+        registry.set_global(snap_limit="on" if on else None)
+        if on:
+            threading.Thread(target=turnsnap.cleanup, daemon=True).start()
+        with self.lock:
+            if self.result and self.result.get("snap"):
+                self.result["snap"]["on"] = bool(on)
+        return {"on": bool(on)}
 
     # ----- 给网页看 -----
 
@@ -440,15 +484,18 @@ class Store:
                            for h in self.history()[:30]]}
         if not res:
             return out
-        refs = dict(self.refs(), cwds=res.get("cwds") or [])
-        owners = _owners(refs)
+        try:
+            refs = dict(self.refs(), cwds=res.get("cwds") or [])
+        except Problem:
+            refs = None                       # 读不到对话状态：一个都不给勾
+        owners = _owners(refs) if refs else {}
         base = scratch_base()
         rows = []
         for n, info in res.get("scratch", {}).items():
             p = os.path.join(base, n)
             if not os.path.isdir(p):
                 continue
-            why, own, last = judge_scratch(p, info, refs, owners)
+            why, own, last = judge_scratch(p, info, refs, owners) if refs else (["norefs"], [], info.get("mtime"))
             rows.append({"name": n, "size": info["size"], "free": info["free"], "files": info["files"], "last": last,
                          "top": info.get("top") or [], "why": [REASONS[w] for w in why],
                          "chats": [{"id": c, "title": refs["chats"][c].get("title") or "未命名对话"} for c in own]})
@@ -456,12 +503,16 @@ class Store:
         for t in res.get("trees", []):
             if not os.path.isdir(t["path"]):
                 continue
-            why = judge_tree(t, refs)
+            why = judge_tree(t, refs) if refs else ["norefs"]
             trees.append({"path": t["path"], "name": t["name"], "size": t["size"], "branch": t.get("branch") or "",
                           "repo": os.path.basename(t.get("repo") or ""), "last": t.get("mtime"), "why": [REASONS[w] for w in why]})
         rows.sort(key=lambda r: -r["size"])
         trees.sort(key=lambda r: -r["size"])
-        out.update(at=res["at"], total=res["total"], cats=res["cats"], scratch=rows, trees=trees)
+        snap = res.get("snap")
+        if snap:
+            from . import turnsnap
+            snap = dict(snap, on=turnsnap.limit_on())
+        out.update(at=res["at"], total=res["total"], cats=res["cats"], scratch=rows, trees=trees, snap=snap)
         return out
 
     # ----- 清理 -----
@@ -470,7 +521,7 @@ class Store:
         """names：临时文件夹的名字；trees：代码副本的路径。每一项重新统计、重新判断，能清的移到废纸篓。"""
         if not has_trash():
             raise Problem("这台电脑上没有废纸篓，清不了。")
-        done, skipped, freed = [], [], 0
+        done, skipped, moved, est = [], [], 0, 0
         with self.op:
             base = scratch_base()
             cwds = proc_cwds()
@@ -489,7 +540,8 @@ class Store:
                 titles = [refs["chats"][c].get("title") or "未命名对话" for c in own]
                 to = self._trash(p, f"{titles[0] if titles else '临时文件夹'}（{n}）")
                 done.append(self._record("scratch", p, to, info, titles=titles, chats=own))
-                freed += info["free"]
+                moved += info["size"]
+                est += info["free"]
             for raw in trees or []:
                 wt = os.path.realpath(str(raw))
                 if wt not in find_trees():
@@ -503,10 +555,11 @@ class Store:
                 to = self._trash(wt, f"代码副本 {info['name'].replace(os.sep, ' ')}")
                 done.append(self._record("tree", wt, to, {"size": info["size"], "free": info["size"]},
                                          titles=[info.get("branch") or ""], repo=info.get("repo")))
-                freed += info["size"]
+                moved += info["size"]
+                est += info["size"]
         if done:
             self._forget([d["path"] for d in done])
-        return {"done": done, "skipped": skipped, "freed": freed}
+        return {"done": done, "skipped": skipped, "moved": moved, "est_free": est}
 
     def _trash(self, path, label):
         trash = trash_dir()

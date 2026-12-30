@@ -17054,7 +17054,7 @@ function ccGroup(k, name, rows, desc){
   const keys = can.map(x => ccKey(k, k === "s" ? x.name : x.path)), all = keys.length && keys.every(c => DEV.ccsel.has(c));
   const size = can.reduce((t, x) => t + (k === "s" ? x.free : x.size), 0), open = DEV.ccopen.has(k), LIM = 60;
   return `<div class="sect cgroup"><div class="cg-head">${pick && can.length ? `<button class="ck" role="checkbox" aria-checked="${!!all}" aria-label="全选${esc(name)}" onclick="ccPickAll(${q(k)})">${all ? ICON.check : ""}</button>` : ""}
-      <h3>${esc(name)} <span class="muted" style="font:400 13px var(--sans)">${can.length ? `能腾出 ${bytes(size)}` : "没有能清的"}</span></h3></div>
+      <h3>${esc(name)} <span class="muted" style="font:400 13px var(--sans)">${can.length ? `${can.length} 个，清空废纸篓后约腾出 ${bytes(size)}` : "没有能清的"}</span></h3></div>
     <p class="muted cg-desc" style="${pick && can.length ? "" : "margin-left:12px"}">${esc(desc)}</p>
     ${can.map(x => ccRow(k, x, pick)).join("")}
     ${kept.length ? `<button class="frow cc-more" onclick="ccToggle(${q(k)})" aria-expanded="${open}"><span class="nm">${ICON.chev}留着的 ${kept.length} 个</span><span class="sz">${bytes(kept.reduce((t, x) => t + x.size, 0))}</span><span class="tm"></span></button>
@@ -17079,13 +17079,34 @@ function drawCcim(){
       <div class="row" style="margin-left:auto"><button class="btn" onclick="ccScan()" ${j.state === "running" ? "disabled" : ""}>重新统计</button></div></div>
     <div class="sect cgroup cc-cats">${d.cats.filter(c => c.size > 0).sort((a, b) => b.size - a.size).map(c => `<div class="frow"><span class="nm">${esc(c.name)}</span>
       <span class="cc-bar"><i style="width:${Math.max(2, Math.round(c.size / max * 100))}%"></i></span><span class="sz">${bytes(c.size)}</span></div>`).join("")}</div>
-    ${ccGroup("s", "临时对话的文件夹", d.scratch, `闲置超过 ${d.idle_days} 天的；移到废纸篓，能恢复`)}
-    ${d.trees.length ? ccGroup("t", "代码副本", d.trees, `分支已合进主分支、没有改动、闲置超过 ${d.tree_idle_days} 天的；移到废纸篓，能恢复`) : ""}
+    ${ccGroup("s", "临时对话的文件夹", d.scratch, `对话已完成、闲置超过 ${d.idle_days} 天的；移到废纸篓，清空以前能恢复`)}
+    ${d.trees.length ? ccGroup("t", "代码副本", d.trees, `分支已合进主分支、没有改动、闲置超过 ${d.tree_idle_days} 天的；移到废纸篓，清空以前能恢复`) : ""}
+    ${d.snap ? ccSnap(d.snap) : ""}
     ${hist.length ? `<div class="sect cgroup"><div class="cg-head" style="padding-bottom:10px"><h3>最近清理</h3></div>
       ${hist.slice(0, 10).map(h => `<div class="frow"><span class="nm t"><span class="title">${esc((h.titles || []).filter(Boolean).join("、") || h.path.split("/").pop())}</span>
         <span class="sub">${day(h.at)} · ${h.kind === "tree" ? "代码副本" : "临时文件夹"}</span></span><span class="sz">${bytes(h.size)}</span>
-        <span class="cc-act">${h.restored ? `<span class="muted">已恢复</span>` : h.can ? `<button class="btn sm" onclick="ccRestore(${q(h.id)})">恢复</button>` : `<span class="muted">废纸篓里没有了</span>`}</span></div>`).join("")}</div>` : ""}
-    ${picked.length ? `<div class="cbar cc-go"><span>已选 ${picked.length} 项，能腾出 <b>${bytes(ps)}</b></span><button class="btn primary" onclick="ccClean()">移到废纸篓</button></div>` : ""}`;
+        <span class="cc-act">${h.restored ? `<span class="muted">已恢复</span>` : h.can ? `<button class="btn sm" onclick="ccRestore(${q(h.id)})">恢复</button>` : `<span class="muted">废纸篓已清空</span>`}</span></div>`).join("")}</div>` : ""}
+    ${picked.length ? `<div class="cbar cc-go"><span>已选 ${picked.length} 项，清空废纸篓后约腾出 <b>${bytes(ps)}</b></span><button class="btn primary" onclick="ccClean()">移到废纸篓</button></div>` : ""}`;
+}
+function ccSnap(p){
+  return `<div class="sect cgroup"><div class="cg-head" style="padding-bottom:4px"><h3>改动快照 <span class="muted" style="font:400 13px var(--sans)">${bytes(p.size)}</span></h3></div>
+    <div class="frow" style="border-top:1px solid var(--line)"><span class="nm t"><span class="title">总量不超过 ${bytes(p.limit)}</span>
+      <span class="sub" style="white-space:normal">超过时从最旧的删，最近 ${p.keep_hours} 小时的留着；文件夹已经删掉的快照一起删</span></span>
+      ${setSw(p.on, "ccSnapLimit()", false, "快照总量上限")}</div></div>`;
+}
+async function ccSnapLimit(){
+  const on = !(DEV.cc.snap || {}).on;
+  if (on) {
+    const p = await act(() => devApi("/api/fs/ccim/snap"));
+    const parts = [p.over ? `现在 ${bytes(p.size)}，超过 ${bytes(p.limit)}：会删掉最多 ${p.turns} 轮改动的撤销记录（${p.chats} 个对话${p.oldest ? `，最早 ${day(p.oldest)}` : ""}）。`
+                          : `现在 ${bytes(p.size)}，没超过 ${bytes(p.limit)}，暂时不会删记录。`];
+    if (p.gone) parts.push(`文件夹已经删掉的 ${p.gone} 份快照（${bytes(p.gone_size)}）会删掉。`);
+    parts.push(`最近 ${p.keep_hours} 小时的保留。删掉的撤销记录不能恢复。`);
+    if (!await confirmBox("打开快照总量上限？", parts.join(""), "打开")) return;
+  }
+  await act(() => devApi("/api/fs/ccim/snap_limit", {on}));
+  toast(on ? "已打开" : "已关掉");
+  devCcim();
 }
 function ccPick(k){ DEV.ccsel.has(k) ? DEV.ccsel.delete(k) : DEV.ccsel.add(k); drawCcim(); }
 function ccPickAll(k){
@@ -17096,10 +17117,12 @@ function ccPickAll(k){
 function ccToggle(k){ DEV.ccopen.has(k) ? DEV.ccopen.delete(k) : DEV.ccopen.add(k); drawCcim(); }
 async function ccClean(){
   const keys = [...DEV.ccsel], names = keys.filter(k => k.startsWith("s:")).map(k => k.slice(2)), trees = keys.filter(k => k.startsWith("t:")).map(k => k.slice(2));
-  const n = names.length + trees.length;
-  if (!await confirmBox(`把 ${n} 项移到废纸篓？`, "清空废纸篓以前，都能在「最近清理」里恢复。", "移到废纸篓")) return;
+  const n = names.length + trees.length, d = DEV.cc;
+  const est = [...DEV.ccsel].map(k => k.startsWith("s:") ? d.scratch.find(x => "s:" + x.name === k) : d.trees.find(x => "t:" + x.path === k)).filter(Boolean).reduce((t, x) => t + (x.free ?? x.size), 0);
+  if (!await confirmBox(`把 ${n} 项移到废纸篓？`, `移到废纸篓后还占着地方，清空废纸篓才会腾出约 ${bytes(est)}。清空以前能在「最近清理」里恢复，清空后就不能恢复了。`, "移到废纸篓")) return;
   const r = await act(() => devApi("/api/fs/ccim/clean", {names, trees}));
-  toast(r.skipped.length ? `腾出 ${bytes(r.freed)}，${r.skipped.length} 项留着：${r.skipped[0].why}` : `腾出 ${bytes(r.freed)}`);
+  const head = r.done.length ? `已移到废纸篓 ${r.done.length} 项，还没腾出地方；清空废纸篓后约腾出 ${bytes(r.est_free)}，清空后就不能恢复了` : "没有移动";
+  toast(r.skipped.length ? `${head}；${r.skipped.length} 项留着：${r.skipped[0].why}` : head);
   DEV.ccsel = new Set();
   if (r.done.length) try { await devApi("/api/fs/ccim/scan", {}); } catch {}   // 各类占用跟着变：后台重新统计，先接着显示刚才的
   devCcim();

@@ -59,12 +59,18 @@ class Base(unittest.TestCase):
         return p
 
     def chat(self, cid, scratch=None, **kw):
-        m = {"type": "p2p", "temp": {"base": "claude"}, "title": "整理 " + cid, "last_active": stamp(OLD)}
+        m = {"type": "p2p", "temp": {"base": "claude"}, "title": "整理 " + cid, "last_active": stamp(OLD), "archived": True}
+        self.log(cid)
         if scratch:
             m["temp"]["scratch"] = scratch
         m.update(kw)
         self.chats[cid] = m
         return m
+
+    def log(self, cid, *rows):
+        with open(os.path.join(self.logs, cid + ".jsonl"), "a") as f:
+            for r in rows or [{"type": "user", "text": "整理一下"}]:
+                f.write((r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)) + "\n")
 
     def why(self, name):
         self.store.start()
@@ -83,7 +89,8 @@ class Scratch(Base):
         self.assertEqual(self.why("w-1"), [])
         r = self.store.clean(["w-1"])
         self.assertEqual(len(r["done"]), 1)
-        self.assertGreater(r["freed"], 0)
+        self.assertGreater(r["moved"], 0)
+        self.assertGreater(r["est_free"], 0)
         self.assertFalse(os.path.exists(p))
         moved = r["done"][0]["trash"]
         self.assertTrue(moved.startswith(self.trash + os.sep))
@@ -145,18 +152,66 @@ class Scratch(Base):
         self.chats["m-1"] = {"agent": "x", "cwd": os.path.join(self.home, "scratch", "m-1")}
         self.assertEqual(storage.chat_scratch("m-1", self.chats["m-1"]), os.path.join(self.home, "scratch", "m-1"))
 
-    def test_sent_file_without_copy_protected(self):
+    def test_unfinished_chat_kept(self):
+        self.scratch("w-u1")
+        self.chat("w-u1", archived=False)                  # 闲置很久但没标完成
+        self.assertEqual(self.why("w-u1"), ["对话还没标完成"])
+        self.assertEqual(self.store.clean(["w-u1"])["done"], [])
+        self.assertTrue(os.path.isdir(os.path.join(self.home, "scratch", "w-u1")))
+
+    def test_sent_file_always_protected(self):
         p = self.scratch("w-s", {"成片.mp4": "v" * 3000, "tmp.txt": "t"})
         self.chat("w-s")
-        with open(os.path.join(self.logs, "w-s.jsonl"), "w") as f:
-            f.write(json.dumps({"type": "file", "path": os.path.join(p, "成片.mp4"), "name": "成片.mp4"}, ensure_ascii=False) + "\n")
-        self.assertEqual(self.why("w-s"), ["里面有发给你的文件，别处没有副本"])
+        self.log("w-s", {"type": "file", "path": os.path.join(p, "成片.mp4"), "name": "成片.mp4"})
+        self.assertEqual(self.why("w-s"), ["里面有发给你的文件"])
         self.assertEqual(self.store.clean(["w-s"])["done"], [])
-        os.link(os.path.join(p, "成片.mp4"), os.path.join(self.base, "成片.mp4"))   # 别处有一份（硬链接）
+        os.link(os.path.join(p, "成片.mp4"), os.path.join(p, "成片-副本.mp4"))   # 另一条硬链接在同一个文件夹里，算不上外面有副本
         age(p)
-        self.assertEqual(self.why("w-s"), [])
-        row = next(r for r in self.store.view()["scratch"] if r["name"] == "w-s")
-        self.assertLess(row["free"], row["size"])          # 有硬链接的那份清了也腾不出来
+        self.assertEqual(self.why("w-s"), ["里面有发给你的文件"])
+        self.assertEqual(self.store.clean(["w-s"])["done"], [])
+        self.assertTrue(os.path.isfile(os.path.join(p, "成片.mp4")))
+
+    def test_sent_file_hardlinked_into_same_batch(self):
+        a = self.scratch("w-h1", {"成片.mp4": "v" * 3000})
+        b = self.scratch("w-h2", {"other.txt": "o"})
+        os.link(os.path.join(a, "成片.mp4"), os.path.join(b, "成片.mp4"))
+        age(a), age(b)
+        self.chat("w-h1")
+        self.chat("w-h2")
+        self.log("w-h1", {"type": "file", "path": os.path.join(a, "成片.mp4"), "name": "成片.mp4"})
+        r = self.store.clean(["w-h1", "w-h2"])            # 同一批里两边都清掉就一份都不剩：发过的那个留着
+        self.assertEqual([os.path.basename(d["path"]) for d in r["done"]], ["w-h2"])
+        self.assertTrue(os.path.isfile(os.path.join(a, "成片.mp4")))
+
+    def test_unreadable_log_kept(self):
+        self.scratch("w-q1")
+        self.chat("w-q1")
+        os.remove(os.path.join(self.logs, "w-q1.jsonl"))   # 记录读不到
+        self.scratch("w-q2")
+        self.chat("w-q2")
+        self.log("w-q2", '{"type": "file", "path": 认不出')  # 有认不出的行
+        for n in ("w-q1", "w-q2"):
+            self.assertEqual(self.why(n), ["读不到对话记录"], n)
+        self.assertEqual(self.store.clean(["w-q1", "w-q2"])["done"], [])
+
+    def test_unknown_last_active_counts_as_recent(self):
+        self.scratch("w-t")
+        self.chat("w-t", last_active="")
+        self.assertIn("最近用过", self.why("w-t"))
+
+    def test_refs_unreadable_blocks_everything(self):
+        self.scratch("w-z")
+        self.chat("w-z")
+        self.assertEqual(self.why("w-z"), [])
+
+        def broken():
+            raise storage.Problem("读不到定时任务或 Agent 的设置，先不清理。")
+        self.store.refs = broken
+        row = next(r for r in self.store.view()["scratch"] if r["name"] == "w-z")
+        self.assertEqual(row["why"], ["读不到对话状态"])
+        with self.assertRaises(storage.Problem):
+            self.store.clean(["w-z"])
+        self.assertTrue(os.path.isdir(os.path.join(self.home, "scratch", "w-z")))
 
     def test_recheck_before_clean(self):
         self.scratch("w-r")
@@ -245,6 +300,31 @@ class Scratch(Base):
         self.assertGreater(cats["scratch"], 0)
         self.assertGreater(cats["projects"], 0)
         self.assertEqual(set(cats), {"scratch", "snapshots", "worktrees", "agents", "projects", "other"})
+
+
+class Refs(Base):
+    def pf(self, sched=None):
+        from types import SimpleNamespace as NS
+        def all_():
+            if sched is Exception:
+                raise ValueError("坏了")
+            return sched or {}
+        return NS(chats_view=lambda: {"w-1": {}}, store=NS(deleted=set()), schedules=NS(all=all_),
+                  channel=NS(logs=NS(_f=lambda c: c)))
+
+    def test_ok(self):
+        r = storage.refs_of(self.pf({"s1": {"target": {"kind": "chat", "id": "w-1"}}}))
+        self.assertEqual(r["sched"], {"w-1"})
+
+    def test_schedule_read_error_raises(self):
+        with self.assertRaises(storage.Problem):
+            storage.refs_of(self.pf(Exception))
+
+    def test_broken_agents_file_raises(self):
+        with open(os.path.join(self.home, "agents.json"), "w") as f:
+            f.write("{坏了")
+        with self.assertRaises(storage.Problem):
+            storage.refs_of(self.pf())
 
 
 class Trees(Base):

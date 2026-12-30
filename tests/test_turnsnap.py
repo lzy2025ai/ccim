@@ -515,15 +515,71 @@ class BigFiles(Base):
         turnsnap._shrink()
         self.assertEqual([x["turn"] for x in turnsnap._load("c1")], [r["turn"]])
 
-    def test_gitdir_of_removed_dir_dropped(self):
+    def old_record(self, r, days=4):
+        with open(turnsnap._file("c1")) as fh:
+            rows = json.load(fh)
+        t = time.time() - days * 86400
+        for x in rows:
+            if x["turn"] == r["turn"]:
+                x.update(t0=t, t1=t)
+        with open(turnsnap._file("c1"), "w") as fh:
+            json.dump(rows, fh)
+
+    def test_limit_off_keeps_everything(self):
+        r = self.turn(self.root, lambda: self.blob("x.bin", 900))
+        self.old_record(r)
+        gone = os.path.join(self.base, "gone")
+        self.write(os.path.join(gone, "a.md"), "a")
+        gd = turnsnap.where(gone)["git_dir"]
+        shutil.rmtree(gone)
+        with mock.patch.object(turnsnap, "limit_on", lambda: False), mock.patch.object(turnsnap, "MAX_TOTAL", 1):
+            turnsnap.cleanup()                 # 没打开：超了也不删记录，目录没了也不删
+        self.assertEqual([x["turn"] for x in turnsnap._load("c1")], [r["turn"]])
+        self.assertTrue(os.path.isdir(gd))
+
+    def test_limit_on_shrinks_in_cleanup(self):
+        old = self.turn(self.root, lambda: self.blob("x.bin", 900))
+        new = self.turn(self.root, lambda: self.blob("y.bin", 900))
+        self.old_record(old)
+        with mock.patch.object(turnsnap, "limit_on", lambda: True), mock.patch.object(turnsnap, "MAX_TOTAL", 1):
+            p = turnsnap.preview()
+            self.assertTrue(p["over"])
+            self.assertEqual((p["turns"], p["chats"]), (1, 1))   # 最近一天的那轮不算在内
+            turnsnap.cleanup()
+        self.assertEqual([x["turn"] for x in turnsnap._load("c1")], [new["turn"]])
+
+    def test_gitdir_of_removed_dir_dropped_when_on(self):
         gd = turnsnap.where(self.root)["git_dir"]
         shutil.rmtree(self.root)
-        turnsnap.cleanup()
+        with mock.patch.object(turnsnap, "limit_on", lambda: True):
+            self.assertEqual(turnsnap.preview()["gone"], 1)
+            turnsnap.cleanup()
         self.assertFalse(os.path.exists(os.path.dirname(gd)))
+
+    def test_unreachable_root_not_treated_as_gone(self):
+        d = os.path.join(self.base, "snapdir")
+        os.makedirs(d)
+        for root in ("/Volumes/ccim-test-not-mounted-1024/proj",     # 外接盘没接上
+                     os.path.join(self.base, "no-parent", "proj"),    # 上一级也不在（整个挪走了、网络盘断了）
+                     ""):
+            with open(os.path.join(d, "root"), "w") as f:
+                f.write(root)
+            self.assertFalse(turnsnap._root_gone(d), root)
+        locked = os.path.join(self.base, "locked")
+        os.makedirs(locked)
+        with open(os.path.join(d, "root"), "w") as f:
+            f.write(os.path.join(locked, "proj"))
+        os.chmod(locked, 0)
+        try:
+            self.assertFalse(turnsnap._root_gone(d))                  # 没权限看
+        finally:
+            os.chmod(locked, 0o755)
+        self.assertTrue(turnsnap._root_gone(d))
 
     def test_gitdir_with_live_record_kept(self):
         self.turn(self.root, lambda: self.write(os.path.join(self.root, "a.md"), "b\n"))
         gd = turnsnap.where(self.root)["git_dir"]
         shutil.rmtree(self.root)
-        turnsnap.cleanup()
+        with mock.patch.object(turnsnap, "limit_on", lambda: True):
+            turnsnap.cleanup()
         self.assertTrue(os.path.isdir(gd))

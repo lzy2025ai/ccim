@@ -5084,7 +5084,7 @@ def _handler(pf):
                 "/api/schedule": lambda: pf.call(pf.schedules.detail, q.get("id", "")),
                 "/api/schedule/list": lambda: schedule_list(pf, acct, q),   # ccim schedule list；应用按仓库过滤、带版本号（#847）
                 # 动态只读，按当前账号筛选和查回复共用请求快照，不占发消息的主循环。
-                "/api/schedule/feed": lambda: _snapshot(lambda: pf.schedules.feed(my_schedules(pf, acct), q.get("agent") or None)),
+                "/api/schedule/feed": lambda: _snapshot(lambda: pf.schedules.feed(my_schedules(pf, acct), q.get("agent") or None, q.get("task") or None)),
                 "/api/space/me": lambda: space_mod.me(acct),
                 "/api/space": lambda: _snapshot(lambda: pf.inbox_rows(acct)) if q.get("inbox") == "1" else
                     space_mod.transfers(acct) if q.get("transfer") == "1" else space_mod.view(acct, notes=q.get("todos") != "1"),   # 个人空间（#542）

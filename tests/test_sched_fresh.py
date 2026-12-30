@@ -156,7 +156,7 @@ class FreshTests(unittest.TestCase):
         asks = [r for r in rows if r.get("feed_run")]
         self.assertEqual([r["feed_run"] for r in asks], [f"{sid}:day2", f"{sid}:day1"])
         self.assertEqual([r["type"] for r in pf.call(pf.chat_detail, self.cid)["log"]].count("user"), 2)   # 动态里的问答在对话里藏起来
-        posts = {p["rid"]: p for p in pf.call(pf.schedules.feed, [sid])["posts"]}
+        posts = {p["rid"]: p for p in pf.call(pf.schedules.feed, [sid], None, sid)["posts"]}
         self.assertEqual([x["text"] for x in posts[f"{sid}:day1"]["replies"]], ["前一天那条呢", "答：前一天那条呢"])
         self.assertEqual([x["text"] for x in posts[f"{sid}:day2"]["replies"]], ["第二条是谁发的", "答：第二条是谁发的"])
         # 之后在原对话里说话：原对话的会话收到结果和动态里的问答

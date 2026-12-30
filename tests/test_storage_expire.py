@@ -1,8 +1,30 @@
 """已完成的对话到期自动清理时，临时文件夹里发过的文件、还在用的文件夹留着；用户自己删对话照旧（#1024）。真平台，临时主目录。"""
-import asyncio, json, os, time, unittest
+import asyncio, builtins, contextlib, json, os, subprocess, sys, time, unittest
+from types import SimpleNamespace
+from unittest import mock
 
 from ccim import storage
 from tests.contract_env import PlatformCase
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@contextlib.contextmanager
+def disk_full(how):
+    """写保护标记失败（磁盘满了）：how=replace 替换那一步失败，how=write 写临时文件失败。别的文件照常。"""
+    real_replace, real_open = os.replace, builtins.open
+
+    def replace(src, dst, *a, **kw):
+        if how == "replace" and str(dst).endswith("storage-keep.json"):
+            raise OSError(28, "No space left on device")
+        return real_replace(src, dst, *a, **kw)
+
+    def open_(f, mode="r", *a, **kw):
+        if how == "write" and str(f).endswith("storage-keep.json.tmp") and "w" in mode:
+            raise OSError(28, "No space left on device")
+        return real_open(f, mode, *a, **kw)
+    with mock.patch("os.replace", replace), mock.patch("builtins.open", open_):
+        yield
 
 OLD = time.time() - 60 * 86400
 
@@ -168,6 +190,117 @@ class Expire(PlatformCase):
         self.pf.channel.logs.replace("w-a-relay", [])            # 退回到最前面：发文件的那条没了
         self.done_now("w-b-src")
         self.assertIn("里面有发给你的文件", self.page_row("w-b-src")["why"])
+
+    # ----- 保护标记写不进去（磁盘满了）、读不了记录：记录和对话都不动，下次再试 -----
+
+    def fresh_process_sees(self, name):
+        """新的 Python 进程里看这个临时文件夹里认得出的发过的文件。"""
+        code = ("import json, sys; from ccim import registry, storage; registry.HOME = sys.argv[1]; "
+                "print(json.dumps(sorted(storage.delivered_index(sys.argv[2])['files'].get(sys.argv[3], []))))")
+        out = subprocess.run([sys.executable, "-c", code, self.home, self.pf.channel.logs.folder, name],
+                             capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=ROOT), check=True).stdout
+        return [os.path.basename(p) for p in json.loads(out)]
+
+    def check_retry(self, how):
+        p = self.relay(True, archived=False)
+        with disk_full(how):
+            self.run_(self.pf.cleanup_archived())             # 只有代发的 A 到期，这次标记写不进去
+        self.assertIn("w-a-relay", self.pf.chats())          # A 没删：对话和记录都在
+        self.assertTrue(os.path.isfile(self.pf.channel.logs._f("w-a-relay")))
+        self.assertFalse(os.path.exists(storage.keep_file(self.pf.channel.logs.folder)))
+        self.assertEqual(self.fresh_process_sees("w-b-src"), ["交付.pdf"])
+        self.run_(self.pf.cleanup_archived())                 # 恢复正常后再到期检查：这次删掉，标记留下
+        self.assertNotIn("w-a-relay", self.pf.chats())
+        self.assertEqual(self.fresh_process_sees("w-b-src"), ["交付.pdf"])
+        chats = self.pf.chats()
+        chats["w-b-src"].update(archived=True, archived_at=OLD)
+        self.pf.store.write(chats)
+        self.run_(self.pf.cleanup_archived())
+        self.assertNotIn("w-b-src", self.pf.chats())
+        self.assertTrue(os.path.isfile(os.path.join(p, "交付.pdf")))
+
+    def test_replace_fails_then_retry(self):
+        self.check_retry("replace")
+
+    def test_write_fails_then_retry(self):
+        self.check_retry("write")
+
+    def test_unreadable_log_then_retry(self):
+        p = self.relay(True, archived=False)
+        f = self.pf.channel.logs._f("w-a-relay")
+        os.chmod(f, 0)
+        try:
+            self.run_(self.pf.cleanup_archived())
+            self.assertIn("w-a-relay", self.pf.chats())
+            self.assertTrue(os.path.exists(f))
+        finally:
+            os.chmod(f, 0o644)
+        self.run_(self.pf.cleanup_archived())
+        self.assertNotIn("w-a-relay", self.pf.chats())
+        self.assertEqual(self.fresh_process_sees("w-b-src"), ["交付.pdf"])
+        self.assertTrue(os.path.isfile(os.path.join(p, "交付.pdf")))
+
+    def test_same_batch_disk_full(self):
+        p = self.relay(True)                                  # A、B 同一批到期，标记写不进去
+        with disk_full("replace"):
+            self.run_(self.pf.cleanup_archived())
+        self.assertIn("w-a-relay", self.pf.chats())          # A 留着重试
+        self.assertNotIn("w-b-src", self.pf.chats())         # B 的记录里没有要另记的，照删；文件夹因为 A 的记录还在而留着
+        self.assertTrue(os.path.isfile(os.path.join(p, "交付.pdf")))
+        self.run_(self.pf.cleanup_archived())
+        self.assertNotIn("w-a-relay", self.pf.chats())
+        self.assertEqual(self.fresh_process_sees("w-b-src"), ["交付.pdf"])
+
+    def test_user_delete_fails_visibly(self):
+        p = self.relay(True, archived=False)
+        chats = self.pf.chats()
+        chats["w-a-relay"].pop("archived")
+        self.pf.store.write(chats)
+        with disk_full("replace"):
+            with self.assertRaises(Exception) as e:
+                self.run_(self.pf.delete_chat("w-a-relay"))
+        self.assertIn("没删", str(e.exception))
+        self.assertIn("w-a-relay", self.pf.chats())
+        self.assertTrue(os.path.isfile(self.pf.channel.logs._f("w-a-relay")))
+        self.run_(self.pf.delete_chat("w-a-relay"))
+        self.assertNotIn("w-a-relay", self.pf.chats())
+        self.assertEqual(self.fresh_process_sees("w-b-src"), ["交付.pdf"])
+
+    def test_rewind_fails_visibly(self):
+        p = self.relay(True, archived=False)
+        cid, logs, called = "w-a-relay", self.pf.channel.logs, []
+        chats = self.pf.chats()
+        chats[cid].pop("archived")
+        self.pf.store.write(chats)
+        logs.append(cid, {"type": "answer", "text": "好了"})
+
+        async def rewind(*a):
+            called.append(a)
+        self.pf._bridge = lambda c: SimpleNamespace(chat=lambda x, t: SimpleNamespace(rewind=rewind))
+        self.pf._rewind_plan = lambda rows, i, base, m: (None, None, None)
+        before = open(logs._f(cid)).read()
+        with disk_full("replace"):
+            with self.assertRaises(Exception) as e:
+                self.run_(self.pf.rewind_chat(cid, 0, False))
+        self.assertIn("没退回", str(e.exception))
+        self.assertEqual(open(logs._f(cid)).read(), before)   # 记录没动
+        self.assertEqual(called, [])                          # 会话也没动
+        self.run_(self.pf.rewind_chat(cid, 0, False))
+        self.assertEqual(self.fresh_process_sees("w-b-src"), ["交付.pdf"])
+
+    def test_rewrite_without_file_rows_needs_no_marker(self):
+        cid, logs = "w-plain2", self.pf.channel.logs
+        self.make(cid, {})
+        logs.append(cid, {"type": "answer", "text": "没发文件", "id": "x1"})
+        with disk_full("replace"):
+            logs.drop(cid, "x1")                              # 删掉的记录里没有发过的文件：不用写标记，磁盘满了也能删
+        self.assertEqual([r.get("id") for r in logs.read(cid) if r.get("id")], [])
+
+    def test_remove_keeps_log_when_marker_fails(self):
+        p = self.relay(True, archived=False)
+        with disk_full("write"):
+            self.pf.channel.logs.remove("w-a-relay")          # 直接删记录（定时任务的记录这类）：标记写不进去就不删
+        self.assertTrue(os.path.isfile(self.pf.channel.logs._f("w-a-relay")))
 
     def test_user_delete_unchanged(self):
         p = self.make("w-mine", {"成片.mp4": "v" * 3000})

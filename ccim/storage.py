@@ -245,15 +245,30 @@ def _load_keep(path):
     return out
 
 
-def remember_log(log_path, log_dir):
-    """一个对话的记录要删掉或改写（退回）之前：它引用过的临时文件夹里的文件、写坏的行里提到的临时文件夹，记进保护标记，
-    之后判断「发过的文件」时照样算（别的对话代发的、记录先删的那个也一样）。读不了这份记录就什么都不记。"""
+def paths_of_rows(rows):
+    """一批记录里引用的文件（认不出的跳过）：{绝对路径}。"""
+    out = set()
+    for r in rows or []:
+        try:
+            out.update(os.path.realpath(p) for p in _paths_in(r)) if isinstance(r, dict) else None
+        except (ValueError, TypeError):
+            pass
+    return out
+
+
+def remember_log(log_path, log_dir, still=None):
+    """一个对话的记录要删掉或改写（退回、删一条）之前：它引用过的临时文件夹里的文件、写坏的行里提到的临时文件夹，记进保护标记，
+    之后判断「发过的文件」时照样算（别的对话代发的、记录先删的那个也一样）。still：改写后还留在记录里的引用，这些不用另记。
+    记录不存在：没什么要记。读不了记录、写不进标记（磁盘满了等）：抛出去，调用的地方就不能删、不能改写这份记录。
+    标记里已经都有了就不再写（磁盘满了时重试也能过）。"""
     base = scratch_base()
     try:
         refs, _, bad_dirs = _scan_log(log_path, base)
-    except OSError:
+    except FileNotFoundError:
         return
-    files = sorted(r for r in refs if r.startswith(base + os.sep) and os.path.dirname(r) != base)
+    except OSError as e:
+        raise Unreadable(log_path) from e
+    files = {r for r in refs if r.startswith(base + os.sep) and os.path.dirname(r) != base} - set(still or ())
     if not files and not bad_dirs:
         return
     path, now = keep_file(log_dir), time.time()
@@ -266,12 +281,31 @@ def remember_log(log_path, log_dir):
                 os.replace(path, path + f".bad-{int(now)}")
             except OSError:
                 pass
+        if not data.get("broken") and files <= set(data["files"]) and set(bad_dirs) <= set(data["dirs"]):
+            return
         data["files"].update({p: now for p in files})
         data["dirs"].update({d: now for d in bad_dirs})
         tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        try:                              # 目录项也落盘：断电后标记还在
+            fd = os.open(os.path.dirname(path), os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
 
 
 def delivered_index(log_dir):

@@ -226,6 +226,13 @@ class Events:
 
 # ---------- 网页对话的记录 ----------
 
+class LogKept(Exception):
+    """改写对话记录前没能留下保护标记（读不了记录、磁盘满了），记录没动。"""
+
+
+KEEP_FAIL = "没能先记下这个对话发过的文件（磁盘空间不够或读不到对话记录），这次没{what}，腾出空间后再试。"
+
+
 class Logs:
     def __init__(self, folder):
         self.folder = folder
@@ -286,15 +293,16 @@ class Logs:
         """去掉某一条（按 id）。"""
         self._rewrite(chat, [r for r in self.read(chat) if r.get("id") != rid])
 
-    def _keep(self, chat):
-        """改写、删掉记录之前留下发过的文件的保护标记（#1024，只有路径）：出错不挡着删。"""
-        try:
-            storage.remember_log(self._f(chat), self.folder)
-        except Exception:
-            log.warning("留保护标记出错：%s", chat, exc_info=True)
+    def keep(self, chat, rows=None):
+        """删掉、改写记录之前先留下发过的文件的保护标记（#1024，只有路径）。留不下（读不了记录、磁盘满了）抛 OSError /
+        storage.Unreadable，调用的地方就不删、不改写。rows：改写后还留着的记录，这些里引用的不用另记。"""
+        storage.remember_log(self._f(chat), self.folder, storage.paths_of_rows(rows) if rows is not None else None)
 
     def _rewrite(self, chat, rows):
-        self._keep(chat)
+        try:
+            self.keep(chat, rows)
+        except (OSError, storage.Unreadable) as e:
+            raise LogKept(KEEP_FAIL.format(what="改")) from e
         with self.lock:
             tmp = self._f(chat) + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -309,7 +317,11 @@ class Logs:
                     os.replace(a, b)
 
     def remove(self, chat):
-        self._keep(chat)
+        try:
+            self.keep(chat)
+        except (OSError, storage.Unreadable):   # 留不下标记：记录留着（里面的引用照样算），不删
+            log.warning("没能留下保护标记，对话记录先不删：%s", chat, exc_info=True)
+            return
         try:
             os.remove(self._f(chat))
         except OSError:
@@ -1658,7 +1670,10 @@ class Platform:
         for cid, m in list(self.chats().items()):
             if m.get("archived") and not m.get("busy") and (delete_at(m, days) or now + 1) <= now:
                 log.info("已完成的对话到期，清理：%s", m.get("title") or cid)
-                await self.delete_chat(cid, auto=True)
+                try:
+                    await self.delete_chat(cid, auto=True)
+                except Exception:                 # 这次没删成（比如磁盘满了记不下发过的文件）：留着，下次到期检查再试
+                    log.warning("到期的对话这次没删成：%s", cid, exc_info=True)
         due = [cid for cid, mk in marks.items() if mk.get("archived") and not mk.get("hidden")]
         if due:
             rows = {r["id"]: r for r in self.external_chats(terminal=True)}
@@ -3224,6 +3239,11 @@ class Platform:
         chats = self.chats()
         if cid in chats and chats[cid].get("busy"):
             raise Problem("它还在干活，先停下再删。")
+        try:                                  # 先记下它发过的文件（#1024）：记不下就整个不删，对话和记录都留着，下次再试
+            await asyncio.to_thread(self.channel.logs.keep, cid)
+        except (OSError, storage.Unreadable):
+            log.warning("没能留下保护标记，先不删对话：%s", cid, exc_info=True)
+            raise Problem(KEEP_FAIL.format(what="删"))
         gone = chats.get(cid) or {}
         scratch = self._scratch(cid, gone)
         keep = ""
@@ -4524,6 +4544,15 @@ class Platform:
         left = {m.get("session_id"), m.get("codex_session_id")} | {(r.get("fork") or {}).get("sid") for r in rows[index:]
                                                                     if not r.get("run_chat")}
         left -= {m.get("origin")}             # 接着终端、桌面端聊的：原来那个对话照常列
+        gone = {id(r) for p in members for r in p["cut"]}
+        try:                                  # 先记下要退掉的记录里发过的文件（#1024）：记不下就整个不退，文件、会话、记录都不动
+            self.channel.logs.keep(cid, [x for x in rows[:index] if id(x) not in gone])
+            for p in members:
+                if not p["stuck"]:
+                    self.channel.logs.keep(p["sub"], rewind._cut_log(self, p)[0])
+        except (OSError, storage.Unreadable):
+            log.warning("没能留下保护标记，先不退回：%s", cid, exc_info=True)
+            raise Problem(KEEP_FAIL.format(what="退回"))
         try:
             if files:                         # 先恢复完文件再动会话：中途出错时会话都还在，可以重来
                 await rewind.restore(self, self._rewind_steps(cid, rows, index, files_at, members))
@@ -4535,7 +4564,6 @@ class Platform:
         except Exception as e:
             raise Problem(f"退回失败：{e}")
         # 补充进前一轮的那句被撤了，那份回答也一起撤（回答的是两句合起来的）
-        gone = {id(r) for p in members for r in p["cut"]}
         rows, r = [x for x in rows[:index] if id(x) not in gone], rows[index]
         self.channel.logs.replace(cid, rows)
         self.channel.progress_of.pop(cid, None)
@@ -4881,7 +4909,7 @@ def _handler(pf):
                 return
             try:
                 body = fn() or {}
-            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, storage.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
+            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, storage.Problem, LogKept, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:

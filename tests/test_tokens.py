@@ -49,6 +49,24 @@ class TokensTests(unittest.TestCase):
         tokens.refresh()
         self.assertEqual(tokens.days()[day][0], 97 + 2)
 
+    def test_dsh_turns_and_by_base(self):
+        """DeepSeek Harness 读 ccim 自己记的每轮 usage；按底座分开汇总（#1041）。"""
+        home = os.path.join(self.tmp.name, ".ccim")
+        with patch.object(tokens.registry, "HOME", home):
+            ts = "2026-10-20T04:00:00Z"
+            day = tokens._day(ts)
+            at = tokens.datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+            self.write(".claude/projects/p/a.jsonl", [self.msg("m1", ts, 10, 5)])
+            self.write(".ccim/dsh/history/session-1234abcd.jsonl", [
+                {"type": "user", "text": "hi", "at": at},
+                {"type": "answer", "text": "ok", "at": at + 1, "usage": [300, 2000]},
+                {"type": "answer", "text": "没记用量的老回答", "at": at + 2},
+                {"type": "answer", "text": "坏数据", "at": at + 3, "usage": [-1, 5]}])
+            tokens.refresh()
+            self.assertEqual(tokens.days()[day], [15 + 300, 2000])
+            self.assertEqual(tokens.of_sessions(["session-1234abcd"])[day], [300, 2000])
+            self.assertEqual(tokens.by_base(day), {"claude": 15, "dsh": 300})
+            self.assertEqual(tokens.by_base("2999-01-01"), {"claude": 0, "dsh": 0})
 
 if __name__ == "__main__":
     unittest.main()

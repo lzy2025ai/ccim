@@ -3297,6 +3297,26 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .meter b{font-weight:700;color:var(--ink)}
 .qbar{height:10px;background:var(--track);border-radius:99px}
 .qbar i{background:var(--ink);border-radius:99px}
+/* 额度卡（#1041）：每档一行「名称 刷新时间 … 百分比」，下面整宽进度条；底部一排底座图标 */
+.kpi.quota .meter.qm{display:flex;flex-direction:column;gap:11px;margin:13px 0 0}
+.meter.qm .r{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;column-gap:8px;row-gap:6px}
+.meter.qm .r em{font-style:normal;font-size:12px;font-weight:600;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meter.qm .r em i{font-style:normal}
+.meter.qm .r b{font:700 14px var(--num);text-align:right}
+.meter.qm .r .qbar{grid-column:1/4}
+.kpi.quota .big{margin:12px 0 4px}
+.qbases{display:flex;gap:4px;margin:auto -5px 0;padding-top:14px;overflow-x:auto;scrollbar-width:none}
+.qbases::-webkit-scrollbar{display:none}
+.qbases button{flex:none;width:26px;height:26px;border:0;border-radius:50%;background:none;display:grid;place-items:center;cursor:pointer;padding:0}
+.qbases .blogo{width:15px;height:15px;opacity:.4;transition:opacity .15s}
+.qbases button:hover .blogo{opacity:.75}
+.qbases button.on{background:var(--track)}
+.qbases button.on .blogo{opacity:1}
+.qbases button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+@media (max-width:760px){
+  .meter.qm .r em i{display:none}
+  .qbases{-webkit-mask-image:linear-gradient(to right,#000 80%,transparent);mask-image:linear-gradient(to right,#000 80%,transparent)}
+}
 .bsec{margin-top:24px}
 .bsec h2{font:800 17px/1.3 var(--sans);color:var(--ink);gap:9px;margin:0 0 10px 4px}
 .bsec h2 .n{font-size:14px;font-weight:700;color:var(--faint)}
@@ -12258,7 +12278,7 @@ async function loadBoardStats(req){
   }));
   clearTimeout(timer);
   if (!valid()) return;
-  const out = {heat: {}, done: {}, turns_week: 0, done_week: 0, agents: {}, today: null, day: {chats: 0, agents: new Set(), msgs: 0}, tokens: null, quota: null};
+  const out = {heat: {}, done: {}, turns_week: 0, done_week: 0, agents: {}, today: null, day: {chats: 0, agents: new Set(), msgs: 0}, tokens: null, quota: null, quotas: null, base_tokens: null};
   for (const p of parts.filter(Boolean)) {
     for (const [d, n] of Object.entries(p.heat || {})) out.heat[d] = (out.heat[d] || 0) + n;
     for (const [d, n] of Object.entries(p.done || {})) out.done[d] = (out.done[d] || 0) + n;   // 每天完成几个（#369）
@@ -12270,6 +12290,12 @@ async function loadBoardStats(req){
       for (const [d, [n, r]] of Object.entries(p.tokens)) { const t = out.tokens[d] = out.tokens[d] || [0, 0]; t[0] += n; t[1] += r; }
     }
     if (p.quota && p.quota.windows && (!out.quota || p.quota.at > out.quota.at)) out.quota = p.quota;   // 额度：用最新的那份
+    for (const [k, v] of Object.entries(p.quotas || {})) {   // 各底座的额度、余额（#1041）：每个底座用最新的那份
+      out.quotas = out.quotas || {};
+      const o = out.quotas[k];
+      if (v && (!o || (v.at || 0) > (o.at || 0))) out.quotas[k] = v;
+    }
+    for (const [k, n] of Object.entries(p.base_tokens || {})) { out.base_tokens = out.base_tokens || {}; out.base_tokens[k] = (out.base_tokens[k] || 0) + n; }
   }
   out.open = parts.flatMap((p, i) => p ? remember(p.open || p.recent, ms[i].id) : []);   // 没标完成的对话（#390；旧版本的电脑给的是最近 7 天的）
   boardStats = out; boardStatsAt = Date.now();
@@ -12507,6 +12533,43 @@ function heatHtml(heat, today, done = {}){
   return `<div class="heat"><div class="hmonths">${months.map(([w, m]) => `<span style="left:${(w / cols.length * 100).toFixed(2)}%">${m}</span>`).join("")}</div><div class="hgrid" onclick="const d=event.target.dataset.d;if(d)location.hash='#/board/day/'+d">${cols.join("")}</div>
     <div class="hfoot"><span>近半年发了 ${total} 条消息</span><span class="hlegend">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</span></div></div>`;
 }
+// ----- 额度卡（#1041）：底部一排底座图标，默认 Claude Code，点哪个看哪个 -----
+let quotaBase = "claude";
+function quotaWhen(ts){              // 刷新时间：今天只写几点，明天写「明天」，再往后写星期几
+  const d = new Date(ts * 1000), t = new Date(), hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
+  return days <= 0 ? hm : days === 1 ? `明天 ${hm}` : `周${WEEKDAY[d.getDay()]} ${hm}`;
+}
+function quotaBases(st){             // 有数据的底座，按平台的底座顺序，Claude Code 在最前
+  const qs = st.quotas || (st.quota ? {claude: st.quota} : {}), tk = st.base_tokens || {};
+  return Object.keys(BASE).filter(b => qs[b] || tk[b] > 0);
+}
+function quotaCard(st){
+  const qs = st.quotas || (st.quota ? {claude: st.quota} : {}), tk = st.base_tokens || {};
+  const has = b => { const q = qs[b]; return !!(q && (q.windows && (q.windows.five_hour || q.windows.seven_day) || q.balance != null)); };
+  const bases = quotaBases(st);
+  if (!bases.some(has)) return "";
+  const b = bases.includes(quotaBase) ? quotaBase : bases.find(has) || bases[0];
+  const q = qs[b] || {}, now = Date.now() / 1000, used = tk[b] || 0;
+  let body;
+  if (q.windows && (q.windows.five_hour || q.windows.seven_day)) {
+    const row = (k, name) => { const w = q.windows[k]; if (!w) return "";
+      const live = (w.resetsAt || 0) > now, u = live ? Math.round((w.utilization || 0) * 100) : 0;
+      return `<div class="r"><span>${name}</span><em>${live ? `${quotaWhen(w.resetsAt)}<i> 刷新</i>` : ""}</em><b>${u}%</b><span class="qbar"><i class="${u >= 80 ? "hot" : u >= 60 ? "warm" : ""}" style="width:${u}%"></i></span></div>`; };
+    body = `<div class="meter qm">${row("five_hour", "5 小时")}${row("seven_day", "本周")}</div>`;
+  } else if (q.balance != null) {
+    body = `<span class="big">${q.currency === "USD" ? "$" : "¥"}${esc(q.balance)}<small>余额</small></span><span class="sub">${used ? `本周用了 ${tokParts(used).join("")} Token` : "&nbsp;"}</span>`;
+  } else {
+    body = `<span class="big">${tokBig(used)}</span><span class="sub">本周用掉的 Token</span>`;
+  }
+  const icons = bases.length > 1 ? `<div class="qbases" role="tablist">${bases.map(k => `<button role="tab" aria-selected="${k === b}" aria-label="${esc(BASE[k])}" title="${esc(BASE[k])}" class="${k === b ? "on" : ""}" onclick="pickQuotaBase('${k}')">${baseLogo(k)}</button>`).join("")}</div>` : "";
+  return `<div class="kpi quota" id="kpi-quota"><span class="lab">额度</span>${body}${icons}</div>`;
+}
+function pickQuotaBase(b){
+  quotaBase = b;
+  const el = document.getElementById("kpi-quota"), html = boardStats && quotaCard(boardStats);
+  if (el && html) { const keep = el.querySelector(".qbases")?.scrollLeft || 0; el.outerHTML = html; const nb = document.querySelector("#kpi-quota .qbases"); if (nb) nb.scrollLeft = keep; }
+}
 // ----- 任务面板的数字卡和当天详情（#240） -----
 let agTab = localStorage.getItem("ccim.agTab") === "tokens" ? "tokens" : "turns";
 function setAgTab(t){ agTab = t; try { localStorage.setItem("ccim.agTab", t); } catch {} renderBoard(true); }
@@ -12542,15 +12605,8 @@ function kpiHtml(st){
     cards.push(`<div class="kpi"><span class="lab">本周 Token</span><span class="big">${loading || tokBig(cur[0])}</span>
       <span class="sub">${pct === null ? "&nbsp;" : `<span class="${pct > 0 ? "up" : "down"}">${pct > 0 ? "↑" : "↓"} ${Math.abs(pct)}%</span> 比上周同期`}</span></div>`);
   }
-  const qt = st.quota && st.quota.windows;
-  if (qt && (qt.five_hour || qt.seven_day)) {
-    const now = Date.now() / 1000;
-    const row = (k, name) => { const w = qt[k]; if (!w) return ""; const u = (w.resetsAt || 0) < now ? 0 : Math.round((w.utilization || 0) * 100);
-      return `<div><span>${name}</span><span class="qbar"><i class="${u >= 80 ? "hot" : u >= 60 ? "warm" : ""}" style="width:${u}%"></i></span><b>${u}%</b></div>`; };
-    const wk = qt.seven_day && qt.seven_day.resetsAt > now ? new Date(qt.seven_day.resetsAt * 1000) : null;
-    cards.push(`<div class="kpi"><span class="lab">额度</span><div class="meter">${row("five_hour", "5 小时")}${row("seven_day", "本周")}</div>
-      <span class="sub">${wk ? `${wk.getMonth() + 1}月${wk.getDate()}日 周${WEEKDAY[wk.getDay()]} ${wk.getHours()}:${String(wk.getMinutes()).padStart(2, "0")} 重置` : "&nbsp;"}</span></div>`);
-  }
+  const qc = quotaCard(st);
+  if (qc) cards.push(qc);
   return `<div class="kpis" style="--n:${cards.length}">${cards.join("")}</div>`;
 }
 let dayData = {};                     // 日期 → {at, rows, hours, tokens}

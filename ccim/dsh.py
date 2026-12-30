@@ -98,6 +98,26 @@ def describe(tool, inp):
     return f"使用 {tool}" if tool else None
 
 
+def session_tokens(session_id):
+    """这个 dsh 对话到现在一共用掉的 Token：(新产生的, 读缓存)，读不到是 None。读的是它的投影缓存（明文 JSON），
+    格式不是公开约定；只拿来算每一轮前后的差，记进 ccim 自己的记录给 Token 统计用（#1041）。"""
+    path = os.path.join(ROOT, "home", "storages", "session_projcache", "sessions", session_id + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            t = json.load(f)["record"]["rows"]["tokenUsage"]["val"]["totals"]
+        return ((t.get("uncachedInputTokens") or 0) + (t.get("cacheWriteTokens") or 0) + (t.get("outputTokens") or 0),
+                t.get("cacheReadTokens") or 0)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def turn_usage(before, after):
+    """一轮前后的累计数相减；新对话开始前是 (0, 0)。读不到、变小了（对话被重写过）返回 None，宁可不记也不乱记。"""
+    if not after or before is None or after[0] < before[0] or after[1] < before[1]:
+        return None
+    return [after[0] - before[0], after[1] - before[1]]
+
+
 def record(session_id, rows):
     """这一轮记进 ccim 自己的记录（history.dsh 读）。"""
     d = os.path.join(ROOT, "history")
@@ -118,6 +138,7 @@ class DshChat(CodexChat):
         t = self.turn = Turn()
         ticker = asyncio.create_task(self._tick(t, reply_to))
         result, error, asked = None, None, time.time()
+        before = session_tokens(self.session_id) if self.session_id else (0, 0)
         try:
             exe, key = find_dsh(), read_key()
             if not exe:
@@ -182,9 +203,12 @@ class DshChat(CodexChat):
             ticker.cancel()
             self.proc = None
         if self.session_id and (result or t.text):
+            answer = {"type": "answer", "text": result or t.text, "steps": list(t.steps), "state": "done", "at": time.time()}
+            used = turn_usage(before, session_tokens(self.session_id))
+            if used:
+                answer["usage"] = used        # 这一轮用掉的 Token，tokens.py 按天汇总
             try:
-                record(self.session_id, [{"type": "user", "text": prompt, "files": [], "at": asked},
-                                         {"type": "answer", "text": result or t.text, "steps": list(t.steps), "state": "done", "at": time.time()}])
+                record(self.session_id, [{"type": "user", "text": prompt, "files": [], "at": asked}, answer])
             except OSError as e:
                 log.warning("记录没写上：%s", e)
         if result:

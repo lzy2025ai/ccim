@@ -86,6 +86,7 @@ class RealTests(PlatformCase):
         up = self.go("upload")
         self.go("chat-send", files=[{k: up[k] for k in ("key", "name", "size")}], text="hello")
         self.answered(1)
+        self.assertEqual(self.go("tasks")["fresh_total"], 1)        # 答完没看：算一条新回答
         # 干着活：改了文件、停一下、卡住、要批准
         with patch.object(Turn, "stalled", lambda t: ("s1", "运行：sleep 999", 180)):
             self.go("chat-send", text="slow", files=[])

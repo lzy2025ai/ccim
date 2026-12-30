@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
+from . import bases, devices, docs, storage, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -226,6 +226,13 @@ class Events:
 
 # ---------- 网页对话的记录 ----------
 
+class LogKept(Exception):
+    """改写对话记录前没能留下保护标记（读不了记录、磁盘满了），记录没动。"""
+
+
+KEEP_FAIL = "没能先记下这个对话发过的文件（磁盘空间不够或读不到对话记录），这次没{what}，腾出空间后再试。"
+
+
 class Logs:
     def __init__(self, folder):
         self.folder = folder
@@ -286,7 +293,16 @@ class Logs:
         """去掉某一条（按 id）。"""
         self._rewrite(chat, [r for r in self.read(chat) if r.get("id") != rid])
 
+    def keep(self, chat, rows=None):
+        """删掉、改写记录之前先留下发过的文件的保护标记（#1024，只有路径）。留不下（读不了记录、磁盘满了）抛 OSError /
+        storage.Unreadable，调用的地方就不删、不改写。rows：改写后还留着的记录，这些里引用的不用另记。"""
+        storage.remember_log(self._f(chat), self.folder, storage.paths_of_rows(rows) if rows is not None else None)
+
     def _rewrite(self, chat, rows):
+        try:
+            self.keep(chat, rows)
+        except (OSError, storage.Unreadable) as e:
+            raise LogKept(KEEP_FAIL.format(what="改")) from e
         with self.lock:
             tmp = self._f(chat) + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -301,6 +317,11 @@ class Logs:
                     os.replace(a, b)
 
     def remove(self, chat):
+        try:
+            self.keep(chat)
+        except (OSError, storage.Unreadable):   # 留不下标记：记录留着（里面的引用照样算），不删
+            log.warning("没能留下保护标记，对话记录先不删：%s", chat, exc_info=True)
+            return
         try:
             os.remove(self._f(chat))
         except OSError:
@@ -1118,6 +1139,7 @@ class Platform:
         self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
         skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
+        self.storage = storage.Store(registry.pdir(home), lambda: storage.refs_of(self))   # ccim 自己的占用（#1024）
         from . import devpanel                # 开发页（#156）：只在跑开发版的电脑上有
         self.dev = devpanel.Dev(self) if devpanel.enabled() else None
         self.titles = devpanel.Titles(self)  # 任务面板上对话在做的 issue 的标题（#157）
@@ -1648,7 +1670,10 @@ class Platform:
         for cid, m in list(self.chats().items()):
             if m.get("archived") and not m.get("busy") and (delete_at(m, days) or now + 1) <= now:
                 log.info("已完成的对话到期，清理：%s", m.get("title") or cid)
-                await self.delete_chat(cid)
+                try:
+                    await self.delete_chat(cid, auto=True)
+                except Exception:                 # 这次没删成（比如磁盘满了记不下发过的文件）：留着，下次到期检查再试
+                    log.warning("到期的对话这次没删成：%s", cid, exc_info=True)
         due = [cid for cid, mk in marks.items() if mk.get("archived") and not mk.get("hidden")]
         if due:
             rows = {r["id"]: r for r in self.external_chats(terminal=True)}
@@ -2647,13 +2672,13 @@ class Platform:
             self.store.write(chats)
         return {}
 
-    async def _drop_side(self, c):
+    async def _drop_side(self, c, auto=False):
         try:
             await self.stop_chat(c)
             self._bridge(c).save(c, busy=False)  # 刚停下，这一轮的收尾可能还没写回来
         except Problem:                       # Agent 已经删了
             pass
-        await self.delete_chat(c)
+        await self.delete_chat(c, auto=auto)
 
     def _side_ctx(self, cid, m):
         """侧边对话每次发消息时带上的：主对话在上次之后的新内容，和正在进行的那一轮做到哪了。"""
@@ -3202,15 +3227,31 @@ class Platform:
         dirs = [os.path.abspath(a["dir"]) for a in agents.all_agents().values() if a.get("dir")]
         return not any(d == path or d.startswith(path + os.sep) for d in dirs)
 
-    async def delete_chat(self, cid):
+    def _auto_keep(self, cid, scratch):
+        """到期自动删对话时，它的临时文件夹要不要留着：返回原因，空的是可以移走。读不到引用也留着。"""
+        try:
+            return storage.auto_keep(scratch, cid, storage.with_index(storage.refs_of(self)))
+        except Exception:
+            log.warning("看临时文件夹还有没有用出错，先留着：%s", scratch, exc_info=True)
+            return "出错"
+
+    async def delete_chat(self, cid, auto=False):
         chats = self.chats()
         if cid in chats and chats[cid].get("busy"):
             raise Problem("它还在干活，先停下再删。")
+        try:                                  # 先记下它发过的文件（#1024）：记不下就整个不删，对话和记录都留着，下次再试
+            await asyncio.to_thread(self.channel.logs.keep, cid)
+        except (OSError, storage.Unreadable):
+            log.warning("没能留下保护标记，先不删对话：%s", cid, exc_info=True)
+            raise Problem(KEEP_FAIL.format(what="删"))
         gone = chats.get(cid) or {}
         scratch = self._scratch(cid, gone)
-        await self.mentions.delete_subs(cid)
+        keep = ""
+        if auto and scratch:                  # 到期自动清理（#1024）：删记录之前先看临时文件夹里有没有发过的文件、是不是还有人在用
+            keep = await asyncio.to_thread(self._auto_keep, cid, scratch)
+        await self.mentions.delete_subs(cid, auto)
         for c in [c for c, x in chats.items() if x.get("side_of") == cid]:   # 它的侧边对话一起删
-            await self._drop_side(c)
+            await self._drop_side(c, auto)
         self.store.deleted.add(cid)
         for key, b in list(self.bridges.items()):
             c = b.chats.pop(cid, None)
@@ -3222,7 +3263,9 @@ class Platform:
                 self.bridges.pop(key, None)
         self.store.write(self.chats())
         self.channel.logs.remove(cid)
-        if scratch and self._scratch_free(scratch):   # 它的临时文件夹（#921）：空的删掉，有东西的移到废纸篓
+        if keep:
+            log.info("到期清理对话，临时文件夹留着（%s）：%s", keep, scratch)
+        elif scratch and self._scratch_free(scratch):   # 它的临时文件夹（#921）：空的删掉，有东西的移到废纸篓
             label = f"{gone.get('title') or '对话'}（{os.path.basename(scratch)}）"
             try:
                 await asyncio.to_thread(workspace.discard, scratch, label)
@@ -4501,6 +4544,15 @@ class Platform:
         left = {m.get("session_id"), m.get("codex_session_id")} | {(r.get("fork") or {}).get("sid") for r in rows[index:]
                                                                     if not r.get("run_chat")}
         left -= {m.get("origin")}             # 接着终端、桌面端聊的：原来那个对话照常列
+        gone = {id(r) for p in members for r in p["cut"]}
+        try:                                  # 先记下要退掉的记录里发过的文件（#1024）：记不下就整个不退，文件、会话、记录都不动
+            self.channel.logs.keep(cid, [x for x in rows[:index] if id(x) not in gone])
+            for p in members:
+                if not p["stuck"]:
+                    self.channel.logs.keep(p["sub"], rewind._cut_log(self, p)[0])
+        except (OSError, storage.Unreadable):
+            log.warning("没能留下保护标记，先不退回：%s", cid, exc_info=True)
+            raise Problem(KEEP_FAIL.format(what="退回"))
         try:
             if files:                         # 先恢复完文件再动会话：中途出错时会话都还在，可以重来
                 await rewind.restore(self, self._rewind_steps(cid, rows, index, files_at, members))
@@ -4512,7 +4564,6 @@ class Platform:
         except Exception as e:
             raise Problem(f"退回失败：{e}")
         # 补充进前一轮的那句被撤了，那份回答也一起撤（回答的是两句合起来的）
-        gone = {id(r) for p in members for r in p["cut"]}
         rows, r = [x for x in rows[:index] if id(x) not in gone], rows[index]
         self.channel.logs.replace(cid, rows)
         self.channel.progress_of.pop(cid, None)
@@ -4858,7 +4909,7 @@ def _handler(pf):
                 return
             try:
                 body = fn() or {}
-            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
+            except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, storage.Problem, LogKept, skills_mod.Problem, opc.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
@@ -5035,6 +5086,8 @@ def _handler(pf):
                 "/api/fs/info": lambda: devices.overview(registry.pdir(pf.home)),
                 "/api/fs/ls": lambda: devices.ls(q.get("path") or "~", q.get("hidden") == "1"),
                 "/api/fs/scan": lambda: pf.cleaner.view(),
+                "/api/fs/ccim": lambda: pf.storage.view(),
+                "/api/fs/ccim/snap": lambda: pf.storage.snap_preview(),
                 "/api/fs/perms": lambda: {"perms": devices.perms(fresh=True)},
                 "/api/fs/res": lambda: devices.resources(),
                 "/api/bases/jobs": lambda: bases.jobs(),
@@ -5297,6 +5350,10 @@ def _handler(pf):
                 "/api/fs/put": lambda: devices.put(registry.pdir(pf.home), b("key"), b("path"), b("name")),
                 "/api/fs/scan": lambda: pf.cleaner.start(),
                 "/api/fs/clean": lambda: pf.cleaner.clean(b("paths") or []),
+                "/api/fs/ccim/scan": lambda: pf.storage.start(),
+                "/api/fs/ccim/clean": lambda: pf.storage.clean(b("names") or [], b("trees") or []),
+                "/api/fs/ccim/restore": lambda: pf.storage.restore(b("id") or ""),
+                "/api/fs/ccim/snap_limit": lambda: pf.storage.snap_limit(bool(b("on"))),
                 "/api/fs/perm": lambda: devices.open_perm(b("key"), bool(b("reveal"))),
                 "/api/bases/install": lambda: _bases_call(bases.install, b("base")),
                 "/api/bases/login": lambda: _bases_call(bases.open_login, b("base")),

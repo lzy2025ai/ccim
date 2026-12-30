@@ -796,7 +796,7 @@ class Schedules:
             old = i >= RUN_KEEP or _ts(m.get("created")) < since
             if old:
                 try:
-                    await self.pf.delete_chat(k)
+                    await self.pf.delete_chat(k, auto=True)   # 自动清掉的旧运行：临时文件夹按到期清理的规则留（#1024）
                 except Exception:
                     log.warning("删不掉定时任务用过的会话 %s", k, exc_info=True)
 

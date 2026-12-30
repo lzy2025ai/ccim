@@ -435,3 +435,151 @@ class ReuseIndex(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BigFiles(Base):
+    """单个大文件不拍、快照总量上限、拍的目录没了整个清掉（#1024）。"""
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.join(self.base, "work")
+        self.write(os.path.join(self.root, "a.md"), "a\n")
+        self.big = mock.patch.object(turnsnap, "BIG_FILE", 1000)
+        self.big.start()
+
+    def tearDown(self):
+        self.big.stop()
+        super().tearDown()
+
+    def blob(self, rel, n):
+        p = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(os.urandom(n))
+        return p
+
+    def test_big_file_made_this_turn_not_kept(self):
+        def edit():
+            self.blob("out/包 [1].zip", 5000)
+            self.write(os.path.join(self.root, "a.md"), "a2\n")
+        r = self.turn(self.root, edit)
+        self.assertEqual([os.path.relpath(f["path"], self.root) for f in r["files"]], ["a.md"])
+        gd = turnsnap.where(self.root)["git_dir"]
+        tree = turnsnap._load("c1")[-1]["after"]
+        names = git(self.root, "--git-dir", gd, "ls-tree", "-r", "--name-only", tree).split("\n")
+        self.assertNotIn("out/包 [1].zip", names)
+        turnsnap.revert("c1", r["turn"])
+        self.assertTrue(os.path.exists(os.path.join(self.root, "out/包 [1].zip")))   # 撤销不碰没拍的大文件
+
+    def test_big_files_dont_count_toward_dir_limit(self):
+        self.blob("video.mp4", 5000)
+        with mock.patch.object(turnsnap, "MAX_BYTES", 2000):
+            self.assertIsNotNone(turnsnap.where(self.root))
+
+    def test_file_growing_big_not_reported_deleted(self):
+        p = self.blob("data.bin", 100)
+        r = self.turn(self.root, lambda: self.blob("data.bin", 5000))
+        self.assertIsNone(r)                  # 变大了不拍：不算删掉，撤销也不会拿旧内容盖掉它
+        self.assertEqual(os.path.getsize(p), 5000)
+
+    def test_file_shrinking_not_treated_as_new(self):
+        p = self.blob("data.bin", 5000)
+        r = self.turn(self.root, lambda: self.blob("data.bin", 100))
+        self.assertIsNone(r)                  # 开始前没拍的大文件变小了：撤销时不能当成新建的删掉
+        self.assertTrue(os.path.exists(p))
+
+    def test_shrink_drops_oldest_keeps_recent(self):
+        old = self.turn(self.root, lambda: self.blob("x.bin", 900))
+        new = self.turn(self.root, lambda: self.blob("y.bin", 900))
+        f = turnsnap._file("c1")
+        with open(f) as fh:
+            rows = json.load(fh)
+        t = time.time() - 4 * 86400
+        rows[0].update(t0=t, t1=t)
+        with open(f, "w") as fh:
+            json.dump(rows, fh)
+        turnsnap._shrink(limit=1)              # 怎么都降不下来：删到只剩最近一天
+        turns = [r["turn"] for r in turnsnap._load("c1")]
+        self.assertEqual(turns, [new["turn"]])
+        self.assertTrue(turnsnap.revert("c1", new["turn"])["done"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "y.bin")))
+        self.assertNotIn(old["turn"], turns)
+
+    def test_shrink_noop_under_limit(self):
+        r = self.turn(self.root, lambda: self.blob("x.bin", 900))
+        with open(turnsnap._file("c1")) as fh:
+            rows = json.load(fh)
+        t = time.time() - 4 * 86400
+        rows[0].update(t0=t, t1=t)
+        with open(turnsnap._file("c1"), "w") as fh:
+            json.dump(rows, fh)
+        turnsnap._shrink()
+        self.assertEqual([x["turn"] for x in turnsnap._load("c1")], [r["turn"]])
+
+    def old_record(self, r, days=4):
+        with open(turnsnap._file("c1")) as fh:
+            rows = json.load(fh)
+        t = time.time() - days * 86400
+        for x in rows:
+            if x["turn"] == r["turn"]:
+                x.update(t0=t, t1=t)
+        with open(turnsnap._file("c1"), "w") as fh:
+            json.dump(rows, fh)
+
+    def test_limit_off_keeps_everything(self):
+        r = self.turn(self.root, lambda: self.blob("x.bin", 900))
+        self.old_record(r)
+        gone = os.path.join(self.base, "gone")
+        self.write(os.path.join(gone, "a.md"), "a")
+        gd = turnsnap.where(gone)["git_dir"]
+        shutil.rmtree(gone)
+        with mock.patch.object(turnsnap, "limit_on", lambda: False), mock.patch.object(turnsnap, "MAX_TOTAL", 1):
+            turnsnap.cleanup()                 # 没打开：超了也不删记录，目录没了也不删
+        self.assertEqual([x["turn"] for x in turnsnap._load("c1")], [r["turn"]])
+        self.assertTrue(os.path.isdir(gd))
+
+    def test_limit_on_shrinks_in_cleanup(self):
+        old = self.turn(self.root, lambda: self.blob("x.bin", 900))
+        new = self.turn(self.root, lambda: self.blob("y.bin", 900))
+        self.old_record(old)
+        with mock.patch.object(turnsnap, "limit_on", lambda: True), mock.patch.object(turnsnap, "MAX_TOTAL", 1):
+            p = turnsnap.preview()
+            self.assertTrue(p["over"])
+            self.assertEqual((p["turns"], p["chats"]), (1, 1))   # 最近一天的那轮不算在内
+            turnsnap.cleanup()
+        self.assertEqual([x["turn"] for x in turnsnap._load("c1")], [new["turn"]])
+
+    def test_gitdir_of_removed_dir_dropped_when_on(self):
+        gd = turnsnap.where(self.root)["git_dir"]
+        shutil.rmtree(self.root)
+        with mock.patch.object(turnsnap, "limit_on", lambda: True):
+            self.assertEqual(turnsnap.preview()["gone"], 1)
+            turnsnap.cleanup()
+        self.assertFalse(os.path.exists(os.path.dirname(gd)))
+
+    def test_unreachable_root_not_treated_as_gone(self):
+        d = os.path.join(self.base, "snapdir")
+        os.makedirs(d)
+        for root in ("/Volumes/ccim-test-not-mounted-1024/proj",     # 外接盘没接上
+                     os.path.join(self.base, "no-parent", "proj"),    # 上一级也不在（整个挪走了、网络盘断了）
+                     ""):
+            with open(os.path.join(d, "root"), "w") as f:
+                f.write(root)
+            self.assertFalse(turnsnap._root_gone(d), root)
+        locked = os.path.join(self.base, "locked")
+        os.makedirs(locked)
+        with open(os.path.join(d, "root"), "w") as f:
+            f.write(os.path.join(locked, "proj"))
+        os.chmod(locked, 0)
+        try:
+            self.assertFalse(turnsnap._root_gone(d))                  # 没权限看
+        finally:
+            os.chmod(locked, 0o755)
+        self.assertTrue(turnsnap._root_gone(d))
+
+    def test_gitdir_with_live_record_kept(self):
+        self.turn(self.root, lambda: self.write(os.path.join(self.root, "a.md"), "b\n"))
+        gd = turnsnap.where(self.root)["git_dir"]
+        shutil.rmtree(self.root)
+        with mock.patch.object(turnsnap, "limit_on", lambda: True):
+            turnsnap.cleanup()
+        self.assertTrue(os.path.isdir(gd))

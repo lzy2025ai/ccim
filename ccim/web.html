@@ -1186,6 +1186,8 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .send{margin-left:auto;width:32px;height:32px;border-radius:9px;background:var(--qing);color:#fff;display:grid;place-items:center}
 .send:disabled{background:var(--line-strong);cursor:default}
 .send.stop{background:var(--ink)}
+.send .spin{border-color:color-mix(in srgb,currentColor 35%,transparent);border-top-color:currentColor}
+.box.sending textarea,.box.sending .at-editor{opacity:.65}
 .voice{display:inline-flex;align-items:center;gap:2px;flex:none}
 .bar .voice{margin-left:auto}
 .bar .voice ~ .send{margin-left:4px}
@@ -7204,7 +7206,7 @@ function onEvent(ev){
         detail.last_active = stamp(Date.now() / 1000);   // 打开后收发的消息也算聊过，不然「N 小时没聊了」一直按打开时的算（#732）
         if (ev.type === "mention" && rec.ctx && rec.agent) { detail.member_ctx = {...detail.member_ctx, [rec.agent]: rec.ctx}; redrawGroup(); }
         const i = ["card", "mention", "secret", "edit", "work", "user"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;   // 用户消息也按编号认：打开对话时已经取到、推送晚到的不再追加一遍（#856）
-        const own = ev.type === "user" ? detail.log.findIndex(r => r.sending && r.text === (ev.text || "")) : -1;
+        const own = ev.type === "user" ? ownSending(detail.log, ev) : -1;
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
         if (ev.type === "answer" || ev.type === "user") detail.ending = null;
@@ -7216,7 +7218,7 @@ function onEvent(ev){
           const m = detail.log.find(r => r.type === "mention" && r.id === ev.id);
           if (m && m.chat) delete detail.sub_progress[m.chat];
         }
-        if (own >= 0) { keepLocal(detail.log[own], rec); detail.log[own] = rec; }
+        if (own >= 0) { keepLocal(detail.log[own], rec); if (detail.log[own].mm && rec.multi) rec.mm = detail.log[own].mm; detail.log[own] = rec; }
         else if (i >= 0) detail.log[i] = ev.type === "card" ? rec : {...detail.log[i], ...rec, at: detail.log[i].at}; else detail.log.push(rec);
         const wk = EMBED_DESK && ev.type === "work" && i >= 0 && $("#thread")?.querySelector(`.msg[data-wk="${CSS.escape(ev.id)}"]`);
         if (wk) deskCardSwap(wk, detail.log[i]); else drawThread();   // 总台：派活卡片更新只换这一张（#564）
@@ -9057,6 +9059,16 @@ const localImgs = new Map();
 function keepLocal(mine, rec){
   (rec.files || []).forEach((f, j) => { const u = ((mine.files || [])[j] || {}).url; if (u && f.path && f.name === mine.files[j].name) localImgs.set(f.path, u); });
 }
+// 自己刚发、还在「发送中」的那条：服务器那条到了按文字认出来换掉。@ 别人、多个 Agent 一起问的后台会去掉首尾空白（#1036）
+const ownSending = (log, ev) => log.findIndex(r => r.type === "user" && r.sending && (r.text || "").trim() === (ev.text || "").trim());
+// @ 别的 Agent 时先显示的那条（#1036）：收件人照后台记下的样子拼（platform.mention / mentions.send），服务器那条换上来时气泡不跳
+function mentionMine(to, at){
+  const main = detail.agent || "__main__", call = to.includes(main), others = to.filter(a => a !== main);
+  const outs = others.filter(atOut), ins = others.filter(a => !atOut(a));
+  const base = PV() ? {person: {id: PV().me}} : {}, people = at.length ? {at_people: at} : {};
+  if (!ins.length) return {...base, ...people, ...(outs.length ? {at_out: outs, ...(call ? {at_main: true} : {})} : {})};   // 只点了不在群里的：按普通发送记
+  return {...base, to: ins, ...(call || outs.length ? {call: true} : {}), ...(outs.length ? {at_out: outs, ...(call ? {} : {call_auto: true})} : {})};
+}
 function userFiles(r){
   return r.files && r.files.length ? `<div class="files">${r.files.map(f => {
     const src = f.path ? fileUrl(detail.id, f.path) : f.url;   // 刚发、服务器那条还没到：用本地预览
@@ -9075,8 +9087,8 @@ function answerHtml(r,i,src,header=fromRow()){
 function userBubble(r){
   const main = r.at_main || r.call && !r.call_auto && (r.to || r.multi);
   const who = [...(main ? [{name: mainRecipient().name, html: atChip(detail.agent || "__main__")}] : []),
-    ...(r.to ? r.to.map(id => ({name: agentOf(id)?.name, html: atChip(id)})) : r.multi ?   // 只发给临时 Agent 的也写上发给了谁
-      mmRows(r.id).map(({t}) => ({name: mmName(t), html: atChip(t.agent || "", null, {target: t})})) : []),
+    ...(r.to ? r.to.map(id => ({name: agentOf(id)?.name, html: atChip(id)})) : r.multi ?   // 只发给临时 Agent 的也写上发给了谁；各位的回答还没到时用发出时选的（#1036）
+      ((mm => mm.length ? mm : r.mm || [])(mmRows(r.id).map(({t}) => t))).map(t => ({name: mmName(t), html: atChip(t.agent || "", null, {target: t})})) : []),
     ...(r.at_out || []).map(id => ({name: agentOf(id)?.name, html: atChip(id, null, null, true)}))];   // 点了不在群里的
   const body = userText(r.text, atInText(who));
   return who.filter(w => !w.used).map(w => w.html + " ").join("") + peopleChips(r.at_people) + body;
@@ -9115,7 +9127,7 @@ function recHtml(r, i, src = "log"){
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
     return `<div class="msg me ${r.sending ? "sending" : ""}"><div>${sch}${r.desk ? `<a class="fork-from" style="margin-bottom:4px" href="#/board/desk">总台派来的</a>` : from ? `<a class="fork-from" style="margin-bottom:4px" href="#/chats/${encodeURIComponent(from.id)}">${r.relay ? `「${esc(from.title)}」里的 Agent 转交来的` : r.dispatch ? `在「${esc(from.title)}」里派来的` : fromGroup(r, from)}</a>` : r.relay ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">另一个对话的 Agent 转交来的</div>` : ""}${src === "elsewhere" ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">在${esc(r.via || detail.origin_source || "终端")}里说的</div>` : ""}${r.refs && r.refs.length ? `<div class="refs">${r.refs.map(x => `<a class="at" href="#/agents/${encodeURIComponent(detail.agent || "")}/${encodeURIComponent(x.id)}">#${esc(x.title)}</a>`).join(" ")}</div>` : ""}${r.kb_on && r.kb_on.length ? `<div class="fork-from" style="margin-bottom:4px;text-align:right">基于：${esc(r.kb_on.join("、"))}</div>` : ""}${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}${trEn(r)}</div>${trNote(r)}` : ""}
       ${userFiles(r)}
-      ${r.text ? msgActs(src, i, r) : timeActs(r)}</div>${imOwnMessage(r,src)}</div>${src !== "log" ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
+      ${r.text ? msgActs(src, i, r) : timeActs(r)}</div>${imOwnMessage(r,src)}</div>${src !== "log" || r.sending ? "" : r.to ? mentionGroup(r.id) : r.id && (r.multi || detail.log.some(x => x.multi && x.msg===r.id)) ? mmGroup(r.id) : ""}`;
   }
   if (r.type === "report") return reportHtml(r);
   if (r.type === "mention") return r.report && src === "log" ? `<div class="msg">${mentionOne(r, i)}</div>` : "";   // 新开对话做完回来汇报的（#359），前面没有用户消息
@@ -10048,9 +10060,15 @@ async function sendChat(){
   if (recipients.length && chatRefs.length) { back(); return toast("引用的对话只能交给它自己，@ 别人时先去掉引用"); }
   if (recipients.length && !detail.readonly){       // @ 了其他 Agent：交给它们答
     const to = recipients, src = detail, at = chatPeople, kept=pendingFiles;
+    const mine = {type: "user", text: v.trim(), files: files.map(f => ({name: f.name, url: f.url})), ...mentionMine(to, at), sending: true, at: Date.now() / 1000};
+    const drop = () => { for (const c of new Set([src, detail])) if (c?.id === src.id && c.log) c.log = c.log.filter(x => x !== mine); };
     $("#input").value = ""; saveDraft(); pendingFiles = []; saveFiles(); chatRcpt = []; chatPeople = []; drawPending(); drawChatRcpt(); drawComposerState();
+    src.log.push(mine);                  // 先显示出来，服务器那条到了再换掉（#1036）
+    drawThread();
+    const t = $("#thread"); if (t) t.scrollTop = t.scrollHeight;
     try {
       const r = await act(() => api("/api/chat/mention", {id: src.id, text: v, files, to, ...(at.length ? {at} : {})}));
+      if (r && r.chat && r.chat !== src.id) drop();   // 在成员的子对话里开口：这条记在另开的对话里
       if (detail?.id!==src.id) return;
       if (!atInline().length) {
         chatRcpt=to.length===1 && to[0]!==mainId && !atOut(to[0]) ? to.slice() : [];
@@ -10059,7 +10077,7 @@ async function sendChat(){
       if (r.queued) toast(`「${r.machine}」现在离线，上线后自动发出`);
       else await toSplit(r, src);
     }
-    catch { if (detail?.id===src.id) { back(); chatRcpt=selected.length?[]:to; pendingFiles=kept; saveFiles(); drawPending(); drawChatRcpt(); } }
+    catch { drop(); if (detail?.id===src.id) { drawThread(); back(); chatRcpt=selected.length?[]:to; chatPeople=at; pendingFiles=kept; saveFiles(); drawPending(); drawChatRcpt(); drawComposerState(); } }
     return;
   }
   if (detail.readonly && starting) return;
@@ -11189,17 +11207,33 @@ async function mmSend(text,files){
   if (/^\/worktree(?:\s|$)/.test(text)) return toast("请给项目中的已有 Agent 使用 /worktree");
   if (chatRefs.length || (src ? src.kbs : draft.base==="claude" && draft.kbs)?.length) return toast("多模型只带问题和附件，请先取下知识库或引用的对话");
   mmPending.add(key);
-  const input = $("#input").value;
+  const entry = $("#input"), input = entry.value;
+  let mine = null, undo = null;
+  if (src) {                             // 已有对话：先把这条显示出来，服务器那条到了再换掉；没发出去就撤回、还原输入（#1036）
+    const tags = entry.atTags?.slice() || [], qs = quoteList().slice(), kept = pendingFiles;
+    mine = {type: "user", text: text.trim(), files: files.map(f => ({name: f.name, url: f.url})), multi: true, mm: targets,
+            ...(call ? {call: true} : {}), sending: true, at: Date.now() / 1000};
+    undo = () => {
+      for (const c of new Set([src, detail])) if (c?.id === src.id && c.log) c.log = c.log.filter(x => x !== mine);
+      if (detail?.id !== src.id || $("#input") !== entry) return;
+      entry.value = input; if (entry.atTags) atRestore(entry, tags); else saveDraft();
+      quotes = {id: src.id, list: qs}; drawQuotes(); pendingFiles = kept; saveFiles(); drawPending(); drawThread(); drawComposerState();
+    };
+    entry.value = ""; saveDraft(); quotes.list = []; drawQuotes(); pendingFiles = []; saveFiles(); drawPending();
+    src.log.push(mine); drawThread(); drawComposerState();
+    const t = $("#thread"); if (t) t.scrollTop = t.scrollHeight;
+  }
   try {
     const id = src?.id || (await act(() => api("/api/chat/new",{temp:{base:draft.base,model:draft.model,effort:draft.effort}},machine))).id;
-    const res = await act(() => api("/api/chat/multi",{id,text,files,targets,call,temporary:true},machine));
+    let res;
+    try { res = await act(() => api("/api/chat/multi",{id,text,files,targets,call,temporary:true},machine)); }
+    catch (e) { if (undo) return undo(); throw e; }
     if (mmKey() !== key) return;
     const next = targets.map((t,i) => ({...t,sub:res.chats[i]}));
     mmChoices.set(id,!call && next.length===1?next:[]);
-    if ($("#input").value === input){
+    if (!src && $("#input").value === input){
       $("#input").value = ""; pendingFiles = []; saveFiles(); drawPending();
-      if (!src) { draftText = ""; localStorage.removeItem(DRAFT+"new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input")); }
-      else { saveDraft(); quotes.list = []; drawQuotes(); }
+      draftText = ""; localStorage.removeItem(DRAFT+"new"); localStorage.removeItem(DRAFT+"new.tags"); syncAt($("#input"));
     }
     if (!src){
       mmChoices.delete(key); chatRcpt = [];
@@ -11931,8 +11965,16 @@ async function startTemp(){
   const v = atBody($("#input")), files = pendingFiles.filter(f => f.key);
   if (pendingFiles.some(f => !f.key)) return toast("文件还在上传");
   if (!v && !files.length) return atFocus($("#input"));
-  starting = true;
-  try { await startTemp0(v, files); } finally { starting = false; }
+  starting = true; newSending(true);
+  try { await startTemp0(v, files); } finally { starting = false; newSending(false); }
+}
+// 新对话发出（#1036）：要先建好对话再发，这期间发送按钮转圈、输入先锁住不清空；发出去了跳到新对话，没发出去照旧能改了再发
+function newSending(on){
+  const b = $(".newchat .send"), i = $(".newchat #input"); if (!b || !i) return;
+  b.innerHTML = on ? `<span class="spin"></span>` : ICON.up;
+  b.setAttribute("aria-label", on ? "发送中" : "发送"); b.setAttribute("aria-busy", String(on));
+  i.readOnly = on; $("#box")?.classList.toggle("sending", on);
+  const ed = i.atEditor; if (ed) ed.contentEditable = on ? "false" : "plaintext-only";
 }
 const isReview = v => /^\/review(\s|$)/.test(v);
 async function startTemp0(v, files){

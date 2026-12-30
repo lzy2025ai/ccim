@@ -238,6 +238,11 @@ class Logs:
         self.folder = folder
         os.makedirs(folder, exist_ok=True)
         self.lock = threading.Lock()
+        self.watch = []                       # 记录改了通知谁，传对话编号（给应用的任务索引，#1040）
+
+    def _changed(self, *chats):
+        for fn in self.watch:
+            fn(*chats)
 
     def _f(self, chat):
         return os.path.join(self.folder, re.sub(r"[^\w-]", "_", chat) + ".jsonl")
@@ -246,6 +251,7 @@ class Logs:
         rec = dict(rec, at=rec.get("at") or time.time())
         with self.lock, open(self._f(chat), "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        self._changed(chat)
         return rec
 
     def empty(self, chat):
@@ -309,12 +315,14 @@ class Logs:
                 for r in rows:
                     f.write(json.dumps(r, ensure_ascii=False) + "\n")
             os.replace(tmp, self._f(chat))
+        self._changed(chat)
 
     def rename(self, chat, new):
         with self.lock:
             for a, b in ((self._f(chat), self._f(new)), (docs.snap_dir(self.folder, chat), docs.snap_dir(self.folder, new))):
                 if os.path.exists(a):
                     os.replace(a, b)
+        self._changed(chat, new)
 
     def remove(self, chat):
         try:
@@ -326,6 +334,7 @@ class Logs:
             os.remove(self._f(chat))
         except OSError:
             pass
+        self._changed(chat)
         docs.remove_snaps(self.folder, chat)
 
 
@@ -1145,6 +1154,8 @@ class Platform:
         self.titles = devpanel.Titles(self)  # 任务面板上对话在做的 issue 的标题（#157）
         from .peers import Shared
         self.shared = Shared()                # 同时到的 /api/state 只算一次（#258）
+        from .taskindex import TaskIndex
+        self.task_index = TaskIndex(self)     # 给应用的任务：哪些在干活、哪些等你处理（#1040）
         self.rows = rowpush.RowPush(self)     # 对话有变化时把这一行推给网页（#798）
         self._merge_lock = threading.Lock()   # 合并会更新其他电脑的缓存，同一时间只合并一份
         # 整体状态里的底座状态（装没装、登没登录、权限、系统）：过期了先用上次的，后台重查，变了推一条让网页重取（#805）
@@ -1233,6 +1244,7 @@ class Platform:
         threading.Thread(target=self._kb_sync_loop, daemon=True).start()
         threading.Thread(target=self._diary_flush_loop, daemon=True).start()   # 暂存的日记补写（#376）
         tokens.start()                        # 任务面板的 Token 用量（#240），第一次要读一会儿，放后台
+        threading.Thread(target=self.task_index.check_loop, daemon=True).start()   # 任务索引：启动后建一次，之后隔几分钟对一次（#1040）
         channel.events.tag = lambda ev: share.tag(self, ev)
 
     # ----- 知识库（#27） -----
@@ -5928,7 +5940,7 @@ def tasks_response(pf, acct, limit):
     挑行、排序、等你处理的那些行同时到的只算一次、没改动就接着用（跟着推送和改动作废，同 /api/board）；
     在干活的那几行每次现取，进度推送不作废这份结果，正在做哪一步不能用旧的。"""
     keep = lambda cid: share.owner_map(pf).get(cid) == acct
-    pick = pf.shared.get(("tasks", acct, limit), lambda: _snapshot(lambda: board_mod.task_pick(pf, keep, limit)))
+    pick = pf.shared.get(("tasks", acct, limit), lambda: _snapshot(lambda: board_mod.task_pick(pf, acct, limit)))
     with registry.snapshot():
         return board_mod.tasks(pf, keep, limit, pick=pick)
 

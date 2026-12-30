@@ -358,39 +358,64 @@ def open_rows(pf, chats, keep=None, summaries=None):
     return rows
 
 
-def task_pick(pf, keep=None, limit=20):
-    """tasks 里贵的那部分：挑出在干活的（只给编号）和等你处理的前 limit 个（给整行），算好总数。
-    排序、计数只看对话记录和摘要里的字段（attention 用 _board_marks，和 chat_view 里的同一个），
-    整行 chat_view 只给要返回的这些算：它会扫回答里贴过的 issue 链接，一千多个对话每个都算要好几秒（#1037）。"""
-    busy, waiting = [], []
-    for cid, m in pf.chats_view().items():
-        if not _counted(cid, m, keep) or m.get("archived") or m.get("bg_task") or m.get("helper"):
-            continue
-        s = summary(pf.channel.logs, cid)
-        if board_kind(pf.channel.logs, cid, m, s) != "top":
-            continue
-        if m.get("busy"):
-            busy.append((cid, m, s, None))
-        elif answered(m, s):
-            waiting.append((cid, m, s, pf._board_marks(cid, m, s).get("attention")))
-    recent = lambda x: x[1].get("last_active") or ""
-    busy.sort(key=recent, reverse=True)
-    waiting.sort(key=recent, reverse=True)
-    # 等你确认的在前，其次是新回答（attention 不为空，同网页任务面板的角标），再按最近
-    waiting.sort(key=lambda x: 0 if x[3] == "ask" else 1 if x[3] else 2)
+def task_judge(pf, cid, m):
+    """这个对话在给应用的任务里算什么：("busy", None) 在干活，("wait", attention) 等你处理，None 不算。不看账号。
+    逐个判断（task_scan）和索引（taskindex，#1040）都只用这一个口径；索引要知道这里读了哪些东西才知道什么时候重算，
+    这里多看一样东西，要在 taskindex 里补上对应的通知（见 docs/模块/平台.md「任务索引」）。"""
+    if not _counted(cid, m, None) or m.get("archived") or m.get("bg_task") or m.get("helper"):
+        return None
+    s = summary(pf.channel.logs, cid)
+    if board_kind(pf.channel.logs, cid, m, s) != "top":
+        return None
+    if m.get("busy"):
+        return "busy", None
+    if answered(m, s):
+        return "wait", pf._board_marks(cid, m, s).get("attention")
+    return None
+
+
+def task_group(att):
+    """等你处理的排序分组：等你确认的在前，其次是新回答（attention 不为空，同网页任务面板的角标），再其余。"""
+    return 0 if att == "ask" else 1 if att else 2
+
+
+def task_out(pf, chats, busy, waiting, totals, limit):
+    """busy：排好的在干活的编号；waiting：排好的等你处理的编号（至少前 limit 个）；totals：(总数, 等你确认的, 新回答)。"""
     settings = pf.ViewSettings()
-    return {"busy": [x[0] for x in busy],
-            "waiting": [pf.chat_view(cid, m=m, summ=s, settings=settings) for cid, m, s, _ in waiting[:max(0, limit)]],
-            "waiting_total": len(waiting), "ask_total": sum(1 for x in waiting if x[3] == "ask"),
-            "fresh_total": sum(1 for x in waiting if x[3])}
+    rows = [pf.chat_view(cid, m=chats[cid], summ=summary(pf.channel.logs, cid), settings=settings)
+            for cid in waiting[:max(0, limit)]]
+    return {"busy": busy, "waiting": rows, "waiting_total": totals[0], "ask_total": totals[1], "fresh_total": totals[2]}
+
+
+def task_scan(pf, keep=None, limit=20):
+    """逐个判断：每个对话都过一遍 task_judge 再排（#1037 的 task_pick）。索引的自校验、测试拿它对结果。"""
+    busy, waiting = [], []
+    chats = pf.chats_view()
+    for cid, m in chats.items():
+        if keep and not keep(cid):
+            continue
+        j = task_judge(pf, cid, m)
+        if j:
+            (busy if j[0] == "busy" else waiting).append((cid, m.get("last_active") or "", j[1]))
+    busy.sort(key=lambda x: x[1], reverse=True)
+    waiting.sort(key=lambda x: x[1], reverse=True)
+    waiting.sort(key=lambda x: task_group(x[2]))
+    totals = (len(waiting), sum(1 for x in waiting if x[2] == "ask"), sum(1 for x in waiting if x[2]))
+    return task_out(pf, chats, [x[0] for x in busy], [x[0] for x in waiting], totals, limit)
+
+
+def task_pick(pf, acct=None, limit=20):
+    """tasks 里贵的那部分：在干活的（只给编号）和等你处理的前 limit 个（给整行），算好总数。
+    从平台维护的索引里取（#1040），不再把全部对话过一遍；整行 chat_view 只给要返回的这些算（#1037）。"""
+    return pf.task_index.pick(acct, limit)
 
 
 def tasks(pf, keep=None, limit=20, pick=None):
     """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
     等你处理的先放等你确认的（attention 是 ask），再放新回答，再按最近排，只给前 limit 个，另给总数。
     fresh_total（新回答，含等你确认的）就是网页任务面板角标没在干活时的数。
-    pick：task_pick 算好的（几个请求共用一份）。在干活的那几行每次现取：正在做哪一步、卡没卡住随时在变（#1037）。"""
-    p = pick or task_pick(pf, keep, limit)
+    pick：task_pick 算好的（几个请求共用一份），不给就逐个判断。在干活的那几行每次现取：正在做哪一步、卡没卡住随时在变（#1037）。"""
+    p = pick or task_scan(pf, keep, limit)
     chats, settings = pf.chats_view(), pf.ViewSettings()
     busy = [pf.chat_view(cid, m=chats[cid], settings=settings) for cid in p["busy"] if (chats.get(cid) or {}).get("busy")]
     return {**p, "busy": busy}

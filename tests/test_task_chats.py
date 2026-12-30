@@ -115,6 +115,43 @@ class TaskChatTests(unittest.IsolatedAsyncioTestCase):
         chat.turn, chat.current = SimpleNamespace(works=0), (deep, None)
         self.assertTrue((await tool.handler({"text": "再往下派"})).get("is_error"))
 
+    async def test_chain_from_main_stays_first_level(self):
+        """主对话按交回的结果接着派下一步不累加层数（#1020）。"""
+        chat = self.fake_session("w-main")
+        tool = session._start_work(chat, self.pf)
+        back = session.Task("x")
+        back.depth = 1                                                       # 交回触发的这一轮
+        for i in range(4):
+            chat.turn, chat.current = SimpleNamespace(works=0), (back, None)
+            r = await tool.handler({"text": f"第 {i} 步", "title": f"步骤{i}"})
+            self.assertNotIn("is_error", r)
+            cid = [c for c, m in self.meta.items() if m.get("title") == f"步骤{i}"][0]
+            self.assertEqual(self.queued(cid)[0].depth, 1)
+
+    async def test_auto_turns_limit(self):
+        """用户没开口时自动接着处理到 MAX_AUTO 轮：交回的只记下，主对话也不再派（#1020）。"""
+        rec = {"type": "report", "chat": "w-t", "agent": "dev", "title": "任务", "task": True}
+        for i in range(session.MAX_AUTO):
+            self.pf.hand_back("w-main", dict(rec), f"结果{i}", 1)
+            self.queued("w-main")[-1].on_start()
+            self.queued("w-main")[-1].future.set_result(None)
+        self.assertEqual(self.pf.auto_turns("w-main"), session.MAX_AUTO)
+        n = len(self.queued("w-main"))
+        self.pf.hand_back("w-main", dict(rec), "又交回来", 1)
+        self.assertEqual(len(self.queued("w-main")), n)                       # 不再自动跑
+        self.assertIn("又交回来", self.pf.held_note("w-main"))
+        chat = self.fake_session("w-main")
+        cur = session.Task("x")
+        cur.depth = 1
+        chat.turn, chat.current = SimpleNamespace(works=0), (cur, None)
+        r = await session._start_work(chat, self.pf).handler({"text": "再派一件"})
+        self.assertTrue(r.get("is_error"))
+        self.assertIn("问用户要不要接着做", r["content"][0]["text"])
+        self.assertEqual(self.pf.auto_turns("w-other"), 0)                    # 各对话分开算
+        self.pf._autos().pop("w-main")                                        # 用户开口（send 里清掉）
+        self.pf.hand_back("w-main", dict(rec), "用户回过话了", 1)
+        self.assertEqual(len(self.queued("w-main")), n + 1)
+
     # ----- 派出去、交回 -----
 
     async def test_work_from_main_and_hand_back(self):

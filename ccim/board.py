@@ -357,7 +357,8 @@ def open_rows(pf, chats, keep=None, summaries=None):
 
 def tasks(pf, keep=None, limit=20):
     """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
-    等你处理的先放等你确认的（attention 是 ask），再按最近排，只给前 limit 个，另给总数。"""
+    等你处理的先放等你确认的（attention 是 ask），再放新回答，再按最近排，只给前 limit 个，另给总数。
+    fresh_total（新回答，含等你确认的）就是网页任务面板角标没在干活时的数。"""
     busy, waiting = [], []
     settings = pf.ViewSettings()
     for cid, m in pf.chats().items():
@@ -373,9 +374,11 @@ def tasks(pf, keep=None, limit=20):
     recent = lambda r: r.get("last_active") or ""
     busy.sort(key=recent, reverse=True)
     waiting.sort(key=recent, reverse=True)
-    waiting.sort(key=lambda r: r.get("attention") != "ask")
+    # 等你确认的在前，其次是新回答（attention 不为空，同网页任务面板的角标），再按最近
+    waiting.sort(key=lambda r: 0 if r.get("attention") == "ask" else 1 if r.get("attention") else 2)
     return {"busy": busy, "waiting": waiting[:max(0, limit)], "waiting_total": len(waiting),
-            "ask_total": sum(1 for r in waiting if r.get("attention") == "ask")}
+            "ask_total": sum(1 for r in waiting if r.get("attention") == "ask"),
+            "fresh_total": sum(1 for r in waiting if r.get("attention"))}
 
 
 def day(pf, d, keep=None, everything=True, acct=None):

@@ -184,6 +184,12 @@ class TaskIndexTests(PlatformCase):
             return "mem"
 
         @op
+        def background():                         # 一轮答完还在跑的后台任务：只在内存里
+            cid = pick()
+            pf.channel.background(cid, [] if pf.channel.bg_of.get(cid) else [{"id": "t1"}])
+            return "mem"
+
+        @op
         def create():
             cid = new_cid(**rnd.choice([{}, {"seen_at": now + 2000}, {"mention_of": g, "agent": writer}]))
             if rnd.random() < 0.3:                # 插在中间：对话状态里的先后变了
@@ -260,11 +266,13 @@ class TaskIndexTests(PlatformCase):
         self.pf.store.write(chats)
         self.logs.append(g, {"type": "user", "text": "问", "at": t})
         self.logs.append(g, {"type": "answer", "text": "答", "state": "done", "at": t + 1})
-        att = lambda: self.pf.task_index.pick(None, 20)["waiting"][0]["attention"]
+        def att():
+            p = self.pf.task_index.pick(None, 20)
+            return "busy" if g in p["busy"] else next(r["attention"] for r in p["waiting"] if r["id"] == g)
         self.assertEqual(att(), "done")
         self.pf.mentions.running.add("r1")
         self.pf.mentions.where["r1"] = (g, w, sub)
-        self.assertIsNone(att())                                    # 成员在干活
+        self.assertEqual(att(), "busy")                             # 成员在干活：群聊算在干活（#1028）
         self.compare("成员在干活")
         self.pf.mentions.running.discard("r1")
         self.pf.mentions.where.pop("r1")                            # 做完了，两次取之间别处的 crew 已经清掉
@@ -273,7 +281,7 @@ class TaskIndexTests(PlatformCase):
         self.logs.append(sub, {"type": "user", "text": "群里转来的", "from_chat": g, "at": t + 2})
         chats[sub]["limit"] = {"at": t + 5, "until": t + 3600}
         self.pf.store.write(chats)
-        self.assertIsNone(att())                                    # 成员在等额度：上次的回答不再列成新回答
+        self.assertEqual(att(), "busy")                             # 成员在等额度：同网页，算在干活，上次的回答不再列成新回答
         self.compare("成员等额度")
         self.logs.append(sub, {"type": "user", "text": "单聊", "at": t + 6})
         self.assertEqual(att(), "done")                             # 成员子对话里直接聊了：不算群里在等它

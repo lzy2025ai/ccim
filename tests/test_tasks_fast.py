@@ -11,19 +11,21 @@ from tests.contract_env import PlatformCase
 
 
 def old_tasks(pf, keep=None, limit=20):
-    """#1037 之前的写法：每个算进来的对话都取整行再排。拿来对结果。"""
+    """#1037 之前的写法：每个算进来的对话都取整行，按网页的口径（#1028）判断再排。拿来对结果。"""
     busy, waiting = [], []
     settings = pf.ViewSettings()
     for cid, m in pf.chats().items():
         if not board._counted(cid, m, keep) or m.get("archived") or m.get("bg_task") or m.get("helper"):
             continue
         s = board.summary(pf.channel.logs, cid)
-        if board.board_kind(pf.channel.logs, cid, m, s) != "top":
+        kind = board.board_kind(pf.channel.logs, cid, m, s)
+        if not kind:
             continue
-        if m.get("busy"):
-            busy.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
-        elif board.answered(m, s):
-            waiting.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
+        v = pf.chat_view(cid, m=m, summ=s, settings=settings)
+        if board.busy_now(v):
+            busy.append(v)
+        elif board.is_open(v) if kind == "top" else v.get("attention"):
+            waiting.append(v)
     recent = lambda r: r.get("last_active") or ""
     busy.sort(key=recent, reverse=True)
     waiting.sort(key=recent, reverse=True)
@@ -64,7 +66,7 @@ class TasksFastTests(PlatformCase):
         add("w-sched", 1, [{"type": "user", "text": "定时", "sched": True}, {"type": "answer", "text": "答", "state": "done"}])
         add("w-guest", 5, asked, account="g1")
         add("w-guest2", 6, asked, account="g1", seen_at=now)
-        # 群里还有成员在等额度、它的回答之后才停下：群聊不再列成新回答（attention 来自 _board_marks，不是摘要本身）
+        # 群里还有成员在等额度、它的回答之后才停下：群聊不再列成新回答，算在干活
         add("w-g", 8, asked, members=[writer])
         add("m-w-g-" + writer, 8, [], agent=writer, mention_of="w-g", limit={"at": now + 5, "until": now + 3600})
         self.pf.store.write(chats)
@@ -89,9 +91,7 @@ class TasksFastTests(PlatformCase):
             got = self.same(None, limit)
         ids = [r["id"] for r in got["waiting"]]
         self.assertEqual(ids[0], "w-ask")
-        self.assertEqual([r["id"] for r in got["busy"]], ["w-busy1", "w-busy2"])
-        self.assertIn("w-g", ids)
-        self.assertIsNone(next(r for r in got["waiting"] if r["id"] == "w-g")["attention"])
+        self.assertEqual([r["id"] for r in got["busy"]], ["w-busy1", "w-g", "w-busy2"])   # 群里有成员在等额度：同网页，算在干活（#1028）
         for gone in ("w-noans", "w-arch", "w-bg", "w-helper", "w-side", "w-sched", "w-guest", "m-w-g-" + self.writer):
             self.assertNotIn(gone, ids)
         self.assertEqual(got["ask_total"], 1)
@@ -138,7 +138,7 @@ class TasksFastTests(PlatformCase):
         chats["w-busy2"]["busy"] = False
         with mock.patch.object(self.pf.shared, "changed", lambda ev=None: None):
             self.pf.store.write(chats)
-        self.assertEqual([r["id"] for r in self.P.tasks_response(self.pf, None, 20)["busy"]], ["w-busy1"])
+        self.assertEqual([r["id"] for r in self.P.tasks_response(self.pf, None, 20)["busy"]], ["w-busy1", "w-g"])
 
 
 if __name__ == "__main__":

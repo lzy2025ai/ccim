@@ -243,7 +243,7 @@ def _sid_owners(chats, summaries):
     own = {}
     ordered = sorted(chats.items(), key=lambda x: x[1].get("created") or "")
     for cid, m in ordered:
-        for k in ("session_id", "codex_session_id"):
+        for k in ("session_id", "codex_session_id", "dsh_session_id"):
             if m.get(k):
                 own[m[k]] = cid
     for cid, m in ordered:
@@ -253,7 +253,8 @@ def _sid_owners(chats, summaries):
 
 
 def _sids(cid, m, s, own):
-    return [x for x in set(s.get("sids") or []) | {m.get("session_id"), m.get("codex_session_id")} if x and own.get(x) == cid]
+    return [x for x in set(s.get("sids") or []) | {m.get("session_id"), m.get("codex_session_id"), m.get("dsh_session_id")}
+            if x and own.get(x) == cid]
 
 
 def _counted(cid, m, keep):
@@ -331,6 +332,8 @@ def stats(pf, keep=None, everything=True, acct=None):
     if everything:
         with perf.part("quota"):
             out["quota"] = usage.cached()
+            out["quotas"] = usage.quotas()      # 额度卡按底座切换（#1041）
+            out["base_tokens"] = tokens.by_base(week0) if tokens.ready() else None
     with perf.part("open"):
         out["open"] = open_rows(pf, chats, keep, summaries)
     return out

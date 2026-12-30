@@ -285,3 +285,81 @@ async def report(path):
     if detail:
         lines += detail + ["", "明细只统计这台电脑上的使用，不含其他设备和网页版。"]
     return "\n".join(lines)
+
+
+# ---------- 任务面板额度卡：各底座（#1041） ----------
+
+CODEX_KEEP = 60            # Codex 额度要翻会话记录，任务面板刷得勤，一分钟内用上次的
+BALANCE_KEEP = 600         # DeepSeek 余额十分钟查一次，在后台线程里查，不让面板等
+_codex_memo = {"at": 0, "data": None}
+_balance = {"at": 0, "data": None, "key": None, "busy": False}
+
+
+def _codex_cached():
+    if time.time() - _codex_memo["at"] > CODEX_KEEP:
+        _codex_memo.update(at=time.time(), data=codex_limits())
+    return _codex_memo["data"]
+
+
+def _fetch_balance(key):
+    """DeepSeek 的余额接口：{"balance_infos": [{"currency": "CNY", "total_balance": "23.50", ...}]}。查不到返回 None。"""
+    import http.client, ssl
+    from .oneshot import HOST
+    try:
+        import certifi
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        ctx = ssl.create_default_context()
+    c = http.client.HTTPSConnection(HOST, timeout=10, context=ctx)
+    try:
+        c.request("GET", "/user/balance", headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+        r = c.getresponse()
+        if r.status != 200:
+            return None
+        infos = json.loads(r.read()).get("balance_infos") or []
+    except (OSError, ValueError, AttributeError):
+        return None
+    finally:
+        c.close()
+    info = next((i for i in infos if i.get("currency") == "CNY"), infos[0] if infos else None)
+    try:
+        money = float(info["total_balance"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    return {"balance": f"{money + 0.0:.2f}".replace("-0.00", "0.00"), "currency": info.get("currency") or "CNY", "at": time.time()}
+
+
+def _refresh_balance(key):
+    try:
+        data = _fetch_balance(key)
+    finally:
+        _balance["busy"] = False
+    if _balance["key"] == key:
+        _balance.update(at=time.time(), data=data or _balance["data"])
+
+
+def dsh_balance():
+    """填了 DeepSeek Key 时的余额（上次查到的）；旧了就在后台再查一次。没填 Key 返回 None。"""
+    import threading
+    from .dsh import read_key
+    key = read_key()
+    if not key:
+        return None
+    if key != _balance["key"]:                # 换了 Key：之前的余额不算数
+        _balance.update(key=key, data=None, at=0)
+    if time.time() - _balance["at"] > BALANCE_KEEP and not _balance["busy"]:
+        _balance["busy"] = True
+        _balance["at"] = time.time()          # 查不到也等一轮再查
+        threading.Thread(target=_refresh_balance, args=(key,), daemon=True, name="dsh-balance").start()
+    return _balance["data"] or {}
+
+
+def quotas():
+    """各底座的额度：claude / codex 和 rate.json 一个形状（windows、at）；dsh 是余额（balance、currency、at），
+    填了 Key 还没查到时是 {}。没有的底座不出现。"""
+    out = {"claude": cached(), "codex": _codex_cached()}
+    try:
+        out["dsh"] = dsh_balance()
+    except Exception:
+        out["dsh"] = None
+    return {k: v for k, v in out.items() if v is not None}

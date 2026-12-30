@@ -5,16 +5,21 @@
   同一个文件里取最后一行（前面几行的 output_tokens 不全）。分叉复制过去的消息算到原来那个会话：
   复制时连时间戳一起复制，所以按文件建立的时间认谁在先。
 - Codex：~/.codex/sessions 下的 rollout-*.jsonl，每次请求一个 token_count 事件，取 last_token_usage。
+- DeepSeek Harness（#1041）：它自己的记录是压缩的内部格式，读 ccim 自己记的那份（~/.ccim/dsh/history），
+  每轮回答那行的 usage 是这一轮前后累计数的差（dsh.turn_usage），之前的回答没有，不算。
+- 按底座分开汇总一份（额度卡里点底座图标看本周用了多少）。
 - 「新产生的」= 输入 + 写入缓存 + 输出；读缓存另算（数量大、几乎不花额度）。
 - 只读最近 KEEP_DAYS 天改过的文件；文件只往后追加，按读到的位置接着读。第一次全读一遍要十几秒，所以在后台线程里做。
 """
 import datetime, glob, json, logging, os, threading, time
 
+from . import registry
+
 log = logging.getLogger("ccim.tokens")
 KEEP_DAYS = 35
 _FILES = {}           # 路径 → {"size", "off", "born", "sid", "msgs": {消息编号: (日期, 新产生, 读缓存)}}
 _lock = threading.Lock()
-_view = {"days": {}, "sessions": {}, "at": 0}   # 汇总好的：日期 → [新, 读]；会话 → {日期: [新, 读]}
+_view = {"days": {}, "sessions": {}, "bases": {}, "at": 0}   # 汇总好的：日期 → [新, 读]；会话 / 底座 → {日期: [新, 读]}
 _started = False
 
 
@@ -34,6 +39,17 @@ def _claude_sid(path):
     return os.path.basename(path)[:-6]
 
 
+def _dsh_sid(path):
+    return os.path.basename(path)[:-6]          # session-<编号>，和对话里记的 dsh_session_id 一样
+
+
+def _ts_day(at):
+    try:
+        return datetime.date.fromtimestamp(float(at)).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
 def _codex_sid(path):
     name = os.path.basename(path)[:-6]          # rollout-2026-10-25T00-46-19-<编号>
     return name[-36:] if len(name) > 36 else name
@@ -48,11 +64,20 @@ def _read(path, kind, rec):
         if kind == "claude":
             if b'"output_tokens"' not in ln or b'"assistant"' not in ln:
                 continue
+        elif kind == "dsh":
+            if b'"usage"' not in ln:
+                continue
         elif b'"token_count"' not in ln:
             continue
         try:
             d = json.loads(ln)
         except ValueError:
+            continue
+        if kind == "dsh":
+            u = d.get("usage") if isinstance(d, dict) else None
+            day = _ts_day(d.get("at")) if d.get("type") == "answer" else None
+            if day and isinstance(u, list) and len(u) == 2 and all(isinstance(x, int) and x >= 0 for x in u):
+                rec["msgs"][f"ds:{d.get('at')}"] = (day, u[0], u[1])
             continue
         day = _day(d.get("timestamp"))
         if not day:
@@ -81,7 +106,8 @@ def _files():
     cut = time.time() - KEEP_DAYS * 86400
     home = os.path.expanduser("~")
     for kind, pat in (("claude", os.path.join(home, ".claude", "projects", "**", "*.jsonl")),
-                      ("codex", os.path.join(home, ".codex", "sessions", "**", "*.jsonl"))):
+                      ("codex", os.path.join(home, ".codex", "sessions", "**", "*.jsonl")),
+                      ("dsh", os.path.join(registry.HOME, "dsh", "history", "*.jsonl"))):
         for p in glob.iglob(pat, recursive=True):
             try:
                 st = os.stat(p)
@@ -98,8 +124,8 @@ def refresh():
         seen.add(p)
         rec = _FILES.get(p)
         if rec is None or size < rec["size"]:     # 新文件，或被改短了（重写过）：从头读
-            rec = _FILES[p] = {"size": 0, "off": 0, "born": born, "msgs": {},
-                               "sid": _claude_sid(p) if kind == "claude" else _codex_sid(p)}
+            sid = {"claude": _claude_sid, "codex": _codex_sid, "dsh": _dsh_sid}[kind](p)
+            rec = _FILES[p] = {"size": 0, "off": 0, "born": born, "msgs": {}, "sid": sid, "base": kind}
         if size == rec["size"]:
             continue
         try:
@@ -116,7 +142,7 @@ def refresh():
             o = owner.get(k)
             if o is None or b < o[0]:
                 owner[k] = (b, p)
-    days, sessions = {}, {}
+    days, sessions, bases = {}, {}, {}
     for k, (_, p) in owner.items():
         rec = _FILES[p]
         day, new, read = rec["msgs"][k]
@@ -126,8 +152,11 @@ def refresh():
         s = sessions.setdefault(rec["sid"], {}).setdefault(day, [0, 0])
         s[0] += new
         s[1] += read
+        b = bases.setdefault(rec["base"], {}).setdefault(day, [0, 0])
+        b[0] += new
+        b[1] += read
     with _lock:
-        _view.update(days=days, sessions=sessions, at=time.time())
+        _view.update(days=days, sessions=sessions, bases=bases, at=time.time())
 
 
 def _loop():
@@ -154,6 +183,12 @@ def days():
     """本机每天的用量：日期 → [新产生, 读缓存]。"""
     with _lock:
         return dict(_view["days"])
+
+
+def by_base(since):
+    """since（含）以来各底座新产生的 Token：底座 → 数量。"""
+    with _lock:
+        return {b: sum(n for d, (n, _) in days.items() if d >= since) for b, days in _view["bases"].items()}
 
 
 def of_sessions(sids):

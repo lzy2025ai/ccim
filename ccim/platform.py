@@ -286,7 +286,15 @@ class Logs:
         """去掉某一条（按 id）。"""
         self._rewrite(chat, [r for r in self.read(chat) if r.get("id") != rid])
 
+    def _keep(self, chat):
+        """改写、删掉记录之前留下发过的文件的保护标记（#1024，只有路径）：出错不挡着删。"""
+        try:
+            storage.remember_log(self._f(chat), self.folder)
+        except Exception:
+            log.warning("留保护标记出错：%s", chat, exc_info=True)
+
     def _rewrite(self, chat, rows):
+        self._keep(chat)
         with self.lock:
             tmp = self._f(chat) + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -301,6 +309,7 @@ class Logs:
                     os.replace(a, b)
 
     def remove(self, chat):
+        self._keep(chat)
         try:
             os.remove(self._f(chat))
         except OSError:

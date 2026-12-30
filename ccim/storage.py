@@ -221,6 +221,59 @@ def _scan_log(path, base):
     return refs, bad, bad_dirs
 
 
+_KEEP_LOCK = threading.Lock()
+
+
+def keep_file(log_dir):
+    """删掉、改写对话记录前留下的保护标记：只有文件路径和时间，没有消息内容。和对话记录放在同一个项目目录里。"""
+    return os.path.join(os.path.dirname(os.path.realpath(log_dir)), "storage-keep.json")
+
+
+def _load_keep(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {"files": {}, "dirs": {}}
+    except (OSError, ValueError) as e:
+        raise Unreadable(path) from e
+    if not isinstance(data, dict) or not isinstance(data.get("files", {}), dict) or not isinstance(data.get("dirs", {}), dict):
+        raise Unreadable(path)
+    out = {"files": data.get("files") or {}, "dirs": data.get("dirs") or {}}
+    if data.get("broken"):
+        out["broken"] = True
+    return out
+
+
+def remember_log(log_path, log_dir):
+    """一个对话的记录要删掉或改写（退回）之前：它引用过的临时文件夹里的文件、写坏的行里提到的临时文件夹，记进保护标记，
+    之后判断「发过的文件」时照样算（别的对话代发的、记录先删的那个也一样）。读不了这份记录就什么都不记。"""
+    base = scratch_base()
+    try:
+        refs, _, bad_dirs = _scan_log(log_path, base)
+    except OSError:
+        return
+    files = sorted(r for r in refs if r.startswith(base + os.sep) and os.path.dirname(r) != base)
+    if not files and not bad_dirs:
+        return
+    path, now = keep_file(log_dir), time.time()
+    with _KEEP_LOCK:
+        try:
+            data = _load_keep(path)
+        except Unreadable:
+            data = {"files": {}, "dirs": {}, "broken": True}   # 标记本身坏了：另存，判断时仍按读不到拦下
+            try:
+                os.replace(path, path + f".bad-{int(now)}")
+            except OSError:
+                pass
+        data["files"].update({p: now for p in files})
+        data["dirs"].update({d: now for d in bad_dirs})
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+
+
 def delivered_index(log_dir):
     """所有对话记录里引用到的临时文件夹里的文件（不只看这个文件夹自己的对话：定时任务、成员对话发的文件记在别的对话里）。
     返回 {"files": {文件夹名: {绝对路径}}, "bad_logs": {记录文件名}, "bad_dirs": {文件夹名}}。按修改时间缓存，只重读变了的。"""
@@ -250,6 +303,13 @@ def delivered_index(log_dir):
             for r in refs:
                 if os.path.dirname(r) != base and r.startswith(base + os.sep):
                     files.setdefault(os.path.relpath(r, base).split(os.sep)[0], set()).add(r)
+    keep = _load_keep(keep_file(log_dir))   # 已经删掉、改写过的记录留下的标记；标记坏了抛 Unreadable
+    if keep.get("broken"):
+        raise Unreadable("保护标记")
+    for p in keep["files"]:
+        if isinstance(p, str) and p.startswith(base + os.sep) and os.path.dirname(p) != base:
+            files.setdefault(os.path.relpath(p, base).split(os.sep)[0], set()).add(p)
+    bad_dirs |= {d for d in keep["dirs"] if isinstance(d, str)}
     return {"files": files, "bad_logs": bad_logs, "bad_dirs": bad_dirs}
 
 

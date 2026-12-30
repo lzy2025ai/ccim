@@ -239,6 +239,29 @@ class Scratch(Base):
         self.log("w-r0", '{"type":')
         self.assertEqual(self.why("w-r1"), ["读不到对话记录"])
 
+    def test_marker_from_deleted_log_protects(self):
+        p = self.scratch("w-k", {"交付.pdf": "d" * 3000})
+        self.chat("w-k")
+        relay = os.path.join(self.logs, "w-gone.jsonl")
+        with open(relay, "w") as f:
+            f.write(json.dumps({"type": "file", "path": os.path.join(p, "交付.pdf")}) + "\n")
+        storage.remember_log(relay, self.logs)
+        os.remove(relay)                                     # 代发的对话已经删了，只剩标记
+        storage._IDX.clear()
+        self.assertEqual(self.why("w-k"), ["里面有发给你的文件"])
+
+    def test_broken_marker_blocks(self):
+        self.scratch("w-m")
+        self.chat("w-m")
+        with open(storage.keep_file(self.logs), "w") as f:
+            f.write("{坏了")
+        self.assertEqual(self.why("w-m"), ["读不到对话记录"])
+        relay = os.path.join(self.logs, "w-r.jsonl")
+        with open(relay, "w") as f:
+            f.write(json.dumps({"type": "file", "path": os.path.join(self.home, "scratch", "w-x", "a")}) + "\n")
+        storage.remember_log(relay, self.logs)               # 标记坏了还要再记：另存坏的那份，新的一直当读不到
+        self.assertEqual(self.why("w-m"), ["读不到对话记录"])
+
     def test_unknown_last_active_counts_as_recent(self):
         self.scratch("w-t")
         self.chat("w-t", last_active="")

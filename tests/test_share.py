@@ -273,6 +273,12 @@ class ShareTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in st["chats"]], ["x:s1"])
         st = share.filter_state(self.pf, {"agents": [], "chats": [dict(r) for r in rows], "schedules": []}, None)
         self.assertEqual([c["id"] for c in st["chats"]], ["x:s2"])
+        # 开发页数据和上线推送只给电脑主人（#1044）
+        ver = {"kind": "dev", "dev": 3, "notices": [{"key": "k", "state": "ship", "title": "t"}]}
+        st = share.filter_state(self.pf, {"agents": [], "chats": [], "schedules": [], "ccim": dict(ver)}, "a1")
+        self.assertEqual(st["ccim"], {"kind": "dev"})
+        st = share.filter_state(self.pf, {"agents": [], "chats": [], "schedules": [], "ccim": dict(ver)}, None)
+        self.assertEqual(st["ccim"]["notices"][0]["key"], "k")
         from ccim import session
         b = type("B", (), {"entry": {"agent_id": aid}})()
         self.assertEqual(session.guest_of(b), "a1")            # 飞书、微信里也不给管理员权限

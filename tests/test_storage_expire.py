@@ -41,6 +41,13 @@ def age(p):
 
 
 class Expire(PlatformCase):
+    def setUp(self):
+        super().setUp()
+        from ccim import workspace                # 在没有废纸篓的系统（CI 的 Linux）上也按 macOS 的走：临时主目录里的 .Trash
+        for p in (mock.patch.object(workspace, "HAS_TRASH", True), mock.patch.object(storage, "has_trash", lambda: True)):
+            p.start()
+            self.addCleanup(p.stop)
+
     def make(self, cid, files, **kw):
         p = os.path.join(self.home, "scratch", cid)
         os.makedirs(p, exist_ok=True)

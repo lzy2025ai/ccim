@@ -355,30 +355,42 @@ def open_rows(pf, chats, keep=None, summaries=None):
     return rows
 
 
-def tasks(pf, keep=None, limit=20):
-    """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
-    等你处理的先放等你确认的（attention 是 ask），再放新回答，再按最近排，只给前 limit 个，另给总数。
-    fresh_total（新回答，含等你确认的）就是网页任务面板角标没在干活时的数。"""
+def task_pick(pf, keep=None, limit=20):
+    """tasks 里贵的那部分：挑出在干活的（只给编号）和等你处理的前 limit 个（给整行），算好总数。
+    排序、计数只看对话记录和摘要里的字段（attention 用 _board_marks，和 chat_view 里的同一个），
+    整行 chat_view 只给要返回的这些算：它会扫回答里贴过的 issue 链接，一千多个对话每个都算要好几秒（#1037）。"""
     busy, waiting = [], []
-    settings = pf.ViewSettings()
-    for cid, m in pf.chats().items():
+    for cid, m in pf.chats_view().items():
         if not _counted(cid, m, keep) or m.get("archived") or m.get("bg_task") or m.get("helper"):
             continue
         s = summary(pf.channel.logs, cid)
         if board_kind(pf.channel.logs, cid, m, s) != "top":
             continue
         if m.get("busy"):
-            busy.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
+            busy.append((cid, m, s, None))
         elif answered(m, s):
-            waiting.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
-    recent = lambda r: r.get("last_active") or ""
+            waiting.append((cid, m, s, pf._board_marks(cid, m, s).get("attention")))
+    recent = lambda x: x[1].get("last_active") or ""
     busy.sort(key=recent, reverse=True)
     waiting.sort(key=recent, reverse=True)
     # 等你确认的在前，其次是新回答（attention 不为空，同网页任务面板的角标），再按最近
-    waiting.sort(key=lambda r: 0 if r.get("attention") == "ask" else 1 if r.get("attention") else 2)
-    return {"busy": busy, "waiting": waiting[:max(0, limit)], "waiting_total": len(waiting),
-            "ask_total": sum(1 for r in waiting if r.get("attention") == "ask"),
-            "fresh_total": sum(1 for r in waiting if r.get("attention"))}
+    waiting.sort(key=lambda x: 0 if x[3] == "ask" else 1 if x[3] else 2)
+    settings = pf.ViewSettings()
+    return {"busy": [x[0] for x in busy],
+            "waiting": [pf.chat_view(cid, m=m, summ=s, settings=settings) for cid, m, s, _ in waiting[:max(0, limit)]],
+            "waiting_total": len(waiting), "ask_total": sum(1 for x in waiting if x[3] == "ask"),
+            "fresh_total": sum(1 for x in waiting if x[3])}
+
+
+def tasks(pf, keep=None, limit=20, pick=None):
+    """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
+    等你处理的先放等你确认的（attention 是 ask），再放新回答，再按最近排，只给前 limit 个，另给总数。
+    fresh_total（新回答，含等你确认的）就是网页任务面板角标没在干活时的数。
+    pick：task_pick 算好的（几个请求共用一份）。在干活的那几行每次现取：正在做哪一步、卡没卡住随时在变（#1037）。"""
+    p = pick or task_pick(pf, keep, limit)
+    chats, settings = pf.chats_view(), pf.ViewSettings()
+    busy = [pf.chat_view(cid, m=chats[cid], settings=settings) for cid in p["busy"] if (chats.get(cid) or {}).get("busy")]
+    return {**p, "busy": busy}
 
 
 def day(pf, d, keep=None, everything=True, acct=None):

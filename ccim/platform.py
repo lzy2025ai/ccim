@@ -1649,7 +1649,7 @@ class Platform:
         for cid, m in list(self.chats().items()):
             if m.get("archived") and not m.get("busy") and (delete_at(m, days) or now + 1) <= now:
                 log.info("已完成的对话到期，清理：%s", m.get("title") or cid)
-                await self.delete_chat(cid)
+                await self.delete_chat(cid, auto=True)
         due = [cid for cid, mk in marks.items() if mk.get("archived") and not mk.get("hidden")]
         if due:
             rows = {r["id"]: r for r in self.external_chats(terminal=True)}
@@ -2648,13 +2648,13 @@ class Platform:
             self.store.write(chats)
         return {}
 
-    async def _drop_side(self, c):
+    async def _drop_side(self, c, auto=False):
         try:
             await self.stop_chat(c)
             self._bridge(c).save(c, busy=False)  # 刚停下，这一轮的收尾可能还没写回来
         except Problem:                       # Agent 已经删了
             pass
-        await self.delete_chat(c)
+        await self.delete_chat(c, auto=auto)
 
     def _side_ctx(self, cid, m):
         """侧边对话每次发消息时带上的：主对话在上次之后的新内容，和正在进行的那一轮做到哪了。"""
@@ -3203,15 +3203,26 @@ class Platform:
         dirs = [os.path.abspath(a["dir"]) for a in agents.all_agents().values() if a.get("dir")]
         return not any(d == path or d.startswith(path + os.sep) for d in dirs)
 
-    async def delete_chat(self, cid):
+    def _auto_keep(self, cid, scratch):
+        """到期自动删对话时，它的临时文件夹要不要留着：返回原因，空的是可以移走。读不到引用也留着。"""
+        try:
+            return storage.auto_keep(scratch, cid, storage.with_index(storage.refs_of(self)))
+        except Exception:
+            log.warning("看临时文件夹还有没有用出错，先留着：%s", scratch, exc_info=True)
+            return "出错"
+
+    async def delete_chat(self, cid, auto=False):
         chats = self.chats()
         if cid in chats and chats[cid].get("busy"):
             raise Problem("它还在干活，先停下再删。")
         gone = chats.get(cid) or {}
         scratch = self._scratch(cid, gone)
-        await self.mentions.delete_subs(cid)
+        keep = ""
+        if auto and scratch:                  # 到期自动清理（#1024）：删记录之前先看临时文件夹里有没有发过的文件、是不是还有人在用
+            keep = await asyncio.to_thread(self._auto_keep, cid, scratch)
+        await self.mentions.delete_subs(cid, auto)
         for c in [c for c, x in chats.items() if x.get("side_of") == cid]:   # 它的侧边对话一起删
-            await self._drop_side(c)
+            await self._drop_side(c, auto)
         self.store.deleted.add(cid)
         for key, b in list(self.bridges.items()):
             c = b.chats.pop(cid, None)
@@ -3223,7 +3234,9 @@ class Platform:
                 self.bridges.pop(key, None)
         self.store.write(self.chats())
         self.channel.logs.remove(cid)
-        if scratch and self._scratch_free(scratch):   # 它的临时文件夹（#921）：空的删掉，有东西的移到废纸篓
+        if keep:
+            log.info("到期清理对话，临时文件夹留着（%s）：%s", keep, scratch)
+        elif scratch and self._scratch_free(scratch):   # 它的临时文件夹（#921）：空的删掉，有东西的移到废纸篓
             label = f"{gone.get('title') or '对话'}（{os.path.basename(scratch)}）"
             try:
                 await asyncio.to_thread(workspace.discard, scratch, label)

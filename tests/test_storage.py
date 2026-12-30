@@ -46,7 +46,7 @@ class Base(unittest.TestCase):
 
     def refs(self):
         return {"chats": self.chats, "agent_dirs": self.agent_dirs, "sched": self.sched, "trying": self.trying,
-                "logs": lambda c: os.path.join(self.logs, c + ".jsonl")}
+                "logs": lambda c: os.path.join(self.logs, c + ".jsonl"), "log_dir": self.logs}
 
     def scratch(self, name, files=None, old=True):
         p = os.path.join(self.home, "scratch", name)
@@ -194,6 +194,51 @@ class Scratch(Base):
             self.assertEqual(self.why(n), ["读不到对话记录"], n)
         self.assertEqual(self.store.clean(["w-q1", "w-q2"])["done"], [])
 
+    def test_broken_file_records_kept(self):
+        for n, bad in (("w-c1", '{"type":"fi'), ("w-c2", {"type": "file", "name": "out.txt"}),
+                       ("w-c3", {"type": "file", "path": None}), ("w-c4", '[1, 2]'),
+                       ("w-c5", {"type": "user", "files": "坏了"})):
+            self.scratch(n, {"out.txt": "o" * 2000})
+            self.chat(n)
+            self.log(n, bad)
+            self.assertEqual(self.why(n), ["读不到对话记录"], n)
+        r = self.store.clean(["w-c1", "w-c2", "w-c3", "w-c4", "w-c5"])
+        self.assertEqual(r["done"], [])
+
+    def test_image_orig_protected(self):
+        p = self.scratch("w-i", {"图.png": "p" * 3000})
+        self.chat("w-i")
+        copy = os.path.join(self.logs, "snap", "abc-图.png")     # 图片消息：path 是记录里存的一份，orig 是原文件
+        self.log("w-i", {"type": "file", "path": copy, "orig": os.path.join(p, "图.png"), "name": "图.png"})
+        self.assertEqual(self.why("w-i"), ["里面有发给你的文件"])
+
+    def test_file_sent_from_another_chat_protected(self):
+        p = self.scratch("w-src", {"周报.xlsx": "x" * 3000})
+        self.chat("w-src")
+        self.chat("s-run", scratch="w-src", schedule="s1", shown_in="w-other")   # 定时任务的运行用这个文件夹，文件记在别的对话里
+        del self.chats["s-run"]
+        self.chat("w-other")
+        self.log("w-other", {"type": "file", "path": os.path.join(p, "周报.xlsx"), "name": "周报.xlsx"})
+        self.assertEqual(self.why("w-src"), ["里面有发给你的文件"])
+        self.assertEqual(self.store.clean(["w-src"])["done"], [])
+
+    def test_broken_line_elsewhere_naming_folder_kept(self):
+        p = self.scratch("w-n1")
+        self.chat("w-n1")
+        self.chat("w-x")
+        self.log("w-x", '{"type": "file", "path": "' + os.path.join(p, "out.txt"))   # 别的对话里一条写坏的记录提到了它
+        self.assertEqual(self.why("w-n1"), ["读不到对话记录"])
+        self.scratch("w-n2")
+        self.chat("w-n2")
+        self.assertEqual(self.why("w-n2"), [])            # 写坏的那条跟它无关
+
+    def test_shown_in_log_broken_kept(self):
+        self.scratch("w-r1")
+        self.chat("w-r1", shown_in="w-r0")
+        self.chat("w-r0")
+        self.log("w-r0", '{"type":')
+        self.assertEqual(self.why("w-r1"), ["读不到对话记录"])
+
     def test_unknown_last_active_counts_as_recent(self):
         self.scratch("w-t")
         self.chat("w-t", last_active="")
@@ -302,6 +347,54 @@ class Scratch(Base):
         self.assertEqual(set(cats), {"scratch", "snapshots", "worktrees", "agents", "projects", "other"})
 
 
+class AutoKeep(Base):
+    """到期自动删对话时，它的临时文件夹留不留（在删记录之前判断）。"""
+    def keep(self, cid):
+        return storage.auto_keep(os.path.join(self.home, "scratch", cid), cid, storage.with_index(self.refs()), cwds=[])
+
+    def test_plain_folder_can_go(self):
+        self.scratch("w-a")
+        self.chat("w-a")
+        self.assertEqual(self.keep("w-a"), "")
+
+    def test_sent_file_kept(self):
+        p = self.scratch("w-b", {"成片.mp4": "v" * 3000})
+        self.chat("w-b")
+        self.log("w-b", {"type": "file", "path": os.path.join(p, "成片.mp4")})
+        self.assertEqual(self.keep("w-b"), "里面有发给你的文件")
+
+    def test_sent_from_other_chat_kept(self):
+        p = self.scratch("w-c", {"成片.mp4": "v" * 3000})
+        self.chat("w-c")
+        self.chat("w-d")
+        self.log("w-d", {"type": "file", "path": os.path.join(p, "成片.mp4")})
+        self.assertEqual(self.keep("w-c"), "里面有发给你的文件")
+
+    def test_broken_log_kept(self):
+        self.scratch("w-e")
+        self.chat("w-e")
+        self.log("w-e", '{"type":"fi')
+        self.assertEqual(self.keep("w-e"), "读不到对话记录")
+
+    def test_in_use_and_recent_kept(self):
+        p = self.scratch("w-f")
+        self.chat("w-f")
+        self.assertEqual(storage.auto_keep(p, "w-f", storage.with_index(self.refs()), cwds=[p]), "有对话、Agent 或程序正在用")
+        q = self.scratch("w-g", old=False)
+        self.chat("w-g")
+        self.assertEqual(self.keep("w-g"), "最近用过")
+        self.scratch("w-h")
+        self.chat("w-h")
+        self.chat("w-h2", scratch="w-h")
+        self.assertEqual(self.keep("w-h"), "几个对话共用")
+
+    def test_empty_folder_can_go(self):
+        os.makedirs(os.path.join(self.home, "scratch", "w-z"))
+        self.chat("w-z")
+        os.remove(os.path.join(self.logs, "w-z.jsonl"))
+        self.assertEqual(self.keep("w-z"), "")
+
+
 class Refs(Base):
     def pf(self, sched=None):
         from types import SimpleNamespace as NS
@@ -310,7 +403,7 @@ class Refs(Base):
                 raise ValueError("坏了")
             return sched or {}
         return NS(chats_view=lambda: {"w-1": {}}, store=NS(deleted=set()), schedules=NS(all=all_),
-                  channel=NS(logs=NS(_f=lambda c: c)))
+                  channel=NS(logs=NS(_f=lambda c: c, folder=self.logs)))
 
     def test_ok(self):
         r = storage.refs_of(self.pf({"s1": {"target": {"kind": "chat", "id": "w-1"}}}))

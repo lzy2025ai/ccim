@@ -10,7 +10,7 @@
 - 移到废纸篓不腾地方，清空废纸篓才腾；清空后就不能恢复了。网页上分开写「移到废纸篓的」和「清空后约能腾出的」。
 - 废纸篓只认 macOS 的；别的系统上只统计，不清。
 """
-import json, logging, os, shutil, subprocess, sys, threading, time, uuid
+import json, logging, os, re, shutil, subprocess, sys, threading, time, uuid
 
 from . import registry
 
@@ -144,7 +144,7 @@ def refs_of(pf):
     adirs = [os.path.realpath(agents.cwd(dict(a, id=aid))) for aid, a in roster.items()]
     t = runtime.trying()
     return {"chats": {c: m for c, m in chats.items() if c not in deleted}, "agent_dirs": adirs, "sched": sched,
-            "trying": os.path.realpath(t["src"]) if t else None, "logs": pf.channel.logs._f}
+            "trying": os.path.realpath(t["src"]) if t else None, "logs": pf.channel.logs._f, "log_dir": pf.channel.logs.folder}
 
 
 def chat_scratch(cid, m):
@@ -177,32 +177,141 @@ class Unreadable(Exception):
     pass
 
 
-def sent_files(path, owners, refs):
-    """对话里发给用户、现在还在这个文件夹里的文件：[相对路径]。是不是唯一的一份确认不了（硬链接的另一份可能也在这里，
-    也可能在同一批要清的文件夹里），所以只要还在就算。记录读不到、有认不出的行，抛 Unreadable。"""
+_IDX = {}                               # 对话记录文件 → (修改时间, 大小, 引用的文件, 有没有认不出的行, 认不出的行里提到的临时文件夹)
+_IDX_LOCK = threading.Lock()
+
+
+def _paths_in(r):
+    """一条记录里引用的文件：发文件的记录（path，图片另有 orig 指原文件），以及带 files 列表的（上传、成员交回的文件）。
+    发文件的记录缺路径、路径不是字符串，抛 ValueError（当认不出）。"""
     out = []
-    for c in owners:
-        try:
-            f = open(refs["logs"](c), encoding="utf-8")
-        except OSError as e:
-            raise Unreadable(c) from e
-        with f:
-            for line in f:
-                if '"file"' not in line:
-                    continue
-                try:
-                    r = json.loads(line)
-                except ValueError as e:
-                    raise Unreadable(c) from e
-                p = r.get("path") if isinstance(r, dict) and r.get("type") == "file" else None
-                if not p:
-                    continue
-                p = os.path.realpath(p)
-                if _inside(path, p) and p != path and os.path.lexists(p):
-                    rel = os.path.relpath(p, path)
-                    if rel not in out:
-                        out.append(rel)
+    if r.get("type") == "file":
+        vals = [r.get(k) for k in ("path", "orig") if k in r]
+        if not vals or not all(isinstance(v, str) and v for v in vals):
+            raise ValueError("发文件的记录缺路径")
+        out += vals
+    files = r.get("files")
+    if files is not None:
+        if not isinstance(files, list):
+            raise ValueError("files 不是列表")
+        for x in files:
+            if not isinstance(x, dict):
+                raise ValueError("files 里有认不出的")
+            out += [x[k] for k in ("path", "orig") if isinstance(x.get(k), str) and x.get(k)]
     return out
+
+
+def _scan_log(path, base):
+    refs, bad, bad_dirs = set(), False, set()
+    pat = re.compile(re.escape(base + os.sep) + r'([^/"\\\s]+)')
+    with open(path, "rb") as f:
+        for raw in f:
+            line = raw.decode("utf-8", "replace")
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+                if not isinstance(r, dict):
+                    raise ValueError("不是一条记录")
+                for p in _paths_in(r):
+                    refs.add(os.path.realpath(p))
+            except (ValueError, TypeError):
+                bad = True                  # 截断、写坏、缺路径：认不出它指的是哪个文件
+                bad_dirs.update(pat.findall(line))
+    return refs, bad, bad_dirs
+
+
+def delivered_index(log_dir):
+    """所有对话记录里引用到的临时文件夹里的文件（不只看这个文件夹自己的对话：定时任务、成员对话发的文件记在别的对话里）。
+    返回 {"files": {文件夹名: {绝对路径}}, "bad_logs": {记录文件名}, "bad_dirs": {文件夹名}}。按修改时间缓存，只重读变了的。"""
+    base = scratch_base()
+    try:
+        names = [n for n in os.listdir(log_dir) if n.endswith(".jsonl")]
+    except OSError as e:
+        raise Unreadable(log_dir) from e
+    files, bad_logs, bad_dirs = {}, set(), set()
+    with _IDX_LOCK:
+        for n in names:
+            p = os.path.join(log_dir, n)
+            try:
+                st = os.stat(p)
+                key = (st.st_mtime_ns, st.st_size)
+                hit = _IDX.get(p)
+                if not hit or hit[0] != key:
+                    hit = (key,) + _scan_log(p, base)
+                    _IDX[p] = hit
+            except OSError:
+                bad_logs.add(n)
+                continue
+            _, refs, bad, bdirs = hit
+            if bad:
+                bad_logs.add(n)
+            bad_dirs |= bdirs
+            for r in refs:
+                if os.path.dirname(r) != base and r.startswith(base + os.sep):
+                    files.setdefault(os.path.relpath(r, base).split(os.sep)[0], set()).add(r)
+    return {"files": files, "bad_logs": bad_logs, "bad_dirs": bad_dirs}
+
+
+def sent_files(path, owners, refs):
+    """对话里发给用户（或引用过）、现在还在这个文件夹里的文件：[相对路径]。是不是唯一的一份确认不了，只要还在就算。
+    这几种当读不到（抛 Unreadable）：它自己的对话、显示它的文件的对话（定时任务的原对话）的记录读不到或有认不出的行，
+    或者哪条认不出的记录里提到了这个文件夹。"""
+    if "idx" in refs and refs["idx"] is None:
+        raise Unreadable("对话记录")
+    idx = refs.get("idx") or delivered_index(refs["log_dir"])
+    name = os.path.basename(path)
+    if name in idx["bad_dirs"]:
+        raise Unreadable(name)
+    related = set(owners)
+    for c in owners:
+        if refs["chats"].get(c, {}).get("shown_in"):
+            related.add(refs["chats"][c]["shown_in"])
+    for c in related:
+        f = refs["logs"](c)
+        if os.path.basename(f) in idx["bad_logs"] or (c in owners and not os.path.isfile(f)):
+            raise Unreadable(c)
+    return sorted({os.path.relpath(p, path) for p in idx["files"].get(name, ()) if os.path.lexists(p)})
+
+
+def with_index(refs):
+    """引用里带上对话记录的索引（只建一次）；建不出来记 None，判断时一律当读不到。"""
+    try:
+        return dict(refs, idx=delivered_index(refs["log_dir"]))
+    except Unreadable:
+        return dict(refs, idx=None)
+
+
+def auto_keep(path, cid, refs, cwds=None, now=None):
+    """已完成的对话到期自动清理时，它的临时文件夹要不要留着（不移到废纸篓）：返回原因，空字符串是可以移走。
+    在删记录之前调用。只看文件还有没有用（发过的文件、别的对话或程序在用、最近改过），不改对话本身到期删除的规则。"""
+    now = now or time.time()
+    owners = [c for c in _owners(refs).get(path, []) if c != cid]
+    if os.path.islink(path):
+        return REASONS["link"]
+    if os.path.basename(path) == "pocket":
+        return REASONS["pocket"]
+    if owners:
+        return REASONS["shared"]
+    if any(_inside(path, d) for d in refs["agent_dirs"]):
+        return REASONS["agent"]
+    if any(_inside(path, d) for d in (cwds if cwds is not None else proc_cwds())):
+        return REASONS["inuse"]
+    if cid in refs["sched"]:
+        return REASONS["schedule"]
+    info = walk(path)
+    if info["partial"]:
+        return REASONS["partial"]
+    if not info["files"]:
+        return ""                         # 空的：没什么要留
+    if now - info["mtime"] < IDLE_DAYS * DAY:
+        return REASONS["recent"]
+    try:
+        if sent_files(path, [cid], refs):
+            return REASONS["sent"]
+    except Unreadable:
+        return REASONS["noread"]
+    return ""
 
 
 def judge_scratch(path, info, refs, owners=None, now=None):
@@ -434,6 +543,11 @@ class Store:
             p = os.path.join(base, n)
             if os.path.isdir(p) and not os.path.islink(p):
                 scratch[n] = walk(p)
+        self._step("对话记录")
+        try:
+            delivered_index(self.refs()["log_dir"])   # 先读一遍记录，之后看列表只重读变了的
+        except (Problem, Unreadable, KeyError):
+            pass
         self._step("代码副本")
         trees = []
         cache = {}
@@ -485,7 +599,7 @@ class Store:
         if not res:
             return out
         try:
-            refs = dict(self.refs(), cwds=res.get("cwds") or [])
+            refs = with_index(dict(self.refs(), cwds=res.get("cwds") or []))
         except Problem:
             refs = None                       # 读不到对话状态：一个都不给勾
         owners = _owners(refs) if refs else {}
@@ -531,7 +645,7 @@ class Store:
                     skipped.append({"name": n, "why": REASONS["gone"]})
                     continue
                 info = walk(p)
-                refs = dict(self.refs(), cwds=cwds)   # 数文件可能要一会儿：数完再取一次，刚开始干活的也能拦下
+                refs = with_index(dict(self.refs(), cwds=cwds))   # 数文件可能要一会儿：数完再取一次，刚开始干活的、刚发的文件也能拦下
                 owners = _owners(refs)
                 why, own, _ = judge_scratch(p, info, refs, owners)
                 if why:

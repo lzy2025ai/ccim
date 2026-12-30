@@ -1244,6 +1244,6 @@ class Mentions:
                 r.update(state="lost")
         return log
 
-    async def delete_subs(self, cid):
+    async def delete_subs(self, cid, auto=False):
         for sub in [c for c, x in self.pf.chats().items() if x.get("mention_of") == cid]:
-            await self.pf.delete_chat(sub)
+            await self.pf.delete_chat(sub, auto=auto)

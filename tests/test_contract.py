@@ -92,6 +92,7 @@ class RealTests(PlatformCase):
             self.until(lambda: next((e for e in self.events if e.get("text") == "working" and e.get("stall")), None), "带 stall 的进度")
         Path(self.notes, "a.md").write_text("新\n", encoding="utf-8")
         self.assertTrue(self.go("chat")["busy"])
+        self.assertEqual([r["id"] for r in self.go("tasks")["busy"]], [self.cid])
         self.go("chat-skip")
         self.assertTrue(self.go("chat-stop")["stopped"])
         self.answered(2)
@@ -142,7 +143,9 @@ class RealTests(PlatformCase):
         os.makedirs(os.path.join(self.notes, "资料"))
         self.go("chat-kb-dir")
         self.assertEqual([r["id"] for r in self.go("chats")["rows"]], [self.cid])
+        self.assertEqual([r["id"] for r in self.go("tasks")["waiting"]], [self.cid])
         self.go("chat-mark")                                       # 样例里的：后台任务、不在应用里显示
+        self.assertEqual(self.go("tasks")["waiting"], [])          # 后台任务不进任务
         self.assertEqual(self.go("chats")["rows"], [])
         self.go("slash")
         skill = Path(self.notes, ".claude/skills/weekly/SKILL.md")

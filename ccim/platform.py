@@ -4832,6 +4832,13 @@ def _defaults(base, path):
     return m, e
 
 
+def _int(v, default, lo, hi):
+    try:
+        return max(lo, min(hi, int(v)))
+    except (TypeError, ValueError):
+        return default
+
+
 def _snapshot(fn):
     with registry.snapshot():
         return fn()
@@ -5041,6 +5048,9 @@ def _handler(pf):
                 "/api/tags": lambda: (_owner_only(acct), pf.tag_counts(acct))[1],
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
                 "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
+                # 给应用的任务（#1028）：在干活的、等你处理的，含和 Agent 的对话
+                "/api/tasks": lambda: _snapshot(lambda: board_mod.tasks(pf, lambda cid: share.owner_map(pf).get(cid) == acct,
+                                                                         _int(q.get("limit"), 20, 0, 200))),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),
                 # 复盘的 Agent 在别的电脑上时，从这台拉这几天的材料（#364）
                 "/api/board/material": lambda: _snapshot(lambda: {"material": board_mod.material(

@@ -9,6 +9,7 @@ DENIED = "这个操作要在 ccim 网页上做。"
 GET = {
     # 对话和列表
     "/api/state", "/api/events", "/api/chats", "/api/chat", "/api/chat/sig", "/api/chat/turn_diff",
+    "/api/tasks",                             # 在干活的、等你处理的（#1028）
     # 选 Agent、底座、模型、工作目录，输入框里的 / 命令
     "/api/agent", "/api/agent/recent", "/api/appagent", "/api/models", "/api/slash", "/api/dirs", "/api/kb",
     # 附件和文件

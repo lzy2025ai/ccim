@@ -19,7 +19,7 @@ import base64, hashlib, hmac, html, json, logging, os, queue, secrets, struct, t
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import appscope, registry, vault
+from . import appscope, appupdate, registry, vault
 from .peers import OWNER, PAGE_GLOBAL, Server, post_changes_state
 
 log = logging.getLogger("ccim.hub")
@@ -900,6 +900,8 @@ def _handler(hub):
                 return self._events()
             if u.path != "/api/file" and self.headers.get("X-CCIM") != "1":
                 return self._send(403, {"error": "forbidden"})
+            if u.path in appupdate.PATHS:            # 安卓客户端的新版本（#1090）：放在服务器上，不转给电脑
+                return appupdate.serve(self, self._send)
             if u.path == "/api/state" and not (q.get("local") and self.headers.get("X-Machine")):   # 带 local 的是要某一台自己的（#140）
                 return self._send(200, hub.shared.get(("state", self.acct), lambda: hub.state(self.acct)))
             if u.path == vault.PREFS:

@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import agents, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
-from . import bases, devices, docs, storage, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
+from . import appupdate, bases, devices, docs, storage, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
 from . import apps as apps_mod
 from . import kb as kb_mod
 from . import skills as skills_mod
@@ -5110,6 +5110,8 @@ def _handler(pf):
             filesend.unname(self)
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            if u.path in appupdate.PATHS:            # 安卓客户端的新版本（#1090）：就在这台电脑上，不看 X-Machine
+                return self._guard() and appupdate.serve(self, self._send)
             if u.path.startswith("/api/") and u.path != "/api/events" and self._remote():
                 return
             # 成员检查、工作区定位也读 state.json，和后面的详情共用这一次请求的快照。

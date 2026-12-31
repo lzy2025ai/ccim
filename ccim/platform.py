@@ -43,6 +43,7 @@ from .channels.base import CardAction, Channel, Incoming, chatlog_text, inbox_pa
 log = logging.getLogger("ccim.platform")
 
 PORT = 8977
+KB_SYNC_EVERY = 300                           # 秒：知识库、平台 Skill 定时对一次清单的间隔，平时靠改动时的通知（#1047）
 CHAT_PAGE = 50                                # 整体状态里带最近多少条对话，更早的每页多少条（#268）
 OWNER = "web"
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web.html")
@@ -1373,7 +1374,8 @@ class Platform:
     # ----- 知识库（#27） -----
 
     def _kb_sync_loop(self):
-        """问在线的其他电脑要知识库、平台 Skill（#101）的清单，比自己新的拉过来。每 30 秒一次，有改动时马上一次。"""
+        """问在线的其他电脑要知识库、平台 Skill（#101）的清单，比自己新的拉过来。有改动时对方会叫我马上拉（kb_changed），
+        定时这一下只是兜底（漏了通知、对方刚上线），所以隔 KB_SYNC_EVERY 秒一次就够（#1047，以前 30 秒）。"""
         from . import kb
         time.sleep(15)
         while True:
@@ -1396,7 +1398,7 @@ class Platform:
                             self.channel.events.publish({"type": ev, "chat": None})
                     except Exception:
                         log.debug("%s同步出错（%s）", what, m.get("name"), exc_info=True)
-            self.kb_wake.wait(30)
+            self.kb_wake.wait(KB_SYNC_EVERY)
             self.kb_wake.clear()
 
     def kb_changed(self):
@@ -5156,7 +5158,8 @@ def _handler(pf):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             to = self.headers.get("X-Machine") or q.get("machine")
             with perf.Track("api", f"{self.command} {u.path}", via="peer" if self.headers.get("X-From-Peer") else None,
-                            to=to if to and to != pf.peers.me["id"] else None, **perf.ctx_of(q)) as t:
+                            to=to if to and to != pf.peers.me["id"] else None, src=perf.src_of(self.headers),
+                            **perf.ctx_of(q)) as t:
                 self._pt = t
                 try:
                     return fn()

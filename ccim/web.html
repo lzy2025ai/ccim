@@ -6322,11 +6322,25 @@ function queuedMs(path){              // 这个请求发出去之前在浏览器
 const serverMs = r => { const m = /dur=([\d.]+)/.exec(r.headers.get("Server-Timing") || ""); return m ? +m[1] : undefined; };
 // 应用里嵌的：init 给了本机登记时拿到的应用凭据（key）就带上，请求按这个应用处理（#724）
 function appKeyHeader(){ const k = EMBED_APP && typeof APP !== "undefined" && APP.init && APP.init.key; return k ? {"X-CCIM-App": String(k)} : {}; }
-async function api0(path, body, machine, again){
+// 请求是哪个页面发的、发的时候页面在不在前台（#1047）：后台性能记录按它分清是谁在反复拉
+function srcHeader(){
+  const tag = v => String(v || "").replace(/[^\w-]/g, "").slice(0, 24);
+  const e = window.parent !== window ? tag(new URLSearchParams(location.search).get("embed")) : "";
+  const v = tag((/^#\/([\w-]+)/.exec(location.hash) || [])[1]);
+  return {"X-CCIM-Src": [e && "embed-" + e, v, document.hidden && "hidden"].filter(Boolean).join(" ") || "-"};
+}
+async function api0(path, body, machine, again, wait){   // wait：最多等几毫秒（后台读别的电脑时用，一台慢不占住浏览器的连接）
   const to = targetOf(path, body, machine), t0 = performance.now();
-  const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
-                               headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to), ...appKeyHeader()},
-                               body: body === undefined ? undefined : JSON.stringify(body)});
+  const ctl = wait ? new AbortController() : null, timer = ctl && setTimeout(() => ctl.abort(), wait);
+  let r;
+  try {
+    r = await fetch(path, {method: body === undefined ? "GET" : "POST", signal: ctl ? ctl.signal : undefined,
+                           headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to), ...appKeyHeader(), ...srcHeader()},
+                           body: body === undefined ? undefined : JSON.stringify(body)});
+  } catch (e) {
+    if (ctl && ctl.signal.aborted) throw new Error(`${(machineOf(to) || {name: "那台电脑"}).name}响应太慢，稍后再试`);
+    throw e;
+  } finally { clearTimeout(timer); }
   const took = performance.now() - t0;
   const raw = await r.text().catch(() => "");
   if (took >= PERF_SLOW && path !== "/api/perf")   // 浏览器要等内容收完才有这个请求的排队时间，所以放在读完之后记
@@ -6994,10 +7008,14 @@ function afterState(){
   const c = detail && chatById(detail.id);
   if (c && c.title !== detail.title) { detail.title = c.title; headTitle(); }
 }
+// 页面在后台（切到别的标签页、最小化）时推送照收，但不去重取整体状态和列表，切回前台补一次（#1047）；
+// 应用里嵌的照旧马上取，行为不变
+const bgQuiet = () => document.hidden && !EMBED_APP;
 function refreshSoon(lists = false){
   if (EMBED_IN && !lists) return;   // 右下角助理里：外面的页面刷新后会交过来
   if (EMBED_APP && (!S.me || APP.standby)) { APP.again = true; return; }   // 第一份整体状态还在路上、页面还备着：到时候再补取（#1093）
   syncLists ||= lists;
+  if (bgQuiet()) { clearTimeout(refreshTimer); return; }
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     if (marking.size) { syncLists = true; return; }  // 最后一笔保存结束后再同步一次
@@ -7035,7 +7053,7 @@ function rowEvent(ev){
   if (!EMBED) {
     const stale=IM.rows.find(c=>c.id===id);
     if(stale) { Object.assign(stale,row); imNavCount(); if(current.im) rowsDrawSoon(); }
-    else if(row.space_chat && row.space_started && !row.archived) imSoon();
+    else if(row.space_chat && row.space_started && !row.archived && !IM.asked.has(mid+"/"+id)) { IM.asked.add(mid+"/"+id); imSoon(); }   // 同一个话题只为它重取一次，取回来还没有就不再反复取（#1047）
   }
   ROWS.at.set(id, {t: performance.now(), row});
   applyRow(row);
@@ -7459,7 +7477,9 @@ function onEvent(ev){
       const c = chatById(ev.chat); if (c) c.ctx = ev.ctx;
       if (ev.of && detail && detail.id === ev.of) { detail.member_ctx = {...detail.member_ctx, [ev.by]: ev.ctx}; redrawGroup(); }   // 群成员的占用比回答晚到（#964）
     }
-    if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(() => { drawAttention(); shipCardsRedraw(); }); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
+    if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => {
+      if (bgQuiet()) { devMissed = true; return; }   // 在后台：切回前台再取（#1047）
+      loadState(true).then(() => { drawAttention(); shipCardsRedraw(); }); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }
     if (ev.type === "kb" && current.view === "kb") { clearTimeout(window._kt); window._kt = setTimeout(() => { kbCache = null; route(); }, 400); }
     if (ev.type === "progress" && ev.state === "working") { const c = S.chats.find(x => x.id === ev.chat); if ((c ? !c.busy : unlisted(ev.chat)) && !rowsComing(ev)) refreshSoon(); }
@@ -7745,7 +7765,8 @@ document.addEventListener("touchend",e=>{
 },{passive:true});
 
 // 消息是同一批网页对话的联系人视图。每个话题仍由原来的 chat id 收发、审批和恢复草稿。
-const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:false, pending:false};
+const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:false, pending:false, asked:new Set()};
+const IM_WAIT = 10000;   // 读别的电脑的个人空间最多等这么久，超时的那台先用上次的（#1047）
 const imHome = "#/space/", imBook = "#/space/contacts";
 const imUrl = id => imHome + "chat/" + encodeURIComponent(id);
 // 住在个人空间里的聊天（#1085）：和打开时留在个人空间的条件一致。任务面板不收它们，指向它们的链接都打开个人空间
@@ -7773,16 +7794,18 @@ const imFile = "@transfer";
 
 async function imLoad(){
   const seq = ++IM.seq; IM.loading=true;
-  const batches = await Promise.allSettled(chatMachines().map(async m => {
-    const d = await readChatRows(() => api0("/api/space?inbox=1", undefined, m.id));
+  const ms = chatMachines();
+  const batches = await Promise.allSettled(ms.map(async m => {
+    const d = await readChatRows(() => api0("/api/space?inbox=1", undefined, m.id, false, m.id === S.me ? 0 : IM_WAIT));
     if (!d.space_chat) return null;
     return {machine:m.id, rows:d.rows.map(c => ({...c, machine:m.id}))};
   }));
   if (seq !== IM.seq) return;
   IM.loading=false;
-  IM.ready = new Set(batches.filter(b=>b.value).map(b=>b.value.machine));
-  IM.failed = batches.some(b => b.status === "rejected");
-  IM.rows = batches.flatMap(b => b.value?.rows || []);
+  const failed = new Set(ms.filter((m, i) => batches[i].status === "rejected").map(m => m.id));   // 没取到的那台：先留着上次的
+  IM.ready = new Set([...batches.filter(b=>b.value).map(b=>b.value.machine), ...[...(IM.ready || [])].filter(x => failed.has(x))]);
+  IM.failed = failed.size > 0;
+  IM.rows = [...batches.flatMap(b => b.value?.rows || []), ...IM.rows.filter(c => failed.has(c.machine))];
   if (current.id && current.id!==imFile && detail?.id===current.id) {
     const opened=IM.rows.find(c=>c.id===current.id);
     if(opened && (strictSeen() ? seenNow(opened.id, true) : viewing(opened.id))) opened.unread=false;
@@ -7791,7 +7814,7 @@ async function imLoad(){
   if (current.im) imList();
 }
 let imSoonT=0;
-function imSoon(){ clearTimeout(imSoonT); imSoonT=setTimeout(imLoad,400); }
+function imSoon(){ if (document.hidden) return; clearTimeout(imSoonT); imSoonT=setTimeout(imLoad,400); }   // 在后台不取，切回前台会整份重取
 // 导航上的数字：几位联系人、几个群有新回复或在等确认
 function imNavCount(){
   const el=$("#nav-im-n"); if(!el) return;
@@ -17052,7 +17075,11 @@ async function renderDev(quiet){
   if (current.view !== "settings" || current.id !== "dev") return;
   drawDev();
 }
-function devPoll(){ clearTimeout(window._devPoll); window._devPoll = setTimeout(() => { if (current.view === "settings" && current.id === "dev") renderDev(true); }, 5000); }
+let devMissed = false;
+function devPoll(){ clearTimeout(window._devPoll); window._devPoll = setTimeout(() => {
+  if (current.view !== "settings" || current.id !== "dev") return;
+  if (document.hidden) { devMissed = true; return; }   // 在后台不拉，切回前台补一次（#1047）
+  renderDev(true); }, 5000); }
 let shipPick = new Set();               // 勾选了要一起上线的（PR 编号）
 function devItem(r, btns, pick){   // 一条需求（#622）：编号淡灰、标题加粗，下面一行状态标签和在哪个对话里提的
   const c = r.chat, href = c ? boardHref(c) : null;
@@ -22156,7 +22183,11 @@ addEventListener("resize", () => listTip());
   }
   if (!EMBED_IN) {                       // 右下角助理里嵌着的对话页：推送由外面的页面转过来（#294）；应用里嵌的自己连
     if (!APP.wire) connectEvents();
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });   // 切回前台：后台时可能漏了推送
+    document.addEventListener("visibilitychange", () => {   // 切回前台：后台时可能漏了推送，补取一次；开发页开着的也补一次（#1047）
+      if (document.hidden) return;
+      refreshSoon();
+      if (devMissed) { devMissed = false; if (current.view === "settings" && current.id === "dev") renderDev(true); }
+    });
   }
   if (DOC_ONLY) {
     document.body.classList.add("doc-only"); document.title = DOC_ONLY.path.split("/").pop();

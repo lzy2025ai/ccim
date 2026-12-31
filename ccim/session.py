@@ -452,6 +452,8 @@ class Chat:
     async def stop(self, quitting=False):
         """quitting：进程要退出了（重启）。在等额度刷新的记录留着，重启后照样到点唤醒。"""
         self.unpark("stopped", keep=quitting)
+        if quitting:
+            self._cut()
         kept = []
         while not self.queue.empty():
             item = self.queue.get_nowait()
@@ -465,6 +467,18 @@ class Chat:
         for item in kept:
             self.queue.put_nowait(item)
         return await self._interrupt()
+
+    def _cut(self):
+        """进程要退出时还在做的这一轮（#1053）：已有的步骤、中途说的话交给渠道记下来，重启后接着做时看得到做到哪了。
+        退出时这一轮直接被结束，走不到 _finish，不记的话什么都不剩。"""
+        t, cut = self.turn, getattr(self.b.channel, "cut", None)
+        if not t or not cut or getattr(t, "cut", False):
+            return
+        t.cut = True                          # _finish 要是还跑到了，不再记一遍「已停止」
+        try:
+            cut(self.chat_id, self._snap(t, "lost"))
+        except Exception:
+            log.exception("[%s] 被打断的这一轮没记下来", self.chat_id[-6:])
 
     def unpark(self, state, answer="", keep=False):
         """不再等额度刷新了（停下、人自己接着做完）：在等的派活交结果，不再自动唤醒（#563）。"""
@@ -1221,6 +1235,9 @@ class Chat:
 
     async def _finish(self, t, result, error, reply_to):
         """这一轮结束：先发回答，再收尾工作中卡片。Claude Code 和 Codex 共用。"""
+        if getattr(t, "cut", False):          # 进程退出时已经记下了（#1053）
+            self.outcome = ("stopped", "")
+            return
         relogin = False
         if not self.stopping:                 # 登录失效（#734）：换成一句中文、带重新登录；/compact 这类命令的报错是当回答发回来的
             from . import acp

@@ -122,6 +122,7 @@ fun ChatScreen(onBack: () -> Unit) {
     var model by remember(d.id) { mutableStateOf("") }
     var effort by remember(d.id) { mutableStateOf("") }
     var perm by remember(d.id) { mutableStateOf<String?>(null) }
+    val picked = remember(d.id) { mutableStateListOf<Agent>() }   // @ 到的 Agent，输入框里显示成带头像的小标签
     var pick by remember { mutableStateOf<String?>(null) }   // 打开的选择面板：run / machine / dir / agent
     val agents by Store.agents.collectAsState()
     Store.machines.collectAsState().value   // state 取回来后重算默认模型
@@ -133,14 +134,14 @@ fun ChatScreen(onBack: () -> Unit) {
         val ready = files.mapNotNull { it.file }
         if (t.isEmpty() && ready.isEmpty() || sending) return
         if (files.any { it.file == null && it.error == null }) { Store.toast.tryEmit("文件还在上传"); return }
-        val to = agents.filter { it.id != d.agent && "@" + it.name in t }.map { it.id }
+        val to = (picked.map { it.id } + agents.filter { it.id != d.agent && "@" + it.name in t }.map { it.id }).distinct()
         sending = true
         scope.launch {
             runCatching {
                 if (d.draft) Store.startDraft(t, ready, to, base, dir.ifBlank { null }, machine, model, effort, perm)
                 else Store.send(d.id, t, ready, d.machine, to)
             }
-                .onSuccess { text = ""; files.clear(); list.scrollToItem(0) }
+                .onSuccess { text = ""; files.clear(); picked.clear(); list.scrollToItem(0) }
                 .onFailure { Store.toast.tryEmit(it.message ?: "没发出去") }
             sending = false
         }
@@ -167,7 +168,8 @@ fun ChatScreen(onBack: () -> Unit) {
     val input: @Composable (Boolean) -> Unit = { hero ->
         InputBar(
             text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = if (d.draft) machine else d.machine,
-            agents = agents.filter { it.id != d.agent }, hero = hero, tools = if (hero) runChip else null,
+            agents = agents.filter { it.id != d.agent && it !in picked }, hero = hero, tools = if (hero) runChip else null,
+            picked = picked, onPickAgent = { if (it !in picked) picked.add(it) }, onUnpick = { picked.remove(it) },
             top = if (d.draft) ({ DirChip(dir) { pick = "dir" } }) else null,
             onAt = if (agents.any { it.id != d.agent }) ({ pick = "agent" }) else null,
             onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -269,7 +271,7 @@ fun ChatScreen(onBack: () -> Unit) {
         "machine" -> MachineSheet(machine, { pick = null }) { machine = it; dir = ""; model = ""; effort = ""; if (base !in Store.basesOf(it)) base = "claude"; pick = null }
         "dir" -> DirSheet(machine, dir, { pick = null }) { dir = it; pick = null }
         "agent" -> AgentSheet(agents.filter { it.id != d.agent }, { pick = null }) { a ->
-            text = if (text.isBlank()) "@${a.name} " else text.trimEnd() + " @${a.name} "
+            if (a !in picked) picked.add(a)
             pick = null
         }
     }
@@ -498,6 +500,7 @@ private fun InputBar(
     text: String, onText: (String) -> Unit, files: List<Pending>, busy: Boolean, sending: Boolean, machine: String?,
     agents: List<Agent>, hero: Boolean = false, tools: (@Composable () -> Unit)? = null,
     top: (@Composable () -> Unit)? = null, onAt: (() -> Unit)? = null,
+    picked: List<Agent> = emptyList(), onPickAgent: (Agent) -> Unit = {}, onUnpick: (Agent) -> Unit = {},
     onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -528,7 +531,8 @@ private fun InputBar(
                 hits.forEach { a ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap {
-                            onText(text.substring(0, at!!.range.first + at.groupValues[1].length) + "@" + a.name + " ")
+                            onText(text.substring(0, at!!.range.first + at.groupValues[1].length))
+                            onPickAgent(a)
                         }.padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -537,6 +541,19 @@ private fun InputBar(
                             Text(a.name, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1)
                             a.role?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.sp, color = C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
+                    }
+                }
+            }
+            // @ 到的 Agent：头像 + 名字，点叉去掉
+            if (picked.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(picked, key = { it.id }) { a ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(999.dp)).background(C.soft).padding(start = 3.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Avatar(a.avatar, 22.dp, 11.dp)
+                        Text(a.name, Modifier.widthIn(max = 140.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.size(20.dp).clip(CircleShape).tap { onUnpick(a) }, contentAlignment = Alignment.Center) { I(Ic.close, 12.dp, C.mute) }
                     }
                 }
             }

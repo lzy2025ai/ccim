@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -58,13 +59,15 @@ import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(onDismiss: () -> Unit, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = C.paper, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(40.dp, 4.5.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFC9C4BA))) },
     ) {
-        Column(Modifier.fillMaxWidth().dotted().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(),
+        // scroll 为 false：内容自己管滚动（比如顶上要固定住的列表），面板占大半屏
+        Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier.fillMaxHeight(0.88f))
+            .dotted().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
     }
 }
@@ -338,7 +341,7 @@ fun DirSheet(machine: String?, cur: String, onDismiss: () -> Unit, onPick: (Stri
             loading = false
         }
     }
-    Sheet(onDismiss) {
+    Sheet(onDismiss, scroll = browse == null) {
         val b = browse
         if (b == null) {
             SheetTitle("工作目录")
@@ -364,15 +367,19 @@ fun DirSheet(machine: String?, cur: String, onDismiss: () -> Unit, onPick: (Stri
                 Text(shown, Modifier.weight(1f).padding(end = 10.dp), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 PillButton("选这个文件夹", dark = true) { onPick(b.path) }
             }
-            Card {
+            // 上面的路径和「选这个文件夹」固定，只有文件夹列表滚动
+            Card(Modifier.weight(1f, fill = false)) {
                 if (b.dirs.isEmpty()) Text("这里没有子文件夹", Modifier.padding(16.dp), color = C.mute, fontSize = 14.sp)
-                b.dirs.forEachIndexed { i, n ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
-                    Row(Modifier.fillMaxWidth().tap { go(b.path.trimEnd('/') + "/" + n) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        I(Ic.folder, 18.dp, C.mute)
-                        Spacer(Modifier.width(10.dp))
-                        Text(n, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        I(Ic.chevron, 16.dp, C.faint)
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(b.dirs.size, key = { b.path + "/" + b.dirs[it] }) { i ->
+                        val n = b.dirs[i]
+                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                        Row(Modifier.fillMaxWidth().tap { go(b.path.trimEnd('/') + "/" + n) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            I(Ic.folder, 18.dp, C.mute)
+                            Spacer(Modifier.width(10.dp))
+                            Text(n, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            I(Ic.chevron, 16.dp, C.faint)
+                        }
                     }
                 }
             }
@@ -420,11 +427,14 @@ fun AccountSheet(onDismiss: () -> Unit) {
         if (machines.size > 1) {
             Label("电脑")
             Card {
+                val home = Store.home.collectAsState().value
                 (listOf(null to "默认") + machines.filter { it.online || it.id == cur }.map { it.id to it.name }).forEachIndexed { i, (id, name) ->
                     if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
                     Row(Modifier.fillMaxWidth().tap {
                         cur = id; Api.machine = id; Store.clear(); Store.refresh(full = true)
                     }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        I(machineIcon(machines.firstOrNull { it.id == (id ?: home) }), 20.dp, C.ink)
+                        Spacer(Modifier.width(12.dp))
                         Text(name, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         if (cur == id) I(Ic.check, 18.dp)
                     }

@@ -7643,6 +7643,8 @@ document.addEventListener("touchend",e=>{
 const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:false, pending:false};
 const imHome = "#/space/", imBook = "#/space/contacts";
 const imUrl = id => imHome + "chat/" + encodeURIComponent(id);
+// 住在个人空间里的聊天（#1085）：和打开时留在个人空间的条件一致。任务面板不收它们，指向它们的链接都打开个人空间
+const inSpace = c => !!(c && c.space_chat && c.agent && !c.temp && !c.invite && !joinedOf(c));
 // 保留试用期的旧链接及定位参数。笔记、待办等原有子路径仍由各自的路由处理。
 function imCanonical(hash){
   const old = /^#\/messages(?:\/([^/?]*))?(\?.*)?$/.exec(hash);
@@ -8903,7 +8905,8 @@ async function openChat(id){
   if (!current.im && current.view === "chats" && current.id === id && !EMBED) detail.agent && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
   if (detail.staff && current.view === "chats" && opcM(detail.staff)) { location.replace(`#/opc/${encodeURIComponent(detail.staff)}`); return; }   // 员工的窗口在一人公司里（#470）
   if (detail.company && current.view === "chats" && opc()) { location.replace("#/opc/group"); return; }
-  if (!current.im && detail.space_chat && current.view === "chats" && !EMBED && !joinedOf(detail) && agentOf(detail.agent)?.mate) { location.replace(imUrl(id)); return; }   // AI 员工的聊天在个人空间里（#900）
+  // 个人员工的聊天、个人空间建的群在个人空间里（#900）；从「AI 员工」页的地址打开也转过去（#1085）
+  if (!current.im && (current.view === "chats" || current.view === "agents") && !EMBED && inSpace(detail) && (agentOf(detail.agent)?.mate || imGroup(detail))) { location.replace(imUrl(id)); return; }
   if (!current.im && detail.agent && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）留在对话页
     history.replaceState(null, "", `#/agents/${encodeURIComponent(detail.agent)}/${encodeURIComponent(id)}`);
     current = {view: "agents", id: detail.agent, sub: id};
@@ -12450,7 +12453,7 @@ function appCard(r){
 // ================= 任务面板（#48） =================
 const isTop = c => !c.mention_of && !c.side_of && !c.project && (!c.schedule || c.listed) && !c.external;
 // 任务面板和角标算的对话：顶层的，加上群成员子对话里直接聊的那一轮（#417，群里 @ 它的那一轮算在群聊那一行）
-const onBoard = c => isTop(c) || !!(c.mention_of && c.direct);
+const onBoard = c => isTop(c) && !inSpace(c) || !!(c.mention_of && c.direct);   // 个人空间的聊天有自己的未读和「等我确认」，任务面板不再列（#1085）
 // 定时任务发起的那一轮（#447）：任务面板和角标都不算，等批准的照常提示；结果在侧栏「定时」的红点里
 const schedTurn = c => !!c.sched_turn && c.attention !== "ask";
 // 一轮答完、后台还有任务在跑的（#646）：跑完会接着回复，算在干活，不进「等你处理」；等批准、出错停下的照旧等你
@@ -12637,7 +12640,7 @@ function openAge(c){                  // 开了多久
   const h = (Date.now() - t) / 3600000;
   return h < 1 ? "刚开" : h < 24 ? `开了 ${Math.floor(h)} 小时` : `开了 ${Math.floor(h / 24)} 天`;
 }
-function boardHref(c){ return c.company && opc() ? "#/opc/group" : c.staff && opcM(c.staff) ? `#/opc/${encodeURIComponent(c.staff)}` : c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
+function boardHref(c){ return inSpace(c) ? imUrl(c.id) : c.company && opc() ? "#/opc/group" : c.staff && opcM(c.staff) ? `#/opc/${encodeURIComponent(c.staff)}` : c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
 function runFor(c){                    // 这一轮跑了多久：[数字, 单位]
   if (!c.since) return null;
   const min = Math.max(1, Math.floor((Date.now() / 1000 - c.since) / 60));

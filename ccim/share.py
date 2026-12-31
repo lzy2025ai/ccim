@@ -442,7 +442,7 @@ def filter_state(pf, st, acct):
                         if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "kb", "ctx_tip", "tags")}   # kb：知识库开关跟着主人（#477）
         from . import translate
         st["global"]["translate"] = translate.settings(acct)   # 中英翻译每人各开各的（#966），不跟着主人
-        st["ccim"] = {k: v for k, v in (st.get("ccim") or {}).items() if k not in ("dev", "notices")}   # 开发页、上线推送只给电脑主人
+        st["ccim"] = {k: v for k, v in (st.get("ccim") or {}).items() if k not in ("dev", "notices", "desk")}   # 开发页、上线推送只给电脑主人
         st.pop("perms", None)
         st.pop("bases", None)
         st["guest"] = {"root": root(acct), "codex": bool(g.get("codex")), "own": bool(g.get("own", True))}

@@ -267,6 +267,7 @@ class Live:
 
     def __init__(self, publish):
         self.publish = publish
+        self.on_change = None                 # 应用上线、下线时调（应用编号），平台用它让网页刷新（#1048）
         self.apps = {}
         self.calls = {}                       # 调用编号 → (Future, 应用, 嵌入页)
         self.lock = threading.Lock()
@@ -276,8 +277,16 @@ class Live:
         if not aid or not cl:
             raise Problem("缺少应用或页面编号。")
         with self.lock:
+            fresh = aid not in self.online_ids()
             self.apps[aid] = {"name": clean_name(name) or aid, "client": cl, "tools": clean_tools(tools), "seen": time.time()}
-        return {"tools": len(self.apps[aid]["tools"])}
+            n = len(self.apps[aid]["tools"])
+        if fresh and self.on_change:
+            self.on_change(aid)
+        return {"tools": n}
+
+    def online_ids(self):
+        now = time.time()
+        return {k for k, v in self.apps.items() if now - v["seen"] <= ONLINE}
 
     def ping(self, app_id, client):
         with self.lock:
@@ -288,10 +297,14 @@ class Live:
         return {"ok": False}                   # 平台重启过、被别的页面顶掉了：页面重新登记
 
     def bye(self, app_id, client):
+        gone = False
         with self.lock:
             a = self.apps.get(clean_id(app_id))
             if a and a["client"] == str(client or ""):
                 self.apps.pop(clean_id(app_id), None)
+                gone = True
+        if gone and self.on_change:
+            self.on_change(clean_id(app_id))
         return {}
 
     def drop(self, app_id):

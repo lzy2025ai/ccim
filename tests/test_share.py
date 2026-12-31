@@ -194,6 +194,24 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(self.req("GET", f"/api/agent?id={self.owner_agent}")[0], 403)
         self.assertEqual(self.req("GET", f"/api/agent?id={aid}", guest="a2")[0], 403)
 
+    def test_desk_flag(self):
+        # 桌面助理开着（应用在线登记）时整体状态里标出来，网页顶部不重复显示上线推送（#1048）；访客拿不到。
+        # 开了、关了都推一条让网页重新取整体状态
+        from ccim import platform as pm
+        seen = []
+        self.pf._sys_changed = seen.append
+        look = lambda g: (self.pf.shared.changed(), self.req("GET", "/api/state?local=1", guest=g)[1]["ccim"])[1]
+        self.assertFalse(look(None)["desk"])
+        self.pf.live.register(pm.DESK_APP, "桌面助理", "c1", [])
+        self.pf.live.register(pm.DESK_APP, "桌面助理", "c1", [])     # 已经在线：不再推
+        self.assertEqual(seen, ["dev"])
+        self.assertTrue(look(None)["desk"])
+        self.assertNotIn("desk", look("a1"))
+        self.pf.live.register("obsidian", "Obsidian", "c2", [])      # 别的应用上线不推
+        self.pf.live.bye(pm.DESK_APP, "c1")
+        self.assertEqual(seen, ["dev", "dev"])
+        self.assertFalse(look(None)["desk"])
+
     def test_chats_belong_to_agent_owner(self):
         aid = self.guest_agent()
         self.assertEqual(self.req("POST", "/api/chat/new", {"agent": self.owner_agent})[0], 403)

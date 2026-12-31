@@ -1,0 +1,111 @@
+"""句首的 @ 是收件人，句中的只算提到（#1064）；追问标签显示 Agent 头像。"""
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+HTML = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+
+
+def block(start, end):
+    i = HTML.index(start)
+    return HTML[i:HTML.index(end, i)]
+
+
+@unittest.skipUnless(shutil.which("node"), "需要 Node.js")
+class MentionRefTests(unittest.TestCase):
+    def run_js(self, code, script):
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)
+
+    def test_recipients(self):
+        code = (block("function atLead(", "function markAtRefs(")
+                + block("function inlineTargets(", "function mmRows("))
+        script = r"""
+const assert = require("node:assert/strict");
+let i;
+const $ = () => i, syncAt = () => {}, agentOf = id => ({name: id});
+// 按顺序拼出输入框：字符串是普通文字，对象是 @ 标签
+const box = (...parts) => {
+  let value = "", atTags = [];
+  for (const p of parts) {
+    if (typeof p === "string") { value += p; continue; }
+    const label = "@" + p.id;
+    atTags.push({pos: value.length, id: p.id, label, ...(p.target ? {target: p.target} : {})});
+    value += label + " ";
+  }
+  i = {value, atTags};
+};
+box({id: "A"}, "不看 ", {id: "B"}, "上面的回复");
+assert.deepEqual(atTo(), ["A"]);
+box("  ", {id: "A"}, {id: "B"}, "你们比一下");
+assert.deepEqual(atTo(), ["A", "B"]);
+box("这个问题 ", {id: "A"}, "你看下");
+assert.deepEqual(atTo(), ["A"]);
+box("让 ", {id: "A"}, "和 ", {id: "B"}, "对一下");
+assert.deepEqual(atTo(), ["A", "B"]);
+box({id: "A"}, "参考 ", {id: "A"}, "上次的");
+assert.deepEqual(atTo(), ["A"]);
+box("没有人");
+assert.deepEqual(atTo(), []);
+// 临时 Agent 在句首、正式 Agent 在句中：只派给临时 Agent
+const temp = {base: "codex", model: "m"};
+box({id: "temp:x", target: temp}, "不看 ", {id: "ccim"}, "上面的回复");
+assert.deepEqual(inlineTargets(), [temp]);
+// 正式 Agent 在句首、临时 Agent 在句中：不走多模型
+box({id: "ccim"}, "参考 ", {id: "temp:x", target: temp}, "的说法");
+assert.deepEqual(inlineTargets(), []);
+assert.deepEqual(atTo(), ["ccim"]);
+"""
+        self.run_js(code, script)
+
+    def test_ref_chips_marked(self):
+        code = block("function atLead(", "function insertAt(")
+        script = r"""
+const assert = require("node:assert/strict");
+const chip = out => {
+  const cls = new Set(out ? ["at", "out"] : ["at"]), c = {title: out ? "x" : ""};
+  c.classList = {toggle: (k, on) => on ? cls.add(k) : cls.delete(k), contains: k => cls.has(k)};
+  c.removeAttribute = () => { c.title = ""; };
+  c.has = k => cls.has(k);
+  return c;
+};
+const chips = [chip(), chip(true), chip()];
+const i = {value: "@A 看 @B 和 @C ", atTags: [{pos: 0, label: "@A"}, {pos: 5, label: "@B"}, {pos: 10, label: "@C"}],
+           atEditor: {querySelectorAll: () => chips}};
+markAtRefs(i);
+assert.deepEqual(chips.map(c => c.has("ref")), [false, true, true]);
+assert.equal(chips[0].title, "");
+assert.equal(chips[1].title, "只是提到，不交给它");
+// 删掉句首的 A：句首没有 @ 了，B、C 都是收件人
+i.value = "看 @B 和 @C "; i.atTags = [{pos: 2, label: "@B"}, {pos: 7, label: "@C"}];
+const two = [chips[1], chips[2]];
+i.atEditor.querySelectorAll = () => two;
+markAtRefs(i);
+assert.deepEqual(two.map(c => c.has("ref")), [false, false]);
+assert.equal(two[0].title, "不在对话里，对方收不到");
+assert.equal(two[1].title, "");
+"""
+        self.run_js(code, script)
+
+    def test_follow_pill_shows_agent_avatar(self):
+        code = block("function mmRecipients(", "function mmModel(")
+        script = r"""
+const assert = require("node:assert/strict");
+let sel = [];
+const mmCurrent = () => sel, detail = {}, esc = s => s, ICON = {down: "", x: ""};
+const $ = () => ({classList: {toggle() {}}});
+const mmName = t => t.agent || t.base, mmAvatar = t => `<i>${t.agent || t.base}</i>`;
+sel = [{agent: "ccim", sub: "s1"}];
+assert.match(mmRecipients(), /<i>ccim<\/i><b>追问<\/b>/);
+sel = [{base: "codex", sub: "s1"}];
+assert.match(mmRecipients(), /<i>codex<\/i><b>追问<\/b>/);
+sel = ["a", "b", "c", "d"].map(agent => ({agent}));
+const html = mmRecipients();
+assert.equal((html.match(/<i>/g) || []).length, 3);
+assert.match(html, /<b>提问<\/b><span>a、b、c、d<\/span>/);
+"""
+        self.run_js(code, script)
+
+
+if __name__ == "__main__":
+    unittest.main()

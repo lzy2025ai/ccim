@@ -1398,6 +1398,7 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-who{font-size:13px;min-height:34px;min-width:0;padding:0 4px 0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
 .mm-who .seal{width:22px;height:22px;border-radius:50%}
+.mm-who .seal+.seal{margin-left:-15px;box-shadow:0 0 0 2px var(--panel)}   /* 同时追问几位：头像叠起来 */
 .mm-who span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mm-who svg,.mm-reset svg{width:15px;height:15px}
 .mm-reset{width:26px;height:26px;margin-right:4px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
@@ -3307,6 +3308,8 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .box .at-editor .at.out{background:none!important;box-shadow:inset 0 0 0 1px var(--line-strong)!important;color:var(--muted)!important;font-weight:500}
 .msg .bubble .at.out{background:none!important;box-shadow:inset 0 0 0 1px currentColor;opacity:.72}
 .at.out .seal{filter:grayscale(1);opacity:.75}
+/* 句中只提到、不交给它的（#1064）：不加底色，字淡一些 */
+.box .at-editor .at.ref{background:none!important;box-shadow:none!important;color:var(--muted)!important;font-weight:500}
 .box textarea{padding:14px 18px 6px;font-size:15px}
 .box textarea#input{min-height:100px}
 #quotes:not(:empty)~.ta-wrap textarea#input{min-height:52px}   /* 有引用时引用区已经占了高度，输入区回到两行 */
@@ -10316,10 +10319,10 @@ async function sendChat(){
   if (qs.some(x => x.to)) return quoteSplit(entry, raw, tags, files, qs);
   const args = tempArgs(typed);
   if (args !== null) return tempCard(args);
-  if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
+  if (/^\/worktree(?:\s|$)/.test(typed) && !atTo().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
   quotes.list = []; drawQuotes();
-  const selected=detail.readonly ? [] : atInline(), mainId=detail.agent || "__main__";
+  const selected=detail.readonly ? [] : atTo(), mainId=detail.agent || "__main__";
   const onlyMain=selected.length===1 && selected[0]===mainId;
   // 个人空间群聊开着自由讨论、没 @ 人（#1102）：交给群主和每个成员，各自决定回不回
   const free=spaceGroup(detail) && detail.free_talk && !detail.readonly && !selected.length && !chatRcpt.length && !!(detail.members || []).length;
@@ -11054,7 +11057,7 @@ function paintAt(i){
     if (focused) i.focus();
     return;
   }
-  if (ed && ed.atValue===i.value) return; // 输入法组字和普通键入时不重建 DOM
+  if (ed && ed.atValue===i.value) return markAtRefs(i); // 输入法组字和普通键入时不重建 DOM
   const focused=document.activeElement===(ed||i);
   if (!ed) ed=i.atEditor=makeAtEditor(i);
   const parts=document.createDocumentFragment();
@@ -11071,6 +11074,7 @@ function paintAt(i){
   parts.append(i.value.slice(last)+(i.value.endsWith("\n")?"\n":""));
   ed.replaceChildren(parts);
   ed.atValue=i.value;
+  markAtRefs(i);
   if (focused) atFocus(i);
   fitInput();
 }
@@ -11112,6 +11116,31 @@ function setupAt(i){
 function atInline(){
   const i=$("#input"); syncAt(i);
   return [...new Set((i?.atTags||[]).map(t=>t.id))];
+}
+// 交给谁（#1064）：句首连着的 @ 是收件人，句中的只算提到；句首一个 @ 都没有时，句中的都是收件人
+function atLead(i){
+  const tags=i?.atTags||[], v=i?.value||"", lead=[];
+  let at=v.length-v.trimStart().length;
+  for (const t of tags){
+    if (t.pos!==at) break;
+    lead.push(t); at=t.pos+t.label.length;
+    while (/\s/.test(v[at]||"")) at++;
+  }
+  return lead.length ? lead : tags;
+}
+function atTo(){
+  const i=$("#input"); syncAt(i);
+  return [...new Set(atLead(i).map(t=>t.id))];
+}
+function markAtRefs(i){
+  const ed=i?.atEditor; if (!ed) return;
+  const to=new Set(atLead(i));
+  ed.querySelectorAll(".at").forEach((c,k)=>{
+    const ref=!!i.atTags[k] && !to.has(i.atTags[k]);
+    c.classList.toggle("ref",ref);
+    const tip=ref ? "只是提到，不交给它" : c.classList.contains("out") ? "不在对话里，对方收不到" : "";
+    if (tip) c.title=tip; else c.removeAttribute("title");
+  });
 }
 function insertAt(items){
   closePop();
@@ -11483,8 +11512,9 @@ function tempCard(text=""){
 function inlineTargets(){
   const i=$("#input");
   syncAt(i);
-  if(!i?.atTags?.some(t=>t.target)) return [];
-  return [...new Map(i.atTags.map(t=>[t.id,t.target||{agent:t.id,name:agentOf(t.id)?.name}])).values()];
+  const tags=atLead(i);
+  if(!tags.some(t=>t.target)) return [];
+  return [...new Map(tags.map(t=>[t.id,t.target||{agent:t.id,name:agentOf(t.id)?.name}])).values()];
 }
 function mmRows(mid){
   const rows = [];
@@ -11522,7 +11552,7 @@ function mmRecipients(){
   if (!detail && $("#input")) $("#input").placeholder = sel.length ? "写下问题，或粘贴一个链接" : "想让它做什么？";
   if (!sel.length) return "";
   const follow = sel.every(t => t.sub);
-  return `<span class="mm-pill"><button class="mm-who" onclick="chatAt(event)">${sel.length===1 && !sel[0].agent ? mmAvatar(sel[0]) : ""}<b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
+  return `<span class="mm-pill"><button class="mm-who" onclick="chatAt(event)">${sel.slice(0,3).map(mmAvatar).join("")}<b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
     <button class="mm-reset" onclick="mmSet([])" aria-label="取消追问，恢复普通对话" title="恢复普通对话">${ICON.x}</button></span>`;
 }
 function mmModel(base){
@@ -12349,9 +12379,9 @@ async function startTemp0(v, files){
   }
   const args = tempArgs(typed);
   if (args !== null) return tempCard(args);
-  if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
+  if (/^\/worktree(?:\s|$)/.test(typed) && !atTo().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
-  const selected=atInline(), to=selected.length===1 && selected[0]==="__main__" ? [] : selected.length ? selected : chatRcpt;
+  const selected=atTo(), to=selected.length===1 && selected[0]==="__main__" ? [] : selected.length ? selected : chatRcpt;
   if (isReview(v) && to.length > 1) return toast("复盘交给一个 Agent 就好");
   if (isReview(v) && to.length) return startReviewWith(to[0], v, files);   // 选了 Agent：就是和它的对话（#364）
   const m = draft.machine || S.me;

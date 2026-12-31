@@ -5343,7 +5343,7 @@ def _handler(pf):
                 "/api/peers/remove": lambda: pf.peers.remove(b("id")),
                 "/api/peers/leave": lambda: leave_hub(pf),
                 "/api/agent/save": lambda: save_agent(pf, b("id"), b("fields") or {}, acct),
-                "/api/schedule/save": lambda: pf.call(pf.schedules.save, b("id"), b("fields") or {}),
+                "/api/schedule/save": lambda: pf.call(pf.schedules.save, b("id"), b("fields") or {}, bool(self.headers.get("X-From-Peer"))),
                 "/api/opc/save": lambda: pf.call(opc.save, pf, b("fields") or {}),   # 一人公司（#470）
                 "/api/opc/hire": lambda: pf.call(opc.hire, pf, b("fields") or {}),
                 "/api/opc/edit": lambda: pf.call(opc.edit, pf, b("id"), b("fields") or {}),

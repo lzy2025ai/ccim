@@ -11,7 +11,7 @@ data class Agent(val id: String, val name: String, val avatar: String?, val base
     }
 }
 
-data class Machine(val id: String, val name: String, val online: Boolean)
+data class Machine(val id: String, val name: String, val online: Boolean, val os: String? = null)
 
 data class ChatRow(
     val id: String,

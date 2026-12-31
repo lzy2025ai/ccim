@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -161,12 +162,14 @@ fun ChatScreen(onBack: () -> Unit) {
         d.effort ?: opts.defEffort ?: "默认思考",
         if (d.permOk) permName(d.perm) else null,
     ).joinToString(" · ")
-    val runChip: @Composable () -> Unit = { RunChip(runLabel) { pick = "run" } }
+    val runChip: @Composable () -> Unit = { RunChip(runBase, runLabel) { pick = "run" } }
 
     val input: @Composable (Boolean) -> Unit = { hero ->
         InputBar(
             text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = if (d.draft) machine else d.machine,
             agents = agents.filter { it.id != d.agent }, hero = hero, tools = if (hero) runChip else null,
+            top = if (d.draft) ({ DirChip(dir) { pick = "dir" } }) else null,
+            onAt = if (agents.any { it.id != d.agent }) ({ pick = "agent" }) else null,
             onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onPickFile = { pickFile.launch(arrayOf("*/*")) },
             onRemove = { files.remove(it) },
@@ -182,7 +185,11 @@ fun ChatScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(42.dp).clip(CircleShape).tap(onBack), contentAlignment = Alignment.Center) { I(Ic.back) }
-            if (!d.draft) {
+            if (d.draft) {
+                Spacer(Modifier.weight(1f))
+                MachineChip(machine) { pick = "machine" }
+                Spacer(Modifier.width(8.dp))
+            } else {
                 Avatar(agent?.avatar, 36.dp, 11.dp)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
@@ -218,7 +225,6 @@ fun ChatScreen(onBack: () -> Unit) {
                 ) {
                     Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
                     Box(Modifier.fillMaxWidth()) { input(true) }
-                    DraftBar(machine, dir, onPick = { pick = it })
                 }
             }
         } else {
@@ -491,6 +497,7 @@ private fun SecretView(e: Entry, d: ChatDetail) {
 private fun InputBar(
     text: String, onText: (String) -> Unit, files: List<Pending>, busy: Boolean, sending: Boolean, machine: String?,
     agents: List<Agent>, hero: Boolean = false, tools: (@Composable () -> Unit)? = null,
+    top: (@Composable () -> Unit)? = null, onAt: (() -> Unit)? = null,
     onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -555,7 +562,14 @@ private fun InputBar(
                     DropdownMenu(attach, { attach = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
                         DropdownMenuItem({ Text("图片和视频") }, { attach = false; onPickMedia() }, leadingIcon = { I(Ic.image, 20.dp, C.mute) })
                         DropdownMenuItem({ Text("文件") }, { attach = false; onPickFile() }, leadingIcon = { I(Ic.file, 20.dp, C.mute) })
+                        if (onAt != null && !hero) DropdownMenuItem({ Text("@ Agent") }, { attach = false; onAt() },
+                            leadingIcon = { Text("@", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.mute) })
                     }
+                }
+            }
+            val atBtn: @Composable () -> Unit = {
+                if (onAt != null) Box(Modifier.size(40.dp).clip(CircleShape).tap(onAt), contentAlignment = Alignment.Center) {
+                    Text("@", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF55514A))
                 }
             }
             val field: @Composable (Modifier) -> Unit = { m ->
@@ -610,9 +624,11 @@ private fun InputBar(
                 }
             }
             if (hero) {
-                field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 76.dp, max = 220.dp))
+                top?.let { Box(Modifier.padding(start = 4.dp, top = 2.dp)) { it() } }
+                field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).heightIn(min = 64.dp, max = 220.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     attachBtn()
+                    atBtn()
                     Box(Modifier.weight(1f).padding(horizontal = 2.dp)) { tools?.invoke() }
                     micBtn(); sendBtn()
                 }

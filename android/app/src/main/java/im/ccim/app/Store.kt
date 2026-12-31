@@ -118,7 +118,7 @@ object Store {
                     "models" to stateJ.o("models"), "efforts" to stateJ.o("efforts"), "defaults" to stateJ.o("defaults"), "global" to stateJ.o("global"),
                     "machine_info" to stateJ.o("machine_info")?.let { mi -> JsonObject(mi.mapValues { (_, v) ->
                         val o = v as? JsonObject; jobj("models" to o.o("models"), "efforts" to o.o("efforts"), "defaults" to o.o("defaults"),
-                            "global" to o.o("global"), "bases" to o.o("bases")) }) })
+                            "global" to o.o("global"), "bases" to o.o("bases"), "os" to o.s("os")) }) })
                 takeState(slim); saveCache("state.json", slim); lastState = System.currentTimeMillis()
             }
         }
@@ -184,7 +184,7 @@ object Store {
         stateRaw = o
         agents.value = o.a("agents").mapNotNull { (it as? JsonObject)?.let(Agent::of) }.filter { it.id.isNotBlank() }
         machines.value = o.a("machines").mapNotNull { m ->
-            (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online")) }
+            (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online"), o.o("machine_info")?.o(it.s("id") ?: "")?.s("os")) }
         }.filter { it.id.isNotBlank() }
         home.value = o.s("me")
         val bases = o.o("bases")

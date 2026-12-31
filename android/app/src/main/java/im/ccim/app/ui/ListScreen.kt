@@ -77,9 +77,18 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
     val nearEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 3 } == true } }
     LaunchedEffect(nearEnd, next) { if (nearEnd && next != null && found == null) Store.loadMore() }
 
-    val waitIds = tasks.waiting.map { it.id }.toSet()
-    val pinned = chats.filter { it.pinned && it.id !in waitIds }
-    val rest = chats.filter { !it.pinned && it.id !in waitIds }
+    // 在干活、等你处理的单独成组，下面的分组里不再重复
+    val busyRows = tasks.busy.filter { b -> tasks.waiting.none { it.id == b.id } }
+    val topIds = (tasks.waiting + busyRows).map { it.id }.toSet()
+    val pinned = chats.filter { it.pinned && it.id !in topIds }
+    val rest = chats.filter { !it.pinned && it.id !in topIds }
+    val scope = rememberCoroutineScope()
+    // 点上面的数字跳到对应那组（第 0 项是顶部）
+    fun jump(key: String) {
+        val i = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.index
+            ?: listOfNotNull("head", if (busyRows.isNotEmpty()) "busy" else null, if (tasks.waiting.isNotEmpty()) "wait" else null).indexOf(key)
+        if (i >= 0) scope.launch { list.animateScrollToItem(i) }
+    }
     val today = LocalDate.now()
     val groups = listOf(
         "今天" to rest.filter { dayOf(it.lastActive) == today },
@@ -106,8 +115,8 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                         }
                         if (searching) SearchField(query) { query = it }
                         else Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
-                            Stat(tasks.busy.size, "个对话", "在干活")
-                            Stat(tasks.waitingTotal, "件", "等你处理")
+                            Stat(tasks.busy.size, "个对话", "在干活") { jump("busy") }
+                            Stat(tasks.waitingTotal, "件", "等你处理") { jump("wait") }
                         }
                         offline?.let {
                             Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(12.dp),
@@ -125,6 +134,13 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                         }
                     }
                 } else {
+                    if (busyRows.isNotEmpty()) item("busy") {
+                        Card {
+                            GroupTitle("在干活")
+                            busyRows.forEachIndexed { i, r -> ChatRowItem(r, i == 0, busyChip = false) { onOpen(r) } }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                    }
                     if (tasks.waiting.isNotEmpty()) item("wait") {
                         WaitingCard(tasks.waiting, asks, onOpen)
                     }
@@ -174,8 +190,8 @@ fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Stat(n: Int, a: String, b: String) {
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Stat(n: Int, a: String, b: String, onClick: () -> Unit) {
+    Row(if (n > 0) Modifier.plainTap(onClick) else Modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("$n", style = BigNumber, color = if (n == 0) C.faint else C.ink)
         Column(Modifier.padding(bottom = 6.dp)) {
             Text(a, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (n == 0) C.faint else C.ink, lineHeight = 19.sp)

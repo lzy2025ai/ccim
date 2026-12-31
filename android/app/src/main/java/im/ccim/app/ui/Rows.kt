@@ -69,7 +69,7 @@ fun whenText(lastActive: String): String {
 fun dayOf(lastActive: String): LocalDate? = runCatching { LocalDateTime.parse(lastActive, FULL).toLocalDate() }.getOrNull()
 
 @Composable
-fun ChatRowItem(row: ChatRow, first: Boolean, onClick: () -> Unit) {
+fun ChatRowItem(row: ChatRow, first: Boolean, busyChip: Boolean = true, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().tap(onClick)) {
         if (!first) HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp), thickness = 1.dp, color = C.line)
         Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -84,7 +84,7 @@ fun ChatRowItem(row: ChatRow, first: Boolean, onClick: () -> Unit) {
                 }
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (row.busy) {
+                    if (row.busy && busyChip) {
                         BusyChip((row.agentName ?: "") + "在干活")
                         Spacer(Modifier.weight(1f))
                     } else {

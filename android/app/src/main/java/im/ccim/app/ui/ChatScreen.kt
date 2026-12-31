@@ -62,6 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.font.FontFamily
+import im.ccim.app.Agent
 import im.ccim.app.Api
 import im.ccim.app.ChatDetail
 import im.ccim.app.Entry
@@ -107,14 +112,25 @@ fun ChatScreen(onBack: () -> Unit) {
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(9)) { addFiles(it) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addFiles(it) }
 
+    // 新对话：用哪个底座、哪台电脑、哪个文件夹（发第一句时才建对话）
+    var base by remember(d.id) { mutableStateOf(d.base ?: "claude") }
+    var machine by remember(d.id) { mutableStateOf(d.machine) }
+    var dir by remember(d.id) { mutableStateOf("") }
+    var pick by remember { mutableStateOf<String?>(null) }   // 打开的选择面板：base / machine / dir / agent
+    val agents by Store.agents.collectAsState()
+
     fun send() {
         val t = text.trim()
         val ready = files.mapNotNull { it.file }
         if (t.isEmpty() && ready.isEmpty() || sending) return
         if (files.any { it.file == null && it.error == null }) { Store.toast.tryEmit("文件还在上传"); return }
+        val to = agents.filter { it.id != d.agent && "@" + it.name in t }.map { it.id }
         sending = true
         scope.launch {
-            runCatching { Store.send(d.id, t, ready, d.machine) }
+            runCatching {
+                if (d.draft) Store.startDraft(t, ready, to, base, dir.ifBlank { null }, machine)
+                else Store.send(d.id, t, ready, d.machine, to)
+            }
                 .onSuccess { text = ""; files.clear(); list.scrollToItem(0) }
                 .onFailure { Store.toast.tryEmit(it.message ?: "没发出去") }
             sending = false
@@ -136,13 +152,13 @@ fun ChatScreen(onBack: () -> Unit) {
             Avatar(agent?.avatar, 36.dp, 11.dp)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val who = d.agentName ?: im.ccim.app.baseName(d.base)
-                    if (d.busy) LiveDot(6.dp)
-                    Text(if (d.busy) "${who} 在干活" else who, fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val who = d.agentName ?: im.ccim.app.baseName(if (d.draft) base else d.base)
+                    Text(who, fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    if (d.busy) BusyChip("在干活")
                 }
             }
-            Box {
+            if (!d.draft) Box {
                 Box(Modifier.size(42.dp).clip(CircleShape).tap { menu = true }, contentAlignment = Alignment.Center) { I(Ic.more) }
                 DropdownMenu(menu, { menu = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
                     DropdownMenuItem({ Text("刷新") }, { menu = false; Store.reloadChat() })
@@ -166,15 +182,18 @@ fun ChatScreen(onBack: () -> Unit) {
             items(items.size, key = { i -> items[i].id?.let { "${items[i].type}:$it" } ?: "i${items.size - i}" }) { i ->
                 EntryView(items[i], d, last = i == 0)
             }
-            if (d.log.isEmpty() && !d.busy) item("empty") {
+            if (d.log.isEmpty() && !d.busy && !d.draft) item("empty") {
                 Text("说点什么，${d.agentName ?: im.ccim.app.baseName(d.base)} 就开始干活", Modifier.fillMaxWidth().padding(top = 40.dp),
                     color = C.mute, fontSize = 14.sp, textAlign = TextAlign.Center)
             }
         }
 
+        if (d.draft) DraftBar(base, machine, dir, onPick = { pick = it })
+
         // 输入栏
         InputBar(
-            text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = d.machine,
+            text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = if (d.draft) machine else d.machine,
+            agents = agents.filter { it.id != d.agent },
             onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onPickFile = { pickFile.launch(arrayOf("*/*")) },
             onRemove = { files.remove(it) },
@@ -182,31 +201,57 @@ fun ChatScreen(onBack: () -> Unit) {
             onStop = { scope.launch { runCatching { Store.stop(d.id, d.machine) }.onFailure { Store.toast.tryEmit(it.message ?: "没停下来") } } },
         )
     }
-}
 
-@Composable
-private fun ProgressView(p: Progress?, busy: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        p?.text?.takeIf { it.isNotBlank() }?.let { Md(it, faint = true) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(C.yellow).padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                LiveDot(6.dp)
-                Text("在干活", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.ink)
-            }
-            val step = p?.steps?.lastOrNull() ?: p?.said?.takeIf { it.isNotBlank() }
-            step?.let { Text(it, Modifier.weight(1f), fontSize = 13.sp, color = C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) }
+    val bases by Store.readyBases.collectAsState()
+    when (pick) {
+        "base" -> Sheet({ pick = null }) {
+            SheetTitle("用哪个")
+            BasePicker(bases, base) { base = it; pick = null }
+        }
+        "machine" -> MachineSheet(machine, { pick = null }) { machine = it; dir = ""; pick = null }
+        "dir" -> DirSheet(machine, dir, { pick = null }) { dir = it; pick = null }
+        "agent" -> AgentSheet(agents.filter { it.id != d.agent }, { pick = null }) { a ->
+            text = if (text.isBlank()) "@${a.name} " else text.trimEnd() + " @${a.name} "
+            pick = null
         }
     }
 }
 
 @Composable
-private fun Md(text: String, faint: Boolean = false) {
-    androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 24.sp, color = if (faint) C.mute else C.ink)) {
-        SelectionContainer { Markdown(text, modifier = Modifier.fillMaxWidth()) }
+private fun ProgressView(p: Progress?, busy: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val live = p?.text?.takeIf { it.isNotBlank() } ?: (p?.saidZh ?: p?.said)?.takeIf { it.isNotBlank() }
+        live?.let { Md(it, faint = true) }
+        if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(Modifier.size(13.dp), color = C.mute, strokeWidth = 1.8.dp, trackColor = C.track)
+            Text(nowDoing(p?.steps?.lastOrNull()), Modifier.weight(1f, fill = false), fontSize = 13.sp, color = C.mute,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            val n = p?.steps?.size ?: 0
+            if (n > 1) Text("· 第 $n 步", fontSize = 13.sp, color = C.faint, maxLines = 1)
+        }
     }
+}
+
+/** 「运行：xxx」→「正在运行：xxx」，没有步骤时是「思考中」（和网页一样）。 */
+private fun nowDoing(step: String?): String =
+    step?.takeIf { it.isNotBlank() }?.let { "正在" + it.replace(Regex("^(运行|读|改|搜索|查找|写)[：:]?\\s*")) { m -> m.groupValues[1] + "：" } } ?: "思考中"
+
+@Composable
+private fun Md(text: String, faint: Boolean = false) {
+    val color = if (faint) C.mute else C.ink
+    val body = TextStyle(fontSize = 15.sp, lineHeight = 24.sp, color = color)
+    // 标题只比正文大一点、加粗（库默认的一级标题有 30 多号，手机上一个标题占半屏）
+    fun head(size: Double) = body.copy(fontSize = size.sp, lineHeight = (size + 9).sp, fontWeight = FontWeight.ExtraBold)
+    val typo = markdownTypography(
+        h1 = head(18.0), h2 = head(17.0), h3 = head(16.0), h4 = head(15.0), h5 = head(15.0), h6 = head(15.0),
+        text = body, paragraph = body, ordered = body, bullet = body, list = body,
+        quote = body.copy(color = C.mute),
+        code = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 19.sp, color = C.ink),
+        inlineCode = body.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+        table = body.copy(fontSize = 13.5.sp, lineHeight = 21.sp),
+    )
+    val colors = markdownColor(text = color, codeBackground = C.soft, inlineCodeBackground = Color(0xFFEFECE6), dividerColor = C.line, tableBackground = Color.White)
+    SelectionContainer { Markdown(text, colors = colors, typography = typo, modifier = Modifier.fillMaxWidth()) }
 }
 
 @Composable
@@ -386,6 +431,7 @@ private fun SecretView(e: Entry, d: ChatDetail) {
 @Composable
 private fun InputBar(
     text: String, onText: (String) -> Unit, files: List<Pending>, busy: Boolean, sending: Boolean, machine: String?,
+    agents: List<Agent>,
     onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -409,6 +455,25 @@ private fun InputBar(
         }
         Column(Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x22503C1E), spotColor = Color(0x22503C1E))
             .clip(RoundedCornerShape(26.dp)).background(Color.White).padding(8.dp)) {
+            // 打了 @：列出对得上的 Agent，点一下补全名字，发出去就叫上它（和网页一样）
+            val at = Regex("(^|\\s)@([^\\s@]*)$").find(text)
+            val hits = at?.let { m -> val q = m.groupValues[2]; agents.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }.take(5) } ?: emptyList()
+            if (hits.isNotEmpty()) Column(Modifier.padding(bottom = 6.dp)) {
+                hits.forEach { a ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap {
+                            onText(text.substring(0, at!!.range.first + at.groupValues[1].length) + "@" + a.name + " ")
+                        }.padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Avatar(a.avatar, 30.dp, 10.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1)
+                            a.role?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.sp, color = C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                }
+            }
             if (files.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(files, key = { it.uri.toString() }) { p ->
                     Row(

@@ -41,7 +41,6 @@ import im.ccim.app.ui.CcimTheme
 import im.ccim.app.ui.ChatScreen
 import im.ccim.app.ui.ListScreen
 import im.ccim.app.ui.LoginScreen
-import im.ccim.app.ui.NewChatSheet
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -80,7 +79,6 @@ class MainActivity : ComponentActivity() {
 private fun Root(afterLogin: () -> Unit) {
     val signedIn by Store.signedIn.collectAsState()
     val open by Store.open.collectAsState()
-    var newChat by remember { mutableStateOf(false) }
     var account by remember { mutableStateOf(false) }
 
     LaunchedEffect(signedIn) { if (signedIn) afterLogin() }
@@ -94,11 +92,10 @@ private fun Root(afterLogin: () -> Unit) {
             }
             else -> ListScreen(
                 onOpen = { Store.openChat(it.id, it.machine) },
-                onNew = { newChat = true },
+                onNew = { Store.newDraft() },
                 onAccount = { account = true },
             )
         }
-        if (newChat) NewChatSheet(onDismiss = { newChat = false }) { id -> newChat = false; Store.refresh(); Store.openChat(id, null) }
         if (account) AccountSheet(onDismiss = { account = false })
         Toasts(Modifier.align(Alignment.BottomCenter))
     }

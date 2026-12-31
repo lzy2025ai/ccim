@@ -3,7 +3,7 @@
   "url": {"embed": "app", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "theme": "dark", "bg": "#1e1e1e", "style": "native"},
   "caps": ["kb", "send", "who", "persistent", "ship_actions", "strict_seen"],
   "to_page": [
-    {"ccim": 1, "type": "init", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "note": "这是用户的笔记仓库。",
+    {"ccim": 1, "type": "init", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "machine": "m-5e6f", "note": "这是用户的笔记仓库。",
      "theme": "dark", "bg": "#1e1e1e", "style": "native", "vars": {"text": "#dddddd", "accent": "#7c5cff", "font": "Inter"}, "token": "连接令牌", "key": "应用凭据",
      "back": "demo://connected", "device": "phone-1", "device_name": "小米 14", "opens_links": true, "mic": true, "picks_agent": true, "who_menu": true, "translate": "zh", "features": []},
     {"ccim": 1, "type": "tools", "tools": [{"name": "current_note", "description": "读取用户正在看的笔记", "input_schema": {"type": "object", "properties": {}}}]},
@@ -20,6 +20,7 @@
     {"ccim": 1, "type": "new", "agent": "agent-3c4d"},
     {"ccim": 1, "type": "new", "base": "claude"},
     {"ccim": 1, "type": "open", "chat": "w-9876543210"},
+    {"ccim": 1, "type": "open", "chat": "w-9876543210", "machine": "m-5e6f"},
     {"ccim": 1, "type": "bind", "agent": "agent-3c4d"},
     {"ccim": 1, "type": "bind", "agent": null},
     {"ccim": 1, "type": "who_state", "open": true},

@@ -968,9 +968,10 @@ def app_bound(app_id):
     return a if a and not a.get("account") else None
 
 
-def app_info(app_id, acct=None, pf=None):
+def app_info(app_id, acct=None, pf=None, others=True):
     """给本机应用（#574）：底座能不能用、本机有哪些 Agent、绑定的是哪个，一次查齐。
-    自己画界面的应用靠它就够，不用再取整体状态（#717：底座的默认模型、思考深度，Agent 在不在干活）。"""
+    自己画界面的应用靠它就够，不用再取整体状态（#717：底座的默认模型、思考深度，Agent 在不在干活）。
+    other_machines：别的电脑上的 Agent（#1081）；别的电脑转来的请求不带，免得那台再去汇总一遍。"""
     if acct:
         raise Problem("只有这台电脑的主人能用。")
     web_busy = {c.get("agent") for c in pf.chats().values() if c.get("busy")} if pf else set()
@@ -979,15 +980,34 @@ def app_info(app_id, acct=None, pf=None):
     for aid in agents.all_agents():
         a = agents.get(aid)
         if a and not a.get("account"):       # 共享电脑上访客的 Agent 不列
-            row = {k: a.get(k) for k in ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")}
+            row = {k: a.get(k) for k in APP_AGENT_FIELDS}
             row["busy"] = aid in web_busy or bool(_busy_of(a))   # 和 Agent 页同一个判断（agent_view）
             row["used_at"] = used.get(aid)
             rows.append(row)
     a = app_bound(_app_id(app_id))
+    others = _other_machines(pf) if pf and others else []
     av = sorted(f[:-5] for f in os.listdir(os.path.join(os.path.dirname(__file__), "static", "avatars")) if f.endswith(".webp"))
     st, mods = bases.status(), models_now()
     return {"bases": st, "base_list": base_list(st, mods), "agents": rows, "bound": a["id"] if a else None, "avatars": av,
-            "models": mods}
+            "models": mods, "other_machines": others}
+
+
+APP_AGENT_FIELDS = ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")
+
+
+def _other_machines(pf):
+    """别的电脑上的 Agent（#1081），按电脑分组：[{id, name, online, agents}]。用和网页同一份汇总的整体状态，
+    离线的电脑用上次取到的；共享电脑上访客的 Agent 不列。只有这一台时是空的，不去汇总。"""
+    if len(pf.peers.machines()) < 2:
+        return []
+    view = shared_state(pf, None, False)
+    groups = {m["id"]: {"id": m["id"], "name": m.get("name") or "", "online": bool(m.get("online")), "agents": []}
+              for m in view.get("machines") or [] if not m.get("me") and not m.get("shared")}
+    for x in view.get("agents") or []:
+        g = groups.get(x.get("machine"))
+        if g is not None and not x.get("account"):
+            g["agents"].append({**{k: x.get(k) for k in APP_AGENT_FIELDS}, "busy": bool(x.get("busy")) and g["online"]})
+    return [g for g in groups.values() if g["agents"]]
 
 
 def _agents_used(pf):
@@ -5108,7 +5128,7 @@ def _handler(pf):
                 "/api/chat/sig": lambda: pf.chat_sig(q.get("id", "")),
                 "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v")),
                 "/api/apps": lambda: {"apps": apps_mod.listing()},
-                "/api/appagent": lambda: app_info(q.get("app", ""), acct, pf),
+                "/api/appagent": lambda: app_info(q.get("app", ""), acct, pf, others=not self.headers.get("X-From-Peer")),
                 "/api/appconn": lambda: appconn_list(pf, acct),
                 "/api/appconn/info": lambda: appconn_info(q.get("app", ""), acct),
                 "/api/app": lambda: apps_mod.page(q.get("id", "")),

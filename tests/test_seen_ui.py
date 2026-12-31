@@ -15,7 +15,10 @@ class SeenUITests(unittest.TestCase):
 const assert = require("node:assert/strict");
 let focus = true, viewingOk = true, EMBED_APP = false, features = [];
 const appHas = n => features.includes(n);
-const document = {hasFocus: () => focus, querySelector: () => null};
+let pill = null;
+const mid = {querySelector: () => pill, append: el => { pill = el; el.remove = () => { pill = null; }; }};
+const document = {hasFocus: () => focus, querySelector: sel => sel === ".chat-mid" ? mid : null,
+                  createElement: () => ({})};
 const viewing = () => viewingOk;
 const thread = {scrollHeight: 2000, scrollTop: 1400, clientHeight: 600, getBoundingClientRect: () => ({top: 100})};
 let ansTop = 300;
@@ -51,6 +54,27 @@ unseenNew = "c";
 assert.equal(hasNew("c"), true);
 trySeen(false);
 assert.deepEqual(seen, ["c", "c"]);
+// 「有新回答」胶囊：往上翻着时出现，滚到底就收起——窗口不在前时也收起，但还不算看过
+row.attention = "done"; seen.length = 0;
+thread.scrollTop = 900;
+newAnsPill();
+assert.ok(pill);
+focus = false; thread.scrollTop = 1400;
+trySeen(false);
+assert.equal(pill, null);
+assert.deepEqual(seen, []);
+assert.equal(hasNew("c"), true);
+// 回到窗口后点一下：算看过
+focus = true;
+trySeen(false);
+assert.deepEqual(seen, ["c"]);
+// 别处已经看过（另一个窗口、手机），胶囊还留着：滚动、点一下就收起
+row.attention = "done"; thread.scrollTop = 900;
+newAnsPill();
+assert.ok(pill);
+row.attention = null; thread.scrollTop = 1400;
+trySeen(false);
+assert.equal(pill, null);
 // 外部应用里嵌的默认照旧，打开了 strict_seen 才这样
 EMBED_APP = true;
 assert.equal(strictSeen(), false);

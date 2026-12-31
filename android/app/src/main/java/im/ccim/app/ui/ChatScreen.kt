@@ -95,7 +95,12 @@ fun ChatScreen(onBack: () -> Unit) {
     val d = detail ?: return
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by remember(d.id) { mutableStateOf("") }
+    // 新对话的输入和设置存在 Store 里，点进别的对话再回来还在；普通对话每个对话一份
+    val ds = remember(d.id) {
+        if (d.draft) Store.draftState ?: Store.DraftState(d.base ?: "claude", d.machine).also { Store.draftState = it }
+        else Store.DraftState(d.base ?: "claude", d.machine)
+    }
+    var text by ds::text
     val files = remember(d.id) { mutableStateListOf<Pending>() }
     var sending by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -118,13 +123,13 @@ fun ChatScreen(onBack: () -> Unit) {
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addFiles(it) }
 
     // 新对话：用哪个底座、哪台电脑、哪个文件夹、模型、思考深度、权限（发第一句时才建对话）
-    var base by remember(d.id) { mutableStateOf(d.base ?: "claude") }
-    var machine by remember(d.id) { mutableStateOf(d.machine) }
-    var dir by remember(d.id) { mutableStateOf("") }
-    var model by remember(d.id) { mutableStateOf("") }
-    var effort by remember(d.id) { mutableStateOf("") }
-    var perm by remember(d.id) { mutableStateOf<String?>(null) }
-    val picked = remember(d.id) { mutableStateListOf<Agent>() }   // @ 到的 Agent，输入框里显示成带头像的小标签
+    var base by ds::base
+    var machine by ds::machine
+    var dir by ds::dir
+    var model by ds::model
+    var effort by ds::effort
+    var perm by ds::perm
+    val picked = ds.picked   // @ 到的 Agent，输入框里显示成带头像的小标签
     var pick by remember { mutableStateOf<String?>(null) }   // 打开的选择面板：run / machine / dir / agent
     val agents by Store.agents.collectAsState()
     Store.machines.collectAsState().value   // state 取回来后重算默认模型
@@ -238,7 +243,7 @@ fun ChatScreen(onBack: () -> Unit) {
                         if (recent.isNotEmpty()) {
                             Text("接着做", Modifier.fillMaxWidth().padding(start = 18.dp, top = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.mute)
                             Card(Modifier.padding(horizontal = 10.dp)) {
-                                recent.forEachIndexed { i, r -> ChatRowItem(r, i == 0, busyChip = false) { Store.openChat(r.id, r.machine) } }
+                                recent.forEachIndexed { i, r -> ChatRowItem(r, i == 0, busyChip = false) { Store.openFromDraft(r.id, r.machine) } }
                             }
                         }
                     }
@@ -395,7 +400,8 @@ private fun EntryView(e: Entry, d: ChatDetail, last: Boolean) {
 
 private fun openFile(ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, d: ChatDetail, path: String, name: String) {
     Store.toast.tryEmit("正在打开 $name")
-    scope.launch { runCatching { Files.open(ctx, d.id, path, name, d.machine) }.onFailure { Store.toast.tryEmit(it.message ?: "打不开") } }
+    // 下载中途离开了对话页：协程被取消，不算打不开
+    scope.launch { runCatching { Files.open(ctx, d.id, path, name, d.machine) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) Store.toast.tryEmit(it.message ?: "打不开") } }
 }
 
 @Composable

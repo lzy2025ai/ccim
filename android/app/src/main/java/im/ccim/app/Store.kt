@@ -1,6 +1,8 @@
 package im.ccim.app
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -262,7 +264,33 @@ object Store {
         files.drop(30).forEach { it.delete() }
     }
 
-    fun closeChat() { open.value = null }
+    /** 新对话页上写到一半的东西：从「接着做」点进别的对话再返回时还在。 */
+    class DraftState(base: String, machine: String?) {
+        var text by androidx.compose.runtime.mutableStateOf("")
+        var base by androidx.compose.runtime.mutableStateOf(base)
+        var machine by androidx.compose.runtime.mutableStateOf(machine)
+        var dir by androidx.compose.runtime.mutableStateOf("")
+        var model by androidx.compose.runtime.mutableStateOf("")
+        var effort by androidx.compose.runtime.mutableStateOf("")
+        var perm by androidx.compose.runtime.mutableStateOf<String?>(null)
+        val picked = androidx.compose.runtime.mutableStateListOf<Agent>()
+    }
+    var draftState: DraftState? = null
+    /** 从新对话页点进去的对话：返回时回到新对话页。 */
+    private var backToDraft: ChatDetail? = null
+
+    fun openFromDraft(id: String, machine: String?) {
+        backToDraft = open.value?.takeIf { it.draft }
+        openChat(id, machine)
+    }
+
+    fun closeChat() {
+        val back = backToDraft
+        backToDraft = null
+        if (back != null && open.value?.draft == false) { open.value = back; return }
+        open.value = null
+        draftState = null
+    }
 
     fun seen(id: String, machine: String?) {
         scope.launch {
@@ -318,6 +346,8 @@ object Store {
 
     /** 新对话先是一页空白对话，发第一句时才真的建（和网页的新对话一样）。 */
     fun newDraft() {
+        backToDraft = null
+        draftState = null
         open.value = ChatDetail("", "新对话", null, null, readyBases.value.firstOrNull() ?: "claude", false, null, emptyList(), Api.machine)
     }
 
@@ -333,6 +363,7 @@ object Store {
             withContext(Dispatchers.IO) { Api.post("/api/chat/set", jobj("id" to id, "key" to "perm", "value" to perm), machine) }
         }
         open.value?.takeIf { it.draft }?.let { open.value = it.copy(id = id, base = base, machine = machine) }
+        draftState = null
         send(id, text, files, machine, to)
         refresh()
         reloadChat()

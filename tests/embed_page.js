@@ -35,6 +35,7 @@ console.error = () => {};
   connected = true; await appHello();
   await appBoot(); booted = true; detail = {id: "w-0123456789", agent: "agent-1a2b", base: "claude", log: [
     {type: "user"}, {type: "answer", turn: "3f2a", changed: [{path: "/Users/me/notes/a.md", new: false}]}]};
+  detail.title = "整理会议纪要"; appTitle();        // 顶栏由应用画的才发（#1100）
   appKeyHeader(); hostMicOf(); appPickAgent(); appTurnDone();
   await appWhoAsk(chip); appWhoShut();
   for (const id of ["c1", "c2"]) appCall({client: APP.client, call: id, tool: "current_note", args: {}});

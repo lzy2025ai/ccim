@@ -1,0 +1,484 @@
+package im.ccim.app.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.mikepenz.markdown.m3.Markdown
+import im.ccim.app.Api
+import im.ccim.app.ChatDetail
+import im.ccim.app.Entry
+import im.ccim.app.Files
+import im.ccim.app.Progress
+import im.ccim.app.Store
+import im.ccim.app.Voice
+import im.ccim.app.a
+import im.ccim.app.d
+import im.ccim.app.has
+import im.ccim.app.s
+import im.ccim.app.str
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+private data class Pending(val uri: Uri, val name: String, val image: Boolean, var file: JsonObject? = null, var error: String? = null)
+
+@Composable
+fun ChatScreen(onBack: () -> Unit) {
+    val detail by Store.open.collectAsState()
+    val d = detail ?: return
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember(d.id) { mutableStateOf("") }
+    val files = remember(d.id) { mutableStateListOf<Pending>() }
+    var sending by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val agent = Store.agentOf(d.agent)
+
+    fun addFiles(uris: List<Uri>) {
+        for (u in uris) {
+            val info = Files.info(ctx, u)
+            val p = Pending(u, info.name, Files.isImage(info.name) || ctx.contentResolver.getType(u)?.startsWith("image/") == true)
+            files.add(p)
+            scope.launch {
+                runCatching { Files.upload(ctx, u, d.machine) }
+                    .onSuccess { f -> val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(file = f) }
+                    .onFailure { e -> val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(error = e.message ?: "没传上去") }
+            }
+        }
+    }
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(9)) { addFiles(it) }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addFiles(it) }
+
+    fun send() {
+        val t = text.trim()
+        val ready = files.mapNotNull { it.file }
+        if (t.isEmpty() && ready.isEmpty() || sending) return
+        if (files.any { it.file == null && it.error == null }) { Store.toast.tryEmit("文件还在上传"); return }
+        sending = true
+        scope.launch {
+            runCatching { Store.send(d.id, t, ready, d.machine) }
+                .onSuccess { text = ""; files.clear(); list.scrollToItem(0) }
+                .onFailure { Store.toast.tryEmit(it.message ?: "没发出去") }
+            sending = false
+        }
+    }
+
+    // 新内容来了滚到最下面（列表是倒着排的，第 0 项在最下面）
+    LaunchedEffect(d.log.size, d.progress?.text?.length) {
+        if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0)
+    }
+
+    Column(Modifier.fillMaxSize().dotted().imePadding()) {
+        // 顶栏
+        Row(
+            Modifier.fillMaxWidth().background(C.paper.copy(alpha = 0.96f)).statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(42.dp).clip(CircleShape).tap(onBack), contentAlignment = Alignment.Center) { I(Ic.back) }
+            Avatar(agent?.avatar, 36.dp, 11.dp)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val who = d.agentName ?: im.ccim.app.baseName(d.base)
+                    if (d.busy) LiveDot(6.dp)
+                    Text(if (d.busy) "${who} 在干活" else who, fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            Box {
+                Box(Modifier.size(42.dp).clip(CircleShape).tap { menu = true }, contentAlignment = Alignment.Center) { I(Ic.more) }
+                DropdownMenu(menu, { menu = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
+                    DropdownMenuItem({ Text("刷新") }, { menu = false; Store.reloadChat() })
+                    DropdownMenuItem({ Text("在浏览器打开完整版") }, {
+                        menu = false
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.server + "/#/chats/" + Api.enc(d.id)))) }
+                    })
+                }
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(color = Color(0xFFE3DFD7))
+
+        // 消息（倒着排：最新的在最下面，键盘弹出时不跳）
+        val items = d.log.asReversed()
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
+        ) {
+            if (d.busy || d.progress != null) item("progress") { ProgressView(d.progress, d.busy) }
+            items(items.size, key = { i -> items[i].id?.let { "${items[i].type}:$it" } ?: "i${items.size - i}" }) { i ->
+                EntryView(items[i], d, last = i == 0)
+            }
+            if (d.log.isEmpty() && !d.busy) item("empty") {
+                Text("说点什么，${d.agentName ?: im.ccim.app.baseName(d.base)} 就开始干活", Modifier.fillMaxWidth().padding(top = 40.dp),
+                    color = C.mute, fontSize = 14.sp, textAlign = TextAlign.Center)
+            }
+        }
+
+        // 输入栏
+        InputBar(
+            text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = d.machine,
+            onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            onPickFile = { pickFile.launch(arrayOf("*/*")) },
+            onRemove = { files.remove(it) },
+            onSend = ::send,
+            onStop = { scope.launch { runCatching { Store.stop(d.id, d.machine) }.onFailure { Store.toast.tryEmit(it.message ?: "没停下来") } } },
+        )
+    }
+}
+
+@Composable
+private fun ProgressView(p: Progress?, busy: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        p?.text?.takeIf { it.isNotBlank() }?.let { Md(it, faint = true) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(C.yellow).padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LiveDot(6.dp)
+                Text("在干活", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.ink)
+            }
+            val step = p?.steps?.lastOrNull() ?: p?.said?.takeIf { it.isNotBlank() }
+            step?.let { Text(it, Modifier.weight(1f), fontSize = 13.sp, color = C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+private fun Md(text: String, faint: Boolean = false) {
+    androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 24.sp, color = if (faint) C.mute else C.ink)) {
+        SelectionContainer { Markdown(text, modifier = Modifier.fillMaxWidth()) }
+    }
+}
+
+@Composable
+private fun EntryView(e: Entry, d: ChatDetail, last: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    when (e.type) {
+        "user" -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val fs = e.o.a("files").mapNotNull { it as? JsonObject }
+            for (f in fs) {
+                val name = f.s("name") ?: ""
+                val path = f.s("path")
+                if (path != null && Files.isImage(name)) RemoteImage(d, path)
+                else FileChip(name, f.d("size")?.toLong()) { if (path != null) openFile(ctx, scope, d, path, name) }
+            }
+            if (e.text.isNotBlank()) SelectionContainer {
+                Text(
+                    e.text, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(C.ink)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = Color.White, fontSize = 15.sp, lineHeight = 23.sp,
+                )
+            }
+            if (e.o.has("_local")) Text("正在发送", fontSize = 11.5.sp, color = C.faint)
+        }
+        "answer" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val steps = e.o.a("steps").mapNotNull { it.str() }
+            if (steps.isNotEmpty()) Steps(steps)
+            if (e.text.isNotBlank()) Md(e.text)
+            when (e.o.s("state")) {
+                "stopped" -> Note("已停止")
+                "error" -> Note("出错了")
+            }
+        }
+        "note" -> Note(e.text)
+        "card" -> CardView(e, d)
+        "secret" -> SecretView(e, d)
+        "mention" -> Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val ag = Store.agentOf(e.o.s("agent"))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Avatar(ag?.avatar, 24.dp, 8.dp)
+                Text(ag?.name ?: "Agent", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                if (e.o.s("state") == "queued") BusyChip("在干活")
+            }
+            if (e.text.isNotBlank()) Md(e.text)
+        }
+        "file" -> {
+            val name = e.o.s("name") ?: ""
+            val path = e.o.s("path") ?: return
+            if (Files.isImage(name)) RemoteImage(d, path) else FileChip(name, e.o.d("size")?.toLong()) { openFile(ctx, scope, d, path, name) }
+        }
+        "chatlog" -> Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(e.o.s("title") ?: "聊天记录", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            e.o.a("items").mapNotNull { it as? JsonObject }.take(8).forEach {
+                Text("${it.s("name") ?: ""}：${it.s("text") ?: ""}", fontSize = 13.5.sp, color = C.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        "app" -> Note("打开了应用「${e.o.s("name") ?: ""}」")
+    }
+}
+
+private fun openFile(ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, d: ChatDetail, path: String, name: String) {
+    Store.toast.tryEmit("正在打开 $name")
+    scope.launch { runCatching { Files.open(ctx, d.id, path, name, d.machine) }.onFailure { Store.toast.tryEmit(it.message ?: "打不开") } }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, Modifier.fillMaxWidth(), color = C.mute, fontSize = 13.sp, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun Steps(steps: List<String>) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Row(Modifier.plainTap { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Text("做了 ${steps.size} 步", fontSize = 13.sp, color = C.mute, fontWeight = FontWeight.SemiBold)
+            I(if (open) Ic.down else Ic.chevron, 14.dp, C.mute)
+        }
+        if (open) Column(Modifier.padding(top = 4.dp, start = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            steps.forEach { Text(it, fontSize = 12.5.sp, color = C.mute, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+@Composable
+private fun RemoteImage(d: ChatDetail, path: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    AsyncImage(
+        Api.fileUrl(d.id, path, d.machine), null,
+        Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(C.track)
+            .tap { openFile(ctx, scope, d, path, path.substringAfterLast('/')) },
+        contentScale = ContentScale.Fit,
+    )
+}
+
+@Composable
+private fun FileChip(name: String, size: Long?, onClick: () -> Unit) {
+    Row(
+        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).tap(onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        I(Ic.file, 20.dp, C.mute)
+        Column {
+            Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            size?.let { Text(Files.size(it), fontSize = 12.sp, color = C.mute) }
+        }
+    }
+}
+
+@Composable
+private fun CardView(e: Entry, d: ChatDetail) {
+    val scope = rememberCoroutineScope()
+    var doing by remember { mutableStateOf(false) }
+    val pending = e.o.a("buttons").isNotEmpty()
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color.White)
+            .then(if (pending) Modifier.border(1.5.dp, C.ink, shape) else Modifier)
+            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (pending) Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFFFF2BF)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(C.yellow))
+            }
+            Text(e.o.s("title") ?: "", fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+        }
+        val body = e.o.s("body") ?: ""
+        val (label, cmd) = splitCommand(body)
+        if (cmd != null) {
+            if (label.isNotBlank()) Text(label, fontSize = 14.sp, color = C.ink)
+            CodeLine(cmd)
+        } else if (body.isNotBlank()) Md(body)
+        if (pending) {
+            if (doing) Text("正在处理", color = C.mute, fontSize = 13.sp)
+            else CardButtons(e) { value ->
+                doing = true
+                scope.launch {
+                    runCatching { Store.action(d.id, e, value, d.machine) }
+                        .onSuccess { t -> t?.let { Store.toast.tryEmit(it) }; Store.reloadChat() }
+                        .onFailure { Store.toast.tryEmit(it.message ?: "没处理成功") }
+                    doing = false
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecretView(e: Entry, d: ChatDetail) {
+    val scope = rememberCoroutineScope()
+    val pending = e.o.s("state") == "pending"
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text("需要电脑的管理员权限", fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+        e.o.s("reason")?.let { Text(it, fontSize = 14.sp) }
+        e.o.s("command")?.let { CodeLine(it) }
+        if (pending) PillButton("在电脑上弹出授权窗口", dark = true, modifier = Modifier.fillMaxWidth()) {
+            scope.launch {
+                runCatching { Store.secretRun(d.id, e.id ?: "", d.machine) }
+                    .onSuccess { Store.toast.tryEmit("已在电脑上弹出，输入开机密码后继续") }
+                    .onFailure { Store.toast.tryEmit(it.message ?: "没弹出来") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputBar(
+    text: String, onText: (String) -> Unit, files: List<Pending>, busy: Boolean, sending: Boolean, machine: String?,
+    onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var attach by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var cancelling by remember { mutableStateOf(false) }
+    var converting by remember { mutableStateOf(false) }
+    val voice = remember { Voice(ctx) }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) Store.toast.tryEmit("按住说话，松开转成文字")
+    }
+
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 6.dp)) {
+        if (recording || converting) {
+            Text(
+                when { converting -> "正在转成文字"; cancelling -> "松开取消"; else -> "松开转成文字，上滑取消" },
+                Modifier.fillMaxWidth().padding(bottom = 8.dp), textAlign = TextAlign.Center,
+                color = if (cancelling) C.red else C.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+            )
+        }
+        Column(Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x22503C1E), spotColor = Color(0x22503C1E))
+            .clip(RoundedCornerShape(26.dp)).background(Color.White).padding(8.dp)) {
+            if (files.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(files, key = { it.uri.toString() }) { p ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp)).background(C.soft).padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (p.image) AsyncImage(p.uri, null, Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
+                        else I(Ic.file, 18.dp, C.mute)
+                        Column {
+                            Text(p.name, Modifier.widthIn(max = 120.dp), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.error ?: if (p.file == null) "上传中" else "已上传", fontSize = 11.sp, color = if (p.error != null) C.red else C.mute)
+                        }
+                        Box(Modifier.size(24.dp).clip(CircleShape).tap { onRemove(p) }, contentAlignment = Alignment.Center) { I(Ic.close, 14.dp, C.mute) }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box {
+                    Box(Modifier.size(40.dp).clip(CircleShape).tap { attach = true }, contentAlignment = Alignment.Center) { I(Ic.plus, 22.dp, Color(0xFF55514A)) }
+                    DropdownMenu(attach, { attach = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
+                        DropdownMenuItem({ Text("图片和视频") }, { attach = false; onPickMedia() }, leadingIcon = { I(Ic.image, 20.dp, C.mute) })
+                        DropdownMenuItem({ Text("文件") }, { attach = false; onPickFile() }, leadingIcon = { I(Ic.file, 20.dp, C.mute) })
+                    }
+                }
+                BasicTextField(
+                    text, onText, Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 9.dp).heightIn(min = 22.dp, max = 140.dp),
+                    textStyle = TextStyle(fontSize = 15.5.sp, color = C.ink, lineHeight = 22.sp), cursorBrush = SolidColor(C.ink),
+                    decorationBox = { inner -> Box { if (text.isEmpty()) Text("发消息", color = C.faint, fontSize = 15.5.sp); inner() } },
+                )
+                // 按住说话
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(if (recording) C.yellow else Color.Transparent)
+                        .pointerInput(machine) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                if (!voice.granted()) { askMic.launch(Manifest.permission.RECORD_AUDIO); return@awaitEachGesture }
+                                if (converting || !voice.start()) return@awaitEachGesture
+                                recording = true; cancelling = false
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    cancelling = down.position.y - ch.position.y > 80.dp.toPx()
+                                    if (!ch.pressed) break
+                                }
+                                recording = false
+                                val pcm = voice.stop(cancel = cancelling)
+                                if (pcm == null) { if (!cancelling) Store.toast.tryEmit("没听清，再说一次"); return@awaitEachGesture }
+                                converting = true
+                                scope.launch {
+                                    runCatching { Voice.toText(pcm, machine) }
+                                        .onSuccess { t -> if (t.isBlank()) Store.toast.tryEmit("没听清，再说一次") else onText(if (text.isBlank()) t else "$text $t") }
+                                        .onFailure { Store.toast.tryEmit(it.message ?: "没转成文字") }
+                                    converting = false
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { I(Ic.mic, 22.dp, Color(0xFF55514A)) }
+                val canSend = text.isNotBlank() || files.any { it.file != null }
+                if (busy && !canSend) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(C.ink).tap(onStop), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+                    }
+                } else {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(if (canSend && !sending) C.ink else C.track).tap(onSend),
+                        contentAlignment = Alignment.Center,
+                    ) { I(Ic.up, 20.dp, if (canSend && !sending) Color.White else C.faint) }
+                }
+            }
+        }
+    }
+}

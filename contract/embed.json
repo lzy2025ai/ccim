@@ -1,7 +1,7 @@
 {
   "about": "嵌入的对话页和应用之间的 postMessage 消息，每种一份样例。每条都带 ccim: 1 和 type。",
   "url": {"embed": "app", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "theme": "dark", "bg": "#1e1e1e", "style": "native"},
-  "caps": ["kb", "send", "who", "own_bar", "persistent", "ship_actions", "strict_seen"],
+  "caps": ["kb", "send", "who", "free_talk", "own_bar", "persistent", "ship_actions", "strict_seen"],
   "to_page": [
     {"ccim": 1, "type": "init", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "machine": "m-5e6f", "note": "这是用户的笔记仓库。",
      "theme": "dark", "bg": "#1e1e1e", "style": "native", "vars": {"text": "#dddddd", "accent": "#7c5cff", "font": "Inter"}, "token": "连接令牌", "key": "应用凭据",

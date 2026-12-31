@@ -9820,7 +9820,7 @@ function groupPanel(c){
     <div class="gp-top"><b>群聊</b><button class="icon-btn" aria-label="收起" title="收起" onclick="toggleGroup(false)">${ICON.x}</button></div>
     ${c.agent && ms.length ? `<div class="gp-sec"><h3>群聊说明 ${boss ? `<button class="link" onclick="editNote()">${c.note ? "编辑" : "写一段"}</button>` : ""}</h3>
     ${c.note ? `<div class="gdesc">${esc(c.note)}</div>` : boss ? `<p class="muted">这个群在做什么、有什么约定。群里每个 Agent 回答时都会照着做。</p>` : ""}</div>` : ""}
-    ${spaceGroup(c) && boss ? `<div class="gp-sec gp-free"><button class="gp-sw" role="switch" aria-checked="${!!c.free_talk}" onclick="setFree(${!c.free_talk})"><span class="t"><b>自由讨论</b><small>没 @ 人的话大家都会看，有话说的才回</small></span><span class="sw${c.free_talk ? " on" : ""}"></span></button></div>` : ""}
+    ${spaceGroup(c) && boss && appHas("free_talk") ? `<div class="gp-sec gp-free"><button class="gp-sw" role="switch" aria-checked="${!!c.free_talk}" onclick="setFree(${!c.free_talk})"><span class="t"><b>自由讨论</b><small>没 @ 人的话大家都会看，有话说的才回</small></span><span class="sw${c.free_talk ? " on" : ""}"></span></button></div>` : ""}
     ${ppl.length ? `<div class="gp-sec"><h3>人<span class="n">${hs.length}</span><button class="link" onclick="pullMenu(event)">拉人</button></h3>${ppl.join("")}</div>` : ""}
     ${c.agent ? `<div class="gp-sec"><h3>Agent<span class="n">${ms.length + 1}</span>${ppl.length || notCreator() ? "" : `<button class="link" onclick="pullMenu(event)">拉人</button>`}</h3>
     ${row(c.agent, true)}${ms.map(m => row(m, false)).join("")}</div>` : ""}</aside>`;
@@ -19511,6 +19511,7 @@ const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」�
 // 应用里默认关的功能（#982）：以后给对话页加新入口、加会改变行为的功能，在这里登记一个名字，画的地方、起作用的地方用 appHas("名字") 判断。
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
 const APP_FEATURES = {                    // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
+  free_talk: "个人空间群聊的「自由讨论」开关：没 @ 人的话大家都会看，有话说的才回（#1102）",
   own_bar: "顶栏由应用自己画：页面不画标题、历史、新对话那一条，用 title 消息把标题和在不在干活告诉应用（#1100）",
   persistent: "Codex 思考深度里的「持续工作」（#1049）",
   ship_actions: "上线确认卡片：试用、上线、打回（#1073）",

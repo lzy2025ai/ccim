@@ -11134,10 +11134,13 @@ function mentionOne(r, i){
 const mmChoices = new Map(), mmPending = new Set();
 const mmKey = () => detail ? detail.id : "new:" + draft.machine;
 const mmMachine = () => (detail ? ownerOf(detail.id) || ctxMachine : draft.machine) || S.me;
-const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
-  (detail.temp || detail.agent) && !detail.readonly && !detail.mention_of && !detail.side_of && !detail.invite &&   // Agent 的对话也能拉临时 Agent（#855）
-  !detail.people_view && !detail.app && !detail.company && !detail.schedule && !detail.pocket && !detail.helper :
-  current.view === "chats" && current.id === "new");
+// 应用、桌面助理开的对话，首页助理、侧边对话、定时任务的对话在网页里打开也能用（#1077）；返回不能用的原因
+const mmBlock = () => EMBED ? "到 ccim 网页里打开这个对话才能创建临时 Agent" : S.guest ? "访客不能创建临时 Agent"
+  : sharedM(mmMachine()) ? "别人共享的电脑上不能创建临时 Agent" : !detail ? (current.view === "chats" && current.id === "new" ? "" : "这里不能创建临时 Agent")
+  : detail.readonly ? "这个对话只能看，不能创建临时 Agent"
+  : (detail.temp || detail.agent) && !detail.mention_of && !detail.invite && !detail.people_view && !detail.company && !detail.helper ? ""   // Agent 的对话也能拉临时 Agent（#855）
+  : "这个对话里不能创建临时 Agent";
+const mmAllowed = () => !mmBlock();
 const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
 const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+effName(t.effort):"");
 const tempRobot = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
@@ -11219,7 +11222,7 @@ function tempParse(text,opts,defaults){
 }
 function tempCard(text=""){
   closePop();
-  if(!mmAllowed()) return toast("这个对话里不能创建临时 Agent");
+  if(!mmAllowed()) return toast(mmBlock());
   const key=mmKey(), machine=mmMachine();
   const bases=basesOf(machine).filter(b=>b!=="codex" || (S.machine_info?.[machine]?.codex??S.codex));
   // 先按底座分开。只有自然语言匹配和添加下一位时才需要跨底座搜索。
@@ -11358,7 +11361,7 @@ async function mmSend(text,files){
   if (detail?.agent && targets.some(t=>t.agent)) return toast("临时 Agent 不能和其他 Agent 一起问");
   if (mmPending.has(key)) return;
   if (targets.some(t=>t.agent && (agentOf(t.agent)?.machine||S.me)!==machine)) return toast("临时 Agent 只能和同一台电脑上的 Agent 一起提问");
-  if (!mmAllowed()) return toast("临时 Agent 仅在本机的临时对话可用");
+  if (!mmAllowed()) return toast(mmBlock());
   if (picked.length>6) return toast("同一题最多 6 位");
   if (/^\/worktree(?:\s|$)/.test(text)) return toast("请给项目中的已有 Agent 使用 /worktree");
   if (chatRefs.length || (src ? src.kbs : draft.base==="claude" && draft.kbs)?.length) return toast("多模型只带问题和附件，请先取下知识库或引用的对话");
@@ -11442,7 +11445,7 @@ function mmGroup(mid){
       : `<button class="btn sm" onclick="mmFollow(${link})">继续追问</button>`;
     const say = !original && r.text && r.state !== "queued";
     const chap = say && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
-    const fork = say && mmAllowed() && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
+    const fork = say && mmAllowed() && !detail.side_of && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
     return `<section class="mm-col">
       ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}

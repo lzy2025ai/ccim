@@ -1,0 +1,162 @@
+"""重启打断正在做的一轮（#1053）：只有跑平台的进程才盯排队重启；被打断的一轮记下步骤、群里那条留着；
+发起重启的对话也接着做；接着做完时群里前后两段步骤接在一起。不跑真实对话。"""
+import asyncio
+import os
+import tempfile
+import threading
+import types
+import unittest
+from unittest.mock import patch
+
+from ccim import devpanel, registry, runtime, session
+from ccim.mentions import Mentions
+from ccim.platform import CUT_TEXT, Logs, Platform, WebChannel
+
+
+class DevWatchTests(unittest.TestCase):
+    """测试里建的平台：开发页的后台线程活过测试后会去动真实的排队记录、抢先重启。只在跑这个平台的进程里起。"""
+
+    def started(self, process, home):
+        hit = threading.Event()
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(runtime, "_stable", lambda: tmp), \
+                patch.object(runtime, "_is_dev_install", lambda: False), \
+                patch.object(devpanel.Dev, "_watch", lambda self: hit.set()), \
+                patch.dict(os.environ, {"CCIM_PROCESS": process}):
+            devpanel.Dev(types.SimpleNamespace(home=home))
+            return hit.wait(1)
+
+    def test_only_in_platform_process(self):
+        with tempfile.TemporaryDirectory() as home:
+            self.assertTrue(self.started(os.path.realpath(home), home))
+            self.assertFalse(self.started("/somewhere/else", home))
+
+
+class AfterRestartTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for p in (patch.object(registry, "HOME", self.tmp.name),
+                  patch.object(runtime, "proc_label", lambda p: "网页平台"),
+                  patch("ccim.daemon.running", lambda p: (1, "bg"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.path = os.path.join(self.tmp.name, "plat")
+
+    def test_caller_resumes_too(self):
+        """发起重启的那个对话这一轮没做完被打断了：照样接着做，重启结果也照样说。"""
+        registry.write_state(self.path, started="2026-12-31 08:51:13", online=True,
+                             restart_cut={"at": "2026-12-31 08:51:05", "chats": ["c-caller", "c-other"]},
+                             restart_report={"chat": "c-caller", "since": "2026-12-31 08:48:00", "paths": [self.path], "label": "重启"})
+        resume, notes = runtime.after_restart_note(self.path)
+        self.assertEqual(resume, ["c-caller", "c-other"])
+        self.assertEqual([c for c, _ in notes], ["c-caller"])
+        self.assertEqual(registry.read_state(self.path).get("restart_cut"), None)
+
+
+class FakeChat:
+    def __init__(self):
+        self.queue, self.busy = [], False
+
+    def submit(self, task):
+        self.queue.append(task)
+
+
+def fake_platform(home, chats):
+    pf = object.__new__(Platform)
+    pf.meta_, pf.objs = chats, {}
+    pf.chats = pf.chats_view = lambda: pf.meta_
+    pf.meta = lambda cid: pf.meta_.get(cid) or {}
+    pf.store = types.SimpleNamespace(write=lambda c: None)
+    pf.background, pf.works, pf.job_runs = set(), set(), {}
+    pf.channel = types.SimpleNamespace(logs=Logs(home), progress_of={}, done_steps={}, secrets={},
+                                       _emit=lambda cid, rec: None, shown_in=lambda c: c, platform=pf)
+    pf.channel.cut = lambda cid, snap: WebChannel.cut(pf.channel, cid, snap)
+
+    def bridge(cid):
+        c = pf.objs.setdefault(cid, FakeChat())
+        return types.SimpleNamespace(chat=lambda c_, t: c, chats={cid: c})
+    pf._bridge = bridge
+    pf.bridges = {}
+    pf.mentions = Mentions(pf)
+    return pf
+
+
+class CutTurnTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.pf = fake_platform(self.tmp.name, {"w-g": {"members": ["dev"], "title": "群"},
+                                                "m-w-g-dev": {"agent": "dev", "mention_of": "w-g"}})
+
+    def chat(self, steps, said):
+        """正在做一轮的会话：只要 _cut / _finish 用到的那几样。"""
+        t = session.Turn()
+        t.steps, t.said = list(steps), [list(x) for x in said]
+        c = types.SimpleNamespace(turn=t, chat_id="m-w-g-dev", session_id=None, outcome=None, stopping=True,
+                                  b=types.SimpleNamespace(channel=self.pf.channel))
+        c._snap = lambda t, state="working": session.Chat._snap(c, t, state)
+        return c, t
+
+    def card(self):
+        return next(r for r in self.pf.channel.logs.read("w-g") if r.get("type") == "mention")
+
+    async def test_cut_keeps_progress_and_resumes(self):
+        logs = self.pf.channel.logs
+        logs.append("w-g", {"type": "mention", "id": "u-1:dev", "msg": "u-1", "agent": "dev", "chat": "m-w-g-dev", "state": "queued"})
+        task = session.Task("改代码、跑完整测试")
+        self.pf.mentions.running.add("u-1:dev")
+        run = asyncio.create_task(self.pf.mentions._run("w-g", "u-1:dev", "m-w-g-dev", None, None, "", task=task))
+        await asyncio.sleep(0)
+
+        # 进程要退出：这一轮记下来，_finish 不再记「已停止」
+        c, t = self.chat(["改 platform.py", "跑完整测试"], [[1, "改好了，开始跑测试"]])
+        session.Chat._cut(c)
+        await session.Chat._finish(c, t, None, None, None)
+        self.assertEqual(c.outcome, ("stopped", ""))
+        rows = [r for r in logs.read("m-w-g-dev") if r.get("type") == "answer"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["state"], rows[0]["text"], rows[0]["steps"], rows[0]["said"]),
+                         ("lost", CUT_TEXT, ["改 platform.py", "跑完整测试"], [[1, "改好了，开始跑测试"]]))
+
+        task.finish("stopped")                # 退出时这一轮被结束
+        await run
+        card = self.card()
+        self.assertEqual((card["state"], card["steps"], card["text"]), ("lost", ["改 platform.py", "跑完整测试"], ""))
+
+        # 重启好了：接着做，群里那条改回干活中，做完后前后两段步骤接起来
+        with patch("ccim.jobs.resumed", lambda *a: None):
+            self.assertTrue(await Platform.resume_cut(self.pf, "m-w-g-dev"))
+        again = self.pf.objs["m-w-g-dev"].queue[0]
+        self.assertEqual(self.card()["state"], "queued")
+        await asyncio.sleep(0)
+        logs.append("m-w-g-dev", {"type": "answer", "text": "测试都过了", "steps": ["看测试结果"], "state": "done", "elapsed": 3})
+        again.finish("ok", "测试都过了")
+        for _ in range(20):
+            await asyncio.sleep(0.01)
+            if self.card()["state"] == "done":
+                break
+        card = self.card()
+        self.assertEqual((card["state"], card["text"]), ("done", "测试都过了"))
+        self.assertEqual(card["steps"], ["改 platform.py", "跑完整测试", "看测试结果"])
+
+    async def test_user_stop_keeps_steps(self):
+        """群里点了停止：照旧是「停下了」，步骤也留着。"""
+        logs = self.pf.channel.logs
+        task = session.Task("x")
+        run = asyncio.create_task(self.pf.mentions._run("w-g", "u-2:dev", "m-w-g-dev", None, None, "", task=task))
+        await asyncio.sleep(0)
+        logs.append("m-w-g-dev", {"type": "answer", "text": "已停止。", "steps": ["读文件"], "state": "stopped", "elapsed": 1})
+        task.finish("stopped")
+        await run
+        card = next(r for r in logs.read("w-g") if r.get("id") == "u-2:dev")
+        self.assertEqual((card["state"], card["steps"], card["text"]), ("stopped", ["读文件"], ""))
+
+    def test_no_turn_nothing_logged(self):
+        c = types.SimpleNamespace(turn=None, chat_id="m-w-g-dev", b=types.SimpleNamespace(channel=self.pf.channel))
+        session.Chat._cut(c)
+        self.assertEqual(self.pf.channel.logs.read("m-w-g-dev"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

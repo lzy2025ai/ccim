@@ -1068,10 +1068,15 @@ class Mentions:
             state, answer = await task.future
             state = {"ok": "done"}.get(state, state)
             await self._round_end(cid, rid)
+            # 没做完的也按这一轮的回答记录取步骤（#1053）：被重启打断时记下的那条（WebChannel.cut）标着 lost，
+            # 群里写「没做完（ccim 重启过）」并留着步骤，接着做完时 _before 把前后两段接起来
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
-                         if r.get("type") == "answer" and r.get("at", 0) >= start), {}) if state == "done" else {}
+                         if r.get("type") == "answer" and r.get("at", 0) >= start), {})
+            if state == "stopped" and last.get("state") == "lost":
+                state = "lost"
             meta = self.pf.chats().get(sub) or {}
-            upd.update(state=state, text=answer or last.get("text") or "", agent=meta.get("agent") or sub[len(f"m-{cid}-"):],
+            upd.update(state=state, text=answer or (last.get("text") if state == "done" else "") or "",
+                       agent=meta.get("agent") or sub[len(f"m-{cid}-"):],
                        ctx=meta.get("ctx"),
                        **_join(self._before(cid, rid), {"steps": last.get("steps") or [], "said": last.get("said"),
                                                         "elapsed": last.get("elapsed")}))

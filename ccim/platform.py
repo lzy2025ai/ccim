@@ -340,6 +340,9 @@ class Logs:
 
 # ---------- 网页渠道 ----------
 
+CUT_TEXT = "这一轮被 ccim 重启打断了，还没做完。"   # 重启时还在做的那一轮（#1053）
+
+
 class WebChannel(Channel):
     name = "web"
     label = "网页"
@@ -420,6 +423,20 @@ class WebChannel(Channel):
                 self.turn_spans[chat_id] = spans + [(self.turn_t0[chat_id], now)]
             self.done_steps[chat_id] = dict(snap, done_at=time.monotonic())
         self._emit(self.shown_in(chat_id), {"type": "progress", **snap})
+
+    def cut(self, chat_id, snap):
+        """进程要退出（重启）时还在做的那一轮（#1053）：已有的步骤、中途说的话记成一条回答，标成被重启打断。
+        群里 @ 它的那条按它取步骤（Mentions._run）。不走 send_text：那里要比文件、拍快照，退出时等不起。"""
+        self.progress_of.pop(chat_id, None)
+        self.done_steps.pop(chat_id, None)
+        rec = {"type": "answer", "text": CUT_TEXT, "steps": snap.get("steps") or [], "state": "lost", "elapsed": snap.get("elapsed")}
+        for k in ("said", "said_zh", "prompt"):
+            if snap.get(k):
+                rec[k] = snap[k]
+        shown = self.shown_in(chat_id)
+        if shown != chat_id:
+            rec.update(run_chat=chat_id, sched_name=(self.platform.chats().get(chat_id) or {}).get("title") or "")
+        self._emit(shown, self.logs.append(shown, rec))
 
     async def turn_begin(self, chat_id):
         """一轮开始前给工作目录拍一次快照（#617）。拍不了（主目录、太大、出错）就不记，这一轮照常。"""
@@ -1659,7 +1676,7 @@ class Platform:
         if c.busy:
             return False
         log.info("[%s] 重启打断了，接着做", cid[-6:])
-        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "上一轮被 ccim 重启打断了，接着做"}))
+        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
         task = Task(RESUME)
         c.submit(task)
         self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）

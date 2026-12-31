@@ -414,7 +414,8 @@ class Dev:
         self.job = None                       # 正在做的上线 / 更新：{kind, prs, names, state, step, note, error, at}
         self.started = runtime._git("rev-parse", "HEAD").stdout.strip() if runtime._is_dev_install() else None   # 这个进程启动时用的代码
         self.job = self._load_job()
-        threading.Thread(target=self._watch, daemon=True).start()
+        if runtime.inside(pf.home):           # 只在跑这个平台的进程里（#1053）：测试里建的平台线程会活过测试，接着动真实的排队记录、抢先重启
+            threading.Thread(target=self._watch, daemon=True).start()
 
     # ----- 读 -----
 

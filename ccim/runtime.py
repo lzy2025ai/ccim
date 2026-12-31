@@ -700,7 +700,7 @@ def after_restart_note(path):
     if not cut and not rep:
         return [], []
     registry.write_state(path, restart_cut=None, restart_report=None)
-    resume = [cid for cid in cut.get("chats") or [] if not rep or cid != rep.get("chat")]
+    resume = list(cut.get("chats") or [])     # 发起重启的对话这一轮没做完也接着做（#1053），重启结果照样说
     out = []
     if rep:
         from . import daemon

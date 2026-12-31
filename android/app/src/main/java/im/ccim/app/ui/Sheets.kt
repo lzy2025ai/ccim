@@ -431,7 +431,7 @@ fun AccountSheet(onDismiss: () -> Unit) {
                 (listOf(null to "默认") + machines.filter { it.online || it.id == cur }.map { it.id to it.name }).forEachIndexed { i, (id, name) ->
                     if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
                     Row(Modifier.fillMaxWidth().tap {
-                        cur = id; Api.machine = id; Store.clear(); Store.refresh(full = true)
+                        cur = id; Store.useMachine(id)
                     }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         I(machineIcon(machines.firstOrNull { it.id == (id ?: home) }), 20.dp, C.ink)
                         Spacer(Modifier.width(12.dp))

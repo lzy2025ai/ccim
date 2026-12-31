@@ -63,6 +63,16 @@ object Store {
         dir.mkdirs()
     }
 
+    /** 换电脑：账号面板和新对话页选的是同一个设置，一直记着。列表是按电脑取的，换了就清掉重取；写到一半的新对话留着。 */
+    fun useMachine(id: String?) {
+        if (id == Api.machine) return
+        Api.machine = id
+        chats.value = emptyList(); tasks.value = Tasks(); asks.value = emptyMap(); next.value = null
+        listOf("chats.json", "tasks.json", "asks.json").forEach { cache(it).delete() }
+        open.value?.takeIf { it.draft }?.let { open.value = it.copy(machine = id) }
+        refresh(full = true)
+    }
+
     fun agentOf(id: String?) = id?.let { a -> agents.value.firstOrNull { it.id == a } }
 
     fun rowOf(id: String) = chats.value.firstOrNull { it.id == id }
@@ -108,11 +118,13 @@ object Store {
     }
 
     private suspend fun coroutineScopeAll(withState: Boolean) = withContext(Dispatchers.IO) {
+        val from = Api.machine
         val c = async { Api.get("/api/chats") }
         val t = async { Api.get("/api/tasks", mapOf("limit" to "20")) }
         val s = if (withState) async { Api.get("/api/state") } else null
         val chatsJ = c.await(); val tasksJ = t.await(); val stateJ = s?.await()
-        withContext(Dispatchers.Main) {
+        val stale = withContext(Dispatchers.Main) {
+            if (Api.machine != from) return@withContext true   // 取的时候换了电脑：这份是原来那台的，不要
             takeChats(chatsJ); saveCache("chats.json", chatsJ)
             takeTasks(tasksJ); saveCache("tasks.json", tasksJ)
             if (stateJ != null) {
@@ -123,8 +135,9 @@ object Store {
                             "global" to o.o("global"), "bases" to o.o("bases"), "os" to o.s("os")) }) })
                 takeState(slim); saveCache("state.json", slim); lastState = System.currentTimeMillis()
             }
+            false
         }
-        loadAsks()
+        if (!stale) loadAsks()
     }
 
     private fun takeChats(o: JsonObject) {
@@ -195,6 +208,7 @@ object Store {
 
     /** 等你审批的几个对话：取出还没处理的那张卡片。 */
     private suspend fun loadAsks() {
+        val from = Api.machine
         val ids = tasks.value.waiting.filter { it.attention == "ask" }.take(5).map { it.id }
         val found = mutableMapOf<String, Entry>()
         for (id in ids) {
@@ -203,6 +217,7 @@ object Store {
                 pendingCard(d.a("log").mapNotNull { (it as? JsonObject)?.let(::Entry) })?.let { found[id] = it }
             }
         }
+        if (Api.machine != from) return
         asks.value = found
         saveCache("asks.json", JsonObject(found.mapValues { it.value.o }))
     }
@@ -212,16 +227,18 @@ object Store {
 
     fun loadMore() {
         val cursor = next.value ?: return
+        val from = Api.machine
         next.value = null
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { Api.get("/api/chats", mapOf("before" to cursor)) } }
                 .onSuccess { o ->
+                    if (Api.machine != from) return@onSuccess
                     val more = o.a("rows").mapNotNull { (it as? JsonObject)?.let { r -> ChatRow.of(r) } }.filter { !it.hidden }
                     val have = chats.value.map { it.id }.toSet()
                     chats.value = chats.value + more.filter { it.id !in have }
                     next.value = o.s("next")
                 }
-                .onFailure { next.value = cursor }
+                .onFailure { if (Api.machine == from) next.value = cursor }
         }
     }
 

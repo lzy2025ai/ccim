@@ -116,10 +116,12 @@ fun ChatScreen(onBack: () -> Unit) {
             val info = Files.info(ctx, u)
             val p = Pending(u, info.name, Files.isImage(info.name) || ctx.contentResolver.getType(u)?.startsWith("image/") == true)
             files.add(p)
+            val to = if (d.draft) ds.machine else d.machine
+            fun moved() = d.draft && ds.machine != to   // 传的时候换了电脑：已经往新的那台重传了
             scope.launch {
-                runCatching { Files.upload(ctx, u, d.machine) }
-                    .onSuccess { f -> val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(file = f) }
-                    .onFailure { e -> val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(error = e.message ?: "没传上去") }
+                runCatching { Files.upload(ctx, u, to) }
+                    .onSuccess { f -> if (moved()) return@onSuccess; val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(file = f) }
+                    .onFailure { e -> if (moved()) return@onFailure; val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(error = e.message ?: "没传上去") }
             }
         }
     }
@@ -296,7 +298,9 @@ fun ChatScreen(onBack: () -> Unit) {
             onPermOnce = { v -> scope.launch { runCatching { Store.setChat("perm_once", v) }.onFailure { Store.toast.tryEmit(it.message ?: "没改成") } } },
             onDismiss = { pick = null },
         )
-        "machine" -> MachineSheet(machine, { pick = null }) { machine = it; dir = ""; model = ""; effort = ""; if (base !in Store.basesOf(it)) base = "claude"; pick = null }
+        "machine" -> MachineSheet(machine, { pick = null }) {
+            if (it != machine) files.map { f -> f.uri }.let { us -> files.clear(); machine = it; addFiles(us) }   // 附件传到新选的那台
+            Store.useMachine(it); dir = ""; model = ""; effort = ""; if (base !in Store.basesOf(it)) base = "claude"; pick = null }
         "dir" -> DirSheet(machine, dir, { pick = null }) { dir = it; pick = null }
         "agent" -> AgentSheet(agents.filter { it.id != d.agent }, { pick = null }) { a ->
             if (a !in picked) picked.add(a)

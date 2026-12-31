@@ -12305,11 +12305,12 @@ function seenNow(id, whole){
   return !el || el.getBoundingClientRect().top >= t.getBoundingClientRect().top - 4;   // 开头也在屏幕上：整条在一屏之内
 }
 function hasNew(id){ const c = chatById(id); return unseenNew === id || !!(c && c.attention && c.attention !== "ask"); }
-// 不在最底下时输入框上方的「有新回答」：点了跳到最新、算看过
+// 不在最底下时输入框上方的「有新回答」：点了跳到最新、算看过。
+// 只看滚没滚到底：窗口不在前时也能滚到底，这时还不算看过，但胶囊要收起（#1046）
 function newAnsPill(){
   const mid = document.querySelector(".chat-mid");
   if (!mid) return;
-  const id = detail && detail.id, want = strictSeen() && id && viewing(id) && hasNew(id) && !seenNow(id, false);
+  const id = detail && detail.id, want = strictSeen() && id && viewing(id) && hasNew(id) && !atEnd($("#thread"));
   let p = mid.querySelector(".new-ans");
   if (!want) { p?.remove(); return; }
   if (p) return;

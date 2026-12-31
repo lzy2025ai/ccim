@@ -472,7 +472,8 @@ class Dev:
         wts = {b: p for p, b in runtime.worktrees()[1:]}
         trying = runtime.trying()
         r = _gh(repo, ["pr", "list", "--state", "open", "--limit", "50", "--json",
-                       "number,title,headRefName,url,isDraft,mergeStateStatus,statusCheckRollup,closingIssuesReferences,updatedAt"])
+                       "number,title,headRefName,url,isDraft,mergeStateStatus,statusCheckRollup,closingIssuesReferences,updatedAt,"
+                       "body,additions,deletions,changedFiles"])
         if r.returncode != 0:
             raise RuntimeError("读不到 GitHub 上的 PR：" + (r.stderr or r.stdout).strip()[-200:])
         prs = json.loads(r.stdout or "[]")
@@ -497,7 +498,9 @@ class Dev:
                            "branch": p["headRefName"], "local": p["headRefName"] in wts,
                            "trying": p["headRefName"] in active,
                            "checks": _checks(p.get("statusCheckRollup")), "behind": p.get("mergeStateStatus") == "BEHIND",
-                           "draft": p.get("isDraft"), "updated": p.get("updatedAt"), "chat": links.get(n)})
+                           "draft": p.get("isDraft"), "updated": p.get("updatedAt"), "chat": links.get(n),
+                           "summary": pr_summary(p.get("body")), "files": p.get("changedFiles"),
+                           "additions": p.get("additions"), "deletions": p.get("deletions")})
         try:
             self._note_review(review)
         except Exception:
@@ -1193,3 +1196,25 @@ class Dev:
                 return json.load(f)
         except (OSError, ValueError):
             return None
+
+
+_SUMMARY_SKIP = ("验证", "测试", "超出需求", "替你拍板", "截图")
+_SUMMARY_FIRST = ("你要的", "改了什么")
+
+
+def pr_summary(body, n=4, width=90):
+    """PR 说明里的要点（#1095，桌面组件的需求卡片）：「你要的」「改了什么」下面勾上的条目；没有这两节就取别的节里的条目。
+    验证、测试、超出需求、替你拍板这几节不算，没勾的、写「无」的、缩进的子条目不算。每条过长截断，最多 n 条。"""
+    first, rest, sec = [], [], ""
+    for line in (body or "").splitlines():
+        s = line.strip()
+        if s.startswith("#"):
+            sec = s.lstrip("#").strip()
+            continue
+        m = re.match(r"[-*]\s+(\[([ xX])\]\s+)?(.*)$", s)
+        if not m or line[:1] in (" ", "\t") or m.group(2) == " " or any(k in sec for k in _SUMMARY_SKIP):
+            continue
+        t = re.sub(r"\*\*(.+?)\*\*", r"\1", m.group(3)).strip()
+        if t and t.rstrip("。.") != "无":
+            (first if any(k in sec for k in _SUMMARY_FIRST) else rest).append(t)
+    return [t if len(t) <= width else t[:width].rstrip() + "…" for t in (first or rest)[:n]]

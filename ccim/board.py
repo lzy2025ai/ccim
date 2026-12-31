@@ -410,15 +410,21 @@ def task_pick(pf, acct=None, limit=20):
     return pf.task_index.pick(acct, limit)
 
 
-def tasks(pf, keep=None, limit=20, pick=None):
+def tasks(pf, keep=None, limit=20, pick=None, detail=False):
     """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
     等你处理的先放等你确认的（attention 是 ask），再放新回答，再按最近排，只给前 limit 个，另给总数。
     fresh_total（新回答，含等你确认的）就是网页任务面板角标没在干活时的数。
-    pick：task_pick 算好的（几个请求共用一份），不给就逐个判断。在干活的那几行每次现取：正在做哪一步、卡没卡住随时在变（#1037）。"""
+    pick：task_pick 算好的（几个请求共用一份），不给就逐个判断。在干活的那几行每次现取：正在做哪一步、卡没卡住随时在变（#1037）。
+    detail：桌面组件这类要直接显示内容的（#1095），在干活的行加 steps，等你处理的行加 answer。"""
     p = pick or task_scan(pf, keep, limit)
     chats, settings = pf.chats_view(), pf.ViewSettings()
     busy = [pf.chat_view(cid, m=chats[cid], settings=settings) for cid in p["busy"] if (chats.get(cid) or {}).get("busy")]
-    return {**p, "busy": busy}
+    out = {**p, "busy": busy}
+    if detail:                                # 卡片内容（#1095）：在干活的带这一轮最近几步，等你处理的带最近一条回答
+        prog = pf.channel.progress_of
+        out["busy"] = [dict(r, steps=list((prog.get(r["id"]) or {}).get("steps") or [])[-5:]) for r in busy]
+        out["waiting"] = [dict(r, answer=pf.channel.logs.last_answer(r["id"])) for r in p["waiting"]]
+    return out
 
 
 def day(pf, d, keep=None, everything=True, acct=None):

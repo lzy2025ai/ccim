@@ -1905,6 +1905,7 @@ html.embed .box .bar .opts{flex-wrap:wrap;overflow:visible;-webkit-mask-image:no
 .app-guide h3{font:600 19px/1.4 var(--song);margin:0 0 8px;color:var(--ink)} .app-guide p{color:var(--muted);font-size:13.5px;line-height:1.7;margin:0 0 16px}
 .app-guide .row{display:flex;gap:8px;flex-wrap:wrap}
 html.app-cut .app-bar{display:none!important}
+html.app-nobar .app{padding-top:0!important}   /* 顶栏由应用画（#1100） */
 .connect-app{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-height:100%}
 .ca-card{max-width:440px;width:100%;padding:28px;border:0;border-radius:22px;background:var(--panel);box-shadow:0 0 0 1.5px var(--line),0 2px 0 var(--line)}
 .ca-card h2{font:800 20px/1.4 var(--sans);margin:0 0 10px} .ca-card p{color:var(--ink-2);font-size:14px;line-height:1.7;margin:0 0 12px}
@@ -19457,6 +19458,7 @@ const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」�
 // 应用里默认关的功能（#982）：以后给对话页加新入口、加会改变行为的功能，在这里登记一个名字，画的地方、起作用的地方用 appHas("名字") 判断。
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
 const APP_FEATURES = {                    // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
+  own_bar: "顶栏由应用自己画：页面不画标题、历史、新对话那一条，用 title 消息把标题和在不在干活告诉应用（#1100）",
   persistent: "Codex 思考深度里的「持续工作」（#1049）",
   ship_actions: "上线确认卡片：试用、上线、打回（#1073）",
   strict_seen: "回答真的被看到了才算已读，不在最底下时输入框上方出现「有新回答」（#1046）",
@@ -19483,6 +19485,7 @@ async function appHello(){
   appSay("ready", {version: 2, caps: ["kb", "send", "who", ...Object.keys(APP_FEATURES)]});      // caps：应用可以发 kb（#851）、insert 能带 send（#949）、能自己画「用谁」菜单（#972），后面是能单独打开的新功能（#982）
   if (!APP.init) await new Promise(ok => { APP.waiters.push(ok); setTimeout(ok, 1500); });
   const c = appCfg();
+  document.documentElement.classList.toggle("app-nobar", appHas("own_bar"));
   if (!c.app) return appGuide("bad");
   await appRelogin();
   let info = null;
@@ -19983,10 +19986,18 @@ function appMicData(m){
   const d = m.data instanceof Float32Array ? m.data : m.data instanceof ArrayBuffer ? new Float32Array(m.data) : null;
   if (d && d.length) voiceFeed(v, d);
 }
+// 顶栏由应用画的（own_bar，#1100）：当前对话的标题、在不在干活告诉应用，变了才发；还没说过话的标题是空的
+function appTitle(){
+  const c = detail; if (!c) return;
+  const m = {chat: c.id, title: (c.log || []).some(r => r.type === "user") ? c.title || "" : "", busy: !!c.busy}, k = JSON.stringify(m);
+  if (APP.titled === k) return;
+  APP.titled = k; appSay("title", m);
+}
 // 顶上的薄栏：左边一排标签（置顶的对话一直在，当前对话没置顶的跟在后面），右边「历史」「新对话」（#778）
 function appBarDraw(){
   if (!EMBED_APP || !booted) return;
   if (APP.fade && detail && detail.id === APP.chat) { APP.fade = false; const t = $("#thread"); if (t) { t.classList.remove("app-fade"); void t.offsetWidth; t.classList.add("app-fade"); } }
+  if (appHas("own_bar")) return appTitle();
   let bar = document.querySelector(".app-bar");
   if (!bar) {
     bar = document.createElement("div"); bar.className = "app-bar";

@@ -545,7 +545,9 @@ class Dev:
         if r.returncode != 0:
             return []
         out = {}
-        for p in sorted(json.loads(r.stdout or "[]"), key=lambda p: p.get("mergedAt") or ""):
+        rows = json.loads(r.stdout or "[]")
+        self.merged_prs = {p["number"] for p in rows}   # 上线确认卡片（#1073）打开对话时补最终状态
+        for p in sorted(rows, key=lambda p: p.get("mergedAt") or ""):
             issues = [i["number"] for i in p.get("closingIssuesReferences") or []] or [n for n in [_num(p["title"])] if n]
             n = issues[0] if issues else None
             if n:
@@ -626,6 +628,40 @@ class Dev:
                and not (x["state"] in ("ship", "revert", "failed") and not x.get("wait") and now - x.get("at", 0) > NOTE_KEEP)]
         return [{k: x.get(k) for k in ("key", "state", "wait", "issue", "pr", "title", "url", "chat", "at", "auto", "error")}
                 for x in sorted(out, key=lambda x: -x.get("at", 0))[:5]]
+
+    def pr_states(self):
+        """上线确认卡片（#1073）：PR 编号 → 状态（open 等你确认 / trying 试用中 / going 正在上线 / wait 已合并等重启 /
+        live 已上线 / revert 已撤回）。读缓存和推送记录，跟着整体状态给网页；开发页有变化时整体状态会重取。"""
+        out = {}
+        for p in (self.cache or {}).get("review") or []:
+            out[p["pr"]] = "trying" if p.get("trying") else "open"
+        for x in (load_notes() or {}).get("items") or []:   # 关掉的推送也算：状态还是那个状态
+            if x.get("pr") and x.get("state") in ("ship", "revert", "reverting", "failed"):
+                out[x["pr"]] = "wait" if x["state"] == "ship" and x.get("wait") else "revert" if x["state"] == "revert" else "live"
+        job = self.job or {}
+        if job.get("kind") == "ship" and job.get("state") == "running":
+            for n in job.get("prs") or []:
+                out[n] = "going"
+        return {str(k): v for k, v in out.items()}
+
+    def pr_final(self, pr, at=0):
+        """不在开着的、也没有推送记录的 PR（老卡片）：合并过的算已上线，其余算关掉了。
+        还没查过 GitHub、或者上次查是在卡片放出来之前（刚开的 PR 还不在缓存里）时不知道。"""
+        if not self.cache or "review" not in self.cache or self.at < (at or 0) + 3:
+            return None
+        if pr in getattr(self, "merged_prs", ()):
+            return "live"
+        if any(p["pr"] == pr for p in self.cache["review"]):
+            return None
+        return "closed"
+
+    def ships(self):
+        """开着的 PR 和提它的对话（任务面板「待上线」，#1073）：只读缓存。"""
+        return [{"pr": p["pr"], "issue": p.get("issue"), "title": p.get("title"), "url": p.get("url"),
+                 "local": p.get("local"), "draft": p.get("draft"), "checks": p.get("checks"),
+                 "chat": (p.get("chat") or {}).get("id"), "chat_title": (p.get("chat") or {}).get("title"),
+                 "agent": (p.get("chat") or {}).get("agent")}
+                for p in (self.cache or {}).get("review") or []]
 
     def dismiss(self, key):
         def go(d):

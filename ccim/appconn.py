@@ -113,7 +113,9 @@ def device_name(agent):
 # ---------- 应用里默认关的功能（#982） ----------
 # 以后加的功能，只要会改变应用开的对话的行为（像中英翻译那样），就在这里登记名字，做的地方用 wants 判断：
 # 应用在 temp.app.features（嵌入页是 init 的 features）里写了才生效。网页里的新入口登记在 web.html 的 APP_FEATURES，名字别重复。
-FEATURES = {}                                 # 名字 → 一句说明；docs/应用接入.md「新功能默认关」里也要写
+FEATURES = {                                  # 名字 → 一句说明；docs/应用接入.md「新功能默认关」里也要写
+    "ship_card": "开了 PR 后对话里出上线确认卡片（#1073）",
+}
 
 
 def clean_features(v):

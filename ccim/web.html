@@ -710,6 +710,17 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 @media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{padding-left:16px}.bkids>*::before,.bkids>:not(:last-child)::after{left:-16px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}}
 .glass-bed .brow.picked{border-color:color-mix(in srgb,var(--qing) 55%,transparent)}
 .bsec h2 .sp{flex:1}
+.bsec h2:has(.wtabs){flex-wrap:wrap;row-gap:8px;white-space:nowrap}
+.bsec h2:has(.wtabs)>*{flex-shrink:0}
+.bsec h2 .wtabs{margin-left:2px;font-family:var(--sans)}
+.bsec h2 .wtabs button{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:3px 11px}
+.bsec h2 .wtabs .tn{font-weight:500;opacity:.6;font-size:12px}
+.bsec h2 .wtabs button.on .tn{opacity:.75}
+.bship-none{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bship-loose{display:inline-flex;align-items:center;gap:4px;margin:10px 4px 0;font-size:13px;color:var(--muted);text-decoration:none}
+.bship-loose:hover{color:var(--ink)}
+.bship-loose svg{width:13px;height:13px}
+
 .wviewbtn{display:inline-flex;align-items:center;gap:4px}
 .wviewbtn svg{width:13px;height:13px;color:var(--muted)}
 .bpickbar{display:flex;gap:6px}
@@ -2265,6 +2276,48 @@ html.embed.pk-dark #box .bar #chip-model.swapped,html.embed.pk-dark .swap-note,h
 body.sd-dragging{cursor:col-resize;user-select:none}
 body.sd-dragging iframe{pointer-events:none}
 @media (max-width:760px){.sd-drag{display:none}.sd-x{visibility:visible}}
+/* 上线确认卡片（#1073） */
+.ship-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px 12px;margin:4px 0 6px;max-width:640px}
+.ship-card .sh-top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.ship-card .sh-k{font-weight:600;color:var(--ink-2)}
+.ship-card .sh-pr{color:var(--muted);text-decoration:none}
+.ship-card .sh-pr:hover{color:var(--ink);text-decoration:underline}
+.ship-card .sp{flex:1}
+.ship-card .sh-st{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:0 9px;line-height:21px;background:var(--sunk);color:var(--ink-2)}
+.ship-card .sh-st.y{background:color-mix(in srgb,var(--warn) 16%,transparent);color:color-mix(in srgb,var(--warn) 70%,var(--ink))}
+.ship-card .sh-st.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.ship-card .sh-st.r{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.ship-card .sh-st .live{width:6px;height:6px;border-radius:50%;background:currentColor;animation:livedot 1.4s ease-in-out infinite}
+.ship-card .sh-title{font-size:15px;font-weight:650;line-height:1.45;margin:6px 0 2px;color:var(--ink)}
+.ship-card .sh-n{color:var(--muted);font-weight:500;margin-right:6px}
+.ship-card .sh-sec{margin-top:10px}
+.ship-card .sh-h{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:3px;display:flex;align-items:center;gap:5px}
+.ship-card .sh-h svg{width:14px;height:14px;flex:none}
+.ship-card .sh-sec .answer{font-size:13.5px;line-height:1.6}
+.ship-card .sh-sec .answer>:first-child{margin-top:0}
+.ship-card .sh-sec .answer>:last-child{margin-bottom:0}
+.ship-card .sh-sec .answer ul{padding-left:1.25em}
+.ship-card .sh-sec .answer li:has(>.sh-ck){list-style:none;margin-left:-1.25em;display:flex;gap:7px;align-items:flex-start}
+.ship-card .sh-ck{flex:none;width:15px;height:15px;margin-top:3px;border-radius:4px;border:1.5px solid var(--line-strong);display:inline-flex;align-items:center;justify-content:center}
+.ship-card .sh-ck.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.ship-card .sh-ck svg{width:11px;height:11px}
+.ship-card .sh-none{display:flex;align-items:center;gap:10px}
+.ship-card .sh-none .sh-h{margin:0}
+.ship-card .sh-nil{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--ok);font-weight:600}
+.ship-card .sh-nil svg{width:13px;height:13px}
+.ship-card .sh-over{border-radius:9px;padding:9px 11px;background:var(--stuck-soft);border:1px solid color-mix(in srgb,var(--stuck) 45%,transparent)}
+.ship-card .sh-over .sh-h{color:var(--stuck-ink);font-size:12.5px}
+.ship-card .sh-over .answer{color:var(--ink)}
+.ship-card .sh-shots{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.ship-card .sh-shot{padding:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;width:76px;height:56px;background:var(--sunk);cursor:zoom-in}
+.ship-card .sh-shot img{width:100%;height:100%;object-fit:cover;display:block}
+.ship-card .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.ship-card .acts .btn{text-decoration:none}
+.ship-card:not(.st-open):not(.st-trying) .acts{border-top:0;padding-top:0;margin-top:8px}
+@media(max-width:760px){.ship-card .acts .btn{flex:1 1 auto;justify-content:center}}
+html.ws-dark .ship-card .sh-over,html.pk-dark .ship-card .sh-over{background:color-mix(in srgb,var(--stuck) 16%,var(--panel))}
+html.ws-dark .ship-card .sh-over .sh-h,html.pk-dark .ship-card .sh-over .sh-h{color:color-mix(in srgb,var(--stuck) 75%,#fff)}
+.reason.ship{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok);font-weight:600}
 .work-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);text-decoration:none;color:var(--ink)}
 .work-card:hover{border-color:var(--qing)}
 .rep-from{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);text-decoration:none;min-width:0;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -7239,7 +7292,7 @@ function onEvent(ev){
       } else if (!STATUS_EVENTS.has(ev.type)) {   // 状态推送混进记录会让之后的下标和后台对不上，分叉就找不到那条（#288）
         detail.last_active = stamp(Date.now() / 1000);   // 打开后收发的消息也算聊过，不然「N 小时没聊了」一直按打开时的算（#732）
         if (ev.type === "mention" && rec.ctx && rec.agent) { detail.member_ctx = {...detail.member_ctx, [rec.agent]: rec.ctx}; redrawGroup(); }
-        const i = ["card", "mention", "secret", "edit", "work", "user"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;   // 用户消息也按编号认：打开对话时已经取到、推送晚到的不再追加一遍（#856）
+        const i = ["card", "mention", "secret", "edit", "work", "user", "ship"].includes(ev.type) && ev.id ? detail.log.findIndex(r => r.type === ev.type && r.id === ev.id) : -1;   // 用户消息也按编号认：打开对话时已经取到、推送晚到的不再追加一遍（#856）
         const own = ev.type === "user" ? ownSending(detail.log, ev) : -1;
         if (ev.type === "card" && detail.perm_ok) permSoon();          // 审批卡片上点了「这一轮都允许」
         if (ev.type === "note" && detail.progress?.guess) { detail.busy = false; detail.progress = null; drawComposerState(); }   // 斜杠命令只回一句，不会开始干活
@@ -7281,7 +7334,7 @@ function onEvent(ev){
       const c = chatById(ev.chat); if (c) c.ctx = ev.ctx;
       if (ev.of && detail && detail.id === ev.of) { detail.member_ctx = {...detail.member_ctx, [ev.by]: ev.ctx}; redrawGroup(); }   // 群成员的占用比回答晚到（#964）
     }
-    if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(drawAttention); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
+    if (ev.type === "dev") { clearTimeout(window._devt); window._devt = setTimeout(() => { loadState(true).then(() => { drawAttention(); shipCardsRedraw(); }); if (current.view === "settings" && current.id === "dev") renderDev(true); }, 300); }
     if (ev.type === "skills") { skillsCache = null; if (current.view === "skills") { clearTimeout(window._skt); window._skt = setTimeout(route, 400); } }
     if (ev.type === "kb" && current.view === "kb") { clearTimeout(window._kt); window._kt = setTimeout(() => { kbCache = null; route(); }, 400); }
     if (ev.type === "progress" && ev.state === "working") { const c = S.chats.find(x => x.id === ev.chat); if ((c ? !c.busy : unlisted(ev.chat)) && !rowsComing(ev)) refreshSoon(); }
@@ -9198,6 +9251,7 @@ function recHtml(r, i, src = "log"){
   }
   if (r.type === "diary") return diaryShown() ? `<div class="msg me"><div><div class="diary-card${diaryCls()}"><div class="dh">${ICON.kb}日记</div>${r.text ? `<div class="dt">${esc(r.text)}</div>` : ""}${diaryFiles(r.files)}</div>${timeActs(r)}</div></div>` : "";
   if (r.type === "todo") return todoCard(r);
+  if (r.type === "ship") return appHas("ship_actions") ? shipCard(r) : "";
   if (r.type === "ver") return "";         // 助手直接改了文档，只是留一版（#511），回答下面已经列了改过的文件
   if (r.type === "edit") return `<div class="doc-edit">${r.via === "word" ? "在 Word 里改了" : "改了"} <button onclick="openDoc(${q(r.path)})">${esc(r.name)}</button>${diffText(r.diff) ? `<div class="doc-diff-note">${esc(diffText(r.diff))}</div>` : ""}</div>`;
   if (r.divider) return `<div class="note" style="text-align:center;margin:6px auto 22px">${esc(r.text)}</div>`;
@@ -10193,6 +10247,70 @@ function todoCard(r){
   return `<div class="msg me"><div><div class="todo-card${done ? " done" : ""}"><span class="ti">${done ? ICON.check : SP_IC.todo}</span>
     <div class="tb"><div class="dh">${done ? "待办 · 已完成" : "待办"}</div><div class="dt">${esc(t ? t.text : r.text)}</div></div>
     <button class="go" onclick="location.hash='#/board/todo'">去待办</button></div>${timeActs(r)}</div></div>`;
+}
+// ---- 上线确认卡片（#1073）：Agent 开了 PR 后这一轮做完放一张，内容是 PR 描述里约定的几节；状态跟着开发页 ----
+const SHIP_ST = {open: ["等你确认", "y"], trying: ["试用中", "y"], going: ["正在上线", "y", true], wait: ["已合并，等重启", "y", true],
+  live: ["已上线", "ok"], revert: ["已撤回", ""], closed: ["已关闭", ""], back: ["打回中", "r", true]};
+const SH_WARN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.2"/><path d="M12 17.2v.1"/></svg>`;
+function shipVer(){ const m = devMachine(); return m ? verOf(machineOf(m)) || {} : {}; }
+function shipState(r){
+  const s = (shipVer().pr_states || {})[String(r.pr)] || r.final || "open";
+  return (s === "open" || s === "trying") && r.back ? "back" : s;
+}
+function shipMd(t){                       // 勾选清单画成勾，其余照 Markdown
+  const html = md(String(t || "").replace(/^(\s*[-*]\s+)\[([ xX])\]\s*/gm, (m, p, x) => p + (x === " " ? "\uE001" : "\uE000")));
+  return html.replace(/\uE000/g, `<span class="sh-ck on" aria-label="已完成">${ICON.check}</span>`).replace(/\uE001/g, `<span class="sh-ck" aria-label="未完成"></span>`);
+}
+function shipShots(r){                    // 这一轮里发过的截图：从卡片前面最近一句用户的话，到卡片后面下一句
+  const log = detail.log || [], at = log.indexOf(r);
+  if (at < 0) return [];
+  let a = at, b = at;
+  while (a > 0 && !(log[a - 1].type === "user" && !log[a - 1].by)) a--;
+  while (b < log.length - 1 && !(log[b + 1].type === "user" && !log[b + 1].by)) b++;
+  return log.slice(a, b + 1).filter(x => x.type === "file" && isImg(x.name)).slice(-6);
+}
+function shipCard(r){
+  const log = detail.log || [];
+  if (log.some(x => x.type === "ship" && x.pr === r.pr && x.at > r.at))   // PR 描述又改过：以下面那张为准
+    return `<div class="msg"><div class="card-done">上线确认 · PR ${r.pr}（已更新，见下面新的卡片）</div></div>`;
+  const st = shipState(r), [tag, tone, live] = SHIP_ST[st] || SHIP_ST.open, open = st === "open" || st === "trying";
+  const v = shipVer(), pr = (v.ships || []).find(x => x.pr === r.pr), mid = devMachine();
+  const sec = (k, name, body) => body ? `<div class="sh-sec sh-${k}"><div class="sh-h">${name}</div><div class="answer">${body}</div></div>` : "";
+  const parsed = ["want", "decided", "extra", "verify"].some(k => r[k] != null);
+  const extra = r.extra == null ? "" : r.extra_none
+    ? `<div class="sh-sec sh-none"><span class="sh-h">超出需求的改动</span><span class="sh-nil">${ICON.check}无</span></div>`
+    : `<div class="sh-sec sh-over"><div class="sh-h">${SH_WARN}超出需求的改动</div><div class="answer">${shipMd(r.extra)}</div></div>`;
+  const shots = shipShots(r);
+  const pics = shots.length ? `<div class="sh-shots">${shots.map(x => { const u = sentUrl(x, x.path); return `<button class="sh-shot" onclick="showImage(${q(u)})" aria-label="看截图 ${esc(x.name)}"><img src="${u}" alt="" loading="lazy"></button>`; }).join("")}</div>` : "";
+  const verify = r.verify || shots.length ? `<div class="sh-sec sh-verify"><div class="sh-h">验证</div>${r.verify ? `<div class="answer">${shipMd(r.verify)}</div>` : ""}${pics}</div>` : "";
+  const btns = [`<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">查看 PR</a>`];
+  if (open && mid) {
+    if (!r.sub) btns.push(`<button class="btn" onclick="shipBack(${q(r.id)},${r.pr})">打回</button>`);
+    if (st === "trying") btns.push(`<button class="btn" onclick="devTry('main')">换回正式版本</button>`);
+    else if (pr && pr.local) btns.push(`<button class="btn" onclick="shipTry(${r.pr})">试用</button>`);
+    btns.push(`<button class="btn primary" onclick="devShip([${r.pr}])">上线</button>`);
+  }
+  return `<div class="msg"><div class="ship-card st-${st}" data-ship="${esc(r.id)}">
+    <div class="sh-top"><span class="sh-k">上线确认</span><a class="sh-pr" href="${esc(r.url)}" target="_blank" rel="noopener">PR ${r.pr}</a><span class="sp"></span><span class="dv-st sh-st ${tone}">${live ? `<i class="live"></i>` : ""}${esc(tag)}</span></div>
+    <div class="sh-title">${r.issue ? `<span class="sh-n">#${r.issue}</span>` : ""}${esc(r.title || "")}</div>
+    ${parsed ? `${sec("want", "你要的", r.want ? shipMd(r.want) : "")}${sec("decided", "我替你拍板的", r.decided ? shipMd(r.decided) : "")}${extra}${verify}` : pics}
+    <div class="acts">${btns.join("")}</div></div>${timeActs(r)}</div>`;
+}
+function shipCardsRedraw(){ if (detail && detail.log && detail.log.some(r => r.type === "ship") && $("#thread")) drawThread(); }
+async function shipTry(pr){
+  if (!await confirmBox(`试用 PR ${pr}`, `${devMac()}上的网页和测试机器人会重启，网页断开十几秒；正在干活的对话会等手头这一步做完。`, "试用", "primary")) return;
+  await act(() => api("/api/dev/try", {what: pr}, devMachine()), "正在切换，好了刷新网页");
+}
+function shipBack(mid, pr){
+  dialog(`打回 PR ${pr}`, `<p class="muted" style="margin-top:0">Agent 会去掉超出需求的改动，改好后重新出一张卡片。</p>
+    <textarea class="textarea" id="sb-note" rows="3" placeholder="还想补充的（可以不写）" aria-label="补充说明"></textarea>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="sb-ok">打回</button>`);
+  const id = detail.id, m = ctxMachine;
+  $("#sb-ok").onclick = async () => {
+    const note = $("#sb-note").value; closeDialog();
+    await act(() => api("/api/chat/ship_back", {id, mid, note}, m), "已打回");
+  };
+  setTimeout(() => $("#sb-note")?.focus(), 30);
 }
 function todoCardsRedraw(){ if (detail && detail.log && detail.log.some(r => r.type === "todo") && $("#thread")) drawThread(); }
 async function sendDiary(id, typed, qs, mid, quiet, files){
@@ -12510,7 +12628,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const back = paused ? quotaBack(c) : null;
   const round = paused ? `<span class="bround">${back ? `${back[0] ? `<small>${back[0]}</small>` : ""}<b>${back[1]}</b><small>继续</small>` : `<small>即将继续</small>`}</span>` : ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
   const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${atBy ? chatIcon(c, "sm") : iconOf(c, a, "sm")}${dot}</span>`}
-    <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}${plain ? atSeal : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
+    <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}${plain ? atSeal : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${shipOf(c.id) ? `<span class="reason ship">待上线</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
     <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${atSeal}${esc(aName)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}${quota ? `<span class="bstate stuck part">${quota} 人等额度刷新</span>` : ""}</span></span>
     ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
   if (!replying) return row;
@@ -12519,6 +12637,15 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
     <div class="acts"><button class="btn" onclick="closeBoardReply()">取消</button><button class="btn primary" id="br-send" onclick="sendBoardReply()">发送</button></div></div></div>`;
 }
 let boardReply = null;               // 面板里正在回复的 {id, text}；面板重画时输入的内容不丢
+// 待上线（#1073）：开发版那台电脑上开着的 PR，按提它的对话分；任务面板行上标出来，「等你处理」能切到只看这些
+let SHIPM = {src: null, map: new Map()};
+function shipOf(id){
+  const xs = shipVer().ships || [];
+  if (SHIPM.src !== xs) { const map = new Map(); for (const x of xs) if (x.chat) map.set(x.chat, [...(map.get(x.chat) || []), x]); SHIPM = {src: xs, map}; }
+  return SHIPM.map.get(id);
+}
+let boardShip = false;               // 切到了「待上线」：只记在这次打开的页面里
+function setBoardShip(on){ boardShip = on; BSEL = null; boardReply = null; renderBoard(true); }
 function boardMenu(e, id){           // 右上角的三点：快捷回复、打开、标为已完成（#273、#390）
   e.preventDefault(); e.stopPropagation();
   const c = withOpen().find(x => x.id === id);
@@ -13226,11 +13353,18 @@ async function renderBoard(quick, fromStats = false){
   const wait = tops.filter(isOpen).sort((a, b) => rank(a) - rank(b)
     || (old ? cmp(openAt(a), openAt(b)) : cmp(b.last_active || "", a.last_active || "")));
   const work = tops.filter(busyNow).sort((a, b) => (b.pin != null) - (a.pin != null));
+  const ships = shipVer().ships || [], known = new Map(withOpen().map(c => [c.id, c]));
+  const shipRows = [...new Set(ships.map(x => x.chat).filter(Boolean))].map(id => {
+    const xs = shipOf(id), c = known.get(id) || {id, title: xs[0].chat_title || "", agent: xs[0].agent};
+    return {...c, issue: {n: xs[0].issue || xs[0].pr, title: xs[0].title, more: xs.length - 1}};
+  });
+  const loose = ships.filter(x => !x.chat).length, shipPrs = ships.filter(x => !x.draft).map(x => x.pr);
+  if (boardShip && !ships.length && !shipVer().pr_states) boardShip = false;   // 开发版那台不在了
   const st = boardStats || {heat: {}, agents: {}};
   const ags = Object.entries(st.agents || {}).filter(([id, v]) => agentOf(id) && v[agTab]).sort((a, b) => b[1][agTab] - a[1][agTab]).slice(0, 6);
   const maxT = Math.max(1, ...ags.map(([, v]) => v[agTab]));
-  const sec = (title, color, n, body, cls = "", tool = "") => `<div class="bsec ${cls}"><h2>${title}<span class="n">${n}</span>${tool}</h2>${body}</div>`;
-  if (boardReply && !wait.some(c => c.id === boardReply.id)) boardReply = null;     // 那件事已经不在等你了
+  const sec = (title, color, n, body, cls = "", tool = "") => `<div class="bsec ${cls}"><h2>${title}${n === "" ? "" : `<span class="n">${n}</span>`}${tool}</h2>${body}</div>`;
+  if (boardReply && !(boardShip ? shipRows : wait).some(c => c.id === boardReply.id)) boardReply = null;     // 那件事已经不在等你了
   if (BSEL) { const ids = new Set(wait.map(c => c.id)); BSEL.forEach(id => ids.has(id) || BSEL.delete(id)); if (!wait.length) BSEL = null; }
   const ta = $("#br-text"), focused = ta && document.activeElement === ta, sel = ta && [ta.selectionStart, ta.selectionEnd];
   const top = $(".board") ? $(".board").scrollTop : 0;
@@ -13242,7 +13376,12 @@ async function renderBoard(quick, fromStats = false){
     <div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
       ${work.length ? sec("正在干活", "var(--warn)", work.length, `<div class="bwork">${work.map(c => boardRow(c, "work")).join("")}</div>`) : ""}
-      ${sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
+      ${ships.length || boardShip ? sec(`等你处理<span class="rtabs wtabs" role="tablist" aria-label="筛选">${[[false, "全部", wait.length], [true, "待上线", shipRows.length + loose]].map(([k, t, n]) => `<button role="tab" aria-selected="${boardShip === k}" class="${boardShip === k ? "on" : ""}" onclick="setBoardShip(${k})">${t}<span class="tn">${n}</span></button>`).join("")}</span>`, "var(--zhu)", "",
+          boardShip ? (shipRows.length ? `<div class="glass-bed">${waitBlocks(shipRows, c => boardRow(c, "wait"), c => c.id)}</div>` : !loose ? `<div class="bempty bship-none">没有待上线的需求。<button class="link" onclick="setBoardShip(false)">看全部</button></div>` : "")
+            + (loose ? `<a class="bship-loose" href="#/settings/dev">${shipRows.length ? "还有" : "有"} ${loose} 个不是在对话里提的，去开发页看${ICON.chev}</a>` : "")
+          : wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`,
+          "waiting", boardShip ? (shipPrs.length ? `<span class="sp"></span><button class="btn primary" onclick="devShip(${esc(JSON.stringify(shipPrs))})">${shipPrs.length > 1 ? `全部上线（${shipPrs.length}）` : "上线"}</button>` : "") : tool)
+        : sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
     </div><div class="bright">
       <div class="bcard"><h2>活跃度<span class="sp"></span><small>点一天查看</small></h2>${boardStats ? heatHtml(st.heat || {}, st.today, st.done || {}) : `<p class="bempty">…</p>`}</div>
       ${finCard(st)}
@@ -16596,7 +16735,8 @@ async function devShip(prs){
   dialog(ok.length > 1 ? `一起上线 ${ok.length} 个` : "上线", body,
     `<button class="btn" onclick="closeDialog()">${ok.length ? "取消" : "知道了"}</button>${go}`);
   if (!ok.length) return;
-  $("#dev-ship-ok").onclick = async () => { closeDialog(); await act(() => api("/api/dev/ship", {prs: ok.map(r => r.pr)}, devMachine())); shipPick = new Set(); renderDev(true); };
+  $("#dev-ship-ok").onclick = async () => { closeDialog(); await act(() => api("/api/dev/ship", {prs: ok.map(r => r.pr)}, devMachine())); shipPick = new Set();
+    if (current.view === "settings" && current.id === "dev") renderDev(true); };
 }
 async function devRestartNow(){
   if (!await confirmBox("立即重启", `正在做的对话会被打断，${devMac()}重启好后自动接着做。网页断开十几秒。`, "重启")) return;
@@ -19177,6 +19317,7 @@ const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」�
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
 const APP_FEATURES = {                    // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
   persistent: "Codex 思考深度里的「持续工作」（#1049）",
+  ship_actions: "上线确认卡片：试用、上线、打回（#1073）",
   strict_seen: "回答真的被看到了才算已读，不在最底下时输入框上方出现「有新回答」（#1046）",
 };
 function appHas(name){

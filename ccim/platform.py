@@ -167,7 +167,7 @@ SIDE_AT_WORK = ("- 活比较大（改一批代码、提 PR、跑长任务），�
 SIDE_AT_FAR = ("- 活比较大（改一批代码、提 PR、跑长任务）：请用户直接和你开一个对话去做，可以把要交代的话写好给用户。\n"
                "- 回答简短。")
 SIDE_CTX = 6000                                                    # 每次带上的主对话新进展，最多这么多字
-MERGED = ("card", "reply", "run", "mention", "secret", "edit", "work")           # 记录里会被更新的：同一个 id 后来的覆盖前面的（edit：工作区连着自动保存，#206；reply：老项目的记录，groups.migrate_projects 还要读）
+MERGED = ("card", "reply", "run", "mention", "secret", "edit", "work", "ship")           # 记录里会被更新的：同一个 id 后来的覆盖前面的（edit：工作区连着自动保存，#206；reply：老项目的记录，groups.migrate_projects 还要读）
 
 
 def home():
@@ -3472,6 +3472,8 @@ class Platform:
             gone = turnsnap.reverted(cid)
             if gone:
                 v["log"] = [dict(r, turn_reverted=True) if r.get("turn") in gone else r for r in v["log"]]
+        if self.dev and any(r.get("type") == "ship" for r in v["log"]):   # 上线确认卡片（#1073）：老卡片的最终状态
+            v["log"] = [dict(r, final=self.dev.pr_final(r.get("pr"), r.get("at"))) if r.get("type") == "ship" else r for r in v["log"]]
         v["chapters"] = self.meta(cid).get("chapters") or {}
         v["member_cfg"] = self.member_cfg(cid)
         v["forks"] = self._forks_of(cid)
@@ -5236,6 +5238,7 @@ def _handler(pf):
                 "/api/chat/stop": lambda: {"stopped": pf.run(pf.stop_chat(b("id")))},
                 "/api/chat/skip": lambda: {"skipped": pf.run(pf.skip_step(b("id")))},
                 "/api/chat/action": lambda: pf.run(pf.action(b("id"), b("mid"), b("value"))),
+                "/api/chat/ship_back": lambda: ship_back(pf, str(b("id") or ""), str(b("mid") or ""), b("note") or "", acct),
                 "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"), b("member"))),
                 # 带了 have（网页手上的对话编号）就连列表首页的变化一起回，网页不用再整份取（#789）
                 "/api/chat/delete": lambda: with_head(pf, acct, b("have"), pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
@@ -5680,6 +5683,14 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     return {"ok": True, "chat": cid}
 
 
+def ship_back(pf, cid, mid, note, acct):
+    """上线确认卡片上的「打回」（#1073）：只有电脑主人能点。"""
+    if acct or not pf.dev:
+        raise Problem("这里不能打回。")
+    from . import shipcard
+    return shipcard.back(pf, cid, mid, str(note))
+
+
 def set_members(pf, cid, add, remove):
     from . import groups
     if add and pf.meta(cid).get("mention_of"):
@@ -6017,7 +6028,8 @@ def state(pf, acct=None):
     with part("activity"):
         activity = pf.store.activity()
     with part("ccim"):
-        version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices()} if pf.dev else {}))
+        version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices(),
+                                                      "ships": pf.dev.ships(), "pr_states": pf.dev.pr_states()} if pf.dev else {}))
         version["desk"] = DESK_APP in pf.live.online()     # 桌面助理开着：上线推送在桌面卡片里，网页顶部不重复（#1048）
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]

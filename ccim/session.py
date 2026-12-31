@@ -1525,6 +1525,12 @@ class Chat:
         """建了、重开了 issue 或开了 PR：记下这个对话在做哪个 issue（开发页、任务面板用，#156 #157）。"""
         try:
             cmd = ((data or {}).get("tool_input") or {}).get("command") or ""
+            try:                              # 开了、改了 ccim 的 PR：这一轮做完放上线确认卡片（#1073）
+                from . import shipcard
+                shipcard.on_bash(self.b.channel, self.chat_id, cmd, str((data or {}).get("tool_response") or ""),
+                                 lambda: bool(self.b.saved(self.chat_id).get("busy")))
+            except Exception:
+                log.warning("上线确认卡片出错", exc_info=True)
             m = GH_ISSUE.search(cmd)
             if not m:
                 return {}

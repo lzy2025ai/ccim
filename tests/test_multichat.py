@@ -149,6 +149,25 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await multichat.send(self.pf, dict(id="other", text="跨对话", targets=[{"sub": sub}]))
 
+    async def test_more_chat_kinds(self):
+        """应用开的、首页助理、侧边对话、定时任务的对话也能用（#1077）；页面助手、群成员子对话照旧不行。"""
+        chats = self.pf.chats()
+        ok = {"app": {"temp": dict(OPUS, app={"id": "x", "name": "应用"})}, "pocket": {"temp": OPUS, "pocket": True},
+              "side": {"temp": OPUS, "side_of": "t"}, "sched": {"temp": OPUS, "schedule": "s1"},
+              "agent_app": {"agent": "writer", "app": {"id": "ccim-pocket", "name": "桌面助理"}}}
+        bad = {"helper": {"temp": OPUS, "helper": "skills"}, "member": {"temp": OPUS, "mention_of": "t"}}
+        for cid, m in {**ok, **bad}.items():
+            chats[cid] = {"type": "p2p", **m}
+        self.pf.store.write(chats)
+        for cid in ok:
+            with self.subTest(cid=cid):
+                out = await multichat.send(self.pf, dict(id=cid, text="问一下", targets=[SONNET], temporary=True))
+                await asyncio.gather(*self.pf.background)
+                self.assertEqual(self.pf.meta(out["chats"][0])["mention_of"], cid)
+        for cid in bad:
+            with self.subTest(cid=cid), self.assertRaises(ValueError):
+                await multichat.send(self.pf, dict(id=cid, text="拒绝", targets=[SONNET], temporary=True))
+
     async def test_temp_agent_in_agent_chat(self):
         chats = self.pf.chats()
         chats["g"] = {"type": "p2p", "agent": "writer", "members": ["writer2"], "cwd": str(Path(self.pf.home, "proj"))}

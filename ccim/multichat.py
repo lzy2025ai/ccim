@@ -247,8 +247,9 @@ async def send(pf, body, account=None):
         raise ValueError("请在自己的电脑上使用多模型对话。")
     m = pf.meta(cid)
     own = m.get("agent")                      # Agent 的对话（含它的群聊）也能拉临时 Agent（#855）
-    if (own and not agents.get(own)) or (not own and (not m.get("temp") or m["temp"].get("app") or m.get("members"))) or any(m.get(k) for k in (
-            "account", "people", "mention_of", "side_of", "helper", "company", "staff", "pocket", "schedule", "app")):
+    # 应用、桌面助理开的对话，首页助理、侧边对话、定时任务的对话也能用（#1077）
+    if (own and not agents.get(own)) or (not own and (not m.get("temp") or m.get("members"))) or any(m.get(k) for k in (
+            "account", "people", "mention_of", "helper", "company", "staff")):
         raise ValueError("多模型对话只在普通临时对话中使用。")
     targets = body.get("targets")
     if own and any(isinstance(t, dict) and t.get("agent") for t in targets or []):

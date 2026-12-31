@@ -4408,6 +4408,7 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .dv-where:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .dv-bt{display:flex;gap:8px;flex:none}
 .dv-bt .btn{padding:6px 15px;font-size:13px;font-weight:700}
+.dv-bt .btn:disabled{opacity:.4;cursor:default}
 .dv-it .ck-box{margin:0;width:20px;height:20px;border-radius:6px;border-color:#CFC9BE}
 .dv-it .ck-box.on{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--ink)}
 .dv-it .ck-box+.b{margin-left:-2px}
@@ -16771,10 +16772,10 @@ function drawDev(){
   const st = r => line[r.pr] ? (line[r.pr] === "wait" ? "排队上线" : "正在上线") : r.trying ? "试用中" : r.checks === "fail" ? "检查没通过，回到对话让 Agent 看看" : r.checks === "running" ? "检查中" : "等你验收";
   const tone = r => line[r.pr] || r.trying ? "y" : r.checks === "fail" ? "r" : "g";
   const rows = review.map(r => devItem({...r, state: st(r), tone: tone(r)},
-    (r.trying ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry('main')">${grouped ? "整组换回" : "换回来"}</button>`
+    (line[r.pr] ? "" : r.trying ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry('main')">${grouped ? "整组换回" : "换回来"}</button>`
       : r.local ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry(${r.pr})">试用</button>` : "")
-    + (line[r.pr] === "wait" ? `<button class="btn" onclick="devUnship(${r.pr})">取消排队</button>`
-      : `<button class="btn primary" ${line[r.pr] || r.checks === "fail" ? "disabled" : ""} onclick="devShip([${r.pr}])">上线</button>`),
+    + (line[r.pr] === "wait" ? `<button class="btn" onclick="devUnship(${r.pr})">取消排队</button>` : line[r.pr] ? ""
+      : `<button class="btn primary" ${r.checks === "fail" ? "disabled" : ""} onclick="devShip([${r.pr}])">上线</button>`),
     `<button class="ck-box ${shipPick.has(r.pr) ? "on" : ""}" role="checkbox" aria-checked="${shipPick.has(r.pr)}" aria-label="选中" ${line[r.pr] || r.checks === "fail" ? "disabled" : ""} onclick="devToggle(${r.pr})"></button>`)).join("");
   const behind = (d.merged || []).length || d.stale;
   const typing = document.activeElement && document.activeElement.closest(".dev-q");   // 重画时别把正在输的搜索框丢了

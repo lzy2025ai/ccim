@@ -31,7 +31,7 @@ const reads = [], marks = [], noop = () => {};
 const api0 = path => new Promise(resolve => reads.push({path, resolve})), api = api0;
 const afterState = () => { draws++; }, snapSoon = noop, pocketWin = () => null, tdWin = () => null, toast = noop;
 const perfMark = (k, n) => marks.push(k + "|" + n), agentSig = id => "sig:" + S.chats.filter(c => c.agent === id).map(c => c.busy).join();
-const EMBED_IN = false, EMBED = false, current = {view: "chats"}, detail = null;
+const EMBED_IN = false, EMBED_APP = false, EMBED = false, current = {view: "chats"}, detail = null;
 const MORE = {rows: {}, known: {}, found: null};
 let STALE = null, refreshTimer = null, booted = true, boardStats = null;
 const a = {id: "a", machine: "m", title: "A", busy: true, agent: "ag", last_active: "t1"}, far = {id: "far", machine: "other", busy: false};

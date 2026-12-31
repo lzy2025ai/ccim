@@ -50,6 +50,7 @@ object Updater {
     /** 打开 App 时：一天最多真去查一次，其余时候用上次查到的。 */
     fun checkDaily() {
         if (latest.value == null) latest.value = cached()?.takeIf { it.code > current }
+        if (latest.value == null) dir.listFiles()?.forEach { it.delete() }   // 升级完留下的安装包
         if (System.currentTimeMillis() - prefs.getLong("checked", 0) < DAY) return
         check(manual = false)
     }

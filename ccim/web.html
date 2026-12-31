@@ -2089,6 +2089,9 @@ html.embed-desk .answer,html.embed-todo .answer{font-size:14px}
 html.embed-desk .bubble,html.embed-todo .bubble{font-size:14px}
 html.embed-desk .composer,html.embed-todo .composer{max-width:760px;margin:6px auto 14px;padding:0 24px}
 html.embed-desk .msg-acts button:has(svg),html.embed-todo .msg-acts button:has(svg){width:auto;padding:0 8px;font-size:12px;gap:4px}
+/* 侧边对话（#1062）：和主对话一样图标带字，放不下就折行 */
+html.embed-side .msg-acts{flex-wrap:wrap;gap:0}
+html.embed-side .msg-acts button:has(svg){width:auto;padding:0 6px;font-size:12px;gap:3px}
 html.embed-desk .bar .at-btn,html.embed-desk #chip-perm{display:none}
 html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;width:100%}
 .dk-card{max-width:560px;padding:12px 14px 12px 16px;border:1px solid var(--line);border-left:3px solid var(--huang);border-radius:12px;background:var(--panel)}
@@ -9008,7 +9011,7 @@ function msgActs(src, i, r){
   const more = r.type === "answer" && r.text && detail && detail.id ? msgMoreBtn(src, i) : "";   // 「⋯」：转成待办（#542）
   if (notCreator()) return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;   // 被拉进群的人（#419）：分叉、退回这些只有建群的人能做
   if (!EMBED_APP && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
-  if (!EMBED_APP && src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
+  if (!EMBED_APP && !EMBED_SIDE && src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (src === "log" && r.type === "user" && !detail.busy && (detail.rewind || {})[i] && !detail.log.some(x => x.type === "mention" && x.state === "queued")) btns.push(`<button onclick="rewindAt(${i})" title="撤掉这条和之后的内容，原文放回输入框">${ICON.undo}退回到这里</button>`);
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;
 }
@@ -10993,7 +10996,7 @@ function mentionActs(i, r, live){
                         `<button onclick="quoteMsg(this,'log',${i})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (r.text && EMBED_SIDE) btns.push(`<button onclick="quoteMain(this,'log',${i})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
   if (canForkMention(r)) btns.push(`<button onclick="mentionFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
-  if (r.text && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
+  if (r.text && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (r.chat) btns.push(`<a href="#/chats/${encodeURIComponent(r.chat)}" style="text-decoration:none" onclick="ctxMachine=${q(r.machine || ctxMachine || S.me)}"><button title="打开它的对话接着聊">单独聊</button></a>`);
   const more = r.text && detail && detail.id ? msgMoreBtn("log", i) : "";   // 「⋯」：转成待办（#542）
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.done_at || r.at)}</div>`;
@@ -11318,7 +11321,7 @@ function mmGroup(mid){
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
       : `<button class="btn sm" onclick="mmFollow(${link})">继续追问</button>`;
     const say = !original && r.text && r.state !== "queued";
-    const chap = say && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
+    const chap = say && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
     const fork = say && mmAllowed() && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
     return `<section class="mm-col">
       ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
@@ -19016,6 +19019,7 @@ let EMBED_HASH = EMBED ? location.hash : null;
 if (EMBED) document.documentElement.classList.add("embed");
 if (EMBED_DESK) document.documentElement.classList.add("embed-desk");
 if (EMBED_TODO) document.documentElement.classList.add("embed-todo");
+if (EMBED_SIDE) document.documentElement.classList.add("embed-side");
 if (EMBED_APP) { document.documentElement.classList.add("embed-app"); document.documentElement.dataset.style = ["ccim", "minimal"].includes(new URLSearchParams(location.search).get("style")) ? new URLSearchParams(location.search).get("style") : "native"; }
 const POCKET = {open: false, id: null, src: null, busy: false, unread: false, subs: new Set(), synced: false, idle: false};
 function pocketCfg(){ return {on: true, ...((S.global || {}).pocket || {})}; }

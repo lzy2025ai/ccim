@@ -3715,7 +3715,8 @@ class Platform:
             row.update({k: m.get(k) for k in ("title", "agent", "busy", "pin", "last_active", "brief", "created")})
             row.update(id=cid, members=[a for a in m.get("members") or [] if a != m.get("agent")],
                        unread=board_mod.unread(m, summ), attention=board_mod.attention(m, summ),
-                       ask=board_mod.ask_preview(summ.get("last_user")))
+                       # 定时任务那一轮交给员工的提示不是你说的话，列表预览不显示它（#1076）
+                       ask="" if summ.get("sched_last") else board_mod.ask_preview(summ.get("last_user")))
             rows.append(row)
         return {"rows": share.mark_people(self, rows, acct), "inbox": True, "space_chat": True}
 

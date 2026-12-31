@@ -7653,8 +7653,9 @@ const imGroup = c => !!(c.space_icon!=null || c.members?.length || c.people > 1 
 const imTime = c => String(c.last_active || c.created || "");
 const imSort = (a,b) => imTime(b).localeCompare(imTime(a));
 function imPreview(c){
-  if(working(c)) return c.ask || "正在处理…";
-  if(c.brief || c.ask) return c.brief || c.ask;
+  const ask = c.sched_turn ? "" : c.ask;   // 定时任务交给它的提示不当成你说的话（#1076）
+  if(working(c)) return ask || "正在处理…";
+  if(c.brief || ask) return c.brief || ask;
   if(!imGroup(c)) return c.title || "新话题";
   return [c.agent,...(c.members || [])].map(id=>agentOf(id)?.name).filter(Boolean).join("、") || "群聊已创建";
 }
@@ -9237,6 +9238,8 @@ function recHtml(r, i, src = "log"){
       ${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}</div>` : ""}
       ${userFiles(r)}${timeActs(r)}</div>${r.to && src === "log" ? mentionGroup(r.id) : ""}`;
   }
+  // 个人空间里定时任务那一轮（#1076）：员工到点主动发消息，交给它的提示不显示，只留它的回答
+  if (r.type === "user" && r.sched && current.im && src === "log") return r.to ? mentionGroup(r.id) : "";
   if (r.type === "user"){
     const from = r.from_chat && (chatById(r.from_chat) || (detail.group && detail.group.id === r.from_chat ? detail.group : null));
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
@@ -9538,7 +9541,8 @@ function ensureShown(i){ if (!detail.showAll && i < detail.log.length - SHOW_REC
 // ---- 章节（#25）：给重要的消息起个名字，右边的目录点一下跳过去 ----
 let showToc = (() => { try { return localStorage.getItem("ccim.toc") !== "0"; } catch { return true; } })();
 // 群里成员的回答（mention）也能标（#503）；它画在 mentionOne 里，章节标记跟着画在那
-const chapKey = r => (r.type === "user" || r.type === "answer" || r.type === "note" && r.divider || r.type === "mention" && r.text) && r.at ? `${r.type}:${r.at}` : null;
+// 个人空间按普通聊天来，没有章节（#1076）：键给空，标为章节、章节标记、章节栏就都不出现
+const chapKey = r => !current.im && (r.type === "user" || r.type === "answer" || r.type === "note" && r.divider || r.type === "mention" && r.text) && r.at ? `${r.type}:${r.at}` : null;
 function chapters(){
   const ch = detail.chapters || {};
   return detail.log.map((r, i) => [i, ch[chapKey(r)]]).filter(([, n]) => n);

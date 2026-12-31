@@ -2343,14 +2343,14 @@ class Platform:
         return out[:10]
 
     async def send(self, cid, text, files=(), ctx=None, refs=None, hidden=None, mark=None, who=None, call=False, at=(),
-                   logged=None):
+                   logged=None, hush=False):
         """hidden：接在用户这句话后面交给助手、不进记录的内容（复盘的材料）；mark：记在用户这条记录上的标记。
         多人群聊（#419）：who 是谁说的（账号编号，主人是 OWNER），call 是 @ 了这个对话的 Agent，at 是 @ 了群里哪些人；
         logged：这句话已经记过了（同时 @ 了别的 Agent，由 mentions 记的），只交给助手。"""
         m = self.meta(cid)
         crowd = not m.get("mention_of") and not m.get("side_of") and cid in people.visible_map(self)
         person = people.label(self, cid, who or people.OWNER) if crowd else None
-        if (crowd and people.quiet(self, cid) or m.get("company")) and not call and not logged:
+        if (crowd and people.quiet(self, cid) or m.get("company") or hush) and not call and not logged:
             # 多人群里没 @ Agent、公司大群里没 @ 人（#454）：只记下，下次 @ 它时带上
             mid = "u-" + uuid.uuid4().hex[:10]
             shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
@@ -2458,6 +2458,8 @@ class Platform:
                 text = kb_dir_note(kdirs).strip() + "\n\n" + text
             if crowd and text and len(people.humans(self, cid)) >= 2:   # 多人群聊：说明群里有谁、这句是谁说的，带上没 @ 它时大家说的
                 text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
+            elif text and space_group(m):          # 个人空间的群（#1097）：没 @ 群主时说的话，下次 @ 它时一起带上
+                text = people.backlog(self, cid) + text
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
                        files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q), raw=raw,
                        reply_in_group=bool(call and logged),
@@ -5293,7 +5295,7 @@ def _handler(pf):
                 "/api/appconn/bye": lambda: (_owner_only(acct), pf.live.bye(b("app"), b("client")))[1],
                 "/api/appconn/result": lambda: (_owner_only(acct), pf.live.result(b("call"), b("ok"), b("result") if b("ok") else (b("error") or "出错了")))[1],
                 "/api/chat/send": lambda: send(pf, b("id"), b("text") or "", b("files") or [], b("ctx"), b("refs"), acct,
-                                               bool(b("call")), b("at") or [], b("from_chat")),
+                                               bool(b("call")), b("at") or [], b("from_chat"), typed=bool(b("typed"))),
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},
                 "/api/desk/reassign": lambda: {"card": pf.run(desk_mod.reassign(pf, b("desk") or "", b("card") or "",
                                                                                 b("agent") or None, b("chat") or None))},
@@ -5727,7 +5729,13 @@ def my_schedules(pf, acct):
     return [sid for sid, s in pf.schedules.all().items() if share.of_schedule(pf, dict(s, id=sid)) == acct]
 
 
-def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None, hidden=None, mark=None):
+def space_group(m):
+    """个人空间里建的群（#1097）：没 @ 谁的话只记进群里，谁也不回，@ 到谁谁回。"""
+    return bool(m.get("space_chat") and (m.get("members") or m.get("space_icon") is not None) and not m.get("mention_of"))
+
+
+def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None, hidden=None, mark=None,
+         typed=False):
     if from_chat:                             # 别的对话里的 Agent 发来的（#586）：署名显示，不当成用户说的
         if not isinstance(from_chat, str):
             raise Problem("from_chat 要写对话编号。")
@@ -5747,8 +5755,10 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     m = pf.meta(cid)
     if m.get("mention_of") and not m.get("side_at"):   # 群成员的会话只属于群聊（#873）：私聊它就分叉出独立对话，网页跳过去
         cid = pf.call(pf.split_sub, cid)
+    # typed：网页上用户自己在输入框里发的。定时任务、上线卡片等也走这里，它们不受个人空间群「没 @ 不回」的约束
+    hush = typed and space_group(m)
     pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at,
-                  hidden=hidden, mark=mark))
+                  hidden=hidden, mark=mark, hush=hush))
     return {"ok": True, "chat": cid}
 
 

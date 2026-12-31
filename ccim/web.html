@@ -1310,6 +1310,7 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .quote{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--muted);border-left:3px solid var(--line-strong);padding:4px 10px;margin-bottom:6px;background:var(--paper);border-radius:0 8px 8px 0}
 .quote.in-box{margin:8px 10px 0}
 .quote .qbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.quote .qto{font-size:12.5px;font-weight:600;color:var(--muted)}
 .quote .qnote{width:100%;border:0;border-top:1px dashed var(--line);background:transparent;resize:none;font:inherit;font-size:13.5px;color:var(--ink);padding:5px 0 1px;outline:none;line-height:1.5;max-height:120px}
 .quote .qnote::placeholder{color:var(--faint)}
 .quote.noted .qt{-webkit-line-clamp:2}
@@ -7677,6 +7678,7 @@ const IM = {tab:"all", query:"", rows:[], files:[], seq:0, fileSeq:0, failed:fal
 const imHome = "#/space/", imBook = "#/space/contacts";
 const imUrl = id => imHome + "chat/" + encodeURIComponent(id);
 // 住在个人空间里的聊天（#1085）：和打开时留在个人空间的条件一致。任务面板不收它们，指向它们的链接都打开个人空间
+const spaceGroup = c => !!(c && c.space_chat && (c.members?.length || c.space_icon != null) && !c.mention_of);   // 个人空间里建的群（#1097）：没 @ 谁的话只记下，谁也不回
 const inSpace = c => !!(c && c.space_chat && c.agent && !c.temp && !c.invite && !joinedOf(c));
 // 保留试用期的旧链接及定位参数。笔记、待办等原有子路径仍由各自的路由处理。
 function imCanonical(hash){
@@ -10170,14 +10172,14 @@ function gripInput(){
 // 只引用一段时也有，加第二段时界面不变、已写的话不挪
 let quotes = {id: null, list: []};      // list：[{text, note}]
 const quoteList = () => detail && quotes.id === detail.id ? quotes.list : [];
-function addQuote(text){
+function addQuote(text, to){
   const input = $("#input"); if (!input || !text) return;
   if (!$("#quotes")) {                    // 没有引用区的输入框：照旧放进文字里
     input.value = text.split("\n").map(l => "> " + l).join("\n") + "\n\n" + input.value.replace(/^\s+/, "");
     return input.focus();
   }
   if (quotes.id !== detail.id) quotes = {id: detail.id, list: []};
-  quotes.list.push({text, note: ""}); drawQuotes(); drawComposerState();
+  quotes.list.push({text, note: "", ...(to ? {to} : {})}); drawQuotes(); drawComposerState();
   ($(`#quotes .qnote[data-k="${quotes.list.length - 1}"]`) || input).focus();
 }
 function dropQuote(k){
@@ -10187,7 +10189,7 @@ function dropQuote(k){
 function quoteNote(el){ const x = quotes.list[+el.dataset.k]; if (x) x.note = el.value; el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; }
 function drawQuotes(){
   const el = $("#quotes"); if (!el) return;
-  el.innerHTML = quoteList().map((x, k) => `<div class="quote in-box noted"><div class="qbody"><span class="qt">${esc(x.text)}</span><textarea class="qnote" data-k="${k}" rows="1" placeholder="针对这段说…" aria-label="针对这段引用说的话" oninput="quoteNote(this)" onkeydown="if(sendKey(event)){event.preventDefault();sendChat()}">${esc(x.note || "")}</textarea></div><button class="icon-btn" aria-label="去掉引用" title="去掉引用" onclick="dropQuote(${k})">${ICON.x}</button></div>`).join("");
+  el.innerHTML = quoteList().map((x, k) => `<div class="quote in-box noted"><div class="qbody">${x.to ? `<span class="qto">回复 @${esc(x.to.name)}</span>` : ""}<span class="qt">${esc(x.text)}</span><textarea class="qnote" data-k="${k}" rows="1" placeholder="针对这段说…" aria-label="针对这段引用说的话" oninput="quoteNote(this)" onkeydown="if(sendKey(event)){event.preventDefault();sendChat()}">${esc(x.note || "")}</textarea></div><button class="icon-btn" aria-label="去掉引用" title="去掉引用" onclick="dropQuote(${k})">${ICON.x}</button></div>`).join("");
   el.querySelectorAll(".qnote").forEach(t => { if (t.value) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; } });
 }
 // 引用拼成「> 引用」+ 针对它的话；qs 里可以是文字（侧边对话）或 {text, note}。
@@ -10217,6 +10219,28 @@ function userText(t, fmt = esc){   // fmt：正文怎么转成 HTML；引用里�
     : i === 0 ? `<div class="bq-lead">${fmt(g.txt)}</div>`
     : lead || i < segs.length - 1 ? `<div class="bq-note">${fmt(g.txt)}</div>` : fmt(g.txt)).join("");
 }
+// 引用了谁就只问谁（#1097）：按引用的人拆成几条，每条 @ 一个人、只带引用他的那几段和针对它们写的话。
+// 只引用了一个人、输入框里没另外 @ 人：一条发给他，输入框里的话一起带上；
+// 引用了几个人：输入框里的话单独发一条，按它自己的 @ 发，没有 @ 就只记进群里
+async function quoteSplit(entry, raw, tags, files, qs){
+  const by = new Map(), rest = [], plain = x => ({text: x.text, note: x.note});
+  for (const x of qs) {
+    if (!x.to) { rest.push(plain(x)); continue; }
+    if (!by.has(x.to.id)) by.set(x.to.id, {to: x.to, qs: [], raw: "", tags: [], files: []});
+    by.get(x.to.id).qs.push(plain(x));
+  }
+  const parts = [...by.values()];
+  if (parts.length === 1 && !tags.length) Object.assign(parts[0], {qs: [...parts[0].qs, ...rest], raw, files});
+  else if (raw.trim() || rest.length || files.length) parts.push({to: null, qs: rest, raw, tags, files});
+  for (const p of parts) {
+    if ($("#input") !== entry || !detail) return;
+    entry.value = p.raw; entry.atTags = [];
+    if (p.tags.length) atRestore(entry, p.tags);
+    quotes = {id: detail.id, list: p.qs}; pendingFiles = p.files; chatRcpt = [];
+    if (p.to) { entry.setSelectionRange(0, 0); insertAt([agentOf(p.to.id) || p.to]); }
+    await sendChat();
+  }
+}
 let chatCtx = null;   // 这一条附带给助手的页面信息（不记进对话记录）：总台里点了候选对话（#543）
 async function sendChat(){
   useMark("act.send");
@@ -10238,6 +10262,7 @@ async function sendChat(){
     if (!await sendDiary(src.id, typed, qs, undefined, !src.readonly && diaryShown(), files)) { back(); pendingFiles = kept; saveFiles(); drawPending(); drawComposerState(); }
     return;
   }
+  if (qs.some(x => x.to)) return quoteSplit(entry, raw, tags, files, qs);
   const args = tempArgs(typed);
   if (args !== null) return tempCard(args);
   if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
@@ -10296,7 +10321,7 @@ async function sendChat(){
     return;
   }
   const refs = chatRefs, at = chatPeople, call = onlyMain; chatRefs = []; chatPeople = []; drawChatRcpt();
-  const quiet = ((PV() || {}).quiet || detail.company) && !call;   // 多人群聊里没 @ Agent（#419）、公司大群里没 @ 人（#454）：只记下，Agent 不回答
+  const quiet = ((PV() || {}).quiet || detail.company || spaceGroup(detail)) && !call;   // 个人空间的群没 @ 谁（#1097）：也只记下   // 多人群聊里没 @ Agent（#419）、公司大群里没 @ 人（#454）：只记下，Agent 不回答
   const mine = {type: "user", text: v, files: files.map(f => ({name: f.name, url: f.url})), refs, sending: true, at: Date.now() / 1000,
                 ...(PV() ? {person: {id: PV().me}} : {}), ...(at.length ? {at_people: at} : {})};
   detail.log.push(mine);                 // 先显示出来，服务器那条到了再换掉
@@ -10308,7 +10333,7 @@ async function sendChat(){
   const wsFile = wsCtxFile(); let ctx = chatCtx || (wsFile ? {ws_file: wsFile} : null);
   chatCtx = null;
   if (src.space_chat && (ME.ai.call || ME.ai.work || ME.ai.style) && (!ME.ai.ids || ME.ai.ids.includes(src.agent))) ctx = {...ctx, me: ME.ai};   // 「我的 → AI 个性化」
-  try { r = await act(() => api("/api/chat/send", {id: src.id, text: v, files, refs: refs.map(x => x.id), ...(at.length ? {at} : {}), ...(call ? {call: true} : {}), ...(ctx ? {ctx} : {})})); }
+  try { r = await act(() => api("/api/chat/send", {id: src.id, text: v, files, typed: true, refs: refs.map(x => x.id), ...(at.length ? {at} : {}), ...(call ? {call: true} : {}), ...(ctx ? {ctx} : {})})); }
   catch { detail.log = detail.log.filter(x => x !== mine); detail.busy = false; detail.progress = null; back(); chatRefs = refs; chatPeople = at; drawChatRcpt(); drawThread(); drawComposerState(); return; }
   if (r.queued) {                         // 那台电脑离线：先存着，上线后发出
     detail.busy = false; detail.progress = null; drawThread(); drawComposerState();
@@ -11625,7 +11650,14 @@ function quotePick(btn, src, i){
   const picked = sel && !sel.isCollapsed && box.contains(sel.anchorNode) ? sel.toString() : "";   // 选中了一段就只引用这段
   return (picked || plainOf(spRow(src, i))).trim();
 }
-function quoteMsg(btn, src, i){ addQuote(quotePick(btn, src, i)); }
+function quoteMsg(btn, src, i){ addQuote(quotePick(btn, src, i), quoteTo(src, i)); }
+// 个人空间的群聊（#1097）：引用记住是谁的话，像即时通讯里的「回复」，发出去只问他；自己的话不带
+function quoteTo(src, i){
+  if (!current.im || !detail || !spaceGroup(detail) || src !== "log") return null;
+  const r = detail.log[i] || {};
+  const a = r.type === "mention" ? agentOf(r.agent) : r.type === "answer" ? mainRecipient() : null;
+  return a && a.id ? {id: a.id, name: a.name} : null;
+}
 function quoteMain(btn, src, i){ parent.sideToMain(quotePick(btn, src, i)); }   // 侧边栏里嵌着的（#476）：放进主对话的输入框
 async function forkAt(i, src = "log"){
   useMark("act.fork");

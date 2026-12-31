@@ -19,6 +19,7 @@
 | 多台电脑与账号.md | `peers.py` 多台电脑、`hubserver.py` 服务器总控、`share.py` 账号与共享 |
 | 运行与升级.md | `runtime.py` 稳定版 / 开发版、`upgrade.py`、`onboard.py` + `join.sh` 新电脑接入 |
 | 开发页与重启.md | `devpanel.py` 开发页（试用、上线）、重启前先等、部署 |
+| 安卓客户端.md | `android/` 原生安卓 App：登录、对话列表、对话页、通知、分享进来、按住说话 |
 
 ## 设计取舍
 

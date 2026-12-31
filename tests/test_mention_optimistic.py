@@ -70,6 +70,7 @@ const assert = require("node:assert/strict");
 const wait = () => new Promise(r => setTimeout(r, 0));
 let detail, chatRcpt = [], chatPeople = [], chatRefs = [], pendingFiles = [], quotes = {id: null, list: []}, starting = false;
 let chatCtx = null, current = {}, EMBED_TODO = false, draws = 0, toasts = [];
+const spaceGroup = () => false;
 const input = {value: "", atTags: null};
 const $ = s => s === "#input" ? input : null;
 const useMark = () => {}, closePop = () => {}, whoOf = () => "", setWho = () => {}, saveDraft = () => {}, saveFiles = () => {};

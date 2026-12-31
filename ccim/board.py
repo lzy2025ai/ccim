@@ -170,7 +170,7 @@ def _summarize(rows):
             s["user_ats"] = (s.get("user_ats") or [])[-1:] + [r.get("at") or 0]   # 最近两次提问的时间（#157）
             if not (r.get("sched") or r.get("from_chat")):    # 沟通了几轮（#390）：只数你自己发的，定时任务、别的对话转来的不算
                 s["rounds"] += 1
-        elif t == "answer" or (t == "mention" and r.get("state") in ("done", "error")):
+        elif t == "answer" or (t == "mention" and r.get("state") in ("done", "error") and not r.get("pass")):   # pass：自由讨论里没回（#1102）
             # 群成员的回复合并在最初 @ 的位置，可能在群主报额度用完以后才答完。
             finished = r.get("done_at") or r.get("at") or 0
             if finished < s["answer_at"]:

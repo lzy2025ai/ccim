@@ -94,6 +94,16 @@ def _join(a, b):
 
 
 # 别的 Agent @ 它的（#576）：回答会自动交回去；回答里写「@名字」只是文字，网页上显示成普通文字，像是 @ 没成功
+# 个人空间群聊的自由讨论（#1102）：没 @ 谁的话交给每个员工，没话说的回这句，群里不留回答
+PASS = "[不用回]"
+FREE_NOTE = (f"（群里开着自由讨论：这句话没有 @ 谁，群里每个员工都收到了。和你有关、你有值得说的再回答；"
+             f"没有就只回复「{PASS}」这几个字，不要别的。）")
+
+
+def is_pass(text):
+    return (text or "").strip().strip("。.!！").strip() in (PASS, PASS.strip("[]"))
+
+
 AT_HINT = "（你的回答会自动交回给它，回答里不用 @ 它；要别的 Agent 接手用 ask_agent，回答里写的 @ 只是文字，对方收不到）"
 
 
@@ -374,11 +384,12 @@ class Mentions:
         return sub
 
     async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False, back=None,
-                   outside=()):
+                   outside=(), free=False):
         """在主循环里调。by：是对话里的助手自己 @ 的（ask_agent 工具），不是用户。
         depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。
         back：交回问题的回答（handback，#867），交给它的话换成这段，没人等它的回答。
-        call_main：群主也收这条；outside：同时点名的、不在群里的 Agent（#957），它们收不到，由群主看要不要找。"""
+        call_main：群主也收这条；outside：同时点名的、不在群里的 Agent（#957），它们收不到，由群主看要不要找。
+        free：个人空间群聊的自由讨论（#1102），没 @ 谁的话交给每个人，各自决定回不回；不开独立工作区。"""
         from . import groups
         m = self.pf.meta(cid)
         to = [a for a in dict.fromkeys(to or []) if a != m.get("agent")]
@@ -419,7 +430,7 @@ class Mentions:
             if not plain.strip() and not files:
                 raise Problem("请在 /worktree 后写下任务。")
         spaces = {}
-        if not (side or by or person) and (force or len(local) + call_main > 1):
+        if not (side or by or person or free) and (force or len(local) + call_main > 1):
             spaces = await self.workspaces(cid, local, view.get("dir"), bool(force), main=call_main)
             if spaces:
                 chats = self.pf.chats()
@@ -443,7 +454,8 @@ class Mentions:
         user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, "to": to,
                                 **({"by": by} if by else {}), **({"person": person} if person else {}),   # 多人群聊里谁说的（#419）
                                 **({"call": True} if call_main else {}),
-                                **({"quiet": True} if quiet else {}), **(mark or {})})   # mark：动态里 @ 的（#537）
+                                **({"quiet": True} if quiet else {}), **({"free": True} if free else {}),
+                                **(mark or {})})   # mark：动态里 @ 的（#537）
         self.pf.channel._emit(cid, user)
         att = "".join(f"\n（附件：{f['key']}）" for f in files)
         text = plain
@@ -470,10 +482,10 @@ class Mentions:
             also = [self._agent_name(a) for a in to if a != aid]   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
             if call_main and not (mark or {}).get("call_auto"):
                 also.insert(0, self._agent_name(m["agent"]) if m.get("agent") else "当前对话的助手")
-            also = (f"（这条同时 @ 了{'、'.join(also)}，你们是同时回答的，看不到彼此这一轮的回答：话里给各人分了工的，只做点到你的那份；"
+            also = FREE_NOTE if free else (f"（这条同时 @ 了{'、'.join(also)}，你们是同时回答的，看不到彼此这一轮的回答：话里给各人分了工的，只做点到你的那份；"
                     f"没分工的，各自完整回答。要问他们、要他们回答的，用 ask_agent 问，回答里写 @ 对方收不到）"
                     if also else "")
-            if also and not (side or by or person):
+            if also and not (side or by or person or free):
                 also += ("（若用户明确要求先后协作，上游完成后用 ask_agent 把成果和分工交给下游；"
                          "下游收到成果后再执行。独立提问不要互相转交。）")
             if outside:
@@ -531,8 +543,8 @@ class Mentions:
         if call_main:
             names = [self._agent_name(a) for a in to]
             auto = (mark or {}).get("call_auto")   # 用户没 @ 群主，只因为点了不在群里的才交给它
-            self.call_main(cid, mid, text if force else user["text"], files, () if auto else names, (person or {}).get("id"),
-                           self.outside_note(m, outside, names if auto else (), also=not auto) if outside else "")
+            self.call_main(cid, mid, text if force else user["text"], files, () if auto or free else names, (person or {}).get("id"),
+                           FREE_NOTE if free else self.outside_note(m, outside, names if auto else (), also=not auto) if outside else "")
         return {"id": mid, "rids": rids}
 
     def outside_note(self, m, outside, answering=(), also=False):
@@ -1008,6 +1020,8 @@ class Mentions:
 
     def _settle(self, cid, upd):
         self.asker.pop(upd["id"], None)
+        if upd.get("state") == "done" and is_pass(upd.get("text")):   # 自由讨论里决定不回（#1102）：群里不显示、不算新消息
+            upd.update(text="", **{"pass": True})
         chats = self.pf.chats()
         if upd.get("ctx") and upd.get("agent") and cid in chats:
             had = chats[cid].setdefault("member_ctx", {})
@@ -1015,7 +1029,7 @@ class Mentions:
             self.pf.store.write(chats)
         if cid in self.pf.chats():
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, upd))
-            if upd.get("state") == "done" and upd.get("text") and getattr(self.pf.channel, "on_answer", None):
+            if upd.get("state") == "done" and upd.get("text") and not upd.get("pass") and getattr(self.pf.channel, "on_answer", None):
                 self.pf.channel.on_answer(cid)    # 成员答完：一句话进度按它的回答写（#192）
         f = self.waiters.get(upd["id"])
         if f and not f.done():

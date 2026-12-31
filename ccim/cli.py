@@ -650,24 +650,48 @@ def cmd_ship(args):
             raise SystemExit("测试没通过，没有上线：\n" + out)
         print("测试通过", flush=True)
     caller = {"process": os.environ.get("CCIM_PROCESS"), "chat": os.environ.get("CCIM_CHAT")}   # 在对话里运行的（#282）
-    _platform_api("/api/dev/ship", {"prs": [it["pr"] for it in items], "caller": caller if all(caller.values()) else None,
+    sent = _platform_api("/api/dev/ship", {"prs": [it["pr"] for it in items], "caller": caller if all(caller.values()) else None,
                                     "auto": bool(getattr(args, "auto", False))})
-    print("开始上线：" + "、".join(f"#{it.get('issue') or it['pr']}" for it in items), flush=True)
-    last, started = None, time.time()
+    tags = "、".join(f"#{it.get('issue') or it['pr']}" for it in items)
+    ahead = sent.get("ahead") or 0
+    print(f"排队上线：{tags}，前面还有 {ahead} 个" if ahead else f"开始上线：{tags}", flush=True)
+    last, started, mine = None, time.time(), {it["pr"] for it in items}
     while True:
         time.sleep(5)
         try:
-            j = _platform_api("/api/dev").get("job") or {}
+            d = _platform_api("/api/dev")
+            j = d.get("job") or {}
         except SystemExit:                    # 网页平台在重启：上线已经做完了，重启好了再看结果
             if time.time() - started > 3600:
                 raise
             continue
-        if j.get("kind") != "ship" or (j.get("at") or 0) < started - 5:
+        if "line" in d:                       # 上线队列（#1104）：只看自己的这几个
+            rows = {x["pr"]: x for x in d["line"] if x.get("kind") == "ship" and x["pr"] in mine}
+            left = [x for x in d["line"] if x["state"] not in ("merged", "missed")]
+            if any(x["pr"] in rows for x in left if x.get("kind") == "ship"):
+                if j.get("step") and j["step"] != last and any(x["state"] != "wait" for x in rows.values()):
+                    last = j["step"]
+                    print(last, flush=True)
+                continue
+            if not left and j.get("state") == "running":   # 都合好了，等它排上重启
+                continue
+            for x in rows.values():
+                if x["state"] == "missed":
+                    print(f"#{x.get('issue') or x['pr']} 没合上：{x.get('why') or ''}")
+            ok = [f"#{x.get('issue') or x['pr']}" for x in rows.values() if x["state"] == "merged"]
+            if not ok:
+                raise SystemExit("没有合上的。" if rows else "已经取消排队。")
+            if left:
+                print(f"{'、'.join(ok)} 已合并，后面还有 {len(left)} 个在上线，全部合好后一起重启生效。")
+                if all(caller.values()):
+                    print("生效了会在这个对话里说一声。这一轮先收尾，别再接着做别的。")
+                return
+        elif j.get("kind") != "ship" or (j.get("at") or 0) < started - 5:
             continue
         if j.get("step") and j["step"] != last:
             last = j["step"]
             print(last, flush=True)
-        for m in j.get("missed") or [] if j.get("state") in ("done", "failed") else []:
+        for m in j.get("missed") or [] if j.get("state") in ("done", "failed") and "line" not in d else []:
             print(f"{m['tag']} 没合上：{m['why']}")
         if j.get("state") == "done":
             print(j.get("note") or "已上线")

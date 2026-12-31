@@ -63,21 +63,23 @@ class PrNumberTests(unittest.TestCase):
 
 
 class StateTests(unittest.TestCase):
-    def dev(self, review=(), notes=None, job=None):
+    def dev(self, review=(), notes=None, line=None):
         d = devpanel.Dev.__new__(devpanel.Dev)
-        d.cache, d.at, d.job = {"review": list(review)}, time.time(), job
+        d.cache, d.at, d.job = {"review": list(review)}, time.time(), None
         d.merged_prs = {7}
         self.addCleanup(patch.stopall)
         patch.object(devpanel, "load_notes", return_value=notes).start()
+        patch.object(devpanel, "load_line", return_value=line or []).start()
         return d
 
     def test_states(self):
-        d = self.dev(review=[{"pr": 1}, {"pr": 2, "trying": True}, {"pr": 3}],
+        d = self.dev(review=[{"pr": 1}, {"pr": 2, "trying": True}, {"pr": 3}, {"pr": 8}],
                      notes={"items": [{"pr": 3, "state": "ship", "wait": True}, {"pr": 4, "state": "ship", "hide": True},
                                       {"pr": 5, "state": "revert"}, {"pr": 6, "state": "review"}]},
-                     job={"kind": "ship", "state": "running", "prs": [1]})
+                     line=[{"kind": "ship", "pr": 1, "state": "test"}, {"kind": "ship", "pr": 8, "state": "wait"},
+                           {"kind": "ship", "pr": 3, "state": "merged"}, {"kind": "revert", "pr": 4, "state": "wait"}])
         # 刚合进去、缓存还说开着的：以推送记录为准；关掉的推送也算
-        self.assertEqual(d.pr_states(), {"1": "going", "2": "trying", "3": "wait", "4": "live", "5": "revert"})
+        self.assertEqual(d.pr_states(), {"1": "going", "2": "trying", "3": "wait", "4": "live", "5": "revert", "8": "line"})
 
     def test_final(self):
         d = self.dev(review=[{"pr": 1}])

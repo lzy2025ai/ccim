@@ -40,14 +40,23 @@ class ShipTests(unittest.TestCase):
             return subprocess.run(cmd, capture_output=True, text=True)
 
         for p in (patch.object(devpanel, "_gh", gh), patch.object(devpanel, "_run", run),
-                  patch.object(runtime, "_repo", lambda: repo)):
+                  patch.object(runtime, "_repo", lambda: repo), patch.object(runtime, "_stable", lambda: os.path.join(repo, ".stable"))):
             p.start()
             self.addCleanup(p.stop)
         self.dev = object.__new__(devpanel.Dev)
         self.dev.job, self.dev._publish = {}, lambda: None
         self.calls = []
         self.dev._enqueue = lambda done: self.calls.append("UPDATE") or False   # 合完交给排队重启（#672）
+        self.dev._watch_deploy = lambda *a: None
+        self.dev._links = lambda repo: {}
         self.dev._note = self.dev._live_tick = lambda *a, **k: None             # 网页顶部的推送（#862）不写到本机
+
+    def ship(self, prs):
+        """排进上线队列（#1104），在这个线程里做完。"""
+        self.dev._kick = lambda: None
+        self.dev.cache = None
+        self.dev.ship(prs)
+        return self.dev._run_line()
 
     def test_check_orders_stacked(self):
         r = self.dev.check([901, 900])["items"]
@@ -62,30 +71,41 @@ class ShipTests(unittest.TestCase):
         self.assertIn("900", r[1]["problem"])
 
     def test_one_fails_rest_still_ships(self):
-        def merge(it, tag, heads):
+        def merge(it, tag, heads, line=None):
             self.calls.append((it["pr"], dict(heads)))
             if it["pr"] == 901:
                 raise RuntimeError("检查没通过")
         self.dev._merge = merge
-        self.assertEqual(self.dev._ship([901, 900]), "#901 已上线")     # 901 合不上：跳过它，已合的 900 照常更新
+        self.assertEqual(self.ship([901, 900]), "#901 已上线")     # 901 合不上：跳过它，已合的 900 照常更新
         self.assertEqual(self.calls, [(900, {}), (901, {900: self.A}), "UPDATE"])
         self.assertEqual([m["tag"] for m in self.dev.job["missed"]], ["#902"])
         self.assertIn("检查没通过", self.dev.job["missed"][0]["why"])
 
     def test_first_fails_nothing_ships(self):
-        def merge(it, tag, heads):
+        def merge(it, tag, heads, line=None):
             self.calls.append(it["pr"])
             raise RuntimeError("冲突")
         self.dev._merge = merge
         with self.assertRaises(RuntimeError) as cm:                       # 900 合不上，叠在它后面的 901 也跳过，一个都没合上就不更新
-            self.dev._ship([901, 900])
+            self.ship([901, 900])
         self.assertIn("一个都没合上", str(cm.exception))
         self.assertEqual(self.calls, [900])
-        self.assertIn("叠在没合上的 #901 后面", self.dev.job["missed"][1]["why"])
+        self.assertIn("叠在没合上的 #901 后面", {m["tag"]: m["why"] for m in self.dev.job["missed"]}["#902"])
+
+    def test_one_problem_keeps_the_batch(self):
+        """一次点的里面有合不了的：这一次的一个都不动，各自写明原因。"""
+        self.draft.add(901)
+        self.dev._merge = lambda it, tag, heads, line=None: self.calls.append(it["pr"])
+        with self.assertRaises(RuntimeError):
+            self.ship([901, 900])
+        self.assertEqual(self.calls, [])
+        why = {m["tag"]: m["why"] for m in self.dev.job["missed"]}
+        self.assertEqual(why["#902"], "还是草稿")
+        self.assertIn("#902", why["#901"])
 
     def test_all_ship(self):
-        self.dev._merge = lambda it, tag, heads: self.calls.append(it["pr"])
-        self.assertEqual(self.dev._ship([901, 900]), "#901、#902 已上线")
+        self.dev._merge = lambda it, tag, heads, line=None: self.calls.append(it["pr"])
+        self.assertEqual(self.ship([901, 900]), "#901、#902 已上线")
         self.assertEqual(self.calls, [900, 901, "UPDATE"])
 
 

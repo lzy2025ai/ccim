@@ -13,6 +13,8 @@ from ccim import cli, devpanel, runtime, session
 
 
 class ShipTests(unittest.TestCase):
+    ahead = 0
+
     def run_ship(self, check, jobs, env=None):
         calls, it = [], iter(jobs)
         self.bodies = {}
@@ -23,9 +25,10 @@ class ShipTests(unittest.TestCase):
             if path == "/api/dev/check":
                 return check
             if path == "/api/dev/ship":
-                return {"ok": True}
-            j = next(it)
-            return {"job": dict(j, at=time.time())}
+                return {"ok": True, "ahead": self.ahead}
+            j = dict(next(it))
+            line = j.pop("line", None)        # 上线队列（#1104）；以前的平台没有
+            return {"job": dict(j, at=time.time()), **({"line": line} if line is not None else {})}
         out = io.StringIO()
         env = env or {}
         with patch.object(cli, "_platform_api", api), patch("time.sleep", lambda s: None), contextlib.redirect_stdout(out), \
@@ -76,6 +79,34 @@ class ShipTests(unittest.TestCase):
         calls, out, err = self.run_ship(check, jobs, {"CCIM_PROCESS": "/p", "CCIM_CHAT": "c1"})
         self.assertIn("都做完再重启", out)
         self.assertNotIn("最多等", out)
+
+    def test_line_waits_only_for_own(self):
+        """上线队列（#1104）：说前面还有几个，自己的合好就回来，不等后面别人的。"""
+        check = {"items": [{"pr": 227, "issue": 226, "title": "b", "problem": None}]}
+        row = lambda pr, st, **k: dict({"kind": "ship", "pr": pr, "issue": pr - 1, "state": st}, **k)
+        run = {"kind": "ship", "state": "running"}
+        self.ahead = 1
+        jobs = [dict(run, step="#200 合并", line=[row(201, "merge"), row(227, "wait"), row(301, "wait")]),
+                dict(run, step="#226 合并", line=[row(201, "missed", why="冲突"), row(227, "merge"), row(301, "wait")]),
+                dict(run, step="#300 同步最新代码", line=[row(201, "missed", why="冲突"), row(227, "merged"), row(301, "sync")])]
+        calls, out, err = self.run_ship(check, jobs, {"CCIM_PROCESS": "/p", "CCIM_CHAT": "c1"})
+        self.assertIsNone(err)
+        self.assertIn("排队上线：#226，前面还有 1 个", out)
+        self.assertNotIn("#200", out)
+        self.assertIn("#226 已合并，后面还有 1 个在上线", out)
+        self.assertIn("这一轮先收尾", out)
+
+    def test_line_last_one_and_missed(self):
+        check = {"items": [{"pr": 227, "issue": 226, "title": "b", "problem": None}]}
+        row = {"kind": "ship", "pr": 227, "issue": 226, "state": "merged"}
+        jobs = [{"kind": "ship", "state": "running", "line": [row]}, {"kind": "ship", "state": "done", "note": "#226 已上线，不用重启", "line": [row]}]
+        calls, out, err = self.run_ship(check, jobs)
+        self.assertIsNone(err)
+        self.assertIn("#226 已上线，不用重启", out)
+        jobs = [{"kind": "ship", "state": "failed", "error": "x", "line": [dict(row, state="missed", why="检查没通过")]}]
+        calls, out, err = self.run_ship(check, jobs)
+        self.assertEqual(out.count("检查没通过"), 1)
+        self.assertEqual(err, "没有合上的。")
 
     def test_in_terminal_no_caller(self):
         check = {"items": [{"pr": 227, "issue": 226, "title": "b", "problem": None}]}

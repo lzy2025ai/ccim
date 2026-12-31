@@ -1742,6 +1742,7 @@ class Chat:
             if pf and chat.chat_id in pf.chats() and not lent and not side and not chat._guest() \
                     and not chat.b.entry.get("helper") and getattr(pf, "peers", None):
                 tools += _remote_tools(chat, pf, run_as_admin in tools)   # 在用户的另一台电脑上执行命令、取回文件（#546）
+                tools += _phone_tools(chat, pf)      # 操作接入总控的安卓手机（#1086）
         if chat.b.entry.get("helper") == "skills":   # Skill 页的助手（#116）
             tools += _skill_tools(chat)
         else:                                 # 其他对话（不管哪个底座）：只能看平台 Skill，用户要求时把自己的某个 Skill 共享上去（#276）
@@ -1869,6 +1870,74 @@ def _remote_tools(chat, pf, admin_ok=False):
         return {"content": [{"type": "text", "text": text}]}
 
     return [run_on_machine, machine_job]
+
+
+def _phone_tools(chat, pf):
+    """操作接入总控的安卓手机（#1086）。和 run_on_machine 一样不进免确认列表。"""
+    from . import phone
+    try:
+        names = "、".join(f"「{p['name']}」" for p in pf.peers.phones())
+    except Exception:
+        names = ""
+    if not names:
+        return []
+    acts = "；".join(f"{k}：{v}" for k, v in phone.ACTIONS.items())
+
+    @tool("phone", "操作用户接入的安卓手机：看屏幕、点、滑、输入、打开 App，管理文件和 App，看通知。"
+          f"能用的手机：{names}。操作 App 时先 look 看屏幕，每做一步再 look 确认结果，不要凭猜连着点。"
+          "删文件、卸载 App、替用户发消息之前先跟用户确认。动作：" + acts,
+          {"type": "object", "properties": {
+              "phone": {"type": "string", "description": "手机名，只接了一台时可以不写"},
+              "action": {"type": "string", "enum": list(phone.ACTIONS), "description": "动作"},
+              "i": {"type": "integer", "description": "look 给的元素编号"},
+              "x": {"type": "number"}, "y": {"type": "number"},
+              "x1": {"type": "number"}, "y1": {"type": "number"}, "x2": {"type": "number"}, "y2": {"type": "number"},
+              "ms": {"type": "integer", "description": "滑动、长按用多久（毫秒）"},
+              "dir": {"type": "string", "enum": ["up", "down", "left", "right"]},
+              "text": {"type": "string", "description": "tap 时找元素的文字；type 时要输入的文字"},
+              "enter": {"type": "boolean"},
+              "key": {"type": "string", "enum": ["back", "home", "recents", "notifications", "quick_settings"]},
+              "package": {"type": "string", "description": "App 的包名"},
+              "name": {"type": "string", "description": "open_app 时的 App 名"},
+              "url": {"type": "string"},
+              "system": {"type": "boolean"},
+              "path": {"type": "string", "description": "手机上的路径"},
+              "paths": {"type": "array", "items": {"type": "string"}, "description": "手机上的路径（delete、pull）"},
+              "min_mb": {"type": "number"},
+              "limit": {"type": "integer"},
+              "upload": {"type": "array", "items": {"type": "string"}, "description": "push：本机文件路径"},
+              "to": {"type": "string", "description": "push：手机上的文件夹"},
+              "overwrite": {"type": "boolean"},
+              "apk": {"type": "string", "description": "install：本机安装包路径"},
+              "shot": {"type": "boolean", "description": "look 时要不要截图，默认要"}},
+           "required": ["action"]})
+    async def phone_tool(args):
+        from .peers import Offline
+        p, why = phone.find(pf.peers, args.get("phone"))
+        if not p:
+            return _err(why)
+        try:
+            body = await asyncio.to_thread(phone.body, args)
+        except (phone.Problem, OSError) as e:
+            return _err(str(e))
+        body.update({"from": pf.peers.me.get("name") or "", "by": _agent_label(chat)})
+        try:
+            status, _, data = await asyncio.to_thread(pf.peers.forward, p["id"], "POST", phone.ACT,
+                                                      json.dumps(body).encode(), {"Content-Type": "application/json"})
+        except Offline:
+            return _err(f"「{p['name']}」现在不在线：请用户打开手机上的 ccim App 看看「手机接入」是不是还开着。")
+        try:
+            r = json.loads(data or b"{}")
+        except ValueError:
+            r = {}
+        if status == 404:
+            return _err(f"「{p['name']}」上的 ccim App 版本较旧，还不能这样用，请用户更新 App。")
+        if status != 200:
+            return _err(r.get("error") or f"出错了（{status}）")
+        text = await asyncio.to_thread(phone.report, p["name"], body["action"], r)
+        return {"content": [{"type": "text", "text": text}]}
+
+    return [phone_tool]
 
 
 DIARY_TOOLS = ["mcp__ccim__diary_read", "mcp__ccim__diary_search", "mcp__ccim__add_todo"]   # 只读；待办随时能勾掉、删掉

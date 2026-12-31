@@ -965,7 +965,7 @@ def _handler(hub):
                     return self._send(200, hub.peers.new_code(self.acct))
                 if u.path == "/api/peers/remove":
                     mid = json.loads(body or b"{}").get("id")
-                    if mid not in {m["id"] for m in hub.peers.machines(self.acct, own=True)}:
+                    if mid not in {m["id"] for m in hub.peers.machines(self.acct, own=True) + hub.peers.phones(self.acct)}:
                         raise ValueError("没有这台电脑。")
                     return self._send(200, hub.peers.remove(mid))
                 if u.path in ("/api/peers/leave", "/api/pick", "/api/reveal") or u.path in ("/api/global", "/api/ws/reveal", "/api/doc/reveal", "/api/doc/open") and not self.headers.get("X-Machine"):

@@ -31,6 +31,7 @@ SKEW = 120                                    # 签名时间戳允许的误差
 CODE_TTL = 600
 PASS_HEADERS = ("X-Name", "Content-Type", "X-Account", "X-Account-Name", "X-Account-Share", "X-App")   # 转交时带过去的头；X-Account（#154）、X-App（哪个应用，#983）只有服务器总控会加
 OWNER = "owner"                               # 服务器上的总控：主人的账号编号（hubserver.OWNER）
+PHONE = "phone"                               # 接入的安卓手机（#1086）：nodes 里 kind 记这个，不算电脑
 STATE_TIMEOUT = 5
 STATE_REFRESH = 10                            # 别的电脑的 state 超过这么久，返回上次取的同时后台再取一次（有变化会推送过来，标记现取）
 DIRTY_WAIT = 1.0                              # 要现问、手上有上次取的：最多等这么久，过了先用上次的（#335）
@@ -278,6 +279,7 @@ class Peers:
         self.hub = _load("hub.json", None)            # {url, hub_id, hub_name, key}
         self.hub_ok = 0                               # 最近一次连上总控的时间
         self.machines_from_hub = []
+        self.phones_from_hub = []             # 总控告诉的手机（#1086）
         self.pool = []                        # 和总控之间空着的连接：[(连接, 放回来的时刻)]（#264）
         self.hub_gzip = False                  # 总控收得了压缩的回复（它在长轮询的回应里说，#260）
         self.cache = _load("peer-cache.json", {})     # 各台电脑上次的 state，离线时显示
@@ -329,7 +331,7 @@ class Peers:
             return time.time() - self.seen.get(mid, 0) < ONLINE_WINDOW
         if mid == self.hub["hub_id"]:
             return time.time() - self.hub_ok < ONLINE_WINDOW
-        return any(m["id"] == mid and m.get("online") for m in self.machines_from_hub)
+        return any(m["id"] == mid and m.get("online") for m in self.machines_from_hub + self.phones_from_hub)
 
     def owner_of(self, mid):
         """服务器上的总控：这台电脑归哪个账号（#154，以前加入的都归主人）。"""
@@ -340,14 +342,14 @@ class Peers:
         if self.is_hub():
             out = [] if self.server_hub else [{"id": self.me["id"], "name": self.me["name"], "hub": True}]
             out += [{"id": k, "name": v["name"], "hub": False} for k, v in self.nodes.items()
-                    if account is None or not self.server_hub or self.owner_of(k) == account]
+                    if v.get("kind") != PHONE and (account is None or not self.server_hub or self.owner_of(k) == account)]
             if self.multi() and account is not None:
                 for m in out:             # 主人：这台共享给了谁，各自能不能用 Codex
                     m["shares"] = dict(self.nodes[m["id"]].get("shares") or {})
                 if not own:               # 别的账号共享给它的（#154）
                     out += [{"id": k, "name": v["name"], "hub": False, "shared": True, "share": v["shares"][account]}
                             for k, v in self.nodes.items()
-                            if self.owner_of(k) != account and account in (v.get("shares") or {})]
+                            if v.get("kind") != PHONE and self.owner_of(k) != account and account in (v.get("shares") or {})]
         else:
             out = [dict(m) for m in self.machines_from_hub] or \
                 ([] if self.hub.get("server") else [{"id": self.hub["hub_id"], "name": self.hub["hub_name"], "hub": True}]) + \
@@ -356,6 +358,16 @@ class Peers:
             m["me"] = m["id"] == self.me["id"]
             m["online"] = self.online(m["id"])
         return out
+
+    def phones(self, account=None):
+        """接入的手机（#1086）：[{id, name, online}]。不共享给别的账号；服务器上的总控给了 account 就只列这个账号的。"""
+        if not self.is_hub():
+            return [dict(m, online=self.online(m["id"])) for m in self.phones_from_hub]
+        return [{"id": k, "name": v["name"], "online": self.online(k)} for k, v in self.nodes.items()
+                if v.get("kind") == PHONE and (account is None or not self.server_hub or self.owner_of(k) == account)]
+
+    def is_phone(self, mid):
+        return (self.nodes.get(mid) or {}).get("kind") == PHONE or any(m["id"] == mid for m in self.phones_from_hub)
 
     # ----- 配对（总控） -----
 
@@ -401,8 +413,12 @@ class Peers:
                 raise PermissionError("不能加入自己。")
             if self.server_hub and mid in self.nodes and self.owner_of(mid) != (account or OWNER):
                 raise PermissionError("这台电脑已经在别的账号下了，先在那个账号里移除它。")
+            phone = body.get("kind") == PHONE
+            if mid in self.nodes and (self.nodes[mid].get("kind") == PHONE) != phone:
+                raise PermissionError("这个编号已经被别的设备用了。")
             key = secrets.token_hex(32)
-            self.nodes[mid] = {"name": str(body.get("name") or mid)[:40], "key": key, "added": registry.now()}
+            self.nodes[mid] = {"name": str(body.get("name") or mid)[:40], "key": key, "added": registry.now(),
+                               **({"kind": PHONE} if phone else {})}
             if self.server_hub and account and account != OWNER:
                 self.nodes[mid]["account"] = account
             _save("peers.json", self.nodes)
@@ -633,6 +649,7 @@ class Peers:
                 pass
         out["chats"].sort(key=lambda r: r.get("last_active") or "", reverse=True)
         out["machines"], out["me"], out["machine_info"] = machines, me, extra
+        out["phones"] = self.phones(account)
         if self.hub:
             out["hub_name"] = self.hub.get("hub_name")
         return out
@@ -755,8 +772,8 @@ class Peers:
             origin = ev.get("_m") or self.me["id"]
             if ev.get("_a"):                  # 共享电脑上访客的推送：只给服务器上访客的网页
                 continue
-            for mid in list(self.nodes):
-                if mid != origin and self.online(mid) and self.same_account(mid, origin):
+            for mid, n in list(self.nodes.items()):
+                if mid != origin and n.get("kind") != PHONE and self.online(mid) and self.same_account(mid, origin):
                     try:
                         self._box(mid).put_nowait({"kind": "ev", "ev": dict(ev, _m=origin)})
                     except queue.Full:
@@ -864,6 +881,7 @@ class Peers:
                 self.hub_ok, fails = time.time(), 0
                 msg = json.loads(data)
                 self.machines_from_hub = msg.get("machines") or self.machines_from_hub
+                self.phones_from_hub = msg.get("phones") or []
                 self.hub_gzip = bool(msg.get("gzip"))
                 if msg.get("diary"):
                     self._diary_told(msg["diary"])
@@ -980,6 +998,8 @@ def _handler(peers):
                     not peers.nonces.fresh(nonce):
                 return self._reply(401, {"error": "unauthorized"})
             key = node["key"]
+            if node.get("kind") == PHONE and path not in ("/peer/poll", "/peer/reply", "/peer/leave"):   # 手机只取活、交结果
+                return self._reply(403, {"error": "forbidden"}, key, nonce)
             peers.seen[mid] = time.time()
             try:
                 if path == "/peer/poll":
@@ -999,6 +1019,9 @@ def _handler(peers):
                     for ev in json.loads(body or b"[]"):
                         peers._touched(dict(ev, _m=mid))
                         peers.pf.channel.events.publish(dict(ev, _m=mid))
+                    return self._reply(200, {}, key, nonce)
+                if path == "/peer/leave":            # 手机上关掉接入（#1086）：自己从总控移除
+                    peers.remove(mid)
                     return self._reply(200, {}, key, nonce)
                 if path == "/peer/diary":            # 加入的电脑上改日记存在哪台（#376）：按它所属的账号
                     try:
@@ -1047,8 +1070,10 @@ def _handler(peers):
                 w = peers.waiting.get(m.get("rid") or "")
                 if w:
                     w[2].set()
-            return self._reply(200, {"machines": peers.machines(peers.owner_of(mid)), "msgs": msgs, "gzip": True,
-                                     "diary": peers.diary_home(peers.owner_of(mid))}, key, nonce)
+            if peers.nodes.get(mid, {}).get("kind") == PHONE:     # 手机只取活，不用知道别的设备
+                return self._reply(200, {"msgs": msgs, "gzip": True}, key, nonce)
+            return self._reply(200, {"machines": peers.machines(peers.owner_of(mid)), "phones": peers.phones(peers.owner_of(mid)),
+                                     "msgs": msgs, "gzip": True, "diary": peers.diary_home(peers.owner_of(mid))}, key, nonce)
 
     return Handler
 

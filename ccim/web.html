@@ -454,7 +454,14 @@ html.ws-dark #lg-body .input{border-color:var(--line-strong)}
 .notice{margin:12px 22px 0;padding:9px 12px;border-radius:8px;background:#F4F1E6;color:#6B5A27;font-size:13px}
 .notice.warn{background:#FBE9E4;color:#9A3412}
 .thread{flex:1;overflow:auto;padding:22px 0 10px}
-.chat-mid{flex:1;display:flex;min-height:0}
+.chat-mid{flex:1;display:flex;min-height:0;position:relative}
+/* 不在最底下时有新回答（#1046）：输入框上方一颗胶囊，点了跳到最新 */
+.new-ans{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:6;height:32px;padding:0 12px 0 14px;border:0;border-radius:999px;
+  background:var(--ink);color:var(--paper);font:600 12.5px var(--sans);display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  box-shadow:0 6px 18px -4px rgba(0,0,0,.28);animation:newAnsIn .18s ease-out}
+.new-ans svg{width:13px;height:13px}
+.new-ans:hover{filter:brightness(1.15)}
+@keyframes newAnsIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translateX(-50%)}}
 .chat-mid .thread{min-width:0}
 /* 右侧章节目录占了 210px，输入框跟着消息区在剩下的宽度里居中（#404） */
 .ws-convo.toc-on .composer,body.pocket-tight .ws-convo.toc-on .composer{width:auto;padding-right:22px;margin-left:max(0px,calc((100% - 970px) / 2));margin-right:calc(210px + max(0px,calc((100% - 970px) / 2)))}
@@ -7249,7 +7256,10 @@ function onEvent(ev){
         if (ev.type === "answer" || ev.type === "mention" && rec.state && rec.state !== "queued") rewindSoon();   // 群成员答完、出错、停下也算（#630）
       }
     }
-    if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) markSeen(ev.chat, true);
+    if ((ev.type === "answer" || ev.type === "mention") && viewing(ev.chat)) {
+      if (!strictSeen()) markSeen(ev.chat, true);
+      else setTimeout(() => { if (seenNow(ev.chat, true)) markSeen(ev.chat, true); else { unseenNew = ev.chat; newAnsPill(); } }, 80);   // 等画完、跟到底再看（#1046）
+    }
     if (ev.type === "answer" && (ev.steps || []).some(x => String(x).startsWith("加到待办"))) spaceLoad(tdOn());   // Agent 加了待办（#746）：列表上的标识、待办页跟着变
     if (ev.type === "tr") { if (detail && detail.id === ev.chat && trPut(detail.log, ev)) drawThread(); return; }   // 译文到了（#966）
     if (ev.type === "bg") {               // 后台任务开始、结束、走到下一步（#271）
@@ -7588,7 +7598,7 @@ async function imLoad(){
   IM.rows = batches.flatMap(b => b.value?.rows || []);
   if (current.id && current.id!==imFile && detail?.id===current.id) {
     const opened=IM.rows.find(c=>c.id===current.id);
-    if(opened && viewing(opened.id)) opened.unread=false;
+    if(opened && (strictSeen() ? seenNow(opened.id, true) : viewing(opened.id))) opened.unread=false;
   }
   imNavCount();
   if (current.im) imList();
@@ -9465,6 +9475,7 @@ function tocPrefix(ns){   // 所有章节名共同的开头，截到最后一个
 function stamp(at){ if (!at) return ""; const d = new Date(at * 1000), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
 function jumpChapter(i){ closePop(); ensureShown(i); const el = $("#chap-" + i); if (el) el.scrollIntoView({block: "start", behavior: "smooth"}); }
 function tocSpy(){
+  if (atEnd($("#thread"))) trySeen(false); else if (detail && hasNew(detail.id)) newAnsPill();   // 滚到最底下：新回答算看过（#1046）
   const t = $("#thread"), toc = $("#toc"); if (!t || !toc || toc.hidden) return;
   const top = t.getBoundingClientRect().top + 60;
   let on = null;
@@ -12268,9 +12279,55 @@ const viewing = id => !!detail && detail.id === id && document.visibilityState =
 function seeOpen(){
   if (STALE || !detail || !viewing(detail.id)) return;
   const c = chatById(detail.id);
-  if (c && c.attention !== "ask" && (c.attention || c.unread)) markSeen(detail.id);
+  if (c && c.attention !== "ask" && (c.attention || c.unread) && (!strictSeen() || seenNow(detail.id, true))) markSeen(detail.id);
+  newAnsPill();
 }
 addEventListener("visibilitychange", seeOpen);
+// 真的看到了才算已读（#1046）：回答到的时候窗口是当前窗口、对话停在最底下、这条回答整条都在屏幕上；
+// 不然先算新回答，等用户在这个对话里滚到底、或有操作（点、打字）时再算看过。外部应用里嵌的照旧（新功能默认关）
+let unseenNew = null;                     // 回答到了但没算看过的对话（列表那一行可能还没更新）
+const strictSeen = () => !EMBED_APP || appHas("strict_seen");
+function lastAnsEl(){
+  if (!detail) return null;
+  let i = -1;
+  for (let k = detail.log.length - 1; k >= 0; k--) { const r = detail.log[k]; if (r.type === "answer" || r.type === "mention" && r.text) { i = k; break; } }
+  let el = i >= 0 && $("#rec-" + i), n = el && el.nextElementSibling;
+  while (n && n.classList.contains("chap")) n = n.nextElementSibling;
+  return n || null;
+}
+const atEnd = t => !!t && t.scrollHeight - t.scrollTop - t.clientHeight < 24;
+function seenNow(id, whole){
+  if (!viewing(id) || !document.hasFocus()) return false;
+  const t = $("#thread");
+  if (!atEnd(t)) return false;
+  if (!whole) return true;
+  const el = lastAnsEl();
+  return !el || el.getBoundingClientRect().top >= t.getBoundingClientRect().top - 4;   // 开头也在屏幕上：整条在一屏之内
+}
+function hasNew(id){ const c = chatById(id); return unseenNew === id || !!(c && c.attention && c.attention !== "ask"); }
+// 不在最底下时输入框上方的「有新回答」：点了跳到最新、算看过
+function newAnsPill(){
+  const mid = document.querySelector(".chat-mid");
+  if (!mid) return;
+  const id = detail && detail.id, want = strictSeen() && id && viewing(id) && hasNew(id) && !seenNow(id, false);
+  let p = mid.querySelector(".new-ans");
+  if (!want) { p?.remove(); return; }
+  if (p) return;
+  p = document.createElement("button");
+  p.className = "new-ans";
+  p.innerHTML = `有新回答<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>`;
+  p.onclick = () => { const t = $("#thread"); if (t) t.scrollTo({top: t.scrollHeight, behavior: "smooth"}); p.remove(); markSeen(id, true); };
+  mid.append(p);
+}
+// 滚到底、在这个对话里点了或打字了：算看过
+function trySeen(whole){
+  if (!strictSeen() || !detail || !hasNew(detail.id)) return;
+  if (seenNow(detail.id, whole)) markSeen(detail.id, true);
+  else newAnsPill();
+}
+addEventListener("focus", () => trySeen(true));
+document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest("#thread, .composer")) setTimeout(() => trySeen(false), 0); }, true);
+document.addEventListener("keydown", e => { if (e.target.closest && e.target.closest(".composer")) trySeen(false); }, true);
 // 和「等你处理」同一口径（#486）：只数列表里会显示的，不然旧版本的电脑少回传字段时，角标有数字、列表里找不到
 function waiting(){ return (S.chats || []).filter(c => onBoard(c) && c.attention && !schedTurn(c) && isOpen(c)); }
 // 对话列表顶上的大数字（#608）、任务面板角标、面板「正在干活」同一口径：数对话条数（#648）
@@ -12308,6 +12365,8 @@ function drawAttention(){
   document.title = (n && myRead("title")!==false ? `(${n}) ` : "") + "ccim";
 }
 async function markSeen(id, force){
+  if (unseenNew === id) unseenNew = null;
+  document.querySelector(".chat-mid .new-ans")?.remove();
   const c = chatById(id);
   if (c && !c.attention && !c.unread && !force) return;
   if (c) { if (c.attention !== "ask") c.attention = null; c.unread = false; drawAttention(); }
@@ -19101,6 +19160,7 @@ const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」�
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
 const APP_FEATURES = {                    // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
   persistent: "Codex 思考深度里的「持续工作」（#1049）",
+  strict_seen: "回答真的被看到了才算已读，不在最底下时输入框上方出现「有新回答」（#1046）",
 };
 function appHas(name){
   if (!Object.hasOwn(APP_FEATURES, name)) throw new Error("先在 APP_FEATURES 里登记：" + name);

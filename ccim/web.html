@@ -4986,7 +4986,12 @@ body:has(.app.im) #pocket-fab{display:none}
 .im:not(.im-group) #thread>.msg>.from-row.self b,.im .hint{display:none}
 .im .from-row:is(.self,.peer) .seal.sm{width:40px;height:40px;border-radius:50%}
 .im #thread>.msg>.answer,.im-result,.im-track{background:var(--panel);padding:10px 15px;border-radius:14px;width:fit-content;max-width:min(100%,860px);border:1px solid var(--line);overflow-wrap:anywhere}
-.im #thread .steps{width:fit-content;min-width:200px;max-width:min(100%,860px)}
+.im #thread .steps{width:min(100%,320px)}   /* 定宽：做了 N 步、思考中、正在… 都一样长，不随文字变（#1076） */
+.im #thread .steps.open{width:min(100%,860px)}
+.im #thread .steps>button{align-items:center}
+.im #thread .steps>button>.spin{margin-top:0}
+.im #thread .steps>button .st-t{flex:1;min-width:0}
+.im #thread .steps:not(.open)>button .st-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .im #thread .answer.said{margin-bottom:8px}
 .im .msg.me .bubble{background:#222;color:#fff;border-radius:14px;padding:10px 15px}
 .im-result{width:min(100%,466px);padding:16px}
@@ -5264,13 +5269,14 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 .im #thread .from-row .seal.sm{width:40px;height:40px;border-radius:50%}
 .im #thread .answer{background:var(--panel);padding:10px 15px;border-radius:14px;width:fit-content;max-width:min(100%,860px);border:1px solid var(--line)}
 .im #thread .answer>:first-child{margin-top:0}
-/* 鼠标移上去的操作条浮在气泡下面，不推动后面的消息 */
+/* 鼠标移上去的操作条：气泡下面一行，和别的对话页一样；位置一直留着，出现时后面的消息不跳（#1076） */
 .im #thread>.msg,.im #thread>.msg.me>div{position:relative}
-.im .msg-acts{margin:0}
-@media (min-width:761px){
-  .im #thread>.msg>.msg-acts,.im #thread>.msg.me>div>.msg-acts{position:absolute;z-index:3;top:calc(100% - 3px);left:78px;flex-wrap:nowrap;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1px 4px;box-shadow:0 3px 12px rgba(29,34,43,.08);pointer-events:none}
-  .im #thread>.msg.me>div>.msg-acts{left:auto;right:0}
-  .im #thread>.msg:is(:hover,:focus-within) .msg-acts{pointer-events:auto}
+.im .msg-acts{margin:4px 0 0}
+.im #thread>.msg.me>div>.msg-acts{justify-content:flex-end}
+@media (min-width:761px){   /* 操作条那一行顶替消息之间的空隙，整体间距和以前差不多 */
+  .im #thread>.msg:has(>.msg-acts,>div>.msg-acts,>.mg-one>.msg-acts){margin-bottom:2px}
+  .im #thread .msg-acts{margin-top:2px}
+  .im #thread .msg-acts button{height:24px}
 }
 /* 输入框保持一行高，上边缘可以拖高；拖高后按钮沉到底部 */
 .im .box{position:relative}
@@ -7647,8 +7653,9 @@ const imGroup = c => !!(c.space_icon!=null || c.members?.length || c.people > 1 
 const imTime = c => String(c.last_active || c.created || "");
 const imSort = (a,b) => imTime(b).localeCompare(imTime(a));
 function imPreview(c){
-  if(working(c)) return c.ask || "正在处理…";
-  if(c.brief || c.ask) return c.brief || c.ask;
+  const ask = c.sched_turn ? "" : c.ask;   // 定时任务交给它的提示不当成你说的话（#1076）
+  if(working(c)) return ask || "正在处理…";
+  if(c.brief || ask) return c.brief || ask;
   if(!imGroup(c)) return c.title || "新话题";
   return [c.agent,...(c.members || [])].map(id=>agentOf(id)?.name).filter(Boolean).join("、") || "群聊已创建";
 }
@@ -8943,9 +8950,11 @@ async function openOn(id){            // 列表里没有它（更早的、别的
     throw e;
   }
 }
+// 标题单独包一层：个人空间里这条定宽，长标题一行放不下时要能用省略号（#1076）
+const stepHead = h => h.replace(/^(<span class="spin"><\/span>)?([\s\S]*)$/, '$1<span class="st-t">$2</span>');
 function stepsHtml(steps, open, head){
   if (!steps || !steps.length) return "";
-  return `<div class="steps ${open ? "open" : ""}"><button onclick="this.parentElement.classList.toggle('open')">${head || `做了 ${steps.length} 步`}${ICON.chev}</button>
+  return `<div class="steps ${open ? "open" : ""}"><button onclick="this.parentElement.classList.toggle('open')">${stepHead(head || `做了 ${steps.length} 步`)}${ICON.chev}</button>
     <ol>${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>`;
 }
 // ---- 中英翻译（#966）----
@@ -9013,7 +9022,7 @@ function flowHtml(steps, said, o = {}){
   }
   const tail = steps.slice(pos);
   if (o.head == null) return out + stepsHtml(tail);
-  return out + (tail.length ? stepsHtml(tail, o.open, o.head) : `<div class="steps"><button>${o.head}</button></div>`);
+  return out + (tail.length ? stepsHtml(tail, o.open, o.head) : `<div class="steps"><button>${stepHead(o.head)}</button></div>`);
 }
 function liveText(p){
   const said = p.said || [], last = said[said.length - 1];
@@ -9229,6 +9238,8 @@ function recHtml(r, i, src = "log"){
       ${r.text || r.to || r.at_out || r.at_people ? `<div class="bubble">${userBubble(r)}</div>` : ""}
       ${userFiles(r)}${timeActs(r)}</div>${r.to && src === "log" ? mentionGroup(r.id) : ""}`;
   }
+  // 个人空间里定时任务那一轮（#1076）：员工到点主动发消息，交给它的提示不显示，只留它的回答
+  if (r.type === "user" && r.sched && current.im && src === "log") return r.to ? mentionGroup(r.id) : "";
   if (r.type === "user"){
     const from = r.from_chat && (chatById(r.from_chat) || (detail.group && detail.group.id === r.from_chat ? detail.group : null));
     const sch = r.sched ? `<a class="fork-from" style="margin-bottom:4px" href="#/schedules/${encodeURIComponent(r.sched_id || "")}">${ICON.clock}定时任务「${esc(r.sched)}」</a>` : "";
@@ -9530,7 +9541,8 @@ function ensureShown(i){ if (!detail.showAll && i < detail.log.length - SHOW_REC
 // ---- 章节（#25）：给重要的消息起个名字，右边的目录点一下跳过去 ----
 let showToc = (() => { try { return localStorage.getItem("ccim.toc") !== "0"; } catch { return true; } })();
 // 群里成员的回答（mention）也能标（#503）；它画在 mentionOne 里，章节标记跟着画在那
-const chapKey = r => (r.type === "user" || r.type === "answer" || r.type === "note" && r.divider || r.type === "mention" && r.text) && r.at ? `${r.type}:${r.at}` : null;
+// 个人空间按普通聊天来，没有章节（#1076）：键给空，标为章节、章节标记、章节栏就都不出现
+const chapKey = r => !current.im && (r.type === "user" || r.type === "answer" || r.type === "note" && r.divider || r.type === "mention" && r.text) && r.at ? `${r.type}:${r.at}` : null;
 function chapters(){
   const ch = detail.chapters || {};
   return detail.log.map((r, i) => [i, ch[chapKey(r)]]).filter(([, n]) => n);
@@ -11491,7 +11503,7 @@ function mmGroup(mid){
   const answers = rows.map(({t,r,i,original}) => {
     const live = original ? null : liveOfMention(r), link = `${q(mid)},${q(t.sub)}`;
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
-      : `<button class="btn sm" onclick="mmFollow(${link})">继续追问</button>`;
+      : current.im ? "" : `<button class="btn sm" onclick="mmFollow(${link})">继续追问</button>`;
     const say = !original && r.text && r.state !== "queued";
     const chap = say && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
     const fork = say && mmAllowed() && !detail.side_of && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
@@ -11505,7 +11517,7 @@ function mmGroup(mid){
   if (mainOk) includeMain(answers, mid, mmAllowed());
   if (!answers.length) return "";
   const count = rows.length + Number(detail.log.some(r=>r.id===mid && r.call));
-  const foot = mmAllowed() && count>1 ? `<div class="mm-foot"><button class="btn sm" onclick="mmFollow(${q(mid)})">一起追问</button></div>` : "";
+  const foot = mmAllowed() && count>1 && !current.im ? `<div class="mm-foot"><button class="btn sm" onclick="mmFollow(${q(mid)})">一起追问</button></div>` : "";
   return answerGroup(mid, answers, foot, true);
 }
 // 补充进成员正在做的那一轮的 @（#304）：回答放在最后一句补充下面
@@ -11519,7 +11531,7 @@ function mentionGroup(mid){
   if (!rs.length && !(who && called)) return "";
   const ids = rs.map(([r])=>r.agent);
   if (called) ids.unshift(detail.agent || "__main__");
-  const follow = ids.length>1 && !EMBED && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
+  const follow = ids.length>1 && !EMBED && !current.im && !detail.readonly && !detail.company && !detail.people_view && rs.every(([r])=>!r.by && agentOf(r.agent));
   const answers = rs.map(([r,i]) => mentionOne(r,i) + (follow ?
     `<div class="mm-acts"><button class="btn sm" onclick="insertAt([agentOf(${q(r.agent)})])">继续追问</button></div>` : ""));
   if (called) includeMain(answers, mid, follow);
@@ -11532,8 +11544,8 @@ function answerGroup(mid, answers, foot="", multi=false){
   const cls = multi ? " mm-group" : "";
   if (answers.length===1) return `<div class="msg${cls}"${attrs}>${answers[0]}${foot}</div>`;   // 只有一位：和普通回答一样宽，并排对比时才放宽
   // 几个人的回答（#331）：宽屏上可以切成并排对比，记住上次选的，所有对话一样；挂件、手机上一直上下排
-  const side = !EMBED && !narrow() && sideBySide();
-  const sw = EMBED || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,true)">并排</button></span></div>`;
+  const side = !EMBED && !current.im && !narrow() && sideBySide();   // 个人空间的群聊按普通即时通讯来，一直上下排（#1076）
+  const sw = EMBED || current.im || narrow() ? "" : `<div class="mg-view"><span class="seg mini"><button class="${side ? "" : "on"}" onclick="setSideBySide(this,false)">上下</button><button class="${side ? "on" : ""}" onclick="setSideBySide(this,true)">并排</button></span></div>`;
   const body = side ? `<div class="compare">${answers.map(x => `<div class="col">${x}</div>`).join("")}</div>`
     : answers.map(x => `<div class="mg-one">${x}</div>`).join("");
   return `<div class="msg${side ? " wide" : ""}${cls}"${attrs} data-group="${esc(mid)}">${sw}${body}${foot}</div>`;

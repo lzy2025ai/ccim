@@ -355,6 +355,10 @@ class ChatPageTests(unittest.TestCase):
         self.assertEqual(rows[g]["space_icon"], 0)
         self.assertTrue(pf.chat_view(a)["space_started"])
         self.assertEqual(pf.inbox_rows("a1")["rows"], [])
+        self.assertEqual(rows[a]["ask"], "你好")
+        pf.channel.logs.append(a, dict(type="answer", text="嗯"))
+        pf.channel.logs.append(a, dict(type="user", text="提醒 Boss 登录", sched="s1"))   # 定时任务那一轮的提示不进预览（#1076）
+        self.assertEqual({r["id"]: r for r in pf.inbox_rows()["rows"]}[a]["ask"], "")
 
     def test_http(self):
         server = self.pf.serve()

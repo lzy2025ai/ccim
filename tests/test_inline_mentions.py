@@ -76,7 +76,7 @@ assert.deepEqual(subOut([{type:"mention", report:true, chat:"s1"},{type:"file", 
         code = html[html.index("function answerGroup("):html.index("async function stopMention(")]
         script = r"""
 const assert = require("node:assert/strict");
-let EMBED=false, phone=false;
+let EMBED=false, phone=false, current={im:false};
 const narrow=()=>phone, q=JSON.stringify, esc=s=>s;
 const localStorage={getItem(k){return this[k]},setItem(k,v){this[k]=v}};
 const mentionGroup=id=>answerGroup(id,["a","b"],"follow");
@@ -101,6 +101,9 @@ for (const [render, mm] of [[mentionGroup,false], [mmGroup,true]]){
   phone=false; EMBED=true;
   assert.doesNotMatch(render("x"),/mg-view|compare/);
   EMBED=false;
+  current.im=true;                                // 个人空间的群聊：一直上下排，没有切换（#1076）
+  assert.doesNotMatch(render("x"),/mg-view|compare/);
+  current.im=false;
   setSideBySide({closest:()=>els[1]},false);
   assert.match(render("以后的"),/class="mg-one"/);
 }

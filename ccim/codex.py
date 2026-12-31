@@ -18,7 +18,6 @@ from .session import SKILL_SHARE, Chat, Turn, _can_sync, _tools_ready, guest_of,
 
 log = logging.getLogger("ccim.codex")
 
-EFFORTS = ["minimal", "low", "medium", "high", "xhigh"]
 LINE_LIMIT = 64 * 1024 * 1024
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 NOTE = """\
@@ -227,6 +226,24 @@ class CodexChat(Chat):
 
     async def _disconnect(self):
         pass
+
+    def set(self, **kw):
+        super().set(**kw)
+        if kw.get("model"):
+            self._fit_effort()
+
+    def follow(self, key):
+        super().follow(key)
+        if key == "model":
+            self._fit_effort()
+
+    def _fit_effort(self):
+        """换了模型，这个对话单独选的思考深度新模型没有（比如持续工作）：回到默认，不把不认的档位传给 Codex（#1049）。"""
+        own = self.b.saved(self.chat_id).get("effort")
+        if self.agent == "codex" and own:
+            from . import models
+            if not models.codex_effort_ok(own, self.model, self.b.path):
+                self.follow("effort")
 
     def effective(self):
         m, e = defaults(self.b.path)

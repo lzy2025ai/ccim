@@ -21,9 +21,11 @@ def _target(raw):
     base, model = raw.get("base"), raw.get("model") or ""
     if base not in registry.BASES or not isinstance(model, str) or (model and not re.fullmatch(r"[\w.\[\]-]{1,128}", model)):
         raise ValueError("请重新选择底座和模型。")
-    from .web import EFFORTS, CODEX_EFFORTS
+    from .web import EFFORTS
+    from . import models
     effort = raw.get("effort") or None
-    if effort and effort not in {"claude": EFFORTS, "codex": CODEX_EFFORTS}.get(base, ()):
+    ok = models.codex_effort_ok(effort, model, long=False) if base == "codex" else effort in {"claude": EFFORTS}.get(base, ())
+    if effort and not ok:
         raise ValueError("该底座不支持这个思考等级。")
     return {"base": base, "model": model or None, **({"effort": effort} if effort else {})}
 

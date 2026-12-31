@@ -119,15 +119,13 @@ fun recentAgents(): List<Agent> {
 
 /** 新对话输入框上面那排：用哪个、在哪台电脑、哪个文件夹，还有叫 Agent。 */
 @Composable
-fun DraftBar(base: String, machine: String?, dir: String, onPick: (String) -> Unit) {
+fun DraftBar(machine: String?, dir: String, onPick: (String) -> Unit) {
     val machines by Store.machines.collectAsState()
     val home by Store.home.collectAsState()
-    val bases by Store.readyBases.collectAsState()
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (bases.size > 1) Chip(Ic.bot, baseName(base)) { onPick("base") }
         if (machines.size > 1) Chip(Ic.computer, machines.firstOrNull { it.id == (machine ?: home) }?.name ?: "电脑") { onPick("machine") }
         Chip(Ic.folder, if (dir.isBlank()) "工作目录" else dir.trimEnd('/').substringAfterLast('/').ifBlank { dir }, on = dir.isNotBlank()) { onPick("dir") }
         if (Store.agents.collectAsState().value.isNotEmpty()) Chip(null, "@ Agent", drop = false) { onPick("agent") }
@@ -145,6 +143,79 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: S
         Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) C.ink else C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 116.dp))
         if (drop) I(Ic.down, 14.dp, C.faint)
+    }
+}
+
+/** 输入框里「模型 · 思考 · 权限」那个小标。 */
+@Composable
+fun RunChip(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        Modifier.clip(shape).background(C.soft).tap(onClick).padding(start = 10.dp, end = 7.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF55514A), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
+        I(Ic.down, 13.dp, C.faint)
+    }
+}
+
+/** 用哪个底座、模型、思考深度、权限：一个面板里一起选，选完下滑关掉。model / effort 为空是跟随默认。 */
+@Composable
+fun RunSheet(
+    bases: List<String>, base: String?, onBase: ((String) -> Unit)?,
+    opts: im.ccim.app.RunOpts, model: String, effort: String,
+    perm: String?, permShown: Boolean, permOnce: Boolean?,
+    onModel: (String) -> Unit, onEffort: (String) -> Unit, onPerm: (String?) -> Unit, onPermOnce: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Sheet(onDismiss) {
+        if (onBase != null && bases.size > 1) {
+            Label("用哪个")
+            Card {
+                bases.forEachIndexed { i, b ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    OptRow(baseName(b), b == base) { onBase(b) }
+                }
+            }
+        }
+        if (opts.models.isNotEmpty() || opts.defModel != null) {
+            Label("模型")
+            Card {
+                OptRow("跟随默认", model.isBlank(), desc = opts.defModel?.let { im.ccim.app.modelName(it, opts.models) }) { onModel("") }
+                opts.models.forEach { (v, name) ->
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    OptRow(name, model == v) { onModel(v) }
+                }
+            }
+        }
+        if (opts.efforts.isNotEmpty()) {
+            Label("思考深度")
+            Card {
+                OptRow("跟随默认", effort.isBlank(), desc = opts.defEffort) { onEffort("") }
+                opts.efforts.forEach { k ->
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    OptRow(k, effort == k, desc = im.ccim.app.EFFORT_DESC[k]) { onEffort(k) }
+                }
+            }
+        }
+        if (permShown) {
+            Label("权限")
+            Card {
+                im.ccim.app.PERMS.forEachIndexed { i, (v, name, desc) ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    OptRow(name, perm == v, desc = desc) { onPerm(v) }
+                }
+                if (permOnce != null) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    Row(Modifier.fillMaxWidth().tap { onPermOnce(!permOnce) }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("这一轮做完切回自动", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Toggle(permOnce)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -228,9 +299,12 @@ fun DirSheet(machine: String?, cur: String, onDismiss: () -> Unit, onPick: (Stri
 }
 
 @Composable
-private fun OptRow(text: String, on: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().tap(onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+private fun OptRow(text: String, on: Boolean, desc: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().tap(onClick).padding(horizontal = 16.dp, vertical = if (desc != null) 10.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.StartEllipsis, color = C.ink)
+            desc?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 12.5.sp, color = C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
         if (on) I(Ic.check, 18.dp)
     }
 }

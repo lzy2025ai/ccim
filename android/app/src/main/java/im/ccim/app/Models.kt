@@ -82,6 +82,14 @@ data class ChatDetail(
     val progress: Progress?,
     val log: List<Entry>,
     val machine: String?,
+    val model: String? = null,
+    val effort: String? = null,
+    val modelCustom: Boolean = false,
+    val effortCustom: Boolean = false,
+    /** 权限：null 自动、ask 逐条确认、free 全部放行；permOk 为 false 时这个对话不能改。 */
+    val perm: String? = null,
+    val permOk: Boolean = false,
+    val permOnce: Boolean = true,
 ) {
     /** 还没发第一句的新对话。 */
     val draft get() = id.isEmpty()
@@ -97,6 +105,10 @@ data class ChatDetail(
             progress = Progress.of(o.o("progress")),
             log = o.a("log").mapNotNull { (it as? JsonObject)?.let(::Entry) },
             machine = machine,
+            model = o.s("model"), effort = o.s("effort"),
+            modelCustom = o.b("model_custom"), effortCustom = o.b("effort_custom"),
+            perm = o.s("perm"), permOk = o.b("perm_ok") && (o.s("base") ?: "claude") == "claude",
+            permOnce = o["perm_once"]?.let { (it as? JsonPrimitive)?.contentOrNull != "false" } ?: true,
         )
     }
 }
@@ -107,6 +119,29 @@ val BASE_NAMES = mapOf(
     "claude" to "Claude Code", "codex" to "Codex", "dsh" to "DeepSeek Harness", "kimi" to "Kimi Code",
     "agy" to "Antigravity", "hermes" to "Hermes", "pi" to "Pi", "openclaw" to "OpenClaw",
 )
+
+/** 一台电脑上某个底座能选的模型、思考深度和默认值（取自 state 的 machine_info）。 */
+data class RunOpts(val models: List<Pair<String, String>>, val efforts: List<String>, val defModel: String?, val defEffort: String?)
+
+val CLAUDE_MODELS = listOf("opus" to "Opus", "sonnet" to "Sonnet", "haiku" to "Haiku", "fable" to "Fable")
+val EFFORTS = mapOf("claude" to listOf("low", "medium", "high", "xhigh", "max"), "codex" to listOf("minimal", "low", "medium", "high", "xhigh"))
+val EFFORT_DESC = mapOf("minimal" to "几乎不思考，最快", "low" to "快，适合简单的事", "medium" to "日常够用", "high" to "想得更周全",
+    "xhigh" to "更深入", "max" to "最深入，最慢", "ultra" to "想得很深，还会把任务分给子 Agent 并行做")
+/** 权限三档，和网页一样。 */
+val PERMS = listOf(Triple(null, "自动", "高风险的操作先问你"), Triple("ask", "逐条确认", "改文件、跑命令前都先问你"), Triple("free", "全部放行", "什么都不问，直接做"))
+fun permName(p: String?) = PERMS.firstOrNull { it.first == p }?.second ?: "自动"
+
+/** claude-opus-5-5 → Opus 5.5；列表里有的用列表里的名字。 */
+fun modelName(m: String?, list: List<Pair<String, String>> = emptyList()): String {
+    if (m.isNullOrBlank()) return "默认"
+    list.firstOrNull { it.first == m }?.let { return it.second }
+    val one = if ("[1m]" in m) " 1M" else ""
+    val b = m.replace("[1m]", "")
+    list.firstOrNull { it.first.replace("[1m]", "") == b }?.let { return it.second + one }
+    val hit = CLAUDE_MODELS.firstOrNull { (k, _) -> b == k || b.startsWith("claude-$k") } ?: return m
+    val v = Regex("-(\\d+)(?:-(\\d{1,2}))?(?:-\\d{8})?$").find(b)
+    return hit.second + (v?.let { " " + it.groupValues[1] + (it.groupValues[2].takeIf { g -> g.isNotEmpty() }?.let { g -> ".$g" } ?: "") } ?: "") + one
+}
 
 fun baseName(b: String?) = BASE_NAMES[b ?: "claude"] ?: (b ?: "Claude Code")
 

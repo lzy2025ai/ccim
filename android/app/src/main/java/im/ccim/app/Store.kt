@@ -114,7 +114,11 @@ object Store {
             takeChats(chatsJ); saveCache("chats.json", chatsJ)
             takeTasks(tasksJ); saveCache("tasks.json", tasksJ)
             if (stateJ != null) {
-                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"))
+                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"),
+                    "models" to stateJ.o("models"), "efforts" to stateJ.o("efforts"), "defaults" to stateJ.o("defaults"), "global" to stateJ.o("global"),
+                    "machine_info" to stateJ.o("machine_info")?.let { mi -> JsonObject(mi.mapValues { (_, v) ->
+                        val o = v as? JsonObject; jobj("models" to o.o("models"), "efforts" to o.o("efforts"), "defaults" to o.o("defaults"),
+                            "global" to o.o("global"), "bases" to o.o("bases")) }) })
                 takeState(slim); saveCache("state.json", slim); lastState = System.currentTimeMillis()
             }
         }
@@ -131,7 +135,53 @@ object Store {
         tasks.value = Tasks(rows("busy"), rows("waiting"), o.d("waiting_total")?.toInt() ?: rows("waiting").size)
     }
 
+    private var stateRaw: JsonObject? = null
+
+    /** 那台电脑的设置：经总控时在 machine_info 里，直连时在顶层。 */
+    private fun infoOf(machine: String?): JsonObject? {
+        val s = stateRaw ?: return null
+        val mid = machine ?: home.value
+        return s.o("machine_info")?.o(mid ?: "") ?: s
+    }
+
+    fun basesOf(machine: String?): List<String> {
+        val b = infoOf(machine)?.o("bases") ?: stateRaw?.o("bases") ?: return readyBases.value
+        return b.keys.filter { b.o(it).b("ready") }.ifEmpty { listOf("claude") }
+    }
+
+    fun runOpts(base: String, machine: String?): RunOpts {
+        val info = infoOf(machine)
+        val top = stateRaw
+        val px = if (base == "claude") "" else "codex_"
+        val ms = (info?.o("models") ?: top?.o("models"))?.a(base)?.mapNotNull { (it as? kotlinx.serialization.json.JsonArray)?.let { r ->
+            val v = r.getOrNull(0).str() ?: return@let null; v to (r.getOrNull(1).str() ?: v) } } ?: emptyList()
+        val models = if (ms.isNotEmpty() || base != "claude") ms else CLAUDE_MODELS
+        val g = info?.o("global") ?: top?.o("global")
+        val dfl = (info?.o("defaults") ?: top?.o("defaults"))?.a(base)
+        val dm = g.s(px + "model") ?: dfl?.getOrNull(0).str()
+        val de = g.s(px + "effort") ?: dfl?.getOrNull(1).str()
+        var efforts = EFFORTS[base] ?: emptyList()
+        if (base == "codex") (info?.o("efforts") ?: top?.o("efforts"))?.o("codex")?.a(dm ?: "")?.mapNotNull { it.str() }?.takeIf { it.isNotEmpty() }?.let { efforts = it }
+        return RunOpts(models, efforts, dm, de)
+    }
+
+    /** 改正在用的对话的模型、思考深度、权限（/api/chat/set）。 */
+    suspend fun setChat(key: String, value: Any?) {
+        val cur = open.value ?: return
+        val o = withContext(Dispatchers.IO) { Api.post("/api/chat/set", jobj("id" to cur.id, "key" to key, "value" to value), cur.machine) }
+        open.value?.takeIf { it.id == cur.id }?.let { d ->
+            open.value = d.copy(
+                model = o.s("model") ?: d.model, effort = o.s("effort") ?: d.effort,
+                modelCustom = if (o.has("model_custom")) o.b("model_custom") else d.modelCustom,
+                effortCustom = if (o.has("effort_custom")) o.b("effort_custom") else d.effortCustom,
+                perm = if (o.containsKey("perm")) o.s("perm") else d.perm,
+                permOnce = if (o.has("perm_once")) o.b("perm_once") else d.permOnce,
+            )
+        }
+    }
+
     private fun takeState(o: JsonObject) {
+        stateRaw = o
         agents.value = o.a("agents").mapNotNull { (it as? JsonObject)?.let(Agent::of) }.filter { it.id.isNotBlank() }
         machines.value = o.a("machines").mapNotNull { m ->
             (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online")) }
@@ -271,8 +321,17 @@ object Store {
         open.value = ChatDetail("", "新对话", null, null, readyBases.value.firstOrNull() ?: "claude", false, null, emptyList(), Api.machine)
     }
 
-    suspend fun startDraft(text: String, files: List<JsonObject>, to: List<String>, base: String, dir: String?, machine: String?) {
-        val id = newChat(null, base, dir, machine)
+    suspend fun startDraft(text: String, files: List<JsonObject>, to: List<String>, base: String, dir: String?, machine: String?,
+                           model: String? = null, effort: String? = null, perm: String? = null) {
+        val temp = mutableMapOf<String, Any?>("base" to base)
+        if (!dir.isNullOrBlank()) temp["dir"] = dir
+        if (!model.isNullOrBlank()) temp["model"] = model
+        if (!effort.isNullOrBlank()) temp["effort"] = effort
+        val id = withContext(Dispatchers.IO) { Api.post("/api/chat/new", jobj("temp" to temp), machine) }.s("id")
+            ?: throw ApiError(0, "没建成，再试一次。")
+        if (perm != null && base == "claude") runCatching {
+            withContext(Dispatchers.IO) { Api.post("/api/chat/set", jobj("id" to id, "key" to "perm", "value" to perm), machine) }
+        }
         open.value?.takeIf { it.draft }?.let { open.value = it.copy(id = id, base = base, machine = machine) }
         send(id, text, files, machine, to)
         refresh()

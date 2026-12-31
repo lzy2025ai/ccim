@@ -20,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,15 +115,23 @@ fun PillButton(text: String, dark: Boolean, modifier: Modifier = Modifier, enabl
     }
 }
 
-/** 「在干活」黄色小标。 */
+/** 「在干活」：一个慢慢呼吸的小点加一行字，不铺底色。 */
 @Composable
 fun BusyChip(text: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier.clip(RoundedCornerShape(7.dp)).background(C.yellow).padding(horizontal = 7.dp, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        LiveDot()
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Breathing()
+        Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = C.mute, maxLines = 1)
+    }
+}
+
+@Composable
+fun Breathing(size: Dp = 7.dp, color: Color = C.green) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "busy")
+    val a by t.animateFloat(0.35f, 1f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    Box(Modifier.size(size + 6.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size + 6.dp).clip(CircleShape).background(color.copy(alpha = 0.16f * a)))
+        Box(Modifier.size(size).clip(CircleShape).background(color.copy(alpha = a)))
     }
 }
 

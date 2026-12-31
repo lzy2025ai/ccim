@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -214,19 +216,32 @@ fun ChatScreen(onBack: () -> Unit) {
         }
 
         if (d.draft) {
-            // 新对话：输入框在中间，发出第一句后变成普通对话页
+            // 新对话：鲸鱼、问候语、输入框，下面「接着做」列最近的对话。整组在可用高度里上下居中：
+            // 对话多时自然铺满，只有一两条或没有时也不会上空下空；底部垫一条浪花。键盘弹出时只留问候语和输入框
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                // 键盘弹出、空间不够时不铺插画，免得和输入框叠在一起
                 val roomy = maxHeight > 600.dp
-                if (roomy) NewChatBackdrop()
-                // 插画按宽度铺，鲸鱼底边大约在宽度的 0.64 处：有插画时问候语排在它下面，没有时居中
-                Column(
-                    if (roomy) Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = maxWidth * 0.66f + 6.dp)
-                    else Modifier.align(Alignment.Center).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
-                    Box(Modifier.fillMaxWidth()) { input(true) }
+                val h = maxHeight
+                val tasks by Store.tasks.collectAsState()
+                val chats by Store.chats.collectAsState()
+                val recent = if (!roomy) emptyList() else (tasks.busy + tasks.waiting + chats).distinctBy { it.id }.filter { !it.hidden }.take(4)
+                if (roomy) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.newchat_waves), null,
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = h).padding(bottom = if (roomy) 28.dp else 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    ) {
+                        if (roomy) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.newchat_whale), null,
+                            Modifier.width(112.dp))
+                        Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
+                        Box(Modifier.fillMaxWidth()) { input(true) }
+                        if (recent.isNotEmpty()) {
+                            Text("接着做", Modifier.fillMaxWidth().padding(start = 18.dp, top = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.mute)
+                            Card(Modifier.padding(horizontal = 10.dp)) {
+                                recent.forEachIndexed { i, r -> ChatRowItem(r, i == 0, busyChip = false) { Store.openChat(r.id, r.machine) } }
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -275,13 +290,6 @@ fun ChatScreen(onBack: () -> Unit) {
             pick = null
         }
     }
-}
-
-/** 新对话页的背景插画：鲸鱼在上方，四角点缀，中间留给问候语和输入框。 */
-@Composable
-private fun NewChatBackdrop() {
-    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.newchat_bg), null,
-        Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
 }
 
 @Composable
@@ -544,6 +552,7 @@ private fun InputBar(
                     }
                 }
             }
+            val pickedRow: @Composable () -> Unit = {
             // @ 到的 Agent：头像 + 名字，点叉去掉
             if (picked.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(picked, key = { it.id }) { a ->
@@ -557,6 +566,8 @@ private fun InputBar(
                     }
                 }
             }
+            }
+            if (!hero) pickedRow()
             if (files.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(files, key = { it.uri.toString() }) { p ->
                     Row(
@@ -642,6 +653,7 @@ private fun InputBar(
             }
             if (hero) {
                 top?.let { Box(Modifier.padding(start = 4.dp, top = 2.dp)) { it() } }
+                pickedRow()
                 field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).heightIn(min = 64.dp, max = 220.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     attachBtn()

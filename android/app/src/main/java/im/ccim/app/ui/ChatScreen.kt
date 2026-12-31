@@ -152,13 +152,13 @@ fun ChatScreen(onBack: () -> Unit) {
 
     // 模型 · 思考 · 权限：一个小标，点开一起改
     val runLabel = if (d.draft) listOfNotNull(
-        if (Store.basesOf(machine).size > 1) im.ccim.app.baseName(base) else null,
+        if (base != "claude") im.ccim.app.baseName(base) else null,
         modelName(model.ifBlank { opts.defModel }, opts.models),
-        "思考 " + (effort.ifBlank { opts.defEffort } ?: "默认"),
+        effort.ifBlank { opts.defEffort } ?: "默认思考",
         if (base == "claude") permName(perm) else null,
     ).joinToString(" · ") else listOfNotNull(
         modelName(d.model ?: opts.defModel, opts.models),
-        "思考 " + (d.effort ?: opts.defEffort ?: "默认"),
+        d.effort ?: opts.defEffort ?: "默认思考",
         if (d.permOk) permName(d.perm) else null,
     ).joinToString(" · ")
     val runChip: @Composable () -> Unit = { RunChip(runLabel) { pick = "run" } }
@@ -210,8 +210,10 @@ fun ChatScreen(onBack: () -> Unit) {
                 // 键盘弹出、空间不够时不铺插画，免得和输入框叠在一起
                 val roomy = maxHeight > 600.dp
                 if (roomy) NewChatBackdrop()
+                // 插画按宽度铺，鲸鱼底边大约在宽度的 0.64 处：有插画时问候语排在它下面，没有时居中
                 Column(
-                    Modifier.align(Alignment.Center).fillMaxWidth().padding(bottom = 40.dp),
+                    if (roomy) Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = maxWidth * 0.66f + 6.dp)
+                    else Modifier.align(Alignment.Center).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)

@@ -141,7 +141,7 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: S
     ) {
         icon?.let { I(it, 16.dp, if (on) C.ink else C.mute) }
         Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) C.ink else C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 116.dp))
+            modifier = Modifier.widthIn(max = 96.dp))
         if (drop) I(Ic.down, 14.dp, C.faint)
     }
 }
@@ -160,7 +160,8 @@ fun RunChip(label: String, onClick: () -> Unit) {
     }
 }
 
-/** 用哪个底座、模型、思考深度、权限：一个面板里一起选，选完下滑关掉。model / effort 为空是跟随默认。 */
+/** 用哪个底座、模型、思考深度、权限：一页放下。底座、模型点进去选；思考深度、权限一排按钮直接切。model / effort 为空是跟随默认。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RunSheet(
     bases: List<String>, base: String?, onBase: ((String) -> Unit)?,
@@ -169,54 +170,94 @@ fun RunSheet(
     onModel: (String) -> Unit, onEffort: (String) -> Unit, onPerm: (String?) -> Unit, onPermOnce: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var sub by remember { mutableStateOf<String?>(null) }   // base / model：点进去的那一层
     Sheet(onDismiss) {
-        if (onBase != null && bases.size > 1) {
-            Label("用哪个")
-            Card {
-                bases.forEachIndexed { i, b ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
-                    OptRow(baseName(b), b == base) { onBase(b) }
+        when (sub) {
+            "base" -> {
+                SubTitle("用哪个") { sub = null }
+                Card {
+                    bases.forEachIndexed { i, b ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                        OptRow(baseName(b), b == base) { onBase?.invoke(b); sub = null }
+                    }
                 }
             }
-        }
-        if (opts.models.isNotEmpty() || opts.defModel != null) {
-            Label("模型")
-            Card {
-                OptRow("跟随默认", model.isBlank(), desc = opts.defModel?.let { im.ccim.app.modelName(it, opts.models) }) { onModel("") }
-                opts.models.forEach { (v, name) ->
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
-                    OptRow(name, model == v) { onModel(v) }
+            "model" -> {
+                SubTitle("模型") { sub = null }
+                Card {
+                    OptRow("跟随默认", model.isBlank(), desc = opts.defModel?.let { im.ccim.app.modelName(it, opts.models) }) { onModel(""); sub = null }
+                    opts.models.forEach { (v, name) ->
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                        OptRow(name, model == v) { onModel(v); sub = null }
+                    }
                 }
             }
-        }
-        if (opts.efforts.isNotEmpty()) {
-            Label("思考深度")
-            Card {
-                OptRow("跟随默认", effort.isBlank(), desc = opts.defEffort) { onEffort("") }
-                opts.efforts.forEach { k ->
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
-                    OptRow(k, effort == k, desc = im.ccim.app.EFFORT_DESC[k]) { onEffort(k) }
+            else -> {
+                Card {
+                    var first = true
+                    if (onBase != null && bases.size > 1) {
+                        NavRow("用哪个", baseName(base)) { sub = "base" }
+                        first = false
+                    }
+                    if (opts.models.isNotEmpty() || opts.defModel != null) {
+                        if (!first) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                        NavRow("模型", if (model.isBlank()) "默认 · " + im.ccim.app.modelName(opts.defModel, opts.models) else im.ccim.app.modelName(model, opts.models)) { sub = "model" }
+                    }
                 }
-            }
-        }
-        if (permShown) {
-            Label("权限")
-            Card {
-                im.ccim.app.PERMS.forEachIndexed { i, (v, name, desc) ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
-                    OptRow(name, perm == v, desc = desc) { onPerm(v) }
+                if (opts.efforts.isNotEmpty()) {
+                    Label("思考深度")
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Seg("默认" + (opts.defEffort?.let { " $it" } ?: ""), effort.isBlank()) { onEffort("") }
+                        opts.efforts.forEach { k -> Seg(k, effort == k) { onEffort(k) } }
+                    }
                 }
-                if (permOnce != null) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
-                    Row(Modifier.fillMaxWidth().tap { onPermOnce(!permOnce) }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("这一轮做完切回自动", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Toggle(permOnce)
+                if (permShown) {
+                    Label("权限")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        im.ccim.app.PERMS.forEach { (v, name, _) -> Seg(name, perm == v, Modifier.weight(1f)) { onPerm(v) } }
+                    }
+                    Text(im.ccim.app.PERMS.firstOrNull { it.first == perm }?.third ?: "", Modifier.padding(start = 4.dp), fontSize = 12.5.sp, color = C.mute)
+                    if (permOnce != null) Card {
+                        Row(Modifier.fillMaxWidth().tap { onPermOnce(!permOnce) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("这一轮做完切回自动", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Toggle(permOnce)
+                        }
                     }
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+@Composable
+private fun SubTitle(text: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).tap(onBack), contentAlignment = Alignment.Center) { I(Ic.back, 20.dp) }
+        Text(text, fontSize = 18.sp, fontWeight = FontWeight.Black, color = C.ink)
+    }
+}
+
+@Composable
+private fun NavRow(label: String, value: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().tap(onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
+        Spacer(Modifier.width(12.dp))
+        Text(value, Modifier.weight(1f), fontSize = 14.5.sp, color = C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        Spacer(Modifier.width(4.dp))
+        I(Ic.chevron, 16.dp, C.faint)
+    }
+}
+
+/** 一排按钮里的一个：选中的黑底白字。 */
+@Composable
+private fun Seg(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.clip(shape).background(if (on) C.ink else Color.White).then(if (on) Modifier else Modifier.border(1.dp, C.border, shape))
+            .tap(onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else C.ink, maxLines = 1) }
 }
 
 @Composable

@@ -85,7 +85,7 @@ fun ChatRowItem(row: ChatRow, first: Boolean, busyChip: Boolean = true, onClick:
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (row.busy && busyChip) {
-                        BusyChip((row.agentName ?: "") + "在干活")
+                        BusyChip(listOfNotNull(row.agentName, "在干活").joinToString(" "))
                         Spacer(Modifier.weight(1f))
                     } else {
                         Text(subtitle(row), Modifier.weight(1f), color = C.mute, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

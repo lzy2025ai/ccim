@@ -79,6 +79,8 @@ import im.ccim.app.d
 import im.ccim.app.has
 import im.ccim.app.s
 import im.ccim.app.str
+import im.ccim.app.modelName
+import im.ccim.app.permName
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -112,12 +114,18 @@ fun ChatScreen(onBack: () -> Unit) {
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(9)) { addFiles(it) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addFiles(it) }
 
-    // 新对话：用哪个底座、哪台电脑、哪个文件夹（发第一句时才建对话）
+    // 新对话：用哪个底座、哪台电脑、哪个文件夹、模型、思考深度、权限（发第一句时才建对话）
     var base by remember(d.id) { mutableStateOf(d.base ?: "claude") }
     var machine by remember(d.id) { mutableStateOf(d.machine) }
     var dir by remember(d.id) { mutableStateOf("") }
-    var pick by remember { mutableStateOf<String?>(null) }   // 打开的选择面板：base / machine / dir / agent
+    var model by remember(d.id) { mutableStateOf("") }
+    var effort by remember(d.id) { mutableStateOf("") }
+    var perm by remember(d.id) { mutableStateOf<String?>(null) }
+    var pick by remember { mutableStateOf<String?>(null) }   // 打开的选择面板：run / machine / dir / agent
     val agents by Store.agents.collectAsState()
+    Store.machines.collectAsState().value   // state 取回来后重算默认模型
+    val runBase = if (d.draft) base else d.base ?: "claude"
+    val opts = Store.runOpts(runBase, if (d.draft) machine else d.machine)
 
     fun send() {
         val t = text.trim()
@@ -128,7 +136,7 @@ fun ChatScreen(onBack: () -> Unit) {
         sending = true
         scope.launch {
             runCatching {
-                if (d.draft) Store.startDraft(t, ready, to, base, dir.ifBlank { null }, machine)
+                if (d.draft) Store.startDraft(t, ready, to, base, dir.ifBlank { null }, machine, model, effort, perm)
                 else Store.send(d.id, t, ready, d.machine, to)
             }
                 .onSuccess { text = ""; files.clear(); list.scrollToItem(0) }
@@ -142,58 +150,23 @@ fun ChatScreen(onBack: () -> Unit) {
         if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0)
     }
 
-    Column(Modifier.fillMaxSize().dotted().imePadding()) {
-        // 顶栏
-        Row(
-            Modifier.fillMaxWidth().background(C.paper.copy(alpha = 0.96f)).statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(42.dp).clip(CircleShape).tap(onBack), contentAlignment = Alignment.Center) { I(Ic.back) }
-            Avatar(agent?.avatar, 36.dp, 11.dp)
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val who = d.agentName ?: im.ccim.app.baseName(if (d.draft) base else d.base)
-                    Text(who, fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    if (d.busy) BusyChip("在干活")
-                }
-            }
-            if (!d.draft) Box {
-                Box(Modifier.size(42.dp).clip(CircleShape).tap { menu = true }, contentAlignment = Alignment.Center) { I(Ic.more) }
-                DropdownMenu(menu, { menu = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
-                    DropdownMenuItem({ Text("刷新") }, { menu = false; Store.reloadChat() })
-                    DropdownMenuItem({ Text("在浏览器打开完整版") }, {
-                        menu = false
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.server + "/#/chats/" + Api.enc(d.id)))) }
-                    })
-                }
-            }
-        }
-        androidx.compose.material3.HorizontalDivider(color = Color(0xFFE3DFD7))
+    // 模型 · 思考 · 权限：一个小标，点开一起改
+    val runLabel = if (d.draft) listOfNotNull(
+        if (Store.basesOf(machine).size > 1) im.ccim.app.baseName(base) else null,
+        modelName(model.ifBlank { opts.defModel }, opts.models),
+        "思考 " + (effort.ifBlank { opts.defEffort } ?: "默认"),
+        if (base == "claude") permName(perm) else null,
+    ).joinToString(" · ") else listOfNotNull(
+        modelName(d.model ?: opts.defModel, opts.models),
+        "思考 " + (d.effort ?: opts.defEffort ?: "默认"),
+        if (d.permOk) permName(d.perm) else null,
+    ).joinToString(" · ")
+    val runChip: @Composable () -> Unit = { RunChip(runLabel) { pick = "run" } }
 
-        // 消息（倒着排：最新的在最下面，键盘弹出时不跳）
-        val items = d.log.asReversed()
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
-        ) {
-            if (d.busy || d.progress != null) item("progress") { ProgressView(d.progress, d.busy) }
-            items(items.size, key = { i -> items[i].id?.let { "${items[i].type}:$it" } ?: "i${items.size - i}" }) { i ->
-                EntryView(items[i], d, last = i == 0)
-            }
-            if (d.log.isEmpty() && !d.busy && !d.draft) item("empty") {
-                Text("说点什么，${d.agentName ?: im.ccim.app.baseName(d.base)} 就开始干活", Modifier.fillMaxWidth().padding(top = 40.dp),
-                    color = C.mute, fontSize = 14.sp, textAlign = TextAlign.Center)
-            }
-        }
-
-        if (d.draft) DraftBar(base, machine, dir, onPick = { pick = it })
-
-        // 输入栏
+    val input: @Composable (Boolean) -> Unit = { hero ->
         InputBar(
             text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = if (d.draft) machine else d.machine,
-            agents = agents.filter { it.id != d.agent },
+            agents = agents.filter { it.id != d.agent }, hero = hero, tools = if (hero) runChip else null,
             onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onPickFile = { pickFile.launch(arrayOf("*/*")) },
             onRemove = { files.remove(it) },
@@ -202,19 +175,105 @@ fun ChatScreen(onBack: () -> Unit) {
         )
     }
 
-    val bases by Store.readyBases.collectAsState()
-    when (pick) {
-        "base" -> Sheet({ pick = null }) {
-            SheetTitle("用哪个")
-            BasePicker(bases, base) { base = it; pick = null }
+    Column(Modifier.fillMaxSize().dotted().imePadding()) {
+        // 顶栏
+        Row(
+            Modifier.fillMaxWidth().background(C.paper.copy(alpha = 0.96f)).statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(42.dp).clip(CircleShape).tap(onBack), contentAlignment = Alignment.Center) { I(Ic.back) }
+            if (!d.draft) {
+                Avatar(agent?.avatar, 36.dp, 11.dp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(d.agentName ?: im.ccim.app.baseName(d.base), fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (d.busy) BusyChip("在干活")
+                    }
+                }
+                Box {
+                    Box(Modifier.size(42.dp).clip(CircleShape).tap { menu = true }, contentAlignment = Alignment.Center) { I(Ic.more) }
+                    DropdownMenu(menu, { menu = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
+                        DropdownMenuItem({ Text("刷新") }, { menu = false; Store.reloadChat() })
+                        DropdownMenuItem({ Text("在浏览器打开完整版") }, {
+                            menu = false
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.server + "/#/chats/" + Api.enc(d.id)))) }
+                        })
+                    }
+                }
+            }
         }
-        "machine" -> MachineSheet(machine, { pick = null }) { machine = it; dir = ""; pick = null }
+
+        if (d.draft) {
+            // 新对话：输入框在中间，发出第一句后变成普通对话页
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                NewChatBackdrop()
+                Column(
+                    Modifier.align(Alignment.Center).fillMaxWidth().padding(bottom = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(C.ink), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.ic_mark), null, Modifier.size(30.dp))
+                    }
+                    Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
+                    Box(Modifier.fillMaxWidth()) { input(true) }
+                    DraftBar(machine, dir, onPick = { pick = it })
+                }
+            }
+        } else {
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFFE3DFD7))
+            // 消息（倒着排：最新的在最下面，键盘弹出时不跳）
+            val items = d.log.asReversed()
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
+            ) {
+                if (d.busy || d.progress != null) item("progress") { ProgressView(d.progress, d.busy) }
+                items(items.size, key = { i -> items[i].id?.let { "${items[i].type}:$it" } ?: "i${items.size - i}" }) { i ->
+                    EntryView(items[i], d, last = i == 0)
+                }
+                if (d.log.isEmpty() && !d.busy) item("empty") {
+                    Text("说点什么，${d.agentName ?: im.ccim.app.baseName(d.base)} 就开始干活", Modifier.fillMaxWidth().padding(top = 40.dp),
+                        color = C.mute, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) { runChip() }
+            input(false)
+        }
+    }
+
+    when (pick) {
+        "run" -> if (d.draft) RunSheet(
+            bases = Store.basesOf(machine), base = base, onBase = { base = it; model = ""; effort = ""; if (it != "claude") perm = null },
+            opts = opts, model = model, effort = effort, perm = perm, permShown = base == "claude", permOnce = null,
+            onModel = { model = it; if (effort.isNotBlank() && effort !in Store.runOpts(base, machine).efforts) effort = "" },
+            onEffort = { effort = it }, onPerm = { perm = it }, onPermOnce = {}, onDismiss = { pick = null },
+        ) else RunSheet(
+            bases = emptyList(), base = null, onBase = null,
+            opts = opts, model = if (d.modelCustom) d.model ?: "" else "", effort = if (d.effortCustom) d.effort ?: "" else "",
+            perm = d.perm, permShown = d.permOk, permOnce = if (d.perm != null) d.permOnce else null,
+            onModel = { v -> scope.launch { runCatching { Store.setChat("model", v.ifBlank { null }) }.onSuccess { Store.toast.tryEmit("下一条消息开始换模型") }.onFailure { Store.toast.tryEmit(it.message ?: "没改成") } } },
+            onEffort = { v -> scope.launch { runCatching { Store.setChat("effort", v.ifBlank { null }) }.onSuccess { Store.toast.tryEmit("下一条消息开始换思考深度") }.onFailure { Store.toast.tryEmit(it.message ?: "没改成") } } },
+            onPerm = { v -> scope.launch { runCatching { Store.setChat("perm", v) }.onFailure { Store.toast.tryEmit(it.message ?: "没改成") } } },
+            onPermOnce = { v -> scope.launch { runCatching { Store.setChat("perm_once", v) }.onFailure { Store.toast.tryEmit(it.message ?: "没改成") } } },
+            onDismiss = { pick = null },
+        )
+        "machine" -> MachineSheet(machine, { pick = null }) { machine = it; dir = ""; model = ""; effort = ""; if (base !in Store.basesOf(it)) base = "claude"; pick = null }
         "dir" -> DirSheet(machine, dir, { pick = null }) { dir = it; pick = null }
         "agent" -> AgentSheet(agents.filter { it.id != d.agent }, { pick = null }) { a ->
             text = if (text.isBlank()) "@${a.name} " else text.trimEnd() + " @${a.name} "
             pick = null
         }
     }
+}
+
+/** 新对话页的背景：铺一张插画（有的话），只占上方和四角。 */
+@Composable
+private fun NewChatBackdrop() {
+    val ctx = LocalContext.current
+    val id = remember { ctx.resources.getIdentifier("newchat_bg", "drawable", ctx.packageName) }
+    if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -431,7 +490,7 @@ private fun SecretView(e: Entry, d: ChatDetail) {
 @Composable
 private fun InputBar(
     text: String, onText: (String) -> Unit, files: List<Pending>, busy: Boolean, sending: Boolean, machine: String?,
-    agents: List<Agent>,
+    agents: List<Agent>, hero: Boolean = false, tools: (@Composable () -> Unit)? = null,
     onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -490,7 +549,7 @@ private fun InputBar(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
+            val attachBtn: @Composable () -> Unit = {
                 Box {
                     Box(Modifier.size(40.dp).clip(CircleShape).tap { attach = true }, contentAlignment = Alignment.Center) { I(Ic.plus, 22.dp, Color(0xFF55514A)) }
                     DropdownMenu(attach, { attach = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
@@ -498,40 +557,46 @@ private fun InputBar(
                         DropdownMenuItem({ Text("文件") }, { attach = false; onPickFile() }, leadingIcon = { I(Ic.file, 20.dp, C.mute) })
                     }
                 }
+            }
+            val field: @Composable (Modifier) -> Unit = { m ->
                 BasicTextField(
-                    text, onText, Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 9.dp).heightIn(min = 22.dp, max = 140.dp),
-                    textStyle = TextStyle(fontSize = 15.5.sp, color = C.ink, lineHeight = 22.sp), cursorBrush = SolidColor(C.ink),
-                    decorationBox = { inner -> Box { if (text.isEmpty()) Text("发消息", color = C.faint, fontSize = 15.5.sp); inner() } },
+                    text, onText, m,
+                    textStyle = TextStyle(fontSize = if (hero) 16.5.sp else 15.5.sp, color = C.ink, lineHeight = if (hero) 24.sp else 22.sp), cursorBrush = SolidColor(C.ink),
+                    decorationBox = { inner -> Box { if (text.isEmpty()) Text(if (hero) "说说要做的事" else "发消息", color = C.faint, fontSize = if (hero) 16.5.sp else 15.5.sp); inner() } },
                 )
+            }
+            val micBtn: @Composable () -> Unit = {
                 // 按住说话
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(if (recording) C.yellow else Color.Transparent)
-                        .pointerInput(machine) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown()
-                                if (!voice.granted()) { askMic.launch(Manifest.permission.RECORD_AUDIO); return@awaitEachGesture }
-                                if (converting || !voice.start()) return@awaitEachGesture
-                                recording = true; cancelling = false
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    cancelling = down.position.y - ch.position.y > 80.dp.toPx()
-                                    if (!ch.pressed) break
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(if (recording) C.yellow else Color.Transparent)
+                            .pointerInput(machine) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    if (!voice.granted()) { askMic.launch(Manifest.permission.RECORD_AUDIO); return@awaitEachGesture }
+                                    if (converting || !voice.start()) return@awaitEachGesture
+                                    recording = true; cancelling = false
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        cancelling = down.position.y - ch.position.y > 80.dp.toPx()
+                                        if (!ch.pressed) break
+                                    }
+                                    recording = false
+                                    val pcm = voice.stop(cancel = cancelling)
+                                    if (pcm == null) { if (!cancelling) Store.toast.tryEmit("没听清，再说一次"); return@awaitEachGesture }
+                                    converting = true
+                                    scope.launch {
+                                        runCatching { Voice.toText(pcm, machine) }
+                                            .onSuccess { t -> if (t.isBlank()) Store.toast.tryEmit("没听清，再说一次") else onText(if (text.isBlank()) t else "$text $t") }
+                                            .onFailure { Store.toast.tryEmit(it.message ?: "没转成文字") }
+                                        converting = false
+                                    }
                                 }
-                                recording = false
-                                val pcm = voice.stop(cancel = cancelling)
-                                if (pcm == null) { if (!cancelling) Store.toast.tryEmit("没听清，再说一次"); return@awaitEachGesture }
-                                converting = true
-                                scope.launch {
-                                    runCatching { Voice.toText(pcm, machine) }
-                                        .onSuccess { t -> if (t.isBlank()) Store.toast.tryEmit("没听清，再说一次") else onText(if (text.isBlank()) t else "$text $t") }
-                                        .onFailure { Store.toast.tryEmit(it.message ?: "没转成文字") }
-                                    converting = false
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) { I(Ic.mic, 22.dp, Color(0xFF55514A)) }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { I(Ic.mic, 22.dp, Color(0xFF55514A)) }
+            }
+            val sendBtn: @Composable () -> Unit = {
                 val canSend = text.isNotBlank() || files.any { it.file != null }
                 if (busy && !canSend) {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(C.ink).tap(onStop), contentAlignment = Alignment.Center) {
@@ -543,6 +608,18 @@ private fun InputBar(
                         contentAlignment = Alignment.Center,
                     ) { I(Ic.up, 20.dp, if (canSend && !sending) Color.White else C.faint) }
                 }
+            }
+            if (hero) {
+                field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 76.dp, max = 220.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    attachBtn()
+                    Box(Modifier.weight(1f).padding(horizontal = 2.dp)) { tools?.invoke() }
+                    micBtn(); sendBtn()
+                }
+            } else Row(verticalAlignment = Alignment.Bottom) {
+                attachBtn()
+                field(Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 9.dp).heightIn(min = 22.dp, max = 140.dp))
+                micBtn(); sendBtn()
             }
         }
     }

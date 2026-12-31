@@ -23,6 +23,7 @@ AUTO_RISKY = ("ccim/session.py", "ccim/codex.py", "ccim/acp.py", "ccim/bridge.py
               "ccim/share.py", "ccim/remote.py", "ccim/admin.py", "ccim/approval.py", "ccim/toolsock.py", "ccim/registry.py",
               "pyproject.toml", "deploy/", ".github/", "hooks/", ".claude-plugin/")
 NOTE_KEEP = 86400                             # 推送（#862）：已上线、撤回了的留一天
+RESTART_SHOW = 1800                           # 对话里的等待条（#1079）：排完队还没换上新版本的，最多显示这么久
 
 
 def _trial_members(branch):
@@ -628,6 +629,23 @@ class Dev:
                and not (x["state"] in ("ship", "revert", "failed") and not x.get("wait") and now - x.get("at", 0) > NOTE_KEEP)]
         return [{k: x.get(k) for k in ("key", "state", "wait", "issue", "pr", "title", "url", "chat", "at", "auto", "error")}
                 for x in sorted(out, key=lambda x: -x.get("at", 0))[:5]]
+
+    def restart_wait(self):
+        """上线后等重启（#1079），给对话里的等待条：phase 是 queue（排队等对话做完）或 restart（正在重启、还没换上）；
+        chats 是要显示的对话（发起上线的、需求所在的），left 是还在等的对话数。没有在等的返回 None。
+        关掉的推送也算；排完队超过 RESTART_SHOW 还没换上的不再显示，免得一直挂着。"""
+        q, now = load_queue(), time.time()
+        notes = [x for x in (load_notes() or {}).get("items") or [] if x.get("wait") and x.get("state") in ("ship", "revert")]
+        if not q:
+            notes = [x for x in notes if now - x.get("at", 0) < RESTART_SHOW]
+            if not notes:
+                return None
+        chats = {(x.get("chat") or {}).get("id") for x in notes} | {((q or {}).get("caller") or {}).get("chat")}
+        labels = (q or {}).get("labels") or ["#" + str(x.get("issue") or x.get("pr")) for x in notes]
+        out = {"phase": "queue" if q else "restart", "labels": labels, "chats": sorted(c for c in chats if c)}
+        if q:
+            out["left"] = sum(len(cs) for cs in _still(q.get("wait") or {}, _busy_now()).values())
+        return out
 
     def pr_states(self):
         """上线确认卡片（#1073）：PR 编号 → 状态（open 等你确认 / trying 试用中 / going 正在上线 / wait 已合并等重启 /

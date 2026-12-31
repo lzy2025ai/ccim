@@ -121,3 +121,35 @@ class QueueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RestartWaitTests(unittest.TestCase):
+    """对话里的等待条（#1079）：排队中 → 正在重启 → 好了。"""
+    setUp, busy, idle = QueueTests.setUp, QueueTests.busy, QueueTests.idle
+
+    def note(self, **kw):
+        devpanel._save_notes({"items": [dict({"key": "7", "state": "ship", "wait": True, "issue": 7, "pr": 8,
+                                              "chat": {"id": "need"}, "at": time.time()}, **kw)]})
+
+    def test_phases(self):
+        self.assertIsNone(self.d.restart_wait())
+        self.busy("/plat", "c1", "t1")
+        self.busy("/bot", "x", "t2")
+        self.d.caller = {"process": "/plat", "chat": "c1"}
+        self.note()
+        self.assertIsNone(self.d._enqueue(["#7"]))
+        w = self.d.restart_wait()
+        self.assertEqual((w["phase"], w["left"], w["labels"], w["chats"]), ("queue", 2, ["#7"], ["c1", "need"]))
+        self.idle("/bot", "x")
+        self.assertEqual(self.d.restart_wait()["left"], 1)
+        devpanel._save_queue(None)            # 排完队，还没换上新版本
+        w = self.d.restart_wait()
+        self.assertEqual((w["phase"], w["chats"], "left" in w), ("restart", ["need"], False))
+        self.note(wait=False)                 # 换上了
+        self.assertIsNone(self.d.restart_wait())
+
+    def test_stale_restart_not_shown(self):
+        self.note(at=time.time() - devpanel.RESTART_SHOW - 5, hide=True)
+        self.assertIsNone(self.d.restart_wait())
+        self.note(hide=True)                  # 顶部推送关掉了也照样显示
+        self.assertEqual(self.d.restart_wait()["phase"], "restart")

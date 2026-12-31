@@ -6029,7 +6029,8 @@ def state(pf, acct=None):
         activity = pf.store.activity()
     with part("ccim"):
         version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices(),
-                                                      "ships": pf.dev.ships(), "pr_states": pf.dev.pr_states()} if pf.dev else {}))
+                                                      "ships": pf.dev.ships(), "pr_states": pf.dev.pr_states(),
+                                                      "restart_wait": pf.dev.restart_wait()} if pf.dev else {}))
         version["desk"] = DESK_APP in pf.live.online()     # 桌面助理开着：上线推送在桌面卡片里，网页顶部不重复（#1048）
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]

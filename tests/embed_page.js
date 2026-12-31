@@ -6,7 +6,7 @@ const EMBED_APP = true, S = {me: "mac", agents: [
   {id: "agent-1a2b", name: "写手", role: "写公众号文章。别的", avatar: "01-navigator", color: "qing"}, {id: "agent-3c4d", name: "助理", role: ""}]};
 const location = {search: "", origin: "http://127.0.0.1:8977", ancestorOrigins: ["app://demo"], hash: "", pathname: "/", reload(){}};
 const history = {replaceState(){}}, localStorage = {getItem: () => null, setItem(){}}, AVATARS = [["01-navigator"]], COLORS = {qing: "#1f6f6f"}, BASE = {claude: "Claude Code"}, BASE_DESC = {};
-const LOGO_URL = {claude: "/icons/claude.svg"}, BASE_MONO = [], baseLogo = () => "<img>", esc = x => String(x), ICON = {}, toast = t => { throw new Error(t); };
+const LOGO_URL = {claude: "/icons/claude.svg"}, BASE_MONO = [], baseLogo = () => "<img>", seal = () => "<i>", esc = x => String(x), ICON = {}, toast = t => { throw new Error(t); };
 const chip = {isConnected: true, hidden: false, value: "", style: {setProperty(){}, removeProperty(){}}, dataset: {}, classList: {add(){}, remove(){}, toggle(){}}, setAttribute(){}, querySelector: () => null,
   getBoundingClientRect: () => ({left: 12, top: 600, right: 92, bottom: 624, width: 80, height: 24})};
 const $ = () => chip, document = {documentElement: chip, querySelector: () => null, body: chip};

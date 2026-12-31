@@ -96,6 +96,18 @@ class StateCache(unittest.TestCase):
             self.assertIs(registry.read_state(self.proj), registry.read_state(self.proj))
         self.assertIsNot(registry.read_state(self.proj), registry.read_state(self.proj))
 
+    def test_snapshot_peeks_without_reopening(self):   # #1093：一次请求里每一行都要查，没写过就不再打开文件
+        registry.write_state(self.proj, chats={"a": {}})
+        with registry.snapshot():
+            first = registry.peek_state(self.proj)
+            with patch.object(registry, "_state_entry", side_effect=AssertionError("不该再打开文件")):
+                self.assertIs(registry.peek_state(self.proj), first)
+            registry.write_state(self.proj, chats={"b": {}})     # 这次请求里自己写了：马上看到新的
+            self.assertEqual(list(registry.peek_state(self.proj)["chats"]), ["b"])
+        self._raw_write({"chats": {"c": {}}})                    # 别的进程写的：下一次请求看到
+        with registry.snapshot():
+            self.assertEqual(list(registry.peek_state(self.proj)["chats"]), ["c"])
+
     def test_store_view_and_meta_copy(self):
         st = platform.Store(self.proj)
         st.write({"a": {"title": "t", "temp": {"dir": "/x"}}})

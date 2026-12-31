@@ -96,3 +96,45 @@ class CodexEffortsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MachineEffortsTest(unittest.TestCase):
+    """几台电脑、经总控打开时，页面也拿得到每台电脑的档位（#1049 第二轮）。"""
+
+    def test_merged_state_keeps_efforts(self):
+        import threading, time, types
+        from ccim import peers
+        from ccim.platform import Events
+        p = peers.Peers(types.SimpleNamespace(channel=types.SimpleNamespace(events=Events())))
+        p.me = {"id": "me", "name": "这台"}
+        p.machines = lambda account=None: [{"id": "me", "me": True, "online": True}, {"id": "m2", "me": False, "online": True}]
+        lv = {"codex": {"gpt-6.3-astra": LEVELS}}
+        p.cache, p.cache_at = {"m2": {"chats": [], "efforts": lv}}, {"m2": time.time()}
+        p.forward = lambda *a, **k: (200, "application/json", json.dumps({"chats": [], "efforts": lv}).encode())
+        out = p.merged_state({"agents": [], "chats": [], "schedules": [], "efforts": lv})
+        self.assertEqual(out["machine_info"]["me"]["efforts"], lv)
+        self.assertEqual(out["machine_info"]["m2"]["efforts"], lv)
+
+    def test_page_prefers_machine_entry(self):
+        """经总控打开：S.me 是那台电脑，顶层没有 efforts，要从 machine_info 里取。"""
+        import shutil, subprocess
+        from pathlib import Path
+        if not shutil.which("node"):
+            self.skipTest("没有 node")
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        i = html.index("function effortLevels(")
+        code = html[i:html.index("function effortOpts(", i)]
+        script = r"""
+const assert = require("node:assert/strict");
+const EFFORTS = {claude:["low"], codex:["minimal","low","medium","high","xhigh"]};
+const appHas = () => true; let ctxMachine = null;
+const LV = ["low","medium","high","xhigh","max","ultra","persistent"];
+let S = {me:"mac", global:{}, defaults:{}, machine_info:{mac:{efforts:{codex:{"gpt-6.3-astra":LV}}, global:{}, defaults:{codex:["gpt-6.3-astra"]}}}};
+assert.deepEqual(effortLevels("codex","gpt-6.3-astra",undefined,true), LV);
+assert.deepEqual(effortLevels("codex","",undefined,false), LV.slice(0,-1));
+S = {me:"mac", efforts:{codex:{"gpt-6.3-astra":LV}}, global:{}, defaults:{}};   // 本机打开：只有顶层的
+assert.deepEqual(effortLevels("codex","gpt-6.3-astra",undefined,true), LV);
+S = {me:"mac", global:{}, defaults:{}};                                          // 旧版本：没有
+assert.deepEqual(effortLevels("codex","gpt-6.3-astra",undefined,true), EFFORTS.codex);
+"""
+        subprocess.run(["node", "-"], input=code + script, text=True, check=True)

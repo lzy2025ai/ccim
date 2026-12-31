@@ -536,7 +536,7 @@ class Peers:
         guest = {m["id"] for m in machines if m.get("shared")}   # 别人共享的电脑：按访客要，缓存也分开（#154）
         key = lambda mid: f"{mid}|{account}" if mid in guest else mid
         hdr = lambda mid: self.guest_headers(account, mid) if mid in guest else None
-        extra = {me: {"models": local.get("models"), "defaults": local.get("defaults"), "codex": local.get("codex"), "dsh": local.get("dsh"),
+        extra = {me: {"models": local.get("models"), "efforts": local.get("efforts"), "defaults": local.get("defaults"), "codex": local.get("codex"), "dsh": local.get("dsh"),
                       "home": local.get("home"), "ccim": local.get("ccim"), "perms": local.get("perms"), "global": local.get("global") or {},
                       "chat_more": local.get("chat_more")}}     # 这台还有多少更早的、已归档的对话没带上（#268）
         results, late, lock = {}, set(), threading.Lock()

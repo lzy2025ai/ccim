@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ccim 验收台</title>
+<style>
+:root{
+  --bg:#EFEDE8;--dot:#CDC8BE;--card:#fff;--sunk:#F3F1EC;--on:#F1EEE8;--ink:#1B1B1B;--ink2:#4B473F;--mute:#736E65;--faint:#A29C91;
+  --line:#ECE9E3;--line2:#DDD8CF;--track:#E7E3DB;--yellow:#FFD234;--green:#2E9E5B;--red:#D9452F;--amber:#E5B400;--link:#2F5A93;
+  --k:#1B1B1B;--kt:#fff;                         /* 黑色按钮、选中项 */
+  --f:#1B1B1B;--f2:#33312D;--ft:#fff;--fm:#B4AFA5; /* 试用外框、进度条：深浅色都是深的 */
+  --okb:#E1F2E7;--okt:#1F7443;--bdb:#FCE3DE;--bdt:#B5311D;--tagb:#F1EEE8;--tagt:#6B665D;--shadow:0 2px 0 #E9E5DD;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#171614;--dot:#2B2926;--card:#211F1D;--sunk:#2A2825;--on:#2E2B28;--ink:#EFECE6;--ink2:#CFCAC1;--mute:#A09A8F;--faint:#7C776D;
+  --line:#312E2A;--line2:#403C37;--track:#2A2825;--green:#4CBB7A;--red:#EF6A54;--amber:#E5B400;--link:#8DB4E8;
+  --k:#EFECE6;--kt:#1B1B1B;--f:#0C0B0A;--f2:#2A2825;
+  --okb:#1D3527;--okt:#7FD6A2;--bdb:#43231D;--bdt:#FF9C8A;--tagb:#2E2B28;--tagt:#B8B2A7;--shadow:none;
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{font:14px/1.5 -apple-system,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);
+  background-image:radial-gradient(var(--dot) 1.1px,transparent 1.3px);background-size:18px 18px;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,textarea,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+textarea:focus,input:focus{outline:none}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pg{height:100dvh;padding:22px 24px;display:grid;grid-template-columns:326px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:20px}
+.l,.r{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0}
+.row{display:flex;align-items:center;gap:8px}.sp{flex:1}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.logo{font-size:23px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.card{background:var(--card);border-radius:22px;box-shadow:0 1px 2px rgba(60,50,30,.04)}
+.k,.o{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;font-weight:600;white-space:nowrap;padding:8px 18px}
+.k{background:var(--k);color:var(--kt)}.o{background:var(--card);border:1.5px solid var(--line2);box-shadow:var(--shadow);padding:6.5px 16px}
+.o:hover:not(:disabled){background:var(--sunk)}.sm{font-size:13px;padding:5px 13px}
+.seg{display:flex;background:var(--track);border-radius:999px;padding:4px}
+.seg button{flex:1;border-radius:999px;padding:8px 0;font-weight:700;color:var(--mute);position:relative}
+.seg .on{background:var(--k);color:var(--kt)}
+.seg i{position:absolute;top:7px;margin-left:4px;width:7px;height:7px;border-radius:50%;background:var(--red)}
+.lst{padding:8px;overflow:auto;flex:0 1 auto;min-height:0}
+.li{display:flex;gap:10px;padding:13px 14px;border-radius:16px;position:relative;width:100%;text-align:left;cursor:pointer}
+.li:hover{background:var(--sunk)}.li.on{background:var(--on)}
+.li+.li::before{content:"";position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--line)}
+.li.on::before,.li.on+.li::before,.li:hover::before,.li:hover+.li::before{display:none}
+.li .b{flex:1;min-width:0}.t{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}.s{color:var(--mute);font-size:12.5px}.li .s{margin-top:5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.no{color:var(--faint);font-weight:700;margin-right:6px;font-family:"Helvetica Neue",Arial,sans-serif}a.no:hover{text-decoration:underline}
+.tag{font-size:12px;font-weight:700;border-radius:7px;padding:1px 7px;background:var(--tagb);color:var(--tagt);white-space:nowrap}
+.tag.y{background:var(--yellow);color:#1B1B1B}.tag.r{background:var(--bdb);color:var(--bdt)}.tag.ok{background:var(--okb);color:var(--okt)}
+.ck{width:20px;height:20px;border:1.7px solid var(--line2);border-radius:6px;flex:none;margin-top:1px;display:grid;place-items:center;color:var(--kt);background:var(--card)}
+.ck svg{display:none;width:13px;height:13px;stroke-width:3}.ck[aria-checked=true]{background:var(--k);border-color:var(--k)}.ck[aria-checked=true] svg{display:block}
+.g{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none;margin-top:7px}.g.on{background:var(--green)}.g.down{background:var(--red)}.g.starting,.g.warn{background:var(--amber)}
+.fr{background:var(--f);color:var(--ft);border-radius:24px;padding:0 9px 9px;display:flex;flex-direction:column;flex:1;min-height:0}
+.hd{min-height:56px;display:flex;align-items:center;gap:12px;padding:0 6px 0 13px}
+.ds{display:flex;background:var(--f2);border-radius:999px;padding:3px;flex:none}.ds button{padding:5px 14px;border-radius:999px;font-size:13px;font-weight:700;color:var(--fm);white-space:nowrap}
+.ds .on{background:#fff;color:#1B1B1B}
+.ic{width:32px;height:32px;border-radius:50%;background:var(--f2);display:grid;place-items:center;flex:none;color:var(--ft)}
+.vw{flex:1;min-height:0;display:flex;gap:9px;justify-content:center}
+.pane{position:relative;flex:1;min-width:0;border-radius:16px;overflow:hidden;background:var(--sunk);color:var(--ink)}
+.vw.ph .pane{flex:0 1 390px}
+.pane iframe{border:0;position:absolute;top:0;left:0;transform-origin:0 0;background:var(--sunk)}
+.pane .cap{position:absolute;left:10px;bottom:10px;z-index:2;background:var(--f);color:var(--ft);border-radius:9px;padding:2px 10px;font-size:12px;font-weight:700;pointer-events:none}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--mute)}
+.mid b{color:var(--ink);font-size:16px}
+.spin{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--line2);border-top-color:var(--ink);animation:sp .9s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
+.act{padding:14px 18px;display:flex;gap:22px;align-items:stretch;flex:none}
+.fo{flex:1;min-width:0;max-height:112px;overflow:auto}.h{font-size:15px;font-weight:700}.fo li{color:var(--ink2);font-size:13.5px;line-height:1.65;list-style:none}
+.fb{flex:1;min-width:0;background:var(--sunk);border-radius:16px;display:flex;align-items:flex-end;padding:10px 10px 10px 14px;gap:8px;min-height:74px}
+.fb textarea{flex:1;resize:none;height:100%;min-height:52px;font-size:14px;line-height:1.55}.fb textarea::placeholder,.find input::placeholder{color:var(--faint)}
+.fb button{width:34px;height:34px;border-radius:50%;background:var(--k);color:var(--kt);display:grid;place-items:center;flex:none}
+.bt{display:flex;flex-direction:column;gap:8px;justify-content:center;flex:none;margin-left:auto}
+.job{background:var(--f);color:var(--ft);border-radius:22px;padding:16px 18px;flex:none}.job .s{color:var(--fm);margin-top:4px}
+.job .bar{height:6px;border-radius:9px;background:var(--f2);margin:11px 0 9px;overflow:hidden}.job .bar i{display:block;height:100%;border-radius:9px;background:var(--yellow);transition:width .4s}
+.job .st{color:var(--yellow);font-weight:700;font-size:13px}.job button,.job a.w{background:#fff;color:#1B1B1B;border:0;box-shadow:none}
+.job .x{width:26px;height:26px;border-radius:50%;background:var(--f2);color:var(--ft);display:grid;place-items:center;flex:none}
+.job li{list-style:none;font-size:13px;color:var(--ft);padding:5px 0;border-top:1px solid var(--f2)}
+.big{font-size:25px;font-weight:800;letter-spacing:-.02em;line-height:1.35;overflow-wrap:anywhere}
+.dt{padding:30px 34px;overflow:auto}.dt .h{margin:26px 0 10px}
+.log{background:var(--sunk);border-radius:14px;padding:13px 16px;font:12px/1.7 "SF Mono",Menlo,Consolas,monospace;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}
+.kv{display:grid;grid-template-columns:76px 1fr;gap:9px 12px}.kv span:nth-child(odd){color:var(--mute)}
+.lk{color:var(--link);font-weight:600}.lk:hover{text-decoration:underline}
+.find{display:flex;align-items:center;gap:9px;height:42px;border-radius:999px;padding:0 16px;color:var(--faint);flex:none}.find input{flex:1;color:var(--ink);min-width:0}
+.day{font-size:13px;color:var(--mute);font-weight:600;padding:12px 14px 4px}
+.emp{padding:26px 20px;color:var(--mute);text-align:center}.err{color:var(--bdt);background:var(--bdb);border-radius:14px;padding:9px 14px;font-size:13px;overflow-wrap:anywhere}
+.tip{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--f);color:var(--ft);border:1px solid var(--f2);border-radius:14px;padding:10px 18px;z-index:30;max-width:min(560px,92vw);font-weight:600}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:20px}
+.dlg{width:min(440px,100%);padding:24px 26px;max-height:86vh;overflow:auto}.dlg h2{font-size:19px;margin-bottom:10px}.dlg li{margin:7px 0 7px 18px}.dlg p{color:var(--ink2);margin:8px 0}.dlg .f{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
+.back,.mb{display:none}
+@media(max-width:760px){
+  .pg{display:block;padding:0}.l{height:100dvh;padding:18px 14px 14px;overflow:hidden}
+  .r{position:fixed;inset:0;display:none;background:var(--bg);z-index:5;overflow:auto}
+  .open .r{display:flex}.r.tr{background:var(--f);overflow:hidden;gap:0}
+  .back{display:grid}.dt{border-radius:0;flex:1;padding:16px 18px 30px}.dt .back{background:var(--sunk);color:var(--ink);margin-bottom:14px}
+  .fr{border-radius:0;padding:0 8px}.hd{padding:0 4px;gap:8px}.hd .no{margin-right:0}.dev,.both{display:none!important}
+  .ds button{padding:5px 11px}.vw .pane{flex:1!important}
+  .act{background:var(--f);border-radius:0;box-shadow:none;padding:10px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px}
+  .mb,.mb:hover:not(:disabled){display:inline-flex;background:var(--f2);color:var(--ft);border:0;box-shadow:none}.mb.on:not(:disabled){background:#fff;color:#1B1B1B}.act .bt>button{flex:1}.act .bt{display:contents}.act .chat{display:none}
+  .act .k{background:#fff;color:#1B1B1B}.act .o:not(.mb),.act .o:not(.mb):hover{background:var(--f2);color:var(--ft);border:0;box-shadow:none}
+  .fo,.fb{display:none;flex:1 0 100%;order:-1}.act.f1 .fo,.act.f2 .fb{display:flex}.act.f1 .fo{display:block}.fo .h{display:none}
+  .fo li{color:var(--ft)}.fb{background:var(--f2);color:var(--ft)}.fb button{background:#fff;color:#1B1B1B}.fb textarea{font-size:16px}
+}
+</style>
+</head>
+<body>
+<div class="pg" id="pg"><div class="l" id="l"></div><div class="r" id="r"></div></div>
+<script>
+const P = {ok:'M5 12.5l4.5 4.5L19 7.5', chat:'M5 5h14v10H11l-4 4v-4H5z', ext:'M8 16L17 7M9 7h8v8', re:'M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4', up:'M12 19V5M6 11l6-6 6 6', back:'M14 6l-6 6 6 6', find:'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12M20 20l-4.5-4.5', x:'M7 7l10 10M17 7L7 17'};
+const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const narrow = () => matchMedia("(max-width:760px)").matches;
+let S = null, tab = "review", pick = null, skip = new Set(), mode = "new", size = "desk", svc = null, sv = [], rec = {items: []}, recPick = null, find = "", recN = 40, closed = 0, fold = "";
+const draft = {};
+async function api(path, body){
+  let r;
+  try { r = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-CCIM": "1", "Content-Type": "application/json"}, body: body && JSON.stringify(body)}); }
+  catch { throw new Error("验收台没在运行，在终端里运行 ccim console 打开。"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "出错了");
+  return d;
+}
+function tip(t){ document.querySelectorAll(".tip").forEach(e => e.remove()); const e = document.createElement("div"); e.className = "tip"; e.role = "status"; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 4000); }
+async function run(fn, ok){ try { const v = await fn(); if (ok) tip(ok); return v ?? true; } catch (e) { tip(e.message); return null; } }
+function ask(title, html, yes){
+  return new Promise(done => {
+    const from = document.activeElement, d = document.createElement("div"); d.className = "dim";
+    d.innerHTML = `<div class="card dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${html}<div class="f"><button class="o" data-n>${yes ? "取消" : "知道了"}</button>${yes ? `<button class="k" data-y>${esc(yes)}</button>` : ""}</div></div>`;
+    const end = v => { removeEventListener("keydown", key, true); d.remove(); if (from && from.isConnected) from.focus(); done(v); };
+    const key = e => {
+      if (e.key === "Escape") { e.preventDefault(); return end(false); }
+      if (e.key !== "Tab") return;
+      const b = [...d.querySelectorAll("button,a")], i = b.indexOf(document.activeElement);
+      e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus();
+    };
+    d.onclick = e => { if (e.target === d || e.target.closest("[data-n]")) end(false); else if (e.target.closest("[data-y]")) end(true); };
+    addEventListener("keydown", key, true); document.body.append(d); d.querySelector(yes ? "[data-y]" : "[data-n]").focus();
+  });
+}
+const num = x => "#" + (x.issue || x.pr);
+const when = t => { const d = new Date(typeof t === "number" ? t * 1000 : t), m = (Date.now() - d) / 60000;
+  return isNaN(d) ? "" : m < 1 ? "刚刚" : m < 60 ? `${Math.floor(m)} 分钟前` : m < 1440 ? `${Math.floor(m / 60)} 小时前` : `${d.getMonth() + 1}月${d.getDate()}日`; };
+const day = t => { const d = new Date(t), n = new Date(), gap = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  return gap === 0 ? "今天" : gap === 1 ? "昨天" : `${d.getMonth() + 1}月${d.getDate()}日`; };
+const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const chatUrl = c => S.ccim + "#/chats/" + encodeURIComponent(c.id);
+const put = (el, html) => { if (el._h === html) return false; const y = [...el.querySelectorAll(".lst,.dt,.log")].map(e => e.scrollTop); el.innerHTML = el._h = html; [...el.querySelectorAll(".lst,.dt,.log")].forEach((e, i) => e.scrollTop = y[i] || 0); return true; };
+
+/* ---- 左边 ---- */
+const ready = x => x.passed === "ok" && x.checks !== "fail";
+const chosen = () => S.review.filter(x => ready(x) && !skip.has(x.pr));
+const working = () => S.job && S.job.state === "running";
+function badge(x){
+  return (x.passed === "ok" ? `<span class="tag ok">已通过</span>` : x.passed === "changed" ? `<span class="tag r">通过后又改过</span>` : "")
+    + (x.checks === "fail" ? `<span class="tag r">检查没通过</span>` : x.checks === "running" ? `<span class="tag">检查中</span>` : "");
+}
+function jobCard(){
+  const j = S.job, q = S.queue, names = a => (a || []).join("、");
+  if (working()) {
+    const w = /重启|更新/.test(j.step || "") ? 80 : /合并/.test(j.step || "") && !/能不能/.test(j.step) ? 60 : /检查通过|同步|对齐/.test(j.step || "") ? 35 : 12;
+    return `<div class="job"><div class="t">${j.kind === "revert" ? "正在撤回" : j.kind === "ship" ? "正在上线" : "正在更新"} ${esc(names(j.names))}</div><div class="bar"><i style="width:${w}%"></i></div><div class="st">${esc(j.step || "准备中")}</div></div>`;
+  }
+  if (q) return `<div class="job"><div class="t">${esc(names(q.labels))} 已合并</div><div class="bar"><i style="width:75%"></i></div><div class="st">${q.chats.length ? `等 ${q.chats.length} 个对话做完再重启` : "马上重启"}</div>
+    ${q.chats.length ? `<ul style="margin:10px 0 12px">${q.chats.slice(0, 5).map(c => `<li class="ell">${c.id ? `<a href="${esc(chatUrl(c))}" target="_blank" rel="noopener">${esc(c.title || "没有标题的对话")}</a>` : esc(c.process)}</li>`).join("")}</ul><button class="o sm" onclick="restartNow()">现在就重启</button>` : ""}</div>`;
+  if (S.updating || S.up === null && S.job) return `<div class="job"><div class="t">正在换成新版本</div><div class="bar"><i style="width:90%"></i></div><div class="st">${esc(S.phase || "ccim 正在重启")}</div></div>`;
+  if (j && j.at !== closed && (j.state === "failed" || (j.missed || []).length)) return `<div class="job"><div class="row"><div class="t" style="flex:1">${j.state === "failed" ? "没有做成" : "有的没上线"}</div><button class="x" aria-label="关掉" onclick="closed=${j.at};draw()">${I("x")}</button></div>
+    <div class="s">${(j.missed || []).length ? j.missed.map(m => `${esc(m.tag)} ${esc(m.why)}`).join("<br>") : esc(j.error || "")}</div></div>`;
+  if (S.behind && S.up) return `<div class="job"><div class="t">有改动还没用上</div><div class="s" style="margin-bottom:12px">更新后会重启 ccim</div><button class="o sm" onclick="restartNow()">现在更新</button></div>`;
+  return "";
+}
+function drawLeft(){
+  const head = `<div class="row" style="min-height:40px;padding:0 4px"><div class="logo">ccim 验收台</div><span class="sp"></span><a class="o sm" href="${esc(S.ccim)}" target="_blank" rel="noopener">ccim ${I("ext")}</a></div>
+    <div class="seg" role="tablist">${[["review", "验收"], ["service", "服务"], ["record", "记录"]].map(([k, t]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" onclick="go('${k}')">${t}${k === "service" && S.trouble ? "<i></i>" : ""}</button>`).join("")}</div>`;
+  let body = "";
+  if (tab === "review") {
+    const c = chosen();
+    body = jobCard() + (S.error ? `<div class="err">${esc(S.error)}</div>` : "")
+      + (S.review.length ? `<div class="card lst">${S.review.map(x => `<div class="li ${pick === x.pr && !narrow() ? "on" : ""}" onclick="open_(${x.pr})">
+          <button class="ck" role="checkbox" aria-label="一起上线 ${num(x)}" aria-checked="${ready(x) && !skip.has(x.pr)}" ${ready(x) ? "" : "disabled"} onclick="event.stopPropagation();toggle(${x.pr})">${I("ok")}</button>
+          <div class="b"><button class="t" style="text-align:left" onclick="event.stopPropagation();open_(${x.pr})"><span class="no">${num(x)}</span>${esc(x.title)}</button><div class="s">${badge(x)}<span>${esc(when(x.updated))}</span>${x.trial.state === "on" ? `<span>试用开着</span>` : ""}</div></div></div>`).join("")}</div>`
+        : `<div class="card emp">${S.loaded ? "没有等验收的需求" : "正在取需求"}</div>`)
+      + `<span class="sp"></span>` + (S.review.some(ready) ? `<div class="card row" style="padding:14px 15px 14px 18px;flex:none"><div class="t">已选 ${c.length} 个</div><span class="sp"></span><button class="k" ${c.length && !working() && S.up ? "" : "disabled"} onclick="ship()">${c.length > 1 ? "一起上线" : "上线"}</button></div>` : "");
+  } else if (tab === "service") {
+    body = `<div class="card lst">${sv.map((s, i) => `<button class="li ${svc === s.path && !narrow() ? "on" : ""}" onclick="openSvc(${i})"><i class="g ${s.state === "on" && s.fallback ? "warn" : s.state}"></i><span class="b"><span class="t ell" style="display:block">${esc(s.name)}</span><span class="s">${esc(svcText(s))}</span></span></button>`).join("") || `<div class="emp">正在看</div>`}</div>`;
+  } else {
+    const all = recs(), xs = all.slice(0, recN); let last = "";
+    body = `<label class="card find">${I("find")}<input id="find" placeholder="编号或标题" aria-label="搜索已上线的需求" value="${esc(find)}" oninput="find=this.value;recN=40;drawLeft()"></label>
+      <div class="card lst" style="flex:1">${xs.map(x => { const d = day(x.merged), h = d === last ? "" : `<div class="day">${d}</div>`; last = d;
+        return h + `<button class="li ${recPick === x.pr && !narrow() ? "on" : ""}" onclick="openRec(${x.pr})"><span class="b"><span class="t"><span class="no">${num(x)}</span>${esc(x.title)}</span><span class="s">${hm(x.merged)}${x.rounds > 1 ? `<span>改过 ${x.rounds} 轮</span>` : ""}</span></span></button>`; }).join("") || `<div class="emp">没有找到</div>`}
+      ${all.length > recN ? `<button class="o sm" style="margin:10px 14px" onclick="recN+=40;drawLeft()">再显示 40 个</button>` : ""}</div>`;
+  }
+  const f = document.activeElement && document.activeElement.id === "find" ? document.activeElement.selectionStart : null;
+  if (put($("#l"), head + body) && f !== null) { const i = $("#find"); i.focus(); i.setSelectionRange(f, f); }
+}
+const recs = () => { const q = find.trim().replace(/^#/, "").toLowerCase(); return rec.items.filter(x => !q || String(x.issue || "").startsWith(q) || String(x.pr).startsWith(q) || x.title.toLowerCase().includes(q)); };
+const svcText = s => s.state === "on" ? (s.fallback ? "新版没起来，正用稳定版" : s.busy ? `在线，${s.busy} 个对话在干活` : "在线") : s.state === "starting" ? "正在启动" : s.state === "down" ? "没起来" : "没在运行";
+
+/* ---- 右边：试用 ---- */
+const cur = () => S.review.find(x => x.pr === pick);
+function drawTrial(){
+  const r = $("#r"), x = cur();
+  if (!x) { r._k = null; r.className = "r"; put(r, `<div class="card" style="flex:1;position:relative"><div class="mid"><b>${S.review.length ? "选一个需求开始试用" : "都验收完了"}</b></div></div>`); return; }
+  if (r._k !== "t" + x.pr) {                 // 换了需求才整块重画：不然试用页面会跟着重新载入
+    r._k = "t" + x.pr; r._h = null; r.className = "r tr"; fold = "";
+    r.innerHTML = `<div class="fr"><div class="hd"><button class="ic back" aria-label="返回" onclick="shut()">${I("back")}</button><a class="no" href="${esc(x.url)}" target="_blank" rel="noopener">${num(x)}</a><span class="t ell" style="flex:1">${esc(x.title)}</span>
+        <div class="ds" id="ds"></div><div class="ds dev" id="dz"></div><button class="ic dev" id="again" aria-label="恢复成样例数据，重新开始" title="恢复成样例数据，重新开始" onclick="again()">${I("re")}</button><button class="ic dev" aria-label="在新标签页打开" title="在新标签页打开" onclick="outside()">${I("ext")}</button></div>
+      <div class="vw" id="vw"><div class="pane" id="p-new"></div><div class="pane" id="p-old"></div></div></div>
+      <div class="card act" id="act"><div class="fo" id="fo"></div><div class="fb" id="fb"><textarea id="say" placeholder="哪里不对，直接告诉 Agent" aria-label="哪里不对，直接告诉 Agent"></textarea><button aria-label="发给 Agent" onclick="say()">${I("up")}</button></div>
+        <button class="o mb" id="m1" onclick="foldTo('f1')">重点看</button><button class="o mb" id="m2" onclick="foldTo('f2')">说问题</button><div class="bt" id="bt"></div></div>`;
+    const t = $("#say"); t.value = draft[x.pr] || ""; t.oninput = () => draft[x.pr] = t.value;
+    t.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) say(); };
+  }
+  const m = narrow() && mode === "both" ? "new" : mode, z = narrow() ? "desk" : size;
+  put($("#ds"), [["new", "新版"], ["old", "原版"], ["both", "并排"]].map(([k, t]) => `<button class="${m === k ? "on" : ""} ${k}" aria-pressed="${m === k}" onclick="mode='${k}';draw()">${t}</button>`).join(""));
+  put($("#dz"), [["desk", "电脑"], ["phone", "手机"]].map(([k, t]) => `<button class="${z === k ? "on" : ""}" aria-pressed="${z === k}" onclick="size='${k}';draw()">${t}</button>`).join(""));
+  $("#vw").className = "vw" + (z === "phone" ? " ph" : "");
+  $("#p-new").hidden = m === "old"; $("#p-old").hidden = m === "new";
+  pane($("#p-new"), String(x.pr), x.trial, m !== "old", m === "both" ? "新版" : "", z);
+  pane($("#p-old"), "main", S.main, m !== "new", m === "both" ? "原版" : "", z);
+  $("#act").className = "card act " + fold; $("#m1").classList.toggle("on", fold === "f1"); $("#m2").classList.toggle("on", fold === "f2"); $("#m1").hidden = !x.focus.length; $("#fb").hidden = !x.chat; $("#m2").hidden = !x.chat;
+  $("#fo").hidden = !x.focus.length; put($("#fo"), `<div class="h">这次重点看</div><ul>${x.focus.map(f => `<li>${esc(f)}</li>`).join("")}</ul>`);
+  const seen = x.trial.state === "on" && !x.trial.old;
+  put($("#bt"), (x.passed === "ok" ? `<button class="o" onclick="pass(false)">取消通过</button>` : `<button class="k" ${seen ? "" : "disabled"} onclick="pass(true)">通过</button>`)
+    + (x.chat ? `<a class="o chat" href="${esc(chatUrl(x.chat))}" target="_blank" rel="noopener">${I("chat")}原对话</a>` : ""));
+  fit(z);
+}
+const starting = {};
+function pane(el, id, t, show, cap, z){
+  if (!show) return;
+  if (t.state === "off" && !starting[id]) { starting[id] = Date.now(); run(() => api("/api/trial", {id})).then(() => load()); }   // 打开就启动，不用再点一次
+  if (t.state !== "off") delete starting[id];
+  const c = cap ? `<span class="cap">${cap}</span>` : "";
+  const key = t.state === "on" ? `on ${t.url} ${t.head} ${t.old}` : t.state + (t.error || "");
+  if (el._k !== key + cap) {
+    const keep = t.state === "on" && el._u === t.url + t.head && el.querySelector("iframe");
+    el._k = key + cap;
+    if (keep) { el.querySelectorAll(":scope>:not(iframe)").forEach(e => e.remove()); keep.insertAdjacentHTML("afterend", c); }
+    else if (t.state === "on") { el._u = t.url + t.head; el.innerHTML = `<iframe src="${esc(t.url)}" title="${id === "main" ? "原版" : "新版"}试用" allow="microphone;clipboard-write"></iframe>${c}`; }
+    else { el._u = null; el.innerHTML = `<div class="mid">${t.state === "error" ? `<b>没启动起来</b><span>${esc(t.error)}</span><button class="o" onclick="start('${id}')">再试一次</button>` : `<span class="spin"></span><span>正在启动</span>`}</div>${c}`; }
+    if (t.state === "on" && t.old) el.insertAdjacentHTML("beforeend", `<button class="k" style="position:absolute;z-index:3;top:12px;left:50%;transform:translateX(-50%)" onclick="start('${id}')">代码又改了，换成最新的</button>`);
+  }
+}
+function fit(z){                          // 底下那栏画完、高度定了再算
+  for (const el of document.querySelectorAll(".pane:not([hidden])")) {
+    const f = el.querySelector("iframe"); if (!f) continue;
+    const w = el.clientWidth, h = el.clientHeight, want = narrow() ? w : z === "phone" ? 390 : Math.max(w, 1200), k = w / want;
+    f.style.width = want + "px"; f.style.height = h / k + "px"; f.style.transform = k === 1 ? "" : `scale(${k})`;
+  }
+}
+async function start(id){ if (await run(() => api("/api/trial", {id}))) load(); }
+async function again(){ const ids = mode === "both" ? [String(pick), "main"] : [mode === "old" ? "main" : String(pick)];
+  if (!await ask("重新开始试用？", "<p>试用里聊过的、改过的都会清掉，恢复成样例。</p>", "重新开始")) return;
+  for (const id of ids) await run(() => api("/api/trial", {id, reset: true})); load(); }
+function outside(){ const t = mode === "old" ? S.main : cur().trial; if (t.state === "on") window.open(t.url, "_blank", "noopener"); else tip("还没启动好"); }
+function foldTo(k){ fold = fold === k ? "" : k; draw(); if (fold === "f2") $("#say").focus(); }
+async function pass(on){ const x = cur(); if (!await run(() => api("/api/pass", {pr: x.pr, head: x.trial.head || x.head, on}))) return;
+  skip.delete(x.pr); await load(); if (!on) return; tip(`${num(x)} 已通过`); const n = S.review.find(y => y.passed !== "ok"); if (narrow()) shut(); else if (n) open_(n.pr); }
+async function say(){ const x = cur(), t = $("#say").value; if (!t.trim()) return $("#say").focus();
+  if (!await run(() => api("/api/feedback", {pr: x.pr, text: t}), "已发到原对话")) return; draft[x.pr] = ""; if (pick === x.pr) $("#say").value = ""; fold = ""; load(); }
+function toggle(n){ skip.has(n) ? skip.delete(n) : skip.add(n); draw(); }
+async function ship(){
+  const prs = chosen().map(x => x.pr); tip("正在检查能不能上线");
+  const c = await run(() => api("/api/check", {prs})); if (!c) return; document.querySelectorAll(".tip").forEach(e => e.remove());
+  const ok = c.items.filter(x => !x.problem), bad = c.items.filter(x => x.problem), li = x => `<li><b>${num(x)}</b> ${esc(x.title)}${x.problem ? `：${esc(x.problem)}` : ""}</li>`;
+  if (!ok.length) return ask("现在上不了线", `<ul>${bad.map(li).join("") || "<li>已经上线过了</li>"}</ul>`);
+  if (!await ask(`上线 ${ok.length} 个需求？`, `<ul>${ok.map(li).join("")}</ul>${bad.length ? `<p>这 ${bad.length} 个这次上不了：</p><ul>${bad.map(li).join("")}</ul>` : ""}${ok.some(x => x.restart) ? "<p>手头的对话做完后 ccim 会重启一次。</p>" : ""}`, "上线")) return;
+  if (await run(() => api("/api/ship", {prs: ok.map(x => x.pr)}))) load();
+}
+async function restartNow(){ if (!await ask("现在就重启 ccim？", "<p>最多等 3 分钟，没做完的对话重启后会接着做。</p>", "重启")) return; if (await run(() => api("/api/update", {}))) load(); }
+
+/* ---- 右边：服务、记录 ---- */
+let logs = {};
+function drawSvc(){
+  const r = $("#r"), s = sv.find(x => x.path === svc); r._k = null; r.className = "r";
+  if (!s) return put(r, `<div class="card" style="flex:1"></div>`);
+  const bad = s.state === "down" || s.fallback, i = sv.indexOf(s);
+  const old = r.querySelector(".log"), end = r._s !== svc || !old || old.scrollHeight - old.scrollTop - old.clientHeight < 30; r._s = svc;   // 停在最新一行；往上翻了就不动
+  if (put(r, `<div class="card dt"><button class="ic back" aria-label="返回" onclick="shut()">${I("back")}</button><div class="big">${esc(s.name)}${s.state === "down" ? "没起来" : ""}</div>${s.state === "down" ? `<div style="height:18px"></div>` : `<div class="s" style="font-size:14px;margin:5px 0 20px">${esc(svcText(s))}</div>`}
+    <div class="row" style="flex-wrap:wrap"><button class="${s.state === "on" && !bad ? "o" : "k"}" onclick="again2(${i},false)">${s.state === "off" ? "启动" : I("re") + "重启"}</button>${bad && !s.fallback ? `<button class="o" onclick="again2(${i},true)">用稳定版启动</button>` : ""}</div>
+    ${s.version ? `<div class="h">版本</div><div class="kv"><span>正在用</span><span>${esc(s.version)}</span><span>启动时间</span><span>${esc(s.started || "")}</span></div>` : ""}
+    ${s.error && bad ? `<div class="h">出错的地方</div><div class="err">${esc(s.error)}</div>` : ""}<div class="h">最近的日志</div><div class="log" tabindex="0">${esc((logs[svc] || []).join("\n") || "没有日志")}</div></div>`) && end) { const l = r.querySelector(".log"); l.scrollTop = l.scrollHeight; }
+}
+async function again2(i, stable){ const s = sv[i];
+  if (s.busy && !await ask(`重启${s.name}？`, `<p>有 ${s.busy} 个对话在干活，最多等 3 分钟再重启。</p>`, "重启")) return;
+  if (await run(() => api("/api/service/restart", {path: s.path, stable}), s.state === "off" ? "正在启动" : "正在重启")) load(); }
+function drawRec(){
+  const r = $("#r"), x = rec.items.find(y => y.pr === recPick); r._k = null; r.className = "r";
+  if (!x) return put(r, `<div class="card" style="flex:1"></div>`);
+  put(r, `<div class="card dt"><button class="ic back" aria-label="返回" onclick="shut()">${I("back")}</button><div class="big">${esc(x.title)}</div><div class="s" style="font-size:14px;margin:5px 0 20px">${day(x.merged)} ${hm(x.merged)} 上线</div>
+    <div class="row" style="flex-wrap:wrap">${x.chat ? `<a class="o" href="${esc(chatUrl(x.chat))}" target="_blank" rel="noopener">${I("chat")}原对话</a>` : ""}${x.undo ? `<button class="o" ${rec.up && !working() ? "" : "disabled"} onclick="undo(${x.pr})">撤回</button>` : ""}</div>
+    <div class="h">详情</div><div class="kv">${x.issue ? `<span>需求</span><a class="lk" href="${esc(x.url.replace(/pull\/\d+$/, "issues/" + x.issue))}" target="_blank" rel="noopener">#${x.issue}</a>` : ""}<span>改动</span><a class="lk" href="${esc(x.url)}" target="_blank" rel="noopener">PR #${x.pr}</a><span>轮数</span><span>${x.rounds || 1}</span>${x.chat ? `<span>对话</span><span>${esc(x.chat.title || "没有标题的对话")}</span>` : ""}</div></div>`);
+}
+async function undo(pr){ const x = rec.items.find(y => y.pr === pr);
+  if (await ask("撤回这个需求？", `<p>${num(x)} ${esc(x.title)} 的改动会撤掉，需求重新打开；手头的对话做完后生效。</p>`, "撤回") && await run(() => api("/api/undo", {key: x.undo}), "正在撤回")) { go("review"); } }
+
+/* ---- 切换 ---- */
+function open_(n){ if (pick !== n) mode = "new"; pick = n; $("#pg").classList.add("open"); draw(); }
+async function openSvc(i){ svc = sv[i].path; $("#pg").classList.add("open"); draw(); await more(); }
+function openRec(n){ recPick = n; $("#pg").classList.add("open"); draw(); }
+function shut(){ $("#pg").classList.remove("open"); if (tab === "review") { pick = null; draw(); } }
+async function go(t){ tab = t; $("#pg").classList.remove("open"); if (narrow()) pick = null; await more(); draw(); }
+async function more(){
+  try {
+    if (tab === "service") { sv = (await api("/api/services")).items; if (!sv.some(s => s.path === svc)) svc = (sv[0] || {}).path; if (svc) logs[svc] = (await api("/api/logs?path=" + encodeURIComponent(svc))).lines; }
+    if (tab === "record") { rec = await api("/api/records"); if (!rec.items.some(x => x.pr === recPick)) recPick = (rec.items[0] || {}).pr; }
+  } catch (e) { tip(e.message); }
+}
+function draw(){
+  if (!S) return;
+  drawLeft();
+  if (tab === "service") return drawSvc();
+  if (tab === "record") return drawRec();
+  if (!cur()) pick = null;
+  if (narrow() && !pick) { $("#pg").classList.remove("open"); $("#r").innerHTML = ""; $("#r")._k = $("#r")._h = null; return; }
+  if (!pick && S.review.length) pick = (S.review.find(x => x.passed !== "ok") || S.review[0]).pr;
+  drawTrial();
+}
+async function load(){ try { S = await api("/api/state"); draw(); return true; } catch (e) { tip(e.message); return false; } }
+async function tick(){ if (!document.hidden) { if (tab !== "review") await more(); await load(); }
+  const fast = S && (working() || S.updating || [S.main, ...S.review.map(x => x.trial)].some(t => t.state === "starting")); setTimeout(tick, fast ? 1200 : 4000); }
+addEventListener("resize", () => draw());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+tick();
+</script>
+</body>
+</html>

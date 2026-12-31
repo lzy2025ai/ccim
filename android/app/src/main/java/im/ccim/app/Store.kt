@@ -132,7 +132,9 @@ object Store {
 
     private fun takeTasks(o: JsonObject) {
         fun rows(k: String) = o.a(k).mapNotNull { (it as? JsonObject)?.let { r -> ChatRow.of(r) } }
-        tasks.value = Tasks(rows("busy"), rows("waiting"), o.d("waiting_total")?.toInt() ?: rows("waiting").size)
+        // 接口的 waiting 含看过但没标已完成的（常有几百条），只留 attention 不为空的，其余回到按日期的分组里（#1106）
+        val waiting = rows("waiting").filter { it.attention != null }
+        tasks.value = Tasks(rows("busy"), waiting, o.d("fresh_total")?.toInt() ?: waiting.size)
     }
 
     private var stateRaw: JsonObject? = null

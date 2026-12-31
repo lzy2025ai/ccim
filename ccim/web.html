@@ -9,8 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ccim">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2">
 <title>ccim</title>
 <style>
 :root{
@@ -7507,9 +7508,8 @@ function myPanel(k){
   if(k==="moon-stars") return myDialog("外观设置",`<small>用在个人空间、我的和 AI 员工页。</small>`+
     Object.entries(mySchemes).map(([key,label])=>`<button class="my-entry" onclick="myScheme('${key}')">${label}<span>${(myRead("scheme")||"light")===key?"✓":""}</span></button>`).join(""));
   if(k==="bell") return myDialog("消息通知",`
-    <label><input id="my-badge" type="checkbox" ${myRead("badge")!==false?"checked":""}>导航上显示数字</label>
-    <label><input id="my-title" type="checkbox" ${myRead("title")!==false?"checked":""}>网页标题显示待处理数量</label>`,
-    ()=>myWrite("badge",$("#my-badge").checked)&&myWrite("title",$("#my-title").checked));
+    <label><input id="my-badge" type="checkbox" ${myRead("badge")!==false?"checked":""}>导航上显示数字</label>`,
+    ()=>myWrite("badge",$("#my-badge").checked));
   if(k==="sparkle"){
     const p=ME.ai;
     return myDialog("AI 个性化",`
@@ -12368,7 +12368,6 @@ function drawAttention(){
   }
   const mb = $("#nav-more-n");   // 手机底栏「我的」汇总收起的入口角标
   if (mb) { const k = [...document.querySelectorAll(".rail a:is(.mi,[data-nav=board],[data-nav=schedules]) .nbadge")].filter(x => !x.hidden).reduce((t, x) => t + (parseInt(x.textContent) || 0), 0); mb.hidden = !k || myRead("badge")===false; mb.textContent = k > 99 ? "99+" : k; }
-  document.title = (n && myRead("title")!==false ? `(${n}) ` : "") + "ccim";
 }
 async function markSeen(id, force){
   if (unseenNew === id) unseenNew = null;
@@ -14976,7 +14975,7 @@ async function renderAgent(id){
     <div class="tabs" role="tablist">${(a.shared ? [["overview", "概览"], ["skills", "Skill"]] : [["overview", "概览"], ["edit", "设置"], ["skills", "Skill"]]).map(([k, n]) => `<button class="${agentTab === k ? "on" : ""}" onclick="agentTab='${k}';agentSk=null;renderAgent(${q(a.id)})">${n}</button>`).join("")}</div>
     ${agentTab === "skills" ? `<div id="agent-sk"></div>` : agentTab === "edit" && !a.shared ? `<div class="pane">${formHtml(a)}</div>` : `<div class="pane">
       <div class="sect"><h3>在哪能找到它</h3>
-        <div class="channel"><span class="ci img"><img src="/icon-192.png" alt=""></span><div class="grow"><div>这个网页</div><div class="muted" style="font-size:12px">随时可以对话</div></div></div>
+        <div class="channel"><span class="ci img"><img src="/icon-192.png?v=2" alt=""></span><div class="grow"><div>这个网页</div><div class="muted" style="font-size:12px">随时可以对话</div></div></div>
         ${a.shared ? "" : channelHtml(a, "feishu") + channelHtml(a, "weixin")}
       </div>
       <div class="sect"><h3>默认设置</h3><dl class="kv"><dt>模型</dt><dd>${a.model ? esc(modelName(a.model)) : "跟随全局设置"}</dd><dt>思考深度</dt><dd>${esc(a.effort || "跟随全局设置")}</dd>${(a.base || "claude") === "claude" ? `${sharedM(ownerOf(a.id)) ? "" : `<dt>Chrome 浏览器</dt><dd>${a.chrome ? "可以用" : "不用"}</dd>`}<dt>平台 Skill</dt><dd>${agentSkills(a)}</dd>` : ""}</dl></div>

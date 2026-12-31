@@ -678,7 +678,8 @@ class Hub:
 
 LOGIN_PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ccim"><meta name="theme-color" content="#EFEDE8">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <title>ccim</title><style>
 :root{--paper:#EFEDE8;--ink:#1B1B1B;--muted:#77726A;--faint:#A8A399;--yellow:#FFD234;--bad:#C2331A;--mono:"SF Mono",Menlo,monospace}
 *{box-sizing:border-box}html,body{height:100%}

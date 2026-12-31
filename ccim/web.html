@@ -8968,6 +8968,7 @@ async function openChat(id){
 async function openOn(id){            // 列表里没有它（更早的、别的电脑上的，#268）：这台找不到就挨台电脑再找
   const dest = current;
   if (EMBED_SIDE) { try { const d = parent.sideDet && parent.sideDet(id, ctxMachine); if (d) return d; } catch {} }   // 外层先取好的（#490）
+  if (APP.got) { const d = APP.got; APP.got = null; if (d.id === id) return d; }   // 应用里刚打开时先取好的（#1093）
   const path = `/api/chat?id=${encodeURIComponent(id)}`;
   try { return await api(path); }
   catch (e) {
@@ -19531,6 +19532,7 @@ function appAt(id){                       // 现在开着哪个对话：告诉�
   if (!id || APP.chat === id) return;
   APP.chat = id; appSay("chat", {chat: id});
 }
+const APP_WAIT = `<div class="app-wait"><span class="spin"></span>加载中</div>`;   // 打开完会整块换掉
 async function appInfo(){                 // 底座列表、专用 Agent（和自己画界面的应用同一个接口 /api/appagent）
   try { APP.info = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app)); } catch { APP.info = APP.info || null; }
   return APP.info;
@@ -19538,11 +19540,12 @@ async function appInfo(){                 // 底座列表、专用 Agent（和�
 // 页面打开时就去取，和整体状态同时取（#1093）。知道要打开哪个对话的不等它，到了再补上「用谁」和空对话那一块
 function appInfoLate(){
   if (!booted || !detail) return;
+  if (!S.me && APP.info) { S.agents = APP.info.agents || S.agents; S.models = APP.info.models; drawThread(); drawComposerState(); }   // 整体状态还没到：先用这份里的名字、头像、模型
   appBarDraw(); appWhoDraw(detail);
   const w = document.querySelector(".app-welcome"); if (w) w.outerHTML = appEmpty();
 }
 async function appBoot(){
-  const info = (APP.asking || appInfo()).then(appInfoLate); APP.asking = null;
+  const info = APP.asking || appInfo().then(appInfoLate); APP.asking = null;
   if (APP.first ? APP.first.type !== "open" : !appCfg().chat) await info;   // 要新开对话：先知道有哪些底座、专用 Agent 是谁
   const f = APP.first; APP.first = null;  // 页面还没打开完应用就发来的 new、open（#972）：直接照它打开，不先开上次的
   let id = f && f.type === "open" ? String(f.chat) : "";
@@ -19553,12 +19556,50 @@ async function appBoot(){
   if (!id) try { id = await appCreate(); await loadState(); }
   catch (e) { $("#main").innerHTML = `<div class="empty"><h2>开不了对话</h2><p>${esc(e.message)}</p></div>`; return false; }
   EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
-  appAt(id);
+  appAt(id); appLive();
+  return true;
+}
+function appLive(){                       // 登记应用的工具、报在线、关掉时说一声
   setTimeout(appRegister, 0);
   setInterval(appPing, 30000);
   addEventListener("pagehide", () => { if (APP.tools) fetch("/api/appconn/bye", {method: "POST", keepalive: true,
     headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(S.me)}, body: JSON.stringify({app: appCfg().app, client: APP.client})}).catch(() => {}); });
-  return true;
+}
+// 先显示对话（#1093）：整体状态是所有对话、Agent、电脑的，忙的时候要好几秒，打开一个已有的对话用不着等它。
+// 只在连本机时这样（经服务器打开的要先知道对话在哪台电脑），取不到、整体状态先到了就照原来的顺序打开，返回 false
+let appMaking = false;                       // appEarly 正在新建对话
+async function appEarly(){
+  const f = APP.first, c = appCfg(), gone = () => S.me || APP.late || APP.first !== f;
+  if (!pageLocal() || (f && f.type === "open" ? f : c).machine) return false;
+  let id = f ? f.type === "open" && f.chat : c.chat, d;
+  try {
+    if (!id) {                            // 要新开的：先知道有哪些底座、专用 Agent 是谁
+      await APP.asking;
+      if (gone() || !APP.info) return false;
+      appMaking = true;                      // 开始建了就用它画，不半路放弃，免得原来的顺序再建一个
+      id = await appCreate(f && appOne(f));
+    }
+    id = String(id);
+    d = await api0(`/api/chat?id=${encodeURIComponent(id)}`);
+  } catch { return false; }
+  if (!appMaking && gone() || !d || d.id !== id) return false;
+  const info = APP.info || {};
+  if (!S.me) S.agents = info.agents || (d.agent ? [{id: d.agent, name: d.agent_name || "", seal: [...(d.agent_name || "")][0], base: d.base}] : []);
+  if (!S.me && info.models) S.models = info.models;
+  if (APP.first === f) APP.first = null;
+  APP.got = d; booted = true;
+  EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
+  try { route(); } catch (e) { console.error(e); }
+  await new Promise(ok => setTimeout(ok, 0));   // 对话是取好的，这时已经画出来了
+  if (detail === d && $("#input")) { appAt(id); appLive(); return true; }
+  booted = false; APP.got = detail = null;      // 没画成：退回去等整体状态
+  $("#main").innerHTML = APP_WAIT;
+  return false;
+}
+function appFull(){                       // 整体状态到了：补上名字、头像、模型名。只重画这几块，正在打的字、光标、滚动位置不动
+  if (!detail || !$("#input")) return;
+  ctxMachine = ownerOf(detail.id) || ctxMachine || S.me;
+  drawThread(); drawComposerState(); appInfoLate();
 }
 // 应用给 Agent 提供的工具（#616）：登记、每 30 秒报在线；Agent 调用时平台推送 app_call，交给应用，结果交回去
 async function appRegister(){
@@ -19796,6 +19837,10 @@ function appIsDefault(c){                 // 现在这个对话用的就是新�
   return (c.agent || "") === want && (!!want || (c.base || "claude") === (appCfg().base || "claude"));
 }
 function appWhoMenu(e){
+  if (!APP.info && APP.opening) {         // 刚打开、列表还在路上：到了再弹，不拿缺的先凑（#1093）
+    const req = APP.opening; APP.opening = null;
+    return req.then(() => { const el = $("#chip-who"); if (el && !document.querySelector(".pop")) appWhoMenu({currentTarget: el, stopPropagation(){}, preventDefault(){}}); });
+  }
   if (appDrawsWho()) return appWhoAsk(e.currentTarget);
   const c = detail || {}, curA = c.agent || "", curB = curA ? "" : (c.base || "claude"), bound = appBound();
   const ck = on => on ? `<span class="ck">✓</span>` : "";
@@ -21609,6 +21654,7 @@ addEventListener("resize", () => listTip());
 // ================= 启动 =================
 (async () => {
   watchListScroll();
+  let full = null, early = false;         // 应用里嵌的：在路上的整体状态；对话已经先显示了（#1093）
   const refreshMessages=()=>{
     if(EMBED || document.hidden || IM.loading || !S.me) return;
     imLoad();
@@ -21617,9 +21663,16 @@ addEventListener("resize", () => listTip());
   document.addEventListener("visibilitychange",refreshMessages);
   setInterval(refreshMessages,60000);
   if (EMBED_APP) {
-    $("#main").innerHTML = `<div class="app-wait"><span class="spin"></span>加载中</div>`;   // 打开完会整块换掉（#1093）
+    $("#main").innerHTML = APP_WAIT;
     if (!await appHello()) return;        // 应用里嵌的：先核对连接（#616）
-    APP.asking = appInfo();
+    APP.asking = APP.opening = appInfo().then(appInfoLate);
+    full = loadState();
+    const p = appEarly(), done = () => booted || appMaking ? p : (APP.late = true, false);   // 已经在画的等它画完；还没取到的不要了
+    early = await Promise.race([p, full.then(done, done)]);
+    if (early) {
+      connectEvents(); UI.bootAt = performance.now(); perfMark("load", "打开网页", performance.now());
+      if (APP.first) { const f = APP.first; APP.first = null; appMsg(f); }   // 新建的时候又发来的 new、open
+    }
   }
   try { if (localStorage.getItem("ccim.listOff") && !narrow()) document.querySelector(".app").classList.add("list-off"); } catch {}
   if (!location.hash && !DOC_ONLY && !EMBED) history.replaceState(null, "", lastChat() && !narrow() ? "#/chats" : "#/chats/new");   // 上次开着的对话由 route 接着打开
@@ -21629,9 +21682,14 @@ addEventListener("resize", () => listTip());
     catch { STALE = null; busyBar(-1); snapClear(); snapOff = false; }
   }
   for (let i = 0; ; i++) {
-    try { await loadState(); break; }
+    try {
+      await (full || loadState()); full = null;
+      if (!early || S.me) break;
+      await new Promise(r => setTimeout(r, 300));   // 正好在保存别的改动，这次没换上：再取
+    }
     catch (e) {
-      if (!STALE) { $("#main").innerHTML = `<div class="empty"><h2>连不上 ccim</h2><p>${esc(e.message)}</p></div>`; return; }
+      full = null;
+      if (!STALE && !early) { $("#main").innerHTML = `<div class="empty"><h2>连不上 ccim</h2><p>${esc(e.message)}</p></div>`; return; }
       if (!i) toast("连不上 ccim，正在重试");   // 先留着上次的画面，过一会儿再取
       await new Promise(r => setTimeout(r, Math.min(15000, 3000 * (i + 1))));
     }
@@ -21641,7 +21699,7 @@ addEventListener("resize", () => listTip());
     if (current.view === "chats" && current.id && current.id !== "new") quietOpen = current.id;
   }
   if (!EMBED_IN) {                       // 右下角助理里嵌着的对话页：推送由外面的页面转过来（#294）；应用里嵌的自己连
-    connectEvents();
+    if (!early) connectEvents();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });   // 切回前台：后台时可能漏了推送
   }
   if (DOC_ONLY) {
@@ -21650,6 +21708,7 @@ addEventListener("resize", () => listTip());
     addEventListener("beforeunload", e => { if (DOC && DOC.dirty) e.preventDefault(); });
     return openDoc(DOC_ONLY.path, null, DOC_ONLY.chat);
   }
+  if (early) { window.pkReady = true; return appFull(); }
   if (EMBED_APP && !await appBoot()) return;
   if (!location.hash) history.replaceState(null, "", lastChat() && !narrow() ? "#/chats" : "#/chats/new");   // 上次开着的对话由 route 接着打开
   route(); booted = true; UI.bootAt = performance.now();

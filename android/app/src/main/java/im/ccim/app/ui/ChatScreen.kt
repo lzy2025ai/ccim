@@ -50,6 +50,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -267,10 +271,14 @@ fun ChatScreen(onBack: () -> Unit) {
                         color = C.mute, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
             }
+            OpeningBar()
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) { runChip() }
             input(false)
         }
     }
+
+    viewing.collectAsState().value?.let { v -> ImageViewer(v) { viewing.value = null } }
+    DisposableEffect(Unit) { onDispose { viewing.value = null } }
 
     when (pick) {
         "run" -> if (d.draft) RunSheet(
@@ -398,10 +406,87 @@ private fun EntryView(e: Entry, d: ChatDetail, last: Boolean) {
     }
 }
 
+/** 正在打开的文件：名字和进度（0～1，不知道总大小时是 -1），输入框上面显示一条。 */
+private val opening = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Float>?>(null)
+/** 在看的图片。 */
+private data class Viewing(val d: ChatDetail, val path: String, val name: String)
+private val viewing = kotlinx.coroutines.flow.MutableStateFlow<Viewing?>(null)
+
 private fun openFile(ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, d: ChatDetail, path: String, name: String) {
-    Store.toast.tryEmit("正在打开 $name")
-    // 下载中途离开了对话页：协程被取消，不算打不开
-    scope.launch { runCatching { Files.open(ctx, d.id, path, name, d.machine) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) Store.toast.tryEmit(it.message ?: "打不开") } }
+    opening.value = name to -1f
+    scope.launch {
+        runCatching { Files.open(ctx, d.id, path, name, d.machine) { got, total -> opening.value = name to (if (total > 0) got.toFloat() / total else -1f) } }
+            // 下载中途离开了对话页：协程被取消，不算打不开
+            .onFailure { if (it !is kotlinx.coroutines.CancellationException) Store.toast.tryEmit(it.message ?: "打不开") }
+        opening.value = null
+    }
+}
+
+/** 打开文件时输入框上面的一条：名字 + 进度条。 */
+@Composable
+private fun OpeningBar() {
+    val o by opening.collectAsState()
+    val (name, p) = o ?: return
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (p < 0) CircularProgressIndicator(Modifier.size(14.dp), color = C.mute, strokeWidth = 1.8.dp, trackColor = C.track)
+        else CircularProgressIndicator({ p }, Modifier.size(14.dp), color = C.ink, strokeWidth = 1.8.dp, trackColor = C.track)
+        Text("正在打开 $name", Modifier.weight(1f), fontSize = 13.sp, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p >= 0) Text("${(p * 100).toInt()}%", fontSize = 12.5.sp, color = C.mute)
+    }
+}
+
+/** 全屏看图：用对话里已经显示过的那份（Coil 缓存），双指缩放、双击放大，右上角存相册或用别的 App 打开。 */
+@Composable
+private fun ImageViewer(v: Viewing, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var menu by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            AsyncImage(
+                Api.fileUrl(v.d.id, v.path, v.d.machine), null,
+                Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = { if (scale > 1f) { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero } else scale = 2.5f },
+                            onTap = { if (scale == 1f) onClose() },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                        }
+                    }
+                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                contentScale = ContentScale.Fit,
+            )
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).tap(onClose), contentAlignment = Alignment.Center) { I(Ic.close, 20.dp, Color.White) }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).tap { menu = true }, contentAlignment = Alignment.Center) { I(Ic.more, 20.dp, Color.White) }
+                    DropdownMenu(menu, { menu = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
+                        DropdownMenuItem({ Text("存到相册") }, {
+                            menu = false
+                            scope.launch {
+                                runCatching { Files.saveImage(ctx, v.d.id, v.path, v.name, v.d.machine) }
+                                    .onSuccess { Store.toast.tryEmit("已存到相册") }
+                                    .onFailure { if (it !is kotlinx.coroutines.CancellationException) Store.toast.tryEmit(it.message ?: "没存成") }
+                            }
+                        })
+                        DropdownMenuItem({ Text("用其他应用打开") }, { menu = false; onClose(); openFile(ctx, scope, v.d, v.path, v.name) })
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -430,7 +515,7 @@ private fun RemoteImage(d: ChatDetail, path: String) {
     AsyncImage(
         Api.fileUrl(d.id, path, d.machine), null,
         Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(C.track)
-            .tap { openFile(ctx, scope, d, path, path.substringAfterLast('/')) },
+            .tap { viewing.value = Viewing(d, path, path.substringAfterLast('/')) },
         contentScale = ContentScale.Fit,
     )
 }

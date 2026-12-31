@@ -61,15 +61,20 @@ object Api {
     private lateinit var prefs: SharedPreferences
     private val jar = Jar()
 
+    private var cacheRoot: java.io.File? = null
+
+    /** 带磁盘缓存：电脑上的文件回 ETag，再打开同一个文件只问一句变没变，没变不重新下载（经服务器转一手很慢）。 */
     val http: OkHttpClient by lazy {
         OkHttpClient.Builder().cookieJar(jar)
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(90, TimeUnit.SECONDS)
+            .apply { cacheRoot?.let { cache(okhttp3.Cache(java.io.File(it, "http"), 300L shl 20)) } }
             .build()
     }
     /** 推送流：服务器每 15 秒发一次保活，45 秒没动静就当断了重连。 */
     val stream: OkHttpClient by lazy { http.newBuilder().readTimeout(45, TimeUnit.SECONDS).build() }
 
     fun init(ctx: Context) {
+        cacheRoot = ctx.cacheDir
         prefs = ctx.getSharedPreferences("api", Context.MODE_PRIVATE)
         jar.load()
     }

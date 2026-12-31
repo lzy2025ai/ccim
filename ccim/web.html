@@ -2156,6 +2156,7 @@ html.embed-desk .pk-empty{max-width:760px;margin:0 auto;padding:0 24px 12px;widt
 .app.sched-right .list{grid-column:3;grid-row:1;border-right:0;border-left:0}
 .app.sched-right .resizer{display:none}
 .app.sched-right.list-off{grid-template-columns:var(--rail-w,76px) minmax(0,1fr)}
+.sched-unfold{display:none}.app.sched-right.list-off .sched-unfold{display:inline-flex}
 .fpost .frep .fwait{color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:6px}
 .fpost .fask{display:flex;gap:6px;margin-top:8px;align-items:flex-end}
 .fpost .fask textarea{flex:1;min-width:0;resize:none;border:1px solid var(--line-strong);border-radius:6px;padding:6px 10px;font:inherit;font-size:13px;background:var(--panel);color:var(--ink);max-height:120px}
@@ -6017,6 +6018,7 @@ const ICON = {
   more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
   folder:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg>',
   branch:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-5 4-11 7"/></svg>',
+  unfoldR:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M11 10l-2 2 2 2"/></svg>',
   fold:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg>',
   check:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5L19 7"/></svg>',
   photo:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>',
@@ -8373,6 +8375,7 @@ function restoreHash(){
   if (!ownerOf(l.id) && l.machine && machineOf(l.machine)) ctxMachine = l.machine;   // 不在列表里的（更早的）：先到原来那台找
   return `#/chats/${encodeURIComponent(l.id)}`;
 }
+let wasSched = false;                  // 上一页是不是定时页：进出定时页时换成那边记的收起状态
 function route(){
   if (onConnectApp()) return renderConnectApp();   // 应用来连接（#616）
   if (EMBED_APP && !APP.origin) return;   // 应用里嵌的：没核对过连接之前什么都不显示（#616）
@@ -8468,6 +8471,9 @@ function route(){
   document.querySelector(".app").classList.toggle("cards", (current.view === "agents" || current.view === "kb") && (!current.id || current.id === "new")
     || current.view === "skills" || current.view === "board" || current.view === "apps" || current.view === "space" || current.view === "me");
   document.querySelector(".app").classList.toggle("sched-right", current.view === "schedules" && !narrow());
+  if ((current.view === "schedules") !== wasSched && !narrow() && !portrait())
+    document.querySelector(".app").classList.toggle("list-off", listOffSaved() && !(current.im && !current.id));
+  wasSched = current.view === "schedules";
   document.querySelector(".app").classList.toggle("sched-feed", current.view === "schedules" && current.id === "feed");   // 手机上动态页顶上有「动态 | 任务」，不要返回箭头（#608）
   document.querySelector(".app").classList.toggle("space-note", current.view === "space" && current.id === "note" && !!current.sub);   // 定时页：动态在左、任务列表在右（#520）
   if (narrow()) document.querySelector(".app").classList.toggle("phone-main", phoneMain());   // 手机：一屏一个
@@ -15416,7 +15422,7 @@ async function spaceLoad(draw){
 }
 function spChatsSync(){                  // 待办变了：重算哪些对话有待办，列表上的标识有变化就重画列表
   const was = [...SP.chats].sort().join("|");
-  SP.chats = new Set(spOpenTodos().filter(t => !(t.src || {}).via).map(t => t.src.chat).filter(Boolean));   // /todo、Agent 顺手记的（带 via）不算对话本身的待办（#746）
+  SP.chats = new Set(spOpenTodos().filter(t => !(t.src || {}).via).map(t => (t.src || {}).chat).filter(Boolean));   // /todo、Agent 顺手记的（带 via）不算对话本身的待办（#746）
   if ([...SP.chats].sort().join("|") !== was && (current.view === "chats" || current.view === "agents")) renderList();
 }
 function spPlain(text, n, all){
@@ -18160,7 +18166,7 @@ function drawFeed(pos){
     box.innerHTML = `<div class="feed-in">${feedTaskHead()}${body || `<div class="empty"><p>${FEED.starOnly ? "这个任务还没有收藏的动态。" : "这个任务跑出结果后，会一条条出现在这里。"}</p></div>`}</div>`;
   } else box.innerHTML = `<div class="feed-in"><div class="feed-head">${current.view === "board" || FEED_AG ? "" : narrow() ? `<div class="sfh"><h1>定时任务</h1><a class="btn primary" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建</a></div><div class="lstats">${schedStats(S.schedules || [])}</div>${schedSeg("feed")}` : "<h2>动态</h2>"}
       <div class="feed-tabs" role="tablist"><button role="tab" aria-selected="${!FEED.starOnly}" class="${FEED.starOnly ? "" : "on"}" onclick="feedTab(false)">全部</button><button role="tab" aria-selected="${FEED.starOnly}" class="${FEED.starOnly ? "on" : ""}" onclick="feedTab(true)">收藏</button></div>
-      ${FEED_AG || narrow() && current.view === "schedules" ? "" : `<a class="btn" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建定时任务</a>`}</div>
+      ${FEED_AG || narrow() && current.view === "schedules" ? "" : `<a class="btn" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建定时任务</a>`}${current.view === "schedules" && !FEED_AG && !narrow() ? `<button class="btn sched-unfold" title="展开任务列表" onclick="toggleList(true)">${ICON.unfoldR}任务列表</button>` : ""}</div>
     ${FEED.starOnly ? "" : feedFailing().map(f => `<div class="feed-fail"><span>「${esc(f.name)}」上次没跑成</span><a href="#/schedules/${encodeURIComponent(f.id)}">去看看</a><button class="ff-x" title="关闭" aria-label="关闭" data-k="${esc(feedFailKey(f))}" onclick="feedFailHide(this.dataset.k)">${ICON.x}</button></div>`).join("")}
     ${body || `<div class="empty"><p>${FEED.starOnly ? "还没有收藏的动态。" : FEED_AG ? "它的定时任务跑出结果后，会一条条出现在这里。" : has ? "定时任务跑出结果后，会一条条出现在这里。" : "让 Agent 按时自己干活：每天早上汇总进展、每周五跑一遍测试、每月出一份复盘。跑出的结果会一条条出现在这里。"}</p></div>`}</div>`;
   for (const el of box.querySelectorAll(".fpost")) if (tall[el.dataset.rid]) el.style.containIntrinsicBlockSize = `auto ${tall[el.dataset.rid]}px`;
@@ -21461,12 +21467,15 @@ function confirmBox(title, text, okLabel, kind = "danger"){
   });
 }
 
+// 定时页的任务列表在右边，收起状态单独记，和别的页面的列表互不影响
+const listOffKey = () => current.view === "schedules" ? "ccim.schedListOff" : "ccim.listOff";
+function listOffSaved(){ try { return !!localStorage.getItem(listOffKey()); } catch { return false; } }
 function toggleList(on){
   document.querySelector(".app").classList.toggle("list-off", !on);
   if (on && document.querySelector(".list-tip")) closeListTip();   // 找到了，不用再提示
   else listTip();
   if (narrow()) return;                  // 窄屏的抽屉开关不记，宽屏时还按原来的习惯
-  try { localStorage.setItem("ccim.listOff", on ? "" : "1"); } catch {}
+  try { localStorage.setItem(listOffKey(), on ? "" : "1"); } catch {}
 }
 
 // 列表和内容之间的分隔线：拖动改宽度，记住；双击恢复默认（#32）
@@ -21522,7 +21531,7 @@ addEventListener("resize", () => {             // 跨过手机宽度：变窄按
     wasNarrow = narrow(); wasPortrait = portrait();
     app.classList.toggle("phone-main", wasNarrow && phoneMain());
     let off = false;
-    if (!wasNarrow) { try { off = !!localStorage.getItem("ccim.listOff"); } catch {} }
+    if (!wasNarrow) off = listOffSaved();
     app.classList.toggle("list-off", off && !(current.im && !current.id));
     return;
   }
@@ -21531,7 +21540,7 @@ addEventListener("resize", () => {             // 跨过手机宽度：变窄按
   wasPortrait = portrait();
   let off = false;
   if (wasPortrait) off = !!current.id && current.id !== "new";
-  else { try { off = !!localStorage.getItem("ccim.listOff"); } catch {} }
+  else off = listOffSaved();
   app.classList.toggle("list-off", off && !(current.im && !current.id));
   if (WS && $("#ws-tree")) { if (!wasNarrow) WS.scr = null; wsApply(); if (wsShown()) wsShow(); }
 });

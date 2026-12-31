@@ -923,6 +923,38 @@ def cmd_mcp(args):
     mcpstdio.main()
 
 
+def _sched_precheck(args, old=None):
+    """命令行里的预检参数（#1060）：没写就是 None（不动）。"""
+    if args.no_precheck:
+        return ""
+    if not (args.precheck or args.precheck_on or args.precheck_timeout):
+        return None
+    p = dict(old or {})
+    if args.precheck:
+        p["command"] = args.precheck
+    if args.precheck_on:
+        p["machine"] = args.precheck_on
+    if args.precheck_timeout:
+        p["timeout"] = args.precheck_timeout
+    if not p.get("command"):
+        raise SystemExit("写上预检命令：--precheck '命令'。")
+    return p
+
+
+def _sched_pre_text(s):
+    p = s.get("precheck")
+    if not p:
+        return ""
+    st = s.get("pre") or {}
+    where = f"在「{p['machine']}」上" if p.get("machine") else ""
+    out = f"预检{where}：{p['command'][:80]}（最多 {p.get('timeout')} 秒）"
+    if st.get("at"):
+        out += f"；上次检查 {_sched_when(st['at'])}，没新情况跳过 {st.get('skips', 0)} 次"
+    if st.get("fail"):
+        out += f"；连续出错 {st['fail']} 次：{(st.get('error') or '')[:120]}"
+    return out
+
+
 def cmd_schedule(args):
     act = args.action
     if act == "add":
@@ -931,13 +963,41 @@ def cmd_schedule(args):
         target, deliver = _sched_target(args)
         f = dict(_sched_fields(args), target=target, deliver=deliver, quiet=not args.always_reply,
                  session="same" if args.same_session else "new")
+        pre = _sched_precheck(args)
+        if pre:
+            f["precheck"] = pre
         sid = _platform_api("/api/schedule/save", {"id": None, "fields": f})["id"]
         s = _platform_api(f"/api/schedule?id={sid}")
         where = (("到点后在这个对话里交给你" if args.same_session else "到点后另开一个会话做，过程和结果显示在这个对话里")
                  if target["kind"] == "chat" else
                  "到点后交给这个 Agent" + ("，结果私聊发回来" if deliver else "，结果在网页的定时任务页"))
         print(f"建好了：「{s['name']}」（编号 {sid}），{_sched_freq(s)}，下一次 {_sched_when(s.get('next_run'))}。{where}"
-              + ("；没有值得说的就不会出声。" if f["quiet"] else "。"))
+              + ("；没有值得说的就不会出声。" if f["quiet"] else "。")
+              + (f"\n{_sched_pre_text(s)}，有输出才交给 Agent。" if s.get("precheck") else ""))
+        return
+    if act == "edit":
+        if not args.task:
+            raise SystemExit("用法：ccim schedule edit 编号 [--name …] [--prompt …] [--every 30m | --at 09:00 …] "
+                             "[--precheck '命令' | --no-precheck]（编号用 ccim schedule list 查）")
+        old = _platform_api(f"/api/schedule?id={args.task}")
+        f = {k: old.get(k) for k in ("name", "prompt", "target", "freq", "time", "days", "dom", "date", "deliver",
+                                     "session", "quiet", "every")}
+        if args.name:
+            f["name"] = args.name
+        if args.prompt:
+            f["prompt"] = args.prompt
+        if args.every or args.at:
+            for k in ("days", "dom", "date"):
+                f.pop(k, None)
+            f.update(_sched_fields(argparse.Namespace(**dict(vars(args), name=f["name"], task=f["prompt"]))))
+        pre = _sched_precheck(args, old.get("precheck"))
+        if pre is not None:
+            f["precheck"] = pre or None
+        _platform_api("/api/schedule/save", {"id": args.task, "fields": f})
+        s = _platform_api(f"/api/schedule?id={args.task}")
+        print(f"改好了：「{s['name']}」，{_sched_freq(s)}，"
+              + (f"下一次 {_sched_when(s.get('next_run'))}。" if s.get("on") else "已暂停。")
+              + (f"\n{_sched_pre_text(s)}" if s.get("precheck") else "\n没有预检命令。"))
         return
     if act == "list":
         rows = _platform_api("/api/schedule/list")["schedules"]
@@ -948,7 +1008,8 @@ def cmd_schedule(args):
             print("没有定时任务。" + ("（加 --all 看所有的）" if not args.all else ""))
         for r in rows:
             state = "正在跑" if r.get("running") else f"下一次 {_sched_when(r.get('next_run'))}" if r.get("on") else "已暂停"
-            print(f"{r['id']}  {r['name']}  {_sched_freq(r)}  {state}\n    {r['prompt'][:80]}")
+            pre = _sched_pre_text(r)
+            print(f"{r['id']}  {r['name']}  {_sched_freq(r)}  {state}\n    {r['prompt'][:80]}" + (f"\n    {pre}" if pre else ""))
         return
     if not args.task:
         raise SystemExit(f"用法：ccim schedule {act} 编号（编号用 ccim schedule list 查）")
@@ -1224,12 +1285,14 @@ def parser():
     s.add_argument("--timeout", type=float, default=0, help="最多等几秒，不写就一直等")
     s.add_argument("--result", metavar="任务编号", help="取之前 --no-wait 派的任务的结果")
     s.set_defaults(fn=cmd_ask)
-    s = sub.add_parser("schedule", help="定时任务（给 agent 用）：add 建、list 列、pause / resume / delete / run 编号",
+    s = sub.add_parser("schedule", help="定时任务（给 agent 用）：add 建、list 列、edit / pause / resume / delete / run 编号",
                        description="在网页平台建定时任务。在网页对话里建的，到点后另开一个会话做，结果显示在这个对话里；"
-                                   "在飞书、微信里建的，到点后交给这个 Agent，结果私聊发回去。")
-    s.add_argument("action", choices=("add", "list", "pause", "resume", "delete", "run"))
-    s.add_argument("task", nargs="?", help="add：每次要做的事；pause / resume / delete / run：任务编号")
-    s.add_argument("--name", help="add：任务名字，网页上显示")
+                                   "在飞书、微信里建的，到点后交给这个 Agent，结果私聊发回去。"
+                                   "高频巡查、多数时候没有新情况的，加 --precheck 先用一条命令检查，有新情况才交给 Agent。")
+    s.add_argument("action", choices=("add", "list", "edit", "pause", "resume", "delete", "run"))
+    s.add_argument("task", nargs="?", help="add：每次要做的事；edit / pause / resume / delete / run：任务编号")
+    s.add_argument("--name", help="add、edit：任务名字，网页上显示")
+    s.add_argument("--prompt", help="edit：改每次要做的事")
     s.add_argument("--every", help="每隔多久跑一次：30m、2h（最少 5 分钟）")
     s.add_argument("--at", help="几点跑，24 小时制 09:00；只写这个就是每天")
     s.add_argument("--workday", action="store_true", help="和 --at 一起：只在周一到周五")
@@ -1242,6 +1305,13 @@ def parser():
     s.add_argument("--new-session", action="store_true", help=argparse.SUPPRESS)   # 以前的写法，现在就是默认
     s.add_argument("--agent", help="交给哪个 Agent（名字或编号）；不写就是你自己")
     s.add_argument("--all", action="store_true", help="list：列出这台电脑上所有的定时任务")
+    s.add_argument("--precheck", metavar="命令",
+                   help="add、edit：到点先跑这条 shell 命令，不启动模型。退出码 0 且没有输出 = 没有新情况，这次不交给你；"
+                        "有输出 = 输出附在任务后面交给你；退出码非 0 或超时算出错，连续出错会提醒用户。"
+                        "「上次看到哪」由脚本自己记，环境变量 CCIM_PRECHECK_LAST 是上次检查成功的时间（秒）")
+    s.add_argument("--precheck-on", metavar="电脑", help="预检命令在用户的哪台电脑上跑（默认这台）")
+    s.add_argument("--precheck-timeout", type=int, metavar="秒", help="预检命令最多跑多久，默认 60，最多 600")
+    s.add_argument("--no-precheck", action="store_true", help="edit：去掉预检命令")
     s.set_defaults(fn=cmd_schedule)
     s = sub.add_parser("tool", help="在 ccim 的对话里用 ccim 的工具（给 agent 用）：不写名字列出能用的，ccim tool 名字 'JSON 参数' 调用")
     s.add_argument("name", nargs="?", help="工具名字")

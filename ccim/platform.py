@@ -2006,15 +2006,37 @@ class Platform:
         out["chat"] = next((c for _, c in mine if os.path.realpath(self.chat_dir(c)) == real), None)
         return out
 
-    def ws_paths(self, cid, items):
-        """回答里写到的路径（workspace.paths）；在挂着的文件夹知识库里的文件带上 kb：{label, path（在那个文件夹里的路径）}（#986）。"""
-        out = self.ws_call(cid, workspace.paths, items)
+    def ws_paths(self, cid, items, outside=False):
+        """回答里写到的路径（workspace.paths）；在挂着的文件夹知识库里的文件带上 kb：{label, path（在那个文件夹里的路径）}（#986）。
+        outside：这台电脑的主人自己看时，工作目录外的绝对路径也认（#1084），访客的对话不认。"""
+        out = self.ws_call(cid, workspace.paths, items, bool(outside) and not share.chat_owner(self, cid))
         dirs = sorted(self.kb_dirs_of(cid), key=lambda x: -len(x[1]))     # 文件夹套着文件夹时算里面那个
         for v in out["paths"].values():
             d = None if v["dir"] else next((x for x in dirs if v["path"].startswith(x[1].rstrip(os.sep) + os.sep)), None)
             if d:
                 v["kb"] = {"label": d[0], "path": os.path.relpath(v["path"], d[1]).replace(os.sep, "/")}
         return out
+
+    def ws_outside(self, cid, path):
+        """回答里写到的工作目录外的文件、文件夹（#1084）：这个对话的记录里写过这个绝对路径（或 ~ 开头的写法），而且还在。
+        只能看（预览、下载、在访达中显示），不能改。是不是这台电脑的主人由调用方判断；访客的对话一律不算。"""
+        if not cid or not isinstance(path, str) or not os.path.isabs(path) or cid.startswith(("x:", "@")) \
+                or cid not in self.chats() or share.chat_owner(self, cid):
+            return False
+        p = os.path.normpath(path)
+        try:
+            if p != path or not os.path.exists(p):
+                return False
+            with open(self.channel.logs._f(cid), encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, ValueError):
+            return False
+        forms = {p}
+        home = os.path.expanduser("~")
+        if p.startswith(home + os.sep):
+            forms.add("~" + p[len(home):])
+        forms |= {quote(x) for x in forms}           # file:// 链接里是编码过的
+        return any(json.dumps(x, ensure_ascii=False)[1:-1] in text for x in forms)
 
     def ws_in(self, cid, path):
         """这个文件在不在对话的工作目录里（工作区里打开、预览、下载用）。"""
@@ -3981,8 +4003,9 @@ class Platform:
 
     # ----- 文档预览和编辑（#34） -----
 
-    def doc_versions(self, cid, path):
-        """对话里这个文件的各版本：Agent 发的、用户上传的、用户在预览里改的。不在记录里的文件不给看。"""
+    def doc_versions(self, cid, path, outside=False):
+        """对话里这个文件的各版本：Agent 发的、用户上传的、用户在预览里改的。不在记录里的文件不给看。
+        outside：回答里写到的工作目录外的文件也给看（ws_outside，#1084），这一版带 ro（只能看）。"""
         if cid == devices.FS_CHAT:            # 设备管理里打开的：只有现在这一版（#100）
             if not devices.allowed_file(path):
                 raise Problem("找不到这个文件。")
@@ -3997,13 +4020,15 @@ class Platform:
         if self.ws_in(cid, path) and os.path.isfile(path):     # 工作区里的文件（#206）：现在这一版就是最新的
             if not out or out[-1].get("snap") and out[-1].get("mtime") != os.path.getmtime(path):
                 out.append({"by": "me", "at": os.path.getmtime(path), "snap": None})
+        elif not out and outside and os.path.isfile(path) and self.ws_outside(cid, path):
+            out.append({"by": "me", "at": os.path.getmtime(path), "snap": None, "ro": True})
         if not out:
             raise Problem("找不到这个文件。")
         return out
 
-    def doc_view(self, cid, path, v=None):
+    def doc_view(self, cid, path, v=None, outside=False):
         self._doc_scan(cid)                   # 在 Word 里存过盘的先记一版，版本列表里马上看得到
-        vs = self.doc_versions(cid, path)
+        vs = self.doc_versions(cid, path, outside)
         src = path
         if v not in (None, "") and int(v) < len(vs) - 1:      # 旧版本看副本；最新的看原文件
             src = vs[int(v)].get("snap")
@@ -4015,11 +4040,14 @@ class Platform:
             raise Problem(str(e))
         out.update(name=os.path.basename(path), path=path, file=src, versions=[{"by": x["by"], "at": x["at"], "via": x.get("via")} for x in vs],
                    v=len(vs) - 1 if src == path else int(v), latest=src == path)
+        if vs[-1].get("ro"):
+            out["editable"] = False
         return out
 
-    def doc_reveal(self, cid, path):
-        """在访达里选中对话里的这个文件（#392）：能打开预览的就能显示，不限工作目录。"""
-        self.doc_versions(cid, path)
+    def doc_reveal(self, cid, path, outside=False):
+        """在访达里选中对话里的这个文件（#392）：能打开预览的就能显示，不限工作目录。回答里写到的文件夹也行（#1084）。"""
+        if not (outside and self.ws_outside(cid, path)):
+            self.doc_versions(cid, path)
         if not os.path.exists(path):
             raise Problem("找不到这个文件了。")
         subprocess.run(["open", "-R", path], capture_output=True)
@@ -5179,7 +5207,7 @@ def _handler(pf):
                 "/api/chat/turn_diff": lambda: pf.turn_call(turnsnap.diff, q.get("id", ""), q.get("turn", "")),
                 "/api/chat/people": lambda: pf.call(people.view, pf, q.get("id", ""), people.me(acct)),
                 "/api/chat/sig": lambda: pf.chat_sig(q.get("id", "")),
-                "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v")),
+                "/api/doc": lambda: pf.doc_view(q.get("chat", ""), q.get("path", ""), q.get("v"), self._owner_view()),
                 "/api/apps": lambda: {"apps": apps_mod.listing()},
                 "/api/appagent": lambda: app_info(q.get("app", ""), acct, pf, others=not self.headers.get("X-From-Peer")),
                 "/api/appconn": lambda: appconn_list(pf, acct),
@@ -5362,7 +5390,7 @@ def _handler(pf):
                 "/api/diary/dir": lambda: diary_mod.set_dir(str(b("path") or "")),   # 换日记文件夹（#745），网页发到存日记的那台
                 "/api/board/review_views": lambda: (registry.set_global(review_views=board_mod.clean_views(b("views")), review_prompt=None),
                                                     {"views": board_mod.views(registry.global_config())})[1],
-                "/api/doc/reveal": lambda: pf.call(pf.doc_reveal, b("chat"), b("path")),
+                "/api/doc/reveal": lambda: pf.call(pf.doc_reveal, b("chat"), b("path"), self._owner_view()),
                 "/api/doc/open": lambda: pf.call(pf.doc_open, b("chat"), b("path")),
                 "/api/doc/save": lambda: pf.call(pf.doc_save, b("chat"), b("path"), b("text"), b("mtime")),
                 "/api/app/write": lambda: apps_mod.data_write(b("id"), b("path"), b("text")),
@@ -5370,7 +5398,7 @@ def _handler(pf):
                 "/api/app/save": lambda: {"row": apps_mod.save(b("id"), b("coll"), b("rec")), "sig": apps_mod.data_sig(b("id"))},
                 "/api/app/del": lambda: {**apps_mod.delete(b("id"), b("coll"), b("rid")), "sig": apps_mod.data_sig(b("id"))},
                 "/api/app/rename": lambda: apps_mod.rename(b("id"), b("name")),
-                "/api/ws/paths": lambda: pf.ws_paths(b("chat"), b("paths") or []),
+                "/api/ws/paths": lambda: pf.ws_paths(b("chat"), b("paths") or [], self._owner_view()),
                 "/api/profile/mem/save": lambda: pf.profile_mem("save", b("agent"), b("kind"), b("name"), b("text"), b("mtime")),
                 "/api/profile/mem/delete": lambda: pf.profile_mem("delete", b("agent"), "mem", b("name")),
                 "/api/ws/reveal": lambda: pf.ws_call(b("chat"), workspace.reveal, b("path") or ""),
@@ -5495,6 +5523,12 @@ def _handler(pf):
                 return self._api(routes[u.path])
             self._send(404, {"error": "not found"})
 
+        def _owner_view(self):
+            """这台电脑的主人自己在网页上看（不是访客，也不是接入的应用）：回答里写到的工作目录外的文件也能打开（#1084）。"""
+            if self.headers.get("X-From-Peer"):
+                return not share.account_of(self.headers) and not appconn.clean_id(self.headers.get("X-App"))
+            return not appconn.by_key(self.headers.get("X-CCIM-App"))
+
         def _app_of(self):
             """哪个应用发来的：本机的看应用凭据，经总控来的由总控写明；都没有是空的。"""
             if self.headers.get("X-From-Peer"):
@@ -5551,6 +5585,8 @@ def _handler(pf):
             if chat == devices.FS_CHAT:
                 return devices.allowed_file(path)
             if os.path.isfile(path) and pf.ws_in(chat, path):    # 工作区里的文件（#206）
+                return True
+            if os.path.isfile(path) and self._owner_view() and pf.ws_outside(chat, path):    # 回答里写到的工作目录外的文件（#1084）
                 return True
             return os.path.isfile(path) and any(
                 r.get("type") in ("file", "edit") and path in (r.get("path"), r.get("snap"))   # snap：旧版本的留底，下载用

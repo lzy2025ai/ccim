@@ -19,7 +19,8 @@ let ctxMachine = null;
 const ownerOf = () => null, machineOf = id => [{id: "mac"}, {id: "m-5e6f"}].find(m => m.id === id);
 const sendChat = async () => { chip.value = ""; }, micFed = [], voiceFeed = (v, d) => micFed.push(d.length);
 const INFO = {bound: "agent-1a2b", agents: [{id: "agent-1a2b", used_at: "2026-01-02 10:00:00"}], base_list: [{id: "claude", name: "Claude Code", desc: "Anthropic 的编程 Agent", ready: false, need: "login"}]};
-let connected = false;
+let connected = false, pushed = 0;
+const onEvent = () => pushed++, eventsBack = () => pushed++;
 const api0 = async p => p.startsWith("/api/appagent?") ? structuredClone(INFO) : p.startsWith("/api/appconn/info") ? {connected, origin: "app://demo"} : {};
 const api = async p => p === "/api/chat/new" ? {id: "w-0123456789"} : {kb_dirs: []};
 /*PAGE*/
@@ -40,19 +41,22 @@ console.error = () => {};
   appKeyHeader(); hostMicOf(); appPickAgent(); appTurnDone();
   await appWhoAsk(chip); appWhoShut();
   for (const id of ["c1", "c2"]) appCall({client: APP.client, call: id, tool: "current_note", args: {}});
+  APP.init = {...E.to_page.find(m => m.type === "init"), features: ["relay_events", "standby"]};
   for (const m of E.to_page) {
     if (m.type === "init") continue;
+    if (m.type === "opening") booted = false;       // 对话打开之前才显示（#1093）
     if (m.type.startsWith("mic_")) appMicStart(m.sid).catch(() => {});
     if (m.type === "who_state") APP.who = "asked";
     const [w, got] = watch(m);
     post(w); await wait(m.type === "insert" ? 130 : 15);
-    detail.id = APP.chat;
+    detail.id = APP.chat; booted = true;
     const left = Object.keys(m).filter(k => !got.has(k));
     if (left.length) unread.push(`${m.type}：${left}`);
   }
   VOICE = {host: true, sid: "s1"};
   post({ccim: 1, type: "mic_data", sid: "s1", data: new Float32Array(4)});
   if (micFed[0] !== 4) unread.push("mic_data");
+  if (pushed !== 2) unread.push("event、resync 没交给页面");
   if (ctxMachine !== "m-5e6f") unread.push("open 的 machine 没用上");
   const left = Object.keys(E.to_page.find(m => m.type === "init")).filter(k => !seen.has(k));
   if (left.length) unread.push(`init：${left}`);

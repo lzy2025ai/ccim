@@ -68,6 +68,13 @@ assert.equal(hasNew("c"), true);
 focus = true;
 trySeen(false);
 assert.deepEqual(seen, ["c"]);
+// 别处已经看过（另一个窗口、手机），胶囊还留着：滚动、点一下就收起
+row.attention = "done"; thread.scrollTop = 900;
+newAnsPill();
+assert.ok(pill);
+row.attention = null; thread.scrollTop = 1400;
+trySeen(false);
+assert.equal(pill, null);
 // 外部应用里嵌的默认照旧，打开了 strict_seen 才这样
 EMBED_APP = true;
 assert.equal(strictSeen(), false);

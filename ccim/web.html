@@ -12322,7 +12322,8 @@ function newAnsPill(){
 }
 // 滚到底、在这个对话里点了或打字了：算看过
 function trySeen(whole){
-  if (!strictSeen() || !detail || !hasNew(detail.id)) return;
+  if (!strictSeen() || !detail) return;
+  if (!hasNew(detail.id)) return newAnsPill();   // 别处已经看过（另一个窗口、手机）：留着的胶囊收起
   if (seenNow(detail.id, whole)) markSeen(detail.id, true);
   else newAnsPill();
 }
@@ -12342,6 +12343,7 @@ function chatStats(){
 function waitOf(aid){ return waiting().filter(c => c.agent === aid).length; }
 function drawAttention(){
   feedBadgeSync();
+  newAnsPill();                           // 列表刷新后这个对话没有新回答了，胶囊跟着收起
   const cst = $("#chat-stats"); if (cst) { const h = chatStats(); if (cst.innerHTML !== h) cst.innerHTML = h; }
   const n = waiting().length, b = $("#nav-board-n");
   const work = busyChats();

@@ -292,6 +292,30 @@ class Logs:
             pass
         return out
 
+    def last_answer(self, chat, limit=1500, tail=262144):
+        """最近一条回答的正文（#1095，给应用的任务卡片）：只读文件末尾一段，不把整份记录读进来。过长截断。"""
+        try:
+            with open(self._f(chat), "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+                f.seek(max(0, size - tail))
+                lines = f.read().split(b"\n")
+        except OSError:
+            return None
+        if size > tail:
+            lines = lines[1:]                 # 第一行多半是半截
+        for line in reversed(lines):
+            if b'"answer"' not in line:
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            t = (r.get("text") or "").strip() if r.get("type") == "answer" else ""
+            if t:
+                return t if len(t) <= limit else t[:limit].rstrip() + "…"
+        return None
+
     def replace(self, chat, rows):
         """退回（#24）：只留下这些记录。"""
         self._rewrite(chat, rows)
@@ -5139,7 +5163,7 @@ def _handler(pf):
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
                 "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
                 # 给应用的任务（#1028）：在干活的、等你处理的，含和 Agent 的对话
-                "/api/tasks": lambda: tasks_response(pf, acct, _int(q.get("limit"), 20, 0, 200)),
+                "/api/tasks": lambda: tasks_response(pf, acct, _int(q.get("limit"), 20, 0, 200), q.get("detail") == "1"),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),
                 # 复盘的 Agent 在别的电脑上时，从这台拉这几天的材料（#364）
                 "/api/board/material": lambda: _snapshot(lambda: {"material": board_mod.material(
@@ -6022,14 +6046,14 @@ def _json_response(view):
     return json.dumps(view, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def tasks_response(pf, acct, limit):
+def tasks_response(pf, acct, limit, detail=False):
     """给应用的任务（#1037）：桌面助理这类应用一收到推送就来拉，几个 Agent 同时干活时来得很密。
     挑行、排序、等你处理的那些行同时到的只算一次、没改动就接着用（跟着推送和改动作废，同 /api/board）；
     在干活的那几行每次现取，进度推送不作废这份结果，正在做哪一步不能用旧的。"""
     keep = lambda cid: share.owner_map(pf).get(cid) == acct
     pick = pf.shared.get(("tasks", acct, limit), lambda: _snapshot(lambda: board_mod.task_pick(pf, acct, limit)))
     with registry.snapshot():
-        return board_mod.tasks(pf, keep, limit, pick=pick)
+        return board_mod.tasks(pf, keep, limit, pick=pick, detail=detail)
 
 
 def board_response(pf, acct):

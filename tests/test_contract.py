@@ -109,6 +109,7 @@ class RealTests(PlatformCase):
         card = self.until(lambda: next((e for e in self.events if e.get("type") == "card" and e.get("buttons")), None), "确认卡片")
         self.event("progress", chat=self.cid, steps=["运行：rm -rf build"], state="working")
         self.assertTrue(self.go("chat")["progress"])
+        self.assertEqual(self.go("tasks-detail")["busy"][0]["steps"], ["运行：rm -rf build"])   # 带这一轮最近几步（#1095）
         self.go("chat-action", mid=card["id"], value=card["buttons"][0]["value"])
         self.answered(3)
         self.assertEqual(self.go("chat-action", mid=card["id"], value=card["buttons"][0]["value"])["toast"], "这个请求已经处理过了")
@@ -153,6 +154,7 @@ class RealTests(PlatformCase):
         self.go("chat-kb-dir")
         self.assertEqual([r["id"] for r in self.go("chats")["rows"]], [self.cid])
         self.assertEqual([r["id"] for r in self.go("tasks")["waiting"]], [self.cid])
+        self.assertTrue(self.go("tasks-detail")["waiting"][0]["answer"])               # 带最近一条回答（#1095）
         self.go("chat-mark")                                       # 样例里的：后台任务、不在应用里显示
         self.assertEqual(self.go("tasks")["waiting"], [])          # 后台任务不进任务
         self.assertEqual(self.go("chats")["rows"], [])

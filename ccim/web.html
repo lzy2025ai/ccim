@@ -6714,7 +6714,7 @@ function effortLevels(base, model, machine, long){
   let ks = EFFORTS[base] || [];
   if (base === "codex"){
     const mid = machine || ctxMachine || S.me, info = (S.machine_info || {})[mid] || {};
-    const map = ((mid === S.me ? S.efforts : info.efforts) || {}).codex;
+    const map = (info.efforts || (mid === S.me ? S.efforts : null) || {}).codex;   // 经总控打开时顶层的不一定是这台的
     const m = model || (info.global || S.global || {}).codex_model || ((info.defaults || S.defaults || {}).codex || [])[0];
     if (map && map[m]) ks = map[m];
   }

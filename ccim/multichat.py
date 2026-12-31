@@ -239,8 +239,9 @@ def _files_note(files):
     return "".join(f"\n（附件：{f['path']}）" for f in files)
 
 
-async def send(pf, body, account=None):
-    """append 指向已发的问题；追问只接受本临时对话产生的 sub。"""
+async def send(pf, body, account=None, *, by=None, depth=0):
+    """append 指向已发的问题；追问只接受本临时对话产生的 sub。
+    by：群里的成员用 pass_to_member 转过来的（#1064）：{"who", "name", "target", "chat"}，群里记成它说的话；depth 是转了几层。"""
     from .platform import check_message, title_text
     cid, append = body.get("id"), body.get("append")
     if account or not isinstance(cid, str) or share.chat_owner(pf, cid):
@@ -336,21 +337,25 @@ async def send(pf, body, account=None):
     pf.store.write(chats)
     if not append:
         user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": files, "multi": True,
-                                **({"call": True} if call_main else {})})
+                                **({"call": True} if call_main else {}),
+                                **({"by": by["who"], "by_name": by["name"], "by_target": by["target"], "by_chat": by["chat"]} if by else {})})
         pf.channel._emit(cid, user)
     names = [v.get("name") or v.get("model") or v["base"] for v, *_ in jobs]
     host = (agents.get(own) or {}).get("name") if own else None
     # 临时 Agent 的工具只有发文件、读群里回复和 Skill（#893）：用户要它做不了的事时，说清原因和该交给谁
-    limits = ("你在这台电脑上自己的工作目录里能读写文件、运行命令；没有操作用户其他电脑、交给别的 Agent、查其他对话的工具。"
+    limits = ("你在这台电脑上自己的工作目录里能读写文件、运行命令；没有操作用户其他电脑、查其他对话的工具。"
               "用户要你做这些时，直接说明临时 Agent 没有这个权限，建议交给" + (f"群主「{host}」" if host else "能做的正式 Agent") + "去做。")
+    # 群里的成员互相转（#1064）：用户要你找群里别人、或确实需要别人接手时用；转过来的这一轮不能再转
+    relay = ("需要群里别的成员接着做时，用 pass_to_member 在群里转给它，群里的人都看得到。" if not by else
+             f"这件事是群成员「{by['name']}」在群里转给你的，你的回答群里的人都看得到。这一轮不能再转给别人，需要别人帮忙就在回答里说明，由用户决定。")
     for i, (t, sub, seed, copied) in enumerate(jobs):
         who = t.get("agent") or sub[len(f"m-{cid}-"):]
         rid = f"{mid}:{who}"
         others = (["当前对话的助手"] if call_main else []) + names[:i] + names[i + 1:]
         also = "（本题也交给了" + "、".join(others) + "，各自独立回答。）" if others else ""
         before = "" if append or seed and not copied else mentions.shared(cid, chats[sub].get("seen_upto", 0), sub, rows=history)
-        prompt = (before + also + "【独立回答】链接、视频或附件无法读取时，说明实际读到了什么。"
-                  "不要查看其他对话或让别人代答，不改原文件。" + limits + "\n\n" + seed + text + _files_note(files))
+        prompt = (before + also + ("" if by else "【独立回答】") + "链接、视频或附件无法读取时，说明实际读到了什么。"
+                  "不要查看其他对话，不改原文件。" + limits + relay + "\n\n" + seed + text + _files_note(files))
         mentions.running.add(rid)
         mentions.where[rid] = (cid, who, sub)
         rec = {"type": "mention", "multi": True, "target": t, "id": rid, "msg": mid,
@@ -358,9 +363,43 @@ async def send(pf, body, account=None):
         if original and not existing and i == 0:
             rec["original"] = original
         pf.channel._emit(cid, log.append(cid, rec))
-        task = asyncio.create_task(mentions._run(cid, rid, sub, prompt, user["at"], text, files=files))
+        task = asyncio.create_task(mentions._run(cid, rid, sub, prompt, user["at"], text, depth, files=files))
         pf.background.add(task)
         task.add_done_callback(pf.background.discard)
     if call_main:
         mentions.call_main(cid, mid, text, raw_files, names)
     return {"id": mid, "chats": [sub for _, sub, *_ in jobs]}
+
+
+def members(pf, cid):
+    """群里答过题的成员（临时 Agent 和拉进来的 Agent）：子对话 → 回答者。"""
+    out = {}
+    for r in pf.channel.logs.read(cid):
+        if r.get("type") == "mention" and r.get("multi") and r.get("chat") and r.get("target"):
+            out[r["chat"]] = r["target"]
+    return out
+
+
+async def pass_to(pf, sub, to, text, depth):
+    """群里的成员把一件事转给另一位成员（#1064）：群里记成它说的话，对方马上开始，回答在群里。返回对方的名字。"""
+    m = pf.meta(sub)
+    cid = m.get("mention_of")
+    if not cid or not m.get("multi"):
+        raise ValueError("只有群里的成员能转给别的成员。")
+    to, text = (to or "").strip().lstrip("@＠").strip(), (text or "").strip()
+    if not to or not text:
+        raise ValueError("to 和 text 都要写。")
+    gm = pf.meta(cid)
+    flat = lambda s: re.sub(r"\s+", "", s or "").lower()
+    names = {s: pf.mentions._reply_name(gm, {"type": "mention", "target": t, "agent": t.get("agent")})
+             for s, t in members(pf, cid).items()}
+    others = {s: n for s, n in names.items() if s != sub}
+    hit = [s for s, n in others.items() if flat(to) in (flat(n), flat(n.split("·")[0]))]
+    if len(hit) != 1:
+        listed = "、".join(dict.fromkeys(others.values())) or "没有别的成员"
+        raise ValueError(("群里有好几位叫「%s」，" % to if hit else "群里没有「%s」，" % to) + "可以转给：" + listed + "。")
+    me = members(pf, cid).get(sub) or m["multi"]
+    by = {"who": me.get("agent") or sub[len(f"m-{cid}-"):], "name": names.get(sub) or pf.mentions._reply_name(gm, {"target": me}),
+          "target": me, "chat": sub}
+    await send(pf, {"id": cid, "text": text, "targets": [{"sub": hit[0]}], "temporary": True}, by=by, depth=depth)
+    return others[hit[0]]

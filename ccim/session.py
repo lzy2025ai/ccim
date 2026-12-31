@@ -913,7 +913,7 @@ class Chat:
                 disallowed_tools=["AskUserQuestion"] + CRON_TOOLS,
                 allowed_tools=["mcp__ccim__list_chats", "mcp__ccim__read_chat",    # 只读，不用每次批准
                                "mcp__ccim__run_as_admin",                           # 它自己会让用户确认，不再弹审批
-                               "mcp__ccim__ask_agent", "mcp__ccim__platform_agents",   # 找人问话、派活，用户看得到
+                               "mcp__ccim__ask_agent", "mcp__ccim__platform_agents", "mcp__ccim__pass_to_member",   # 找人问话、派活，用户看得到
                                "mcp__ccim__start_work",                             # 侧边栏、群里有卡片，用户看得到
                                "mcp__ccim__search_chats", "mcp__ccim__open_chat", "mcp__ccim__review_material", "mcp__ccim__overview",   # 只读
                                "mcp__ccim__mark_done",                              # 用户在列表「已完成」里随时能移回来
@@ -1703,8 +1703,8 @@ class Chat:
             text, why = await pf.mentions.read_reply(chat.chat_id, args.get("id"))
             return {"content": [{"type": "text", "text": text}]} if text else _err((why or "这份回答不可用。") + "请用户引用。")
 
-        if chat.b.entry.get("multi"):   # 多模型各自回答，不用查其他对话或派活
-            return [send_file, read_group_reply] + _skill_tools(chat, full=False, sync=False)
+        if chat.b.entry.get("multi"):   # 多模型各自回答，不用查其他对话；能把事转给群里别的成员（#1064）
+            return [send_file, read_group_reply, _pass_tool(chat, pf)] + _skill_tools(chat, full=False, sync=False)
         tools = [send_file, send_chatlog]
         if _is_desk(chat):                    # 总台（#543）：只管看全局、找对话、派活
             return [send_file] + _desk_tools(chat, pf) + ([] if chat._guest() else [_todo_tool(chat, pf)])
@@ -2117,6 +2117,36 @@ def _far_home(pf, aid):
 def _by_task(pf, aid, machine=None):
     from . import jobs
     return jobs.takes(pf, aid, machine)
+
+
+def _pass_tool(chat, pf):
+    """多模型群聊里的成员把一件事转给群里另一位成员（#1064）：群里看得到，只转一层。"""
+    @tool("pass_to_member", "把一件事转给本群另一位成员接着做：群里会记一条你写给它的话，它马上开始，回答在群里，所有人都看得到，"
+          "不会交回给你，也不用等。只在用户要你找群里别人、或确实需要别的成员接手时用；text 写清楚来龙去脉和要它做什么，"
+          "它看得到群里用户说过的话，看不到你的回答。转过来的这一轮不能再转。",
+          {"type": "object", "properties": {"to": {"type": "string", "description": "成员名字，和群聊记录里写的一样"},
+                                             "text": {"type": "string", "description": "要它做什么"}},
+           "required": ["to", "text"]})
+    async def pass_to_member(args):
+        from . import multichat
+        cur = (getattr(chat, "current", None) or (None,))[0]
+        depth = getattr(cur, "depth", 0)
+        if depth >= 1:
+            return _err("这件事是别的成员转给你的，不能再转。需要别人帮忙就在回答里说明，由用户决定。")
+        t = chat.turn
+        used = getattr(t, "asks", 0) if t else 0
+        if used >= MAX_ASKS:
+            return _err(f"这一轮已经转了 {used} 次，最多 {MAX_ASKS} 次。先把手头的结果整理给用户。")
+        if pf is None or chat.fenced() or chat._guest() or chat.b.entry.get("lent"):
+            return _err("现在转不了，请用户在群里 @ 它。")
+        try:
+            name = await multichat.pass_to(pf, chat.chat_id, args.get("to"), args.get("text"), depth + 1)
+        except ValueError as e:
+            return _err(str(e))
+        if t:
+            t.asks = used + 1
+        return {"content": [{"type": "text", "text": f"已经在群里转给{name}了，它的回答在群里，不会交回给你。接着把你这一轮的回答写完。"}]}
+    return pass_to_member
 
 
 def _ask_agent(chat, pf):

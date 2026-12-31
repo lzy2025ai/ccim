@@ -108,6 +108,48 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(more["chats"], subs)
         self.assertNotIn("答案", self.calls[-1][1])
 
+    async def test_member_passes_to_another_once(self):   # #1064
+        out = await self.send([OPUS, SONNET], text="两位分工写文案")
+        a, b = out["chats"]
+        first = self.calls[-1][1]
+        self.assertIn("pass_to_member", first)
+        self.assertNotIn("交给别的 Agent", first)
+        tool = next(t for t in self.calls[-1][0]._tool_list() if t.name == "pass_to_member")
+        depths = []
+        submit = session.Chat.submit
+
+        def record(chat, task, *args):
+            depths.append(getattr(task, "depth", None))
+            return submit(chat, task, *args)
+
+        with patch.object(session.Chat, "submit", record):
+            with patch.object(self.pf._bridge(a).chat(a, "p2p"), "current", (SimpleNamespace(depth=0), None), create=True):
+                chat_a = self.pf._bridge(a).chat(a, "p2p")
+                tool = next(t for t in chat_a._tool_list() if t.name == "pass_to_member")
+                res = await tool.handler({"to": "@Sonnet", "text": "接着写结尾"})
+                await asyncio.gather(*self.pf.background)
+        self.assertIn("已经在群里转给sonnet", res["content"][0]["text"])
+        self.assertEqual(depths, [1])
+        self.assertEqual(self.calls[-1][0].chat_id, b)
+        prompt = self.calls[-1][1]
+        self.assertIn("群成员「opus」在群里转给你的", prompt)
+        self.assertIn("这一轮不能再转", prompt)
+        self.assertNotIn("【独立回答】", prompt)
+        row = [r for r in self.log.read("t") if r["type"] == "user"][-1]
+        self.assertEqual((row["by_name"], row["by_chat"], row["text"]), ("opus", a, "接着写结尾"))
+        self.assertEqual([r["chat"] for r in self.log.read("t") if r.get("msg") == row["id"]], [b])
+        self.assertIn("你 → sonnet：接着写结尾", self.pf.mentions.shared("t", 0, a))
+        self.assertIn("opus → 你：接着写结尾", self.pf.mentions.shared("t", 0, b))
+        # 转过来的这一轮不能再转；找不到人、转给自己都报清楚
+        chat_b = self.pf._bridge(b).chat(b, "p2p")
+        with patch.object(chat_b, "current", (SimpleNamespace(depth=1), None), create=True):
+            tool_b = next(t for t in chat_b._tool_list() if t.name == "pass_to_member")
+            self.assertIn("不能再转", (await tool_b.handler({"to": "opus", "text": "你来"}))["content"][0]["text"])
+        with self.assertRaisesRegex(ValueError, "群里没有「opus」，可以转给：sonnet"):
+            await multichat.pass_to(self.pf, a, "opus", "自己", 1)
+        with self.assertRaisesRegex(ValueError, "群里没有「gpt」"):
+            await multichat.pass_to(self.pf, a, "gpt", "x", 1)
+
     async def test_append_with_attachment(self):
         path = Path(registry.pdir(self.pf.home), "uploads", "video.txt")
         path.parent.mkdir(exist_ok=True, parents=True)

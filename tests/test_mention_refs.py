@@ -62,6 +62,7 @@ assert.deepEqual(atTo(), ["ccim"]);
         code = block("function atLead(", "function insertAt(")
         script = r"""
 const assert = require("node:assert/strict");
+const $ = () => null;
 const chip = out => {
   const cls = new Set(out ? ["at", "out"] : ["at"]), c = {title: out ? "x" : ""};
   c.classList = {toggle: (k, on) => on ? cls.add(k) : cls.delete(k), contains: k => cls.has(k)};
@@ -74,8 +75,9 @@ const i = {value: "@A 看 @B 和 @C ", atTags: [{pos: 0, label: "@A"}, {pos: 5, 
            atEditor: {querySelectorAll: () => chips}};
 markAtRefs(i);
 assert.deepEqual(chips.map(c => c.has("ref")), [false, true, true]);
-assert.equal(chips[0].title, "");
-assert.equal(chips[1].title, "只是提到，不交给它");
+assert.equal(chips[0].title, "交给它。点一下改成只提到");
+assert.equal(chips[1].title, "不在对话里，对方收不到");
+assert.equal(chips[2].title, "只提到，不交给它。点一下改成交给它");
 // 删掉句首的 A：句首没有 @ 了，B、C 都是收件人
 i.value = "看 @B 和 @C "; i.atTags = [{pos: 2, label: "@B"}, {pos: 7, label: "@C"}];
 const two = [chips[1], chips[2]];
@@ -83,7 +85,45 @@ i.atEditor.querySelectorAll = () => two;
 markAtRefs(i);
 assert.deepEqual(two.map(c => c.has("ref")), [false, false]);
 assert.equal(two[0].title, "不在对话里，对方收不到");
-assert.equal(two[1].title, "");
+assert.equal(two[1].title, "交给它。点一下改成只提到");
+"""
+        self.run_js(code, script)
+
+    def test_toggle_and_send_hint(self):
+        code = block("function atLead(", "function insertAt(")
+        script = r"""
+const assert = require("node:assert/strict");
+const el = {hidden: true, textContent: "", title: ""};
+let i, mm = [], chatRcpt = [];
+const $ = s => s === "#at-to" ? el : i, syncAt = () => {}, saveDraft = () => {}, readAtEditor = () => {};
+const agentOf = id => ({name: id.toUpperCase()}), mmName = t => t.model, mmCurrent = () => mm, mainRecipient = () => ({name: "群主"});
+const box = (value, tags) => { i = {value, atTags: tags.map(([id, pos]) => ({id, pos, label: "@" + id}))}; };
+box("@a 不看 @b 的回复", [["a", 0], ["b", 6]]);
+drawAtTo(i);
+assert.deepEqual([el.hidden, el.textContent], [false, "交给 A"]);
+// 点句中的 b：改成交给它
+const chips = i.atTags.map(t => ({atTag: t, classList: {toggle() {}, contains: () => false}}));
+i.atEditor = {querySelectorAll: () => chips};
+toggleAt(i, chips[1]);
+assert.equal(i.atTags[1].mode, "to");
+assert.deepEqual(atTo(), ["a", "b"]);
+assert.equal(el.textContent, "交给 A、B");
+// 再点句首的 a：只提到
+toggleAt(i, chips[0]);
+assert.deepEqual(atTo(), ["b"]);
+// 都只提到：交给当前对话
+toggleAt(i, chips[1]);
+assert.deepEqual(atTo(), []);
+assert.equal(el.textContent, "交给 群主");
+// 三位以上收起
+box("@a @b @c 比一下", [["a", 0], ["b", 3], ["c", 6]]);
+drawAtTo(i);
+assert.equal(el.textContent, "交给 A、B 等 3 位");
+assert.equal(el.title, "交给 A、B、C");
+// 没有 @ 时不显示
+box("普通的话", []);
+drawAtTo(i);
+assert.equal(el.hidden, true);
 """
         self.run_js(code, script)
 

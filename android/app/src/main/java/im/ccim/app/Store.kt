@@ -29,6 +29,8 @@ object Store {
     val agents = MutableStateFlow<List<Agent>>(emptyList())
     val machines = MutableStateFlow<List<Machine>>(emptyList())
     val readyBases = MutableStateFlow<List<String>>(listOf("claude"))
+    /** 没选电脑时接口用的那台（state 里的 me）。 */
+    val home = MutableStateFlow<String?>(null)
     val refreshing = MutableStateFlow(false)
     val offline = MutableStateFlow<String?>(null)
     val open = MutableStateFlow<ChatDetail?>(null)
@@ -112,7 +114,7 @@ object Store {
             takeChats(chatsJ); saveCache("chats.json", chatsJ)
             takeTasks(tasksJ); saveCache("tasks.json", tasksJ)
             if (stateJ != null) {
-                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"))
+                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"))
                 takeState(slim); saveCache("state.json", slim); lastState = System.currentTimeMillis()
             }
         }
@@ -134,6 +136,7 @@ object Store {
         machines.value = o.a("machines").mapNotNull { m ->
             (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online")) }
         }.filter { it.id.isNotBlank() }
+        home.value = o.s("me")
         val bases = o.o("bases")
         if (bases != null) readyBases.value = bases.keys.filter { bases.o(it).b("ready") }.ifEmpty { listOf("claude") }
     }
@@ -190,6 +193,7 @@ object Store {
 
     fun reloadChat() {
         val cur = open.value ?: return
+        if (cur.draft) return
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { Api.get("/api/chat", mapOf("id" to cur.id), cur.machine) } }
                 .onSuccess { o ->
@@ -218,7 +222,8 @@ object Store {
         }
     }
 
-    suspend fun send(id: String, text: String, files: List<JsonObject>, machine: String?) {
+    /** to：@ 到的 Agent，有就走 mention，和网页一样。 */
+    suspend fun send(id: String, text: String, files: List<JsonObject>, machine: String?, to: List<String> = emptyList()) {
         val cur = open.value
         if (cur?.id == id) {
             val local = Entry(jobj("type" to "user", "text" to text, "files" to files.map { jobj("name" to it.s("name")) },
@@ -226,7 +231,10 @@ object Store {
             open.value = cur.copy(log = cur.log + local, busy = true)
         }
         try {
-            withContext(Dispatchers.IO) { Api.post("/api/chat/send", jobj("id" to id, "text" to text, "files" to files), machine) }
+            withContext(Dispatchers.IO) {
+                if (to.isEmpty()) Api.post("/api/chat/send", jobj("id" to id, "text" to text, "files" to files), machine)
+                else Api.post("/api/chat/mention", jobj("id" to id, "text" to text, "files" to files, "to" to to), machine)
+            }
         } catch (e: Exception) {
             open.value?.takeIf { it.id == id }?.let { d -> open.value = d.copy(log = d.log.filter { !(it.o.b("_local") && it.text == text) }) }
             throw e
@@ -251,10 +259,35 @@ object Store {
         withContext(Dispatchers.IO) { Api.post("/api/chat/secret", jobj("id" to id, "run" to true), machine) }
     }
 
-    suspend fun newChat(agent: String?, base: String?): String {
-        val body = if (agent != null) jobj("agent" to agent) else jobj("temp" to jobj("base" to base))
-        val r = withContext(Dispatchers.IO) { Api.post("/api/chat/new", body) }
+    suspend fun newChat(agent: String?, base: String?, dir: String? = null, machine: String? = null): String {
+        val body = if (agent != null) jobj("agent" to agent)
+            else jobj("temp" to if (dir.isNullOrBlank()) jobj("base" to base) else jobj("base" to base, "dir" to dir))
+        val r = withContext(Dispatchers.IO) { Api.post("/api/chat/new", body, machine) }
         return r.s("id") ?: throw ApiError(0, "没建成，再试一次。")
+    }
+
+    /** 新对话先是一页空白对话，发第一句时才真的建（和网页的新对话一样）。 */
+    fun newDraft() {
+        open.value = ChatDetail("", "新对话", null, null, readyBases.value.firstOrNull() ?: "claude", false, null, emptyList(), Api.machine)
+    }
+
+    suspend fun startDraft(text: String, files: List<JsonObject>, to: List<String>, base: String, dir: String?, machine: String?) {
+        val id = newChat(null, base, dir, machine)
+        open.value?.takeIf { it.draft }?.let { open.value = it.copy(id = id, base = base, machine = machine) }
+        send(id, text, files, machine, to)
+        refresh()
+        reloadChat()
+    }
+
+    suspend fun recentDirs(machine: String?): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        Api.get("/api/recent", machine = machine).a("folders").mapNotNull { (it as? JsonObject)?.let { f -> (f.s("path") ?: return@let null) to (f.s("home") ?: f.s("path")!!) } }
+    }
+
+    data class Dirs(val path: String, val parent: String?, val home: String?, val dirs: List<String>)
+
+    suspend fun dirs(path: String, machine: String?): Dirs = withContext(Dispatchers.IO) {
+        val o = Api.get("/api/dirs", mapOf("path" to path), machine)
+        Dirs(o.s("path") ?: path, o.s("parent"), o.s("home"), o.a("dirs").mapNotNull { it.str() })
     }
 
     // ---------- 推送 ----------

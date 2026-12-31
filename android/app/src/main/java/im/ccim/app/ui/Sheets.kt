@@ -52,6 +52,9 @@ import im.ccim.app.Prefs
 import im.ccim.app.Store
 import im.ccim.app.baseName
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,32 +117,133 @@ fun recentAgents(): List<Agent> {
     return Store.agents.value.sortedBy { a -> order.indexOf(a.id).let { if (it < 0) Int.MAX_VALUE else it } }
 }
 
+/** 新对话输入框上面那排：用哪个、在哪台电脑、哪个文件夹，还有叫 Agent。 */
 @Composable
-fun NewChatSheet(onDismiss: () -> Unit, onCreated: (String) -> Unit) {
+fun DraftBar(base: String, machine: String?, dir: String, onPick: (String) -> Unit) {
+    val machines by Store.machines.collectAsState()
+    val home by Store.home.collectAsState()
     val bases by Store.readyBases.collectAsState()
-    var temp by remember { mutableStateOf(false) }
-    var base by remember { mutableStateOf(bases.firstOrNull() ?: "claude") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (bases.size > 1) Chip(Ic.bot, baseName(base)) { onPick("base") }
+        if (machines.size > 1) Chip(Ic.computer, machines.firstOrNull { it.id == (machine ?: home) }?.name ?: "电脑") { onPick("machine") }
+        Chip(Ic.folder, if (dir.isBlank()) "工作目录" else dir.trimEnd('/').substringAfterLast('/').ifBlank { dir }, on = dir.isNotBlank()) { onPick("dir") }
+        if (Store.agents.collectAsState().value.isNotEmpty()) Chip(null, "@ Agent", drop = false) { onPick("agent") }
+    }
+}
 
-    fun create(agent: String?) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            runCatching { Store.newChat(agent, if (agent == null) base else null) }
-                .onSuccess { onCreated(it) }
-                .onFailure { Store.toast.tryEmit(it.message ?: "没建成") }
-            busy = false
+@Composable
+private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, on: Boolean = true, drop: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        Modifier.clip(shape).background(Color.White).border(1.dp, C.border, shape).tap(onClick).padding(start = 11.dp, end = if (drop) 8.dp else 12.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        icon?.let { I(it, 16.dp, if (on) C.ink else C.mute) }
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) C.ink else C.mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 116.dp))
+        if (drop) I(Ic.down, 14.dp, C.faint)
+    }
+}
+
+@Composable
+fun MachineSheet(cur: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val machines by Store.machines.collectAsState()
+    val home by Store.home.collectAsState()
+    Sheet(onDismiss) {
+        SheetTitle("在哪台电脑上")
+        Card {
+            machines.forEachIndexed { i, m ->
+                if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                Row(Modifier.fillMaxWidth().then(if (m.online) Modifier.tap { onPick(m.id) } else Modifier).padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (m.online) C.ink else C.faint)
+                        if (!m.online) Text("离线", fontSize = 12.5.sp, color = C.faint)
+                    }
+                    if (m.id == (cur ?: home)) I(Ic.check, 18.dp)
+                }
+            }
         }
     }
+}
 
+/** 工作目录：不选、最近用过，或者一层层点进去选。 */
+@Composable
+fun DirSheet(machine: String?, cur: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var recent by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var browse by remember { mutableStateOf<Store.Dirs?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(machine) { recent = runCatching { Store.recentDirs(machine) }.getOrElse { emptyList() } }
+    fun go(path: String) {
+        loading = true
+        scope.launch {
+            runCatching { Store.dirs(path, machine) }.onSuccess { browse = it }.onFailure { Store.toast.tryEmit(it.message ?: "打不开") }
+            loading = false
+        }
+    }
     Sheet(onDismiss) {
-        SheetTitle(if (busy) "正在开对话" else "和谁说")
-        AgentGrid(recentAgents(), null, temp) { a -> if (a == null) temp = true else create(a.id) }
-        if (temp) {
-            Label("用哪个")
-            BasePicker(bases, base) { base = it }
-            PillButton("开始", dark = true, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !busy) { create(null) }
+        val b = browse
+        if (b == null) {
+            SheetTitle("工作目录")
+            Card {
+                OptRow("不选", cur.isBlank()) { onPick("") }
+                recent.orEmpty().forEach { (path, label) ->
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    OptRow(label, cur == path) { onPick(path) }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                Row(Modifier.fillMaxWidth().tap { go(cur.ifBlank { "~" }) }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    I(Ic.folder, 18.dp, C.mute)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (loading) "正在打开" else "选其他文件夹", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    I(Ic.chevron, 18.dp, C.faint)
+                }
+            }
+        } else {
+            val home = b.home?.trimEnd('/')
+            val shown = if (home != null && (b.path == home || b.path.startsWith("$home/"))) "~" + b.path.removePrefix(home) else b.path
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(19.dp)).tap { if (b.parent != null) go(b.parent) else browse = null }, contentAlignment = Alignment.Center) { I(Ic.back, 20.dp) }
+                Text(shown, Modifier.weight(1f).padding(end = 10.dp), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                PillButton("选这个文件夹", dark = true) { onPick(b.path) }
+            }
+            Card {
+                if (b.dirs.isEmpty()) Text("这里没有子文件夹", Modifier.padding(16.dp), color = C.mute, fontSize = 14.sp)
+                b.dirs.forEachIndexed { i, n ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
+                    Row(Modifier.fillMaxWidth().tap { go(b.path.trimEnd('/') + "/" + n) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        I(Ic.folder, 18.dp, C.mute)
+                        Spacer(Modifier.width(10.dp))
+                        Text(n, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        I(Ic.chevron, 16.dp, C.faint)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptRow(text: String, on: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().tap(onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+        if (on) I(Ic.check, 18.dp)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AgentSheet(agents: List<Agent>, onDismiss: () -> Unit, onPick: (Agent) -> Unit) {
+    val order = Store.chats.value.mapNotNull { it.agent }.distinct()
+    val sorted = agents.sortedBy { a -> order.indexOf(a.id).let { if (it < 0) Int.MAX_VALUE else it } }
+    Sheet(onDismiss) {
+        SheetTitle("叫哪个 Agent")
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 5) {
+            for (a in sorted) AgentCell(a.name, false, { Avatar(a.avatar, 54.dp, 17.dp) }) { onPick(a) }
         }
     }
 }

@@ -59,7 +59,7 @@ data class Entry(val o: JsonObject) {
     val text get() = o.s("text") ?: ""
 }
 
-data class Progress(val state: String, val steps: List<String>, val text: String, val said: String, val elapsed: Double?) {
+data class Progress(val state: String, val steps: List<String>, val text: String, val said: String, val elapsed: Double?, val saidZh: String? = null) {
     val working get() = state == "working"
 
     companion object {
@@ -67,7 +67,7 @@ data class Progress(val state: String, val steps: List<String>, val text: String
             o ?: return null
             val said = o.a("said").mapNotNull { (it as? kotlinx.serialization.json.JsonArray)?.getOrNull(1).str() }
             return Progress(o.s("state") ?: "working", o.a("steps").mapNotNull { it.str() }, o.s("text") ?: "",
-                said.lastOrNull() ?: "", o.d("elapsed"))
+                said.lastOrNull() ?: "", o.d("elapsed"), o.a("said_zh").lastOrNull().str()?.takeIf { it.isNotBlank() })
         }
     }
 }
@@ -83,6 +83,9 @@ data class ChatDetail(
     val log: List<Entry>,
     val machine: String?,
 ) {
+    /** 还没发第一句的新对话。 */
+    val draft get() = id.isEmpty()
+
     companion object {
         fun of(o: JsonObject, machine: String?) = ChatDetail(
             id = o.s("id") ?: "",

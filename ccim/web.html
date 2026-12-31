@@ -3306,6 +3306,8 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .meter.qm .r em i{font-style:normal}
 .meter.qm .r b{font:700 14px var(--num);text-align:right}
 .meter.qm .r .qbar{grid-column:1/4}
+.meter.qm .r.off span:first-child,.meter.qm .r.off b{color:var(--faint);opacity:.6}
+.meter.qm .r.off .qbar{background:none;height:10px;box-sizing:border-box;border:1.5px dashed var(--line-strong)}
 .kpi.quota .big{margin:12px 0 4px}
 .qbases{display:flex;gap:4px;margin:auto -5px 0;padding-top:14px;overflow-x:auto;scrollbar-width:none}
 .qbases::-webkit-scrollbar{display:none}
@@ -12604,14 +12606,18 @@ function heatHtml(heat, today, done = {}){
 }
 // ----- 额度卡（#1041）：底部一排底座图标，默认 Claude Code，点哪个看哪个 -----
 let quotaBase = "claude";
-function quotaWhen(ts){              // 刷新时间：今天只写几点，明天写「明天」，再往后写星期几
+function quotaWhen(ts){              // 刷新时间：今天只写几点，明天写「明天」，本周内写星期几，跨到下周写「下周几」（#1041）
   const d = new Date(ts * 1000), t = new Date(), hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
-  return days <= 0 ? hm : days === 1 ? `明天 ${hm}` : `周${WEEKDAY[d.getDay()]} ${hm}`;
+  const day0 = x => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const days = Math.round((day0(d) - day0(t)) / 86400000), wd = x => (x.getDay() + 6) % 7;   // 周一算一周的第一天
+  if (days <= 0) return hm;
+  if (days === 1) return `明天 ${hm}`;
+  return `${days + wd(t) >= 7 ? "下" : ""}周${WEEKDAY[d.getDay()]} ${hm}`;
 }
-function quotaBases(st){             // 有数据的底座，按平台的底座顺序，Claude Code 在最前
+const QUOTA_BASES = ["claude", "codex"];   // 暂时只放这两个；余额、Token 那两种样子留着，加回别的底座时用
+function quotaBases(st){             // 有数据的底座，Claude Code 在最前
   const qs = st.quotas || (st.quota ? {claude: st.quota} : {}), tk = st.base_tokens || {};
-  return Object.keys(BASE).filter(b => qs[b] || tk[b] > 0);
+  return QUOTA_BASES.filter(b => qs[b] || tk[b] > 0);
 }
 function quotaCard(st){
   const qs = st.quotas || (st.quota ? {claude: st.quota} : {}), tk = st.base_tokens || {};
@@ -12621,8 +12627,10 @@ function quotaCard(st){
   const b = bases.includes(quotaBase) ? quotaBase : bases.find(has) || bases[0];
   const q = qs[b] || {}, now = Date.now() / 1000, used = tk[b] || 0;
   let body;
-  if (q.windows && (q.windows.five_hour || q.windows.seven_day)) {
-    const row = (k, name) => { const w = q.windows[k]; if (!w) return "";
+  if (q.windows && (q.windows.five_hour || q.windows.seven_day) || b === "claude" || b === "codex") {
+    // 两档总是各占一行，切换底座时卡片高度不变；某档没有（Codex 有的账号没有 5 小时额度）就置灰、虚线、写「—」
+    const row = (k, name) => { const w = (q.windows || {})[k];
+      if (!w) return `<div class="r off"><span>${name}</span><em></em><b>—</b><span class="qbar"></span></div>`;
       const live = (w.resetsAt || 0) > now, u = live ? Math.round((w.utilization || 0) * 100) : 0;
       return `<div class="r"><span>${name}</span><em>${live ? `${quotaWhen(w.resetsAt)}<i> 刷新</i>` : ""}</em><b>${u}%</b><span class="qbar"><i class="${u >= 80 ? "hot" : u >= 60 ? "warm" : ""}" style="width:${u}%"></i></span></div>`; };
     body = `<div class="meter qm">${row("five_hour", "5 小时")}${row("seven_day", "本周")}</div>`;

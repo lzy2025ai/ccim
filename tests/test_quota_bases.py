@@ -113,15 +113,17 @@ class QuotaCardTests(unittest.TestCase):
         self.assertIn("60%", out)
         self.assertIn("刷新", out)
         icons = re.findall(r'data-b="(\w+)"', out)
-        self.assertEqual(icons, ["claude", "codex", "dsh", "kimi"])           # 平台顺序，Claude Code 在最前
+        self.assertEqual(icons, ["claude", "codex"])          # 暂时只放 Claude Code 和 Codex
         self.assertRegex(out, r'class="on" onclick="pickQuotaBase\(\'claude\'\)"')
 
-    def test_other_bases(self):
-        self.assertIn("12%", card(self.stats(), "codex"))
-        dsh_out = card(self.stats(), "dsh")
-        self.assertIn("¥23.50", dsh_out)
-        self.assertIn("本周用了 1.10M Token", dsh_out)
-        self.assertIn("本周用掉的 Token", card(self.stats(), "kimi"))
+    def test_codex_missing_window_keeps_row(self):
+        out = card(self.stats(), "codex")
+        self.assertIn("12%", out)
+        self.assertEqual(out.count('class="r'), 2)            # 两档都在，高度不跳
+        self.assertIn('<div class="r off"><span>本周</span><em></em><b>—</b>', out)
+        st = {"quotas": {"claude": self.stats()["quotas"]["claude"]}, "base_tokens": {"codex": 100}}
+        out = card(st, "codex")                               # 只有 Token、没有额度：两行都置灰
+        self.assertEqual(out.count('class="r off"'), 2)
 
     def test_single_base_hides_icons_and_empty_hides_card(self):
         st = {"quota": {"windows": {"five_hour": {"utilization": .1, "resetsAt": self.SOON}}, "at": 1}}
@@ -129,6 +131,20 @@ class QuotaCardTests(unittest.TestCase):
         self.assertIn("10%", out)
         self.assertNotIn("qbases", out)
         self.assertEqual(card({"base_tokens": {"claude": 10}}).strip(), "")
+
+
+    def test_when_next_week(self):
+        with open(HTML, encoding="utf8") as f:
+            src = f.read()
+        fn = src[src.index("function quotaWhen(ts){"):src.index("const QUOTA_BASES")]
+        js = f"""const WEEKDAY = "日一二三四五六";
+{fn}
+const at = (d, h) => {{ const x = new Date(2026, 11, d, h, 5); return x.getTime() / 1000; }};
+const RealDate = Date;
+globalThis.Date = class extends RealDate {{ constructor(...a) {{ super(...(a.length ? a : [2026, 11, 31, 9, 0])); }} }};
+console.log([at(31, 18), at(32, 9), at(33, 9), at(37, 9)].map(quotaWhen).join("|"));"""
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(out, "18:05|明天 9:05|周六 9:05|下周三 9:05")    # 今天 12 月 31 日周四
 
 
 if __name__ == "__main__":

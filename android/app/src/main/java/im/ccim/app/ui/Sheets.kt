@@ -300,6 +300,7 @@ fun AccountSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+        UpdateCard()
         Card {
             Row(Modifier.fillMaxWidth().tap { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.server))) } }
                 .padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {

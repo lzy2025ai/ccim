@@ -41,6 +41,7 @@ import im.ccim.app.ui.CcimTheme
 import im.ccim.app.ui.ChatScreen
 import im.ccim.app.ui.ListScreen
 import im.ccim.app.ui.LoginScreen
+import im.ccim.app.ui.UpdateHost
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -97,6 +98,7 @@ private fun Root(afterLogin: () -> Unit) {
             )
         }
         if (account) AccountSheet(onDismiss = { account = false })
+        UpdateHost()
         Toasts(Modifier.align(Alignment.BottomCenter))
     }
 }

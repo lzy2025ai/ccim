@@ -19,8 +19,10 @@ android {
         applicationId = "im.ccim.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // 发版脚本（publish.sh）用 -Pccim.versionCode / -Pccim.versionName 传进来；平时直接编的按编译时间（2026 年起的分钟数），
+        // 这样插线装的和服务器上发的谁新谁旧按时间比，后编的总能覆盖先编的
+        versionCode = (findProperty("ccim.versionCode") as String?)?.toInt() ?: (System.currentTimeMillis() / 60000 - 29_453_760).toInt()
+        versionName = (findProperty("ccim.versionName") as String?) ?: "0.1.0"
         buildConfigField("String", "DEFAULT_SERVER", "\"${local.getProperty("ccim.server", "")}\"")
     }
 

@@ -12,6 +12,7 @@ const chip = {isConnected: true, hidden: false, value: "", style: {setProperty()
 const $ = () => chip, document = {documentElement: chip, querySelector: () => null, body: chip};
 const addEventListener = (t, f) => { (handlers[t] = handlers[t] || []).push(f); };
 let booted = false, STALE = null, starting = false, quotes = [], pendingFiles = [], chatRefs = [], VOICE = {on: ""}, quietOpen, detail = null;
+const OPEN_AGAIN = "", openFailed = t => t;
 const quoteList = () => quotes, addQuote = t => quotes.push(t), pocketFill = t => { chip.value = t; }, drawKbRow = () => {}, loadState = async () => {}, act = f => f(), route = () => {};
 const closePop = () => {}, closeDialog = () => {}, agentOf = id => S.agents.find(a => a.id === id), quickAgent = () => {}, dialog = () => {}, appBarDraw = () => {}, remoteHeader = () => ({}), basesOf = () => [];
 let ctxMachine = null;

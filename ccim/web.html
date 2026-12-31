@@ -2409,6 +2409,11 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .app-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:13px;animation:appWait .2s .3s both}   /* 0.3 秒内打开完的不闪一下（#1093） */
 .app-wait .spin{width:20px;height:20px;border-width:2.5px}
 @keyframes appWait{from{opacity:0}}
+/* 打开对话：过了 8 秒还没好才出现「重新加载」（#1103） */
+.open-wait{display:flex;flex-direction:column;align-items:center;gap:14px}
+.open-again{visibility:hidden;animation:openAgain 0s 8s forwards}
+@keyframes openAgain{to{visibility:visible}}
+@media (prefers-reduced-motion:reduce){.open-again{visibility:visible}}
 @media (max-width:760px){
   .docpane{left:0;width:auto;z-index:26;border-left:0;box-shadow:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
   .doc-md{padding:22px 18px 60px;font-size:16px}
@@ -7257,6 +7262,7 @@ let esFails = 0;                  // 推送连续连不上几次了：重连间�
 function connectEvents(again){
   const es = new EventSource("/api/events");
   let lost = !!again;
+  APP.es = es;
   es.onmessage = e => onEvent(JSON.parse(e.data));
   es.onerror = () => {                   // 一般浏览器会自己重连；重启、部署时收到错误响应就彻底关了，要自己再连（#249）
     lost = true;
@@ -8901,8 +8907,28 @@ function renderChatEmpty(){
 }
 
 // ================= 对话页 =================
+const OPEN_AGAIN = `<button class="btn open-again" onclick="openAgain()">重新加载</button>`;
+const OPEN_WAIT = `<div class="loading open-wait">…${OPEN_AGAIN}</div>`;
+// 打不开时的页面（#1103）：没有 status 的是没连上，浏览器给的是英文报错，换成中文
+const openFailed = (title, e, go) => `<div class="empty"><h2>${title}</h2><p>${e.status || !/^(TypeError|AbortError|NetworkError)$/.test(e.name) ? esc(e.message) : "没连上 ccim，再试一次。"}</p><button class="btn" onclick="${go}">重新加载</button></div>`;
+let openSeq = 0, opening = null;          // 第几次打开、正在打开（或没打开成）的是哪个
+// 重新打开这个对话（#1103）。应用里先放掉推送那条长连接再取对话，取到了再接上：同一地址的连接有上限，占满时对话取不回来
+function openAgain(){
+  if (EMBED_APP && !booted) {             // 页面还没打开完：整页重来
+    try { sessionStorage.setItem("ccim.openAgain", "1"); } catch {}
+    location.reload(); return;
+  }
+  if (!opening || STALE) { location.reload(); return; }
+  if (EMBED_APP && APP.es) { APP.es.close(); APP.es = null; clearTimeout(window._esT); APP.hold = true; }
+  openChat(opening);
+}
+function openDone(){ if (APP.hold) { APP.hold = false; connectEvents(true); } }
 let quietOpen = null;
 async function openChat(id){
+  const seq = ++openSeq; opening = id;
+  try { await openChatNow(id, seq); } finally { if (seq === openSeq) openDone(); }
+}
+async function openChatNow(id, seq){
   const quiet = quietOpen === id, t0 = performance.now(); quietOpen = null;
   if (detail?.id !== id) threadWho = {chat: "", who: ""};   // 按成员筛选只在这次看这个对话时有效（#990）
   if ((narrowGroup() || imPanelTight()) && detail?.id !== id) showGroup = false;   // 窄屏换对话：成员面板收起（#768）
@@ -8911,29 +8937,29 @@ async function openChat(id){
     if (d && d.id === id && current.view === "chats" && current.id === id) {
       detail = d; chatRefs = []; rcptKey = id + "|"; toOff = null; chatRcpt = defaultRcpt();
       drawChat();
-    } else $("#main").innerHTML = `<div class="loading">…</div>`;
+    } else $("#main").innerHTML = OPEN_WAIT;
     return;
   }
-  if (!quiet && !document.querySelector("#main>.app-wait")) $("#main").innerHTML = `<div class="loading">…</div>`;   // 应用里刚打开的：加载中一直留到对话画出来（#1093）
+  if (!quiet && !document.querySelector("#main>.app-wait")) $("#main").innerHTML = OPEN_WAIT;   // 应用里刚打开的：加载中一直留到对话画出来（#1093）
   const fresh = !detail || detail.id !== id;
   if (fresh) { chatRcpt = []; chatRefs = []; }
   if (DOC && DOC.chat !== id && !DOC.dirty) closeDoc(true);
   const dest = current;
   try {
     const next = await openOn(id);
-    if (current !== dest) return;
+    if (current !== dest || seq !== openSeq) return;   // 又重新打开了一次（#1103）：以后面那次为准
     if(current.im && (!next.space_chat || !next.agent || next.temp || next.invite || joinedOf(next))){
       location.replace("#/chats/"+encodeURIComponent(id));
       return;
     }
     detail = next;
   } catch (e) {
-    if (current !== dest) return;
+    if (current !== dest || seq !== openSeq) return;
     if (lastRestore && lastRestore.id === id && current.view === "chats" && current.id === id) {   // 记着的那个已经没了：照旧显示新对话页
       forgetChat(id); history.replaceState(null, "", lastRestore.back); route(); return;
     }
     if (current.view === "schedules" && sched) { detail = null; drawSchedule(); return; }   // 定时任务的对话没了：显示任务详情（#449）
-    $("#main").innerHTML = `<div class="empty"><h2>打不开这个对话</h2><p>${esc(e.message)}</p></div>`; return;
+    $("#main").innerHTML = openFailed("打不开这个对话", e, "openAgain()"); return;
   }
   if (!(current.view === "chats" || current.view === "schedules" || current.view === "opc" || current.view === "agents" && current.sub)) return;   // 等它的时候已经去了别的页（#454）
   if (detail.private && detail.mention_of && !detail.side_at && (current.view === "chats" || current.view === "agents")) {   // 群成员私聊过（#873）：打开那个私聊对话，不再进它在群里的会话
@@ -19571,7 +19597,7 @@ function appAt(id){                       // 现在开着哪个对话：告诉�
   if (!id || APP.chat === id) return;
   APP.chat = id; appSay("chat", {chat: id});
 }
-const APP_WAIT = `<div class="app-wait"><span class="spin"></span>加载中</div>`;   // 打开完会整块换掉
+const APP_WAIT = `<div class="app-wait"><span class="spin"></span>加载中${OPEN_AGAIN}</div>`;   // 打开完会整块换掉
 async function appInfo(){                 // 底座列表、专用 Agent（和自己画界面的应用同一个接口 /api/appagent）
   try { APP.info = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app)); } catch { APP.info = APP.info || null; }
   return APP.info;
@@ -19597,7 +19623,7 @@ async function appBoot(){
     const o = APP.first;
     if (o && o.type === "open") { appDrop(id); APP.first = null; id = String(o.chat); appWhere(id, o.machine); }   // 建的时候应用要开别的（#1093）
   }
-  catch (e) { $("#main").innerHTML = `<div class="empty"><h2>开不了对话</h2><p>${esc(e.message)}</p></div>`; return false; }
+  catch (e) { $("#main").innerHTML = openFailed("开不了对话", e, "openAgain()"); return false; }
   EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
   appAt(id); appLive();
   return true;
@@ -21747,7 +21773,9 @@ addEventListener("resize", () => listTip());
     $("#main").innerHTML = APP_WAIT;
     if (!await appHello()) return;        // 应用里嵌的：先核对连接（#616）
     APP.asking = APP.opening = appInfo().then(appInfoLate);
-    if (pageLocal()) { APP.wire = new Promise(ok => { APP.onwire = ok; }); connectEvents(); }   // 先接上推送：对话一打开应用就可能发消息
+    try { APP.hold = !!sessionStorage.getItem("ccim.openAgain"); sessionStorage.removeItem("ccim.openAgain"); } catch {}   // 点了「重新加载」：先取对话，打开了再接推送（#1103）
+    if (!pageLocal()) APP.hold = false;
+    if (pageLocal()) { APP.wire = new Promise(ok => { APP.onwire = ok; }); if (!APP.hold) connectEvents(); }   // 先接上推送：对话一打开应用就可能发消息
     full = loadState();
     const p = appEarly(), done = () => booted || appMaking ? p : (APP.late = true, false);   // 已经在画的等它画完；还没取到的不要了
     early = await Promise.race([p, full.then(done, done)]);
@@ -21771,7 +21799,7 @@ addEventListener("resize", () => listTip());
     }
     catch (e) {
       full = null;
-      if (!STALE && !early) { $("#main").innerHTML = `<div class="empty"><h2>连不上 ccim</h2><p>${esc(e.message)}</p></div>`; return; }
+      if (!STALE && !early) { $("#main").innerHTML = openFailed("连不上 ccim", e, "location.reload()"); return; }
       if (!i) toast("连不上 ccim，正在重试");   // 先留着上次的画面，过一会儿再取
       await new Promise(r => setTimeout(r, Math.min(15000, 3000 * (i + 1))));
     }

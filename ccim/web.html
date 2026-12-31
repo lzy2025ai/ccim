@@ -1133,6 +1133,17 @@ a.org-n:hover{border-color:var(--qing);box-shadow:0 0 0 3px color-mix(in srgb,va
 .steps.open ol{display:block}
 .steps li{padding:2px 0}
 .steps.bg li .t{color:var(--faint)}
+/* 上线后等重启的等待条（#1079）：不定进度的细条，只在等的时候出现 */
+.rw{background:var(--sunk);border-radius:14px;margin:4px 0 14px;padding:11px 16px 12px;font-size:13.5px;color:var(--ink-2)}
+.rw-row{display:flex;align-items:center;gap:10px;min-width:0}
+.rw-t{font-weight:600;min-width:0}
+.rw-n{color:var(--faint);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rw-row .btn{margin-left:auto;flex:none}
+.rw-bar{position:relative;height:3px;margin-top:10px;border-radius:2px;background:var(--line-strong);overflow:hidden}
+.rw-bar i{position:absolute;top:0;bottom:0;left:0;width:32%;border-radius:2px;background:var(--yellow);animation:rw-slide 1.6s ease-in-out infinite;will-change:transform}
+@keyframes rw-slide{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+@media (prefers-reduced-motion:reduce){.rw-bar i{animation:none;width:100%;opacity:.6}}
+.rw.ok .rw-t{color:var(--ok)} .rw.ok svg{width:16px;height:16px;color:var(--ok);flex:none}
 .answer.said{margin-bottom:12px}
 /* 中英翻译（#966）：对照时整段原文在上，小一号、浅一点，译好的中文隔一条线补在下面 */
 .tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
@@ -6864,6 +6875,7 @@ function afterState(){
   }
   drawKbNav();
   drawNotices();
+  rwTick();
   seeOpen(); renderList(); drawAttention();
   if (EMBED_APP) appBarDraw();            // 置顶标签上的「在干活」跟着整体状态变（#778）
   if (svOn() && SV.vault) {
@@ -9319,6 +9331,37 @@ function bgHtml(){
     <ol>${b.map(x => `<li>${esc(x.desc || "后台任务")} <span class="t">· <span data-bg="${x.start || 0}">${bgAge(x.start)}</span>${BG_STEP[x.step] ? ` · 正在${BG_STEP[x.step]}` : ""}</span></li>`).join("")}</ol></div></div>`;
 }
 setInterval(() => { for (const el of document.querySelectorAll("[data-bg]")) el.textContent = bgAge(+el.dataset.bg); }, 30000);
+// 上线后等重启（#1079）：发起上线的对话、需求所在的对话最后贴一条等待条；好了变成「已生效」，几秒后收起
+const RW_DONE_MS = 6000, rwDone = new Map();   // 对话 → 「已生效」显示到什么时候
+let rwLast = new Set(), rwSig = "";
+function rwNow(){ const mid = devMachine(); return mid && !EMBED ? (verOf(machineOf(mid)) || {}).restart_wait || null : null; }
+function rwHtml(){
+  if (EMBED || !detail) return "";
+  const w = rwNow(), mine = w && (w.chats || []).includes(detail.id), done = (rwDone.get(detail.id) || 0) > Date.now();
+  if (!mine && !done) return "";
+  const what = mine ? (w.labels || []).join("、") : "";
+  const text = !mine ? "已生效" : w.phase === "restart" ? "正在重启，网页会断开一会儿"
+    : w.left ? `已合并，等 ${w.left} 个对话做完这一轮再重启` : "已合并，马上重启";
+  const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
+  return `<div class="msg"><div class="rw${mine ? "" : " ok"}" role="status">
+    <div class="rw-row">${mine ? "" : ICON.check}<span class="rw-t">${esc(text)}</span>${what ? `<span class="rw-n">${esc(what)}</span>` : ""}${btn}</div>
+    ${mine ? `<div class="rw-bar" aria-hidden="true"><i></i></div>` : ""}</div></div>`;
+}
+function rwTick(){                        // 整体状态回来时：等的状态变了才重画消息区
+  if (!devMachine()) return;              // 开发机暂时连不上：不当成好了
+  const w = rwNow(), cur = new Set(w ? w.chats || [] : []);
+  for (const c of rwLast) if (!cur.has(c)) {
+    rwDone.set(c, Date.now() + RW_DONE_MS);
+    setTimeout(() => { rwDone.delete(c); if (detail && detail.id === c && $("#thread")) drawThread(); }, RW_DONE_MS + 50);
+  }
+  rwLast = cur;
+  const sig = JSON.stringify(w) + [...rwDone.keys()].join();
+  if (sig !== rwSig) { rwSig = sig; if (detail && detail.log && $("#thread")) drawThread(); }
+}
+async function rwRestart(){
+  if (!await confirmBox("立即重启", `正在做的对话会被打断，${devMac()}重启好后自动接着做。网页断开十几秒。`, "重启")) return;
+  await act(() => api("/api/dev/update", {}, devMachine()));
+}
 // 群里 @ 别的 Agent 的消息（带 to）连同它们的回答自成一组；主 Agent 回完的内容挪回它回的那条消息下面，
 // 不夹在之后 @ 的消息和回答中间（#129）。liveAt 是主 Agent 干活进度该插的位置
 // 被 @ 的成员、多模型回答者这一轮发的文件、应用、聊天记录（记录里有 sub）：放进它自己那份回答里，
@@ -9409,7 +9452,7 @@ function drawThread(){
   if (liveAt < parts.length && mainOk) parts.splice(liveAt, 0, liveHtml());
   if (who && !parts.some(Boolean)) parts.push(`<div class="who-empty">${whoAv(who)}<div>${esc(whoAgent(who).name)} 在这个群里还没有回答</div><button class="btn sm" onclick="setWho('')">看全部成员</button></div>`);
   patchThread(t, [more, earlier ? earlier + `<div class="note" style="text-align:center;margin:6px auto 22px">以上是${esc(detail.origin_source || "原来")}里的对话，以下是在网页里接着聊的</div>` : "",
-    ...parts, ewUpTo(Infinity), liveAt < parts.length || !mainOk ? "" : liveHtml(), mainOk ? bgHtml() : "",
+    ...parts, ewUpTo(Infinity), liveAt < parts.length || !mainOk ? "" : liveHtml(), mainOk ? bgHtml() : "", rwHtml(),
     current.im ? '<div class="msg" id="im-other"></div>' : ""]);
   fpKnown();                              // 核对过的路径、出处标签马上画好，下面按画好的高度滚到底
   if (current.im) imTopicBar();

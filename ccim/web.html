@@ -11625,7 +11625,19 @@ function quotePick(btn, src, i){
   const picked = sel && !sel.isCollapsed && box.contains(sel.anchorNode) ? sel.toString() : "";   // 选中了一段就只引用这段
   return (picked || plainOf(spRow(src, i))).trim();
 }
-function quoteMsg(btn, src, i){ addQuote(quotePick(btn, src, i)); }
+function quoteMsg(btn, src, i){ addQuote(quotePick(btn, src, i)); quoteAt(src, i); }
+// 个人空间的群聊（#1097）：引用谁的消息就 @ 谁，像即时通讯里的「回复」。放在句首，已经 @ 过的不重复加
+function quoteAt(src, i){
+  if (!current.im || !detail || !imGroup(detail) || src !== "log") return;
+  const r = detail.log[i] || {};
+  const a = r.type === "mention" ? agentOf(r.agent) : r.type === "answer" ? mainRecipient() : null;
+  const input = $("#input");
+  if (!a || !a.id || !input) return;
+  setupAt(input); syncAt(input);
+  if ((input.atTags || []).some(t => t.id === a.id)) return;
+  input.setSelectionRange(0, 0);
+  insertAt([a]);
+}
 function quoteMain(btn, src, i){ parent.sideToMain(quotePick(btn, src, i)); }   // 侧边栏里嵌着的（#476）：放进主对话的输入框
 async function forkAt(i, src = "log"){
   useMark("act.fork");

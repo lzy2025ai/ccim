@@ -3283,6 +3283,8 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .gcard .srow.off .title{color:var(--faint)}
 .gcard .srow.off .sico{opacity:.45;filter:grayscale(.6)}
 .gcard .srow .sw{margin-left:6px}
+.gcard .srow .sdel{flex:none;width:34px;height:34px;color:var(--faint)}
+.gcard .srow .sdel:hover{color:var(--bad);background:var(--sunk)}
 .gcard .feed-row .chaticon{background:var(--ink);color:#fff}
 .sfh{display:flex;align-items:center;justify-content:space-between;width:100%}
 .sfh h1{font:800 26px/1.2 var(--sans);letter-spacing:-.02em;margin:0}
@@ -17798,6 +17800,7 @@ function renderScheduleList(){
       <span class="sico">${schedMark(x)}${x.unseen ? `<span class="ucount" title="${+x.unseen} 次新结果没看">${+x.unseen > 99 ? "99+" : +x.unseen}</span>` : ""}</span>
       <span class="t"><span class="title">${esc(x.name)}</span>${x.running ? `<span class="working"><span class="spin"></span>正在跑</span>`
         : `<span class="sub">${esc(freqText(x))}${x.on && x.next_run && g !== "以后" && x.freq === "every" ? `<span class="nx">下次 ${hhmm(x.next_run)}</span>` : ""}${x.on && g === "以后" ? `<span class="nx">${esc(fmtTs(x.next_run))}</span>` : ""}${x.last_state === "error" ? `<span class="nx err">上次出错</span>` : ""}</span>`}</span>
+      ${g === "已暂停" ? `<button class="icon-btn sdel" aria-label="删除「${esc(x.name)}」" title="删除" onclick="event.preventDefault();event.stopPropagation();schedDrop(${q(x.id)})">${ICON.trash}</button>` : ""}
       <button class="sw ${x.on ? "on" : ""}" role="switch" aria-checked="${!!x.on}" aria-label="${x.on ? "暂停" : "恢复"}「${esc(x.name)}」" title="${x.on ? "暂停" : "恢复"}" onclick="event.preventDefault();event.stopPropagation();schedFlip(${q(x.id)})"></button></a>`;
   const feedRow = `<a class="item feed-row ${!current.id || current.id === "feed" ? "on" : ""}" href="#/schedules/feed" style="text-decoration:none;color:inherit">
       <span class="sico"><span class="chaticon">${ICON.feed}</span>${feedUnseen() ? `<span class="ucount">${feedUnseen() > 99 ? "99+" : feedUnseen()}</span>` : ""}</span><span class="t"><span class="title">动态</span><span class="sub">各个任务跑出的结果</span></span></a>`;
@@ -17817,6 +17820,14 @@ async function schedFlip(id){
   try { await act(() => api("/api/schedule/toggle", {id, on: !x.on}, x.machine || undefined), x.on ? "已暂停" : "已恢复"); } catch { return; }
   await loadState();
   if (sched && sched.id === id) refreshSched();
+}
+// 已暂停的任务在列表里直接删（#1070）
+async function schedDrop(id){
+  const x = (S.schedules || []).find(y => y.id === id); if (!x) return;
+  if (!await confirmBox(`删除「${x.name}」？`, "以后不会再跑，运行记录也会删掉。", "删除")) return;
+  try { await act(() => api("/api/schedule/delete", {id}, x.machine || undefined), "已删除"); } catch { return; }
+  if (sched && sched.id === id) { sched = null; location.hash = "#/schedules"; }
+  await loadState();
 }
 function schedStats(rows){                // 定时列表顶上的大数字（#608）
   const on = rows.filter(s => s.on).length, off = rows.length - on;

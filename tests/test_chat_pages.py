@@ -360,6 +360,24 @@ class ChatPageTests(unittest.TestCase):
         pf.channel.logs.append(a, dict(type="user", text="提醒 Boss 登录", sched="s1"))   # 定时任务那一轮的提示不进预览（#1076）
         self.assertEqual({r["id"]: r for r in pf.inbox_rows()["rows"]}[a]["ask"], "")
 
+    def test_space_group_hush(self):
+        """个人空间的群（#1097）：网页上手动发、没 @ 谁的话只记下；定时任务这类不带 typed 的照常交给群主。"""
+        pf, P = self.pf, self.P
+        other = agents.create(name="设计师")["id"]
+        g = pf.new_chat(agent=self.agent, space={"name": "设计群", "members": [other], "icon": 0})
+        a = pf.new_chat(agent=self.agent, space={})
+        self.assertTrue(P.space_group(pf.meta(g)))
+        self.assertFalse(P.space_group(pf.meta(a)))
+        seen = []
+        async def fake(cid, text, *args, **kw):
+            seen.append((cid, kw.get("hush"), kw.get("call")))
+        with patch.object(pf, "send", fake), patch.object(pf, "bg", lambda c: asyncio.run_coroutine_threadsafe(c, pf.loop).result(5)):
+            P.send(pf, g, "你们怎么看", [], typed=True)
+            P.send(pf, g, "@群主 你说", [], typed=True, call=True)
+            P.send(pf, g, "定时任务", [])
+            P.send(pf, a, "单聊", [], typed=True)
+        self.assertEqual(seen, [(g, True, False), (g, True, True), (g, False, False), (a, False, False)])
+
     def test_http(self):
         server = self.pf.serve()
         self.addCleanup(server.server_close)

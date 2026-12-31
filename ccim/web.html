@@ -4996,6 +4996,18 @@ body:has(.app.im) #pocket-fab{display:none}
 .im #thread .steps>button .st-t{flex:1;min-width:0}
 .im #thread .steps:not(.open)>button .st-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .im #thread .answer.said{margin-bottom:8px}
+/* 员工发来的图片、文件、审批卡、聊天记录、任务卡这些没有头像行，也和它的气泡对齐，不贴着最左边（#1076） */
+.im #thread>.msg:not(.me):not(:has(>.from-row,>.mg-one)){padding-left:78px}
+/* 卡片类不横向撑满：审批、权限卡最宽 560；处理过的卡片只占文字那么宽；「改了 N 个文件」和步骤条一样宽，展开才放宽 */
+.im #thread :is(.approve,.card-done){max-width:min(100%,560px)}
+.im #thread .card-done{width:fit-content}
+.im #thread .work-card{max-width:min(100%,560px)}
+.im #thread img.sentimg{max-width:100%}   /* 手机上让出头像那一列后，原来的 420 宽会超出屏幕 */
+/* 卡片里面的说明文字不套回答气泡，不然卡片里又嵌一个白框 */
+.im #thread :is(.approve,.sh-sec) .answer{background:none;border:0;border-radius:0;padding:0;width:auto;max-width:none}
+.im #thread .approve .answer{margin-bottom:10px}
+.im #thread .ws-changes{width:min(100%,320px)}
+.im #thread .ws-changes:not(.shut){width:min(100%,860px)}
 /* 系统提示（上线说明、斜杠命令的回复等）：居中的灰色小字，不套回答的气泡（#1076） */
 .im #thread>.note{max-width:min(100%,640px);margin:0 auto 16px;padding:0 12px;text-align:center}
 .im #thread>.note .answer{background:none;border:0;padding:0;width:auto;max-width:none;font-size:13px;line-height:1.7;color:var(--muted)}
@@ -5125,6 +5137,11 @@ body:has(.app.im) #pocket-fab{display:none}
   .im .msg.me .bubble,.im .box .send:not(.stop),.im .im-result .btn.primary{background:#405674;color:white}
   .im .steps,.im .box:focus-within{background:var(--sunk)}
   .im .steps:not(.bg)>button:not(:has(.spin))::before{background-color:#45698e}
+  /* 「改了 N 个文件」跟步骤条一起换深底（#1076），不然浅底配浅字看不清 */
+  .im .ws-changes{background:var(--sunk)}
+  .im .ws-changes .h .ic{background:#45698e;color:#fff}
+  .im .ws-changes .lst{background:var(--panel);box-shadow:none}
+  .im .ws-changes :is(.chg,.more){border-top-color:var(--line)}
   .im .answer code:not(pre code){background:var(--sunk);border-color:var(--line-strong);color:var(--ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}
   .im .answer :is(a,code.fp.on),.im .answer a code:not(pre code){color:#a4ceff;text-decoration-color:currentColor}
   .im .answer a:hover,.im .answer code.fp.on:hover{color:#d7e9ff}
@@ -5282,7 +5299,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 .im .msg-acts{margin:4px 0 0}
 .im #thread>.msg.me>div>.msg-acts{justify-content:flex-end}
 @media (min-width:761px){   /* 操作条那一行顶替消息之间的空隙，整体间距和以前差不多 */
-  .im #thread>.msg:has(>.msg-acts,>div>.msg-acts,>.mg-one>.msg-acts){margin-bottom:2px}
+  .im #thread>.msg:has(>.msg-acts,>div>.msg-acts,>.mg-one>.msg-acts){margin-bottom:10px}
   .im #thread .msg-acts{margin-top:2px}
   .im #thread .msg-acts button{height:24px}
 }
@@ -5312,6 +5329,7 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im #thread>.msg:has(>.from-row,>.mg-one){padding-left:56px}
   .im #thread>.msg>.from-row:not(.self,.peer)>:first-child:not(b),.im.im-group #thread>.msg>.from-row.self>:first-child{left:12px}
   .im #thread .mg-one>.from-row>:first-child:not(b){left:-44px}
+  .im #thread>.msg:not(.me):not(:has(>.from-row,>.mg-one)){padding-left:56px}
   .im #thread .from-row .seal.sm{width:35px;height:35px;border-radius:10px}
   .im #thread .msg>.msg-acts,.im #thread .msg.me>div>.msg-acts{display:none}
   .im #thread .msg.my-actions .msg-acts{display:flex;opacity:1;height:auto!important}
@@ -5324,6 +5342,10 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .im .gmem .ctx-mini:not(.warn,.bad){color:var(--muted)}
   .im #thread :is(.mm-acts,.mm-foot) .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
   .im #thread .mm-acts .link{color:var(--ink)}
+  .im #thread .approve{background:#2c2819;border-color:#4d4322}   /* 浅黄底配深色下的白字看不清 */
+  .im #thread .approve pre{background:var(--sunk);border-color:var(--line-strong);color:var(--ink)}
+  .im #thread .approve .btn{box-shadow:none;border-color:var(--line-strong);background:var(--sunk);color:var(--ink)}
+  .im #thread .approve .btn.primary{background:#405674;border-color:#50688a;color:#fff}   /* 和文件传输助手里的主按钮一样，白底白字看不清 */
 }
 /* ---- AI 员工总览（#900）：电脑上卡片网格 + 右侧详情，手机上紧凑列表 + 底部详情 ---- */
 #roster{--bg:#fff;--ink:#1c1b1b;--muted:#656261;--sec:#736f6c;--quiet:#8d8984;--soft:#f1f0ef;--pin:#fbf8f3;--dot:#87642515;--line:#e9e7e4;--border:#dedbd7;--star:#dd9c18;--green:#248357;--greenDot:#2daa74;--gold:#ac6406;--amber:#ee9d13;--tag:#fff1d6;--nav:#fff;--act:#fff;--surface:#f6f6f5}

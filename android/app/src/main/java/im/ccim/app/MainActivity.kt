@@ -41,6 +41,7 @@ import im.ccim.app.ui.CcimTheme
 import im.ccim.app.ui.ChatScreen
 import im.ccim.app.ui.ListScreen
 import im.ccim.app.ui.LoginScreen
+import im.ccim.app.ui.PhoneSheet
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -80,6 +81,7 @@ private fun Root(afterLogin: () -> Unit) {
     val signedIn by Store.signedIn.collectAsState()
     val open by Store.open.collectAsState()
     var account by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf(false) }
 
     LaunchedEffect(signedIn) { if (signedIn) afterLogin() }
 
@@ -96,7 +98,8 @@ private fun Root(afterLogin: () -> Unit) {
                 onAccount = { account = true },
             )
         }
-        if (account) AccountSheet(onDismiss = { account = false })
+        if (account) AccountSheet(onDismiss = { account = false }, onPhone = { account = false; phone = true })
+        if (phone) PhoneSheet(onDismiss = { phone = false })
         Toasts(Modifier.align(Alignment.BottomCenter))
     }
 }

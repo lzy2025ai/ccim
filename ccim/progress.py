@@ -1,5 +1,5 @@
 """把 Claude 的工具调用写成一行人话，用在「工作中」卡片上。"""
-import os
+import json, os
 
 
 def short(s, n):
@@ -35,6 +35,14 @@ def describe_tool(name, inp):
         if not inp.get("command"):
             return f"传文件到「{inp.get('machine', '')}」：" + short("、".join(base(x) for x in inp.get("upload") or []), 60)
         return f"在「{inp.get('machine', '')}」上{'后台' if inp.get('background') else ''}{'用管理员权限' if inp.get('admin') else ''}执行：" + short(inp.get("command"), 60)
+    if name.startswith("mcp__ccim__phone"):           # #1086
+        act = inp.get("action") or ""
+        what = {"look": "看屏幕", "tap": "点" + short(inp.get("text") or "", 30), "long_press": "长按", "swipe": "滑动",
+                "type": "输入：" + short(inp.get("text"), 40), "key": "按键 " + str(inp.get("key") or ""),
+                "open_app": "打开 " + str(inp.get("name") or inp.get("package") or ""), "install": "安装 " + base(inp.get("apk") or ""),
+                "uninstall": "卸载 " + str(inp.get("package") or ""), "delete": "删除文件", "push": "传文件过去", "pull": "取文件",
+                "notifications": "看通知", "big_files": "找大文件", "storage": "看存储空间", "apps": "看装了哪些 App"}.get(act, act)
+        return f"手机{('「' + inp['phone'] + '」') if inp.get('phone') else ''}：{what}"
     if name.startswith("mcp__ccim__machine_job"):     # #552
         return f"{'停掉' if inp.get('stop') else '查看'}「{inp.get('machine', '')}」上的后台任务 {inp.get('job', '')}"
     if name.startswith("mcp__ccim__ask_agent"):
@@ -92,6 +100,10 @@ def describe_request(name, inp):
     if name == "run_as_admin":                 # Linux 上用管理员权限执行（#522）
         return (f"用管理员权限（root）执行：{inp.get('reason')}\n" if inp.get("reason") else "用管理员权限（root）执行：\n") + \
             f"```\n{short(inp.get('command'), 1500)}\n```"
+    if name.endswith("__phone") or name == "phone":   # #1086
+        detail = {k: inp[k] for k in ("text", "paths", "package", "name", "url", "apk", "upload", "to", "key", "dir", "i") if inp.get(k) not in (None, "", [])}
+        return f"在手机{('「' + inp['phone'] + '」') if inp.get('phone') else ''}上 {inp.get('action')}" + \
+            (f"：\n```\n{short(json.dumps(detail, ensure_ascii=False), 1500)}\n```" if detail else "")
     if name.endswith("run_on_machine"):        # #546
         files, ups = inp.get("files") or [], inp.get("upload") or []
         up = (f"把本机的 {'、'.join(map(str, ups))} 传到「{inp.get('machine')}」" + (f"的 `{inp.get('upload_to')}`" if inp.get("upload_to") else "")

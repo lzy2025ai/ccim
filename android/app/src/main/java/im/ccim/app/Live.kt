@@ -2,6 +2,8 @@ package im.ccim.app
 
 import android.app.Application
 import coil3.ImageLoader
+import im.ccim.app.phone.Peer
+import im.ccim.app.phone.PhoneLog
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import android.content.BroadcastReceiver
@@ -28,6 +30,8 @@ class App : Application() {
         Api.init(this)
         Store.init(this)
         Notifier.init(this)
+        PhoneLog.load()
+        Peer.init()
         SingletonImageLoader.setSafe { c ->
             ImageLoader.Builder(c).components { add(OkHttpNetworkFetcherFactory(callFactory = { Api.http })) }.build()
         }
@@ -107,6 +111,6 @@ object Live {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (Api.loggedIn && Prefs.background) LiveService.start(context)
+        if (LiveService.needed()) LiveService.start(context)
     }
 }

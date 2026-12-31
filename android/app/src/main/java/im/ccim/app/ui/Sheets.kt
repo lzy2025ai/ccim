@@ -51,6 +51,7 @@ import im.ccim.app.LiveService
 import im.ccim.app.Prefs
 import im.ccim.app.Store
 import im.ccim.app.baseName
+import im.ccim.app.phone.Peer
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.widthIn
@@ -323,9 +324,10 @@ fun AgentSheet(agents: List<Agent>, onDismiss: () -> Unit, onPick: (Agent) -> Un
 }
 
 @Composable
-fun AccountSheet(onDismiss: () -> Unit) {
+fun AccountSheet(onDismiss: () -> Unit, onPhone: () -> Unit) {
     val ctx = LocalContext.current
     val machines by Store.machines.collectAsState()
+    val phone by Peer.state.collectAsState()
     var cur by remember { mutableStateOf(Api.machine) }
     var bg by remember { mutableStateOf(Prefs.background) }
     val scope = rememberCoroutineScope()
@@ -375,6 +377,13 @@ fun AccountSheet(onDismiss: () -> Unit) {
             }
         }
         Card {
+            Row(Modifier.fillMaxWidth().tap(onPhone).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("手机接入", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                if (phone == Peer.State.ONLINE) Text("已接入", Modifier.padding(end = 6.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.green)
+                I(Ic.chevron, 18.dp, C.faint)
+            }
+        }
+        Card {
             Row(Modifier.fillMaxWidth().tap { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.server))) } }
                 .padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("在浏览器打开完整版", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -383,6 +392,7 @@ fun AccountSheet(onDismiss: () -> Unit) {
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = C.line)
             Row(Modifier.fillMaxWidth().tap {
                 scope.launch {
+                    Peer.unpair()
                     LiveService.stop(ctx)
                     Api.logout()
                     Store.clear()

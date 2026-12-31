@@ -16577,6 +16577,10 @@ function renderMachines(){
         ${upgradeBox(m)}${permChip(m)}${baseChip(m)}
         <span class="status ${m.online ? "on" : ""}" style="margin-right:12px"><i></i>${m.online ? "在线" : "离线"}</span>
         ${!joined && !m.me ? `<button class="link danger-link" onclick="removeMachine(${q(m.id)},${q(m.name)})">移除</button>` : ""}</div>`).join("")}</div>
+      ${(S.phones || []).length ? `<div class="sect"><h3>手机</h3>${S.phones.map(p => `<div class="mem" style="padding:10px 0"><span class="m-ic">${ICON.phone}</span>
+        <span class="t" style="flex:1;min-width:0"><span class="title">${esc(p.name)}</span></span>
+        <span class="status ${p.online ? "on" : ""}" style="margin-right:12px"><i></i>${p.online ? "在线" : "离线"}</span>
+        ${!joined ? `<button class="link danger-link" onclick="removePhone(${q(p.id)},${q(p.name)})">移除</button>` : ""}</div>`).join("")}</div>` : ""}
       ${joined ? `<div class="sect"><h3>已加入「${esc(hub.name || "")}」</h3><p class="muted">要添加别的电脑，到「${esc(hub.name || "")}」上操作。</p>
         <button class="btn danger" onclick="leaveHub()">断开</button></div>`
       : `<div class="sect"><h3>添加电脑</h3><div id="pair-box">${pairBox()}</div></div>`}
@@ -17074,6 +17078,10 @@ async function newPairCode(){
 }
 async function removeMachine(id, name){
   if (!await confirmBox(`移除「${name}」？`, "移除后它的 Agent、对话不再显示在这里；那台电脑上的东西不受影响。要再加回来，重新配对就行。", "移除")) return;
+  await act(() => api("/api/peers/remove", {id}), "已移除"); await loadState(); renderMachines();
+}
+async function removePhone(id, name){   // #1086
+  if (!await confirmBox(`移除「${name}」？`, "移除后 Agent 不能再操作这台手机。要再接回来，在手机上的 ccim App 里重新打开「手机接入」。", "移除")) return;
   await act(() => api("/api/peers/remove", {id}), "已移除"); await loadState(); renderMachines();
 }
 async function leaveHub(){

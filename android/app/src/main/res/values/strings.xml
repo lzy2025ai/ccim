@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hands_summary">让电脑上的 Agent 看屏幕、点和输入</string>
+    <string name="hands_desc">打开后，你在 ccim 里接入的电脑上的 Agent 可以看这台手机的屏幕，替你点按、滑动和输入文字。只在 ccim App 的「手机接入」打开时才会用到；随时可以在这里关掉。</string>
+</resources>

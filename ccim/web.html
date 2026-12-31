@@ -16287,7 +16287,8 @@ const NTC_TAG = {review: () => ["等你验收"], reverting: () => ["正在撤回
 let ntcGone = new Set();                  // 刚关掉的：那台电脑还没回话时先藏起来
 function drawNotices(){
   if (EMBED) return;
-  const mid = devMachine(), all = mid ? (verOf(machineOf(mid)) || {}).notices || [] : [];
+  const mid = devMachine(), ver = mid ? verOf(machineOf(mid)) || {} : {};
+  const all = ver.desk ? [] : ver.notices || [];   // 桌面助理开着：上线推送在桌面右上角的卡片里，这里不重复（#1048）
   const xs = all.filter(x => !ntcGone.has(x.key + ":" + x.at)).slice(0, narrow() ? 2 : 3);   // 手机上最多两条，不挡太多
   let box = $("#notices");
   if (!xs.length) { if (box) box.remove(); return; }

@@ -1146,6 +1146,8 @@ class Platform:
         self.schedules = Schedules(self)
         self.mentions = Mentions(self)
         self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
+        # 桌面助理开了、关了：网页重新取整体状态，决定顶部要不要显示上线推送（#1048）
+        self.live.on_change = lambda aid: aid == DESK_APP and self._sys_changed("dev")
         skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
         self.storage = storage.Store(registry.pdir(home), lambda: storage.refs_of(self))   # ccim 自己的占用（#1024）
@@ -5973,6 +5975,9 @@ def shared_state(pf, acct, local, *, encoded=False):
         return derived[key]
 
 
+DESK_APP = "ccim-pocket"                     # 桌面助理（Mac 上的悬浮球）登记的应用编号
+
+
 def state(pf, acct=None):
     """acct：共享电脑上访客的账号，只给它自己的；主人（None）看不到访客的（#154）。"""
     from . import upgrade
@@ -5984,6 +5989,7 @@ def state(pf, acct=None):
         activity = pf.store.activity()
     with part("ccim"):
         version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices()} if pf.dev else {}))
+        version["desk"] = DESK_APP in pf.live.online()     # 桌面助理开着：上线推送在桌面卡片里，网页顶部不重复（#1048）
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
     with part("schedules"):

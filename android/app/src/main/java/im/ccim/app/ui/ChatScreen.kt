@@ -206,15 +206,14 @@ fun ChatScreen(onBack: () -> Unit) {
 
         if (d.draft) {
             // 新对话：输入框在中间，发出第一句后变成普通对话页
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                NewChatBackdrop()
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // 键盘弹出、空间不够时不铺插画，免得和输入框叠在一起
+                val roomy = maxHeight > 600.dp
+                if (roomy) NewChatBackdrop()
                 Column(
                     Modifier.align(Alignment.Center).fillMaxWidth().padding(bottom = 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(C.ink), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.ic_mark), null, Modifier.size(30.dp))
-                    }
                     Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
                     Box(Modifier.fillMaxWidth()) { input(true) }
                     DraftBar(machine, dir, onPick = { pick = it })
@@ -268,12 +267,11 @@ fun ChatScreen(onBack: () -> Unit) {
     }
 }
 
-/** 新对话页的背景：铺一张插画（有的话），只占上方和四角。 */
+/** 新对话页的背景插画：鲸鱼在上方，四角点缀，中间留给问候语和输入框。 */
 @Composable
 private fun NewChatBackdrop() {
-    val ctx = LocalContext.current
-    val id = remember { ctx.resources.getIdentifier("newchat_bg", "drawable", ctx.packageName) }
-    if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.newchat_bg), null,
+        Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
 }
 
 @Composable

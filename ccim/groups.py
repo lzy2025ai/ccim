@@ -86,6 +86,20 @@ def set_note(pf, cid, text):
     return {}
 
 
+def set_free(pf, cid, on):
+    """个人空间群聊的自由讨论（#1102）：开着时没 @ 谁的话交给每个员工，各自决定回不回。"""
+    chats = pf.chats()
+    m = chats.get(cid)
+    if not m:
+        raise ValueError("找不到这个对话。")
+    if not (m.get("space_chat") and (m.get("members") or m.get("space_icon") is not None)):
+        raise ValueError("只有个人空间的群聊能开自由讨论。")
+    m["free_talk"] = bool(on)
+    pf.store.write(chats)
+    _changed(pf, cid)
+    return {"on": m["free_talk"]}
+
+
 def _changed(pf, cid):
     """成员、说明改了：开着这个对话的网页重新取一次（不一定是它自己改的，比如 @ 了群外的 Agent 被拉进来）。"""
     pf.channel.events.publish({"type": "group", "chat": cid})

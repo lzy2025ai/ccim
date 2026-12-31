@@ -511,6 +511,11 @@ class WebChannel(Channel):
         done = self.done_steps.pop(chat_id, None)
         if done and schedules_quiet(markdown):     # 定时任务这次没什么要说的（#122）：不记、不提醒
             return
+        pf = getattr(self, "platform", None)
+        if done and pf and pf.meta(chat_id).get("free_talk"):   # 自由讨论里群主决定不回（#1102）：同样不记、不提醒
+            from .mentions import is_pass
+            if is_pass(markdown):
+                return
         if done and time.monotonic() - done["done_at"] > 10:   # 那一轮没有回答：这是之后的提示，不带步骤
             done = None
         if done:
@@ -3767,7 +3772,7 @@ class Platform:
 
     @staticmethod
     def _space_fields(m, summ):
-        return {"space_chat": True, "space_icon": m.get("space_icon"),
+        return {"space_chat": True, "space_icon": m.get("space_icon"), "free_talk": bool(m.get("free_talk")),
                 "space_started": bool((summ or {}).get("ever_direct") or m.get("members") or m.get("space_icon") is not None)}
 
     def inbox_rows(self, acct=None):
@@ -5421,6 +5426,7 @@ def _handler(pf):
                                                               bool(b("side")), b("of_machine"), b("cfg"))),
                 "/api/chat/members": lambda: set_members(pf, b("id"), b("add") or [], b("remove") or []),
                 "/api/chat/note": lambda: pf.call(groups_mod.set_note, pf, b("id"), b("text") or ""),
+                "/api/chat/free": lambda: pf.call(groups_mod.set_free, pf, b("id"), bool(b("on"))),
                 "/api/peer/result": lambda: pf.call(pf.peer_result, b("token") or ""),
                 "/api/peer/ask": lambda: owner_peer(self.headers, lambda: pf.run(pf.peer_ask(
                     b("chat"), b("by"), b("to") or [], b("text"), int(b("depth") or 0)))),
@@ -5441,7 +5447,7 @@ def _handler(pf):
                 "/api/agent/pin": lambda: (agents.update(b("id"), pinned=bool(b("on"))), {})[1],
                 "/api/chat/multi": lambda: pf.run(multichat.send(pf, body, acct)),
                 "/api/chat/mention": lambda: mention(pf, b("id"), b("text") or "", b("to") or [], b("files") or [], acct,
-                                                     b("at") or []),
+                                                     b("at") or [], free=bool(b("free"))),
                 "/api/chat/mention/stop": lambda: {"stopped": pf.run(pf.mentions.stop(b("rid") or ""))},
                 "/api/chat/secret": lambda: answer_secret(pf, b("id"), b("password"), b("run"), bool(self.headers.get("X-From-Peer"))),
                 "/api/peers/code": lambda: pf.peers.new_code(),
@@ -5877,7 +5883,7 @@ def leave_hub(pf):
     return {}
 
 
-def mention(pf, cid, text, to, files, acct=None, at=()):
+def mention(pf, cid, text, to, files, acct=None, at=(), free=False):
     check_message(pf, text, files)
     d = diary_of(pf, cid, text, files, acct)
     if d:
@@ -5908,12 +5914,13 @@ def mention(pf, cid, text, to, files, acct=None, at=()):
         if not others:
             return send(pf, cid, text, files, acct=acct, call=crowd or bool(m.get("company")), at=at,
                         mark={"at_out": outs, **({"at_main": True} if main else {})}, hidden=pf.mentions.outside_note(m, outs, also=main))
-    if main and not others:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
+    free = bool(free and space_group(m) and m.get("free_talk") and main and others)   # 自由讨论（#1102）：网页把群主和成员都放进 to
+    if main and not others and not free:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
         return send(pf, cid, text, files, acct=acct, call=crowd, at=at)
     quiet = crowd and not main and not outs and pf.call(people.quiet, pf, cid)    # 主 Agent 没被 @：下次轮到它时带上这句
     mark = {"at_out": outs, **({} if main else {"call_auto": True})} if outs else None
     out = dict(pf.run(pf.mentions.send(cid, (text or "").strip(), others, files, person=person,
-                                      quiet=quiet, call_main=main or bool(outs), mark=mark, outside=outs)),
+                                      quiet=quiet, call_main=main or bool(outs), mark=mark, outside=outs, free=free)),
                chat=cid)
     if crowd:
         pf.call(people.ping, pf, cid, at)

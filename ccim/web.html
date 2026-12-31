@@ -6930,6 +6930,7 @@ function afterState(){
 }
 function refreshSoon(lists = false){
   if (EMBED_IN && !lists) return;   // 右下角助理里：外面的页面刷新后会交过来
+  if (EMBED_APP && !S.me) { APP.again = true; return; }   // 第一份整体状态还在路上：到了再补取（#1093）
   syncLists ||= lists;
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
@@ -7259,7 +7260,7 @@ function connectEvents(again){
     if (es.readyState === EventSource.CLOSED) { clearTimeout(window._esT); window._esT = setTimeout(() => connectEvents(true), Math.min(60000, 5000 * 2 ** esFails++)); }
   };
   es.onopen = () => {                    // 断开期间错过的推送：重连后把列表和正开着的对话重新取一次（#98）
-    esFails = 0;
+    esFails = 0; APP.wired = true; if (APP.onwire) APP.onwire();
     if (!lost) return;
     lost = false;
     ROWS.on.clear();                     // 重启后可能换了版本：会不会推行重新认（#798）
@@ -7271,6 +7272,8 @@ function connectEvents(again){
 }
 function onEvent(ev){
     if (ev.type === "app_call") { appCall(ev); return; }   // Agent 调用应用的工具（#616）
+    if (EMBED_APP && ev.chat && ev.type !== "progress") APP.heard[ev.chat] = (APP.heard[ev.chat] || 0) + 1;
+    if (EMBED_APP && !S.me && !(detail && detail.id === ev.chat)) { APP.again = true; return; }   // 整体状态还没到（#1093）：只管正开着的对话，别的等它到了再补取一次
     if (ev.type === "row") { rowEvent(ev); return; }       // 变化的那条对话的行（#798）：就地改列表
     if (!EMBED) { pocketForward(ev); sideForward(ev); deskForward(ev); tdForward(ev); if (ev.chat) delete SIDE_DET[ev.chat]; }
     if (!EMBED) deskEvent(ev);
@@ -19417,7 +19420,7 @@ if (EMBED_IN) {                             // 外层调这几个
 // ---- 外部应用里嵌的对话页（#616，?embed=app）：排版和助理同一套，推送、整体状态自己取；和应用之间用 postMessage，
 // 消息都是 {ccim: 1, type, ...}，只认外面那一层发来的。协议见 docs/应用接入.md
 const APP = {init: null, waiters: [], chat: null, origin: null, initFrom: null, pick: undefined, tools: null,
-             client: Math.random().toString(36).slice(2, 12), calls: {}, early: [], ins: [], making: 0, sent: null, first: null, binding: null, who: null};
+             client: Math.random().toString(36).slice(2, 12), calls: {}, early: [], heard: {}, ins: [], making: 0, sent: null, first: null, binding: null, who: null};
 const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」菜单由应用自己画（#972）
 // 应用里默认关的功能（#982）：以后给对话页加新入口、加会改变行为的功能，在这里登记一个名字，画的地方、起作用的地方用 appHas("名字") 判断。
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
@@ -19553,7 +19556,11 @@ async function appBoot(){
   catch (e) { id = ""; toast(e.message); APP.ins.forEach(x => { x.hold = true; }); }   // 没开成：照常打开，等着发的只放进输入框
   if (id) appWhere(id, f.machine);
   if (!id) { id = appCfg().chat; appWhere(id, appCfg().machine); }
-  if (!id) try { id = await appCreate(); await loadState(); }
+  if (!id) try {
+    id = await appCreate(); await loadState();
+    const o = APP.first;
+    if (o && o.type === "open") { appDrop(id); APP.first = null; id = String(o.chat); appWhere(id, o.machine); }   // 建的时候应用要开别的（#1093）
+  }
   catch (e) { $("#main").innerHTML = `<div class="empty"><h2>开不了对话</h2><p>${esc(e.message)}</p></div>`; return false; }
   EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
   appAt(id); appLive();
@@ -19566,40 +19573,70 @@ function appLive(){                       // 登记应用的工具、报在线�
     headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(S.me)}, body: JSON.stringify({app: appCfg().app, client: APP.client})}).catch(() => {}); });
 }
 // 先显示对话（#1093）：整体状态是所有对话、Agent、电脑的，忙的时候要好几秒，打开一个已有的对话用不着等它。
-// 只在连本机时这样（经服务器打开的要先知道对话在哪台电脑），取不到、整体状态先到了就照原来的顺序打开，返回 false
-let appMaking = false;                       // appEarly 正在新建对话
+// 只在连本机时这样（经服务器打开的要先知道对话在哪台电脑），取不到、整体状态先到了就照原来的顺序打开，返回 false。
+// 桌面助理发送时先开面板、同时在建对话，建好了才发 open 来：半路来了 open、new，就换成它接着走，自己先建的空对话删掉
+let appMaking = false;                    // appEarly 建过对话：主流程等它画完，不照原来的顺序再建一个
 async function appEarly(){
-  const f = APP.first, c = appCfg(), gone = () => S.me || APP.late || APP.first !== f;
-  if (!pageLocal() || (f && f.type === "open" ? f : c).machine) return false;
-  let id = f ? f.type === "open" && f.chat : c.chat, d;
-  try {
-    if (!id) {                            // 要新开的：先知道有哪些底座、专用 Agent 是谁
-      await APP.asking;
-      if (gone() || !APP.info) return false;
-      appMaking = true;                      // 开始建了就用它画，不半路放弃，免得原来的顺序再建一个
-      id = await appCreate(f && appOne(f));
+  if (!pageLocal()) return false;
+  for (;;) {
+    const f = APP.first, c = appCfg(), turned = () => APP.first !== f;
+    const came = new Promise(ok => { APP.poke = ok; });   // 又来了 open、new：手上在等的都不等了
+    if ((f && f.type === "open" ? f : c).machine) return false;
+    let id = String((f ? f.type === "open" && f.chat : c.chat) || ""), d = null, mine = null, wired, heard;
+    try {
+      if (!id) {                          // 要新开的：先知道有哪些底座、专用 Agent 是谁
+        await Promise.race([APP.asking, came]);
+        if (turned()) continue;
+        if (S.me || APP.late || !APP.info) return false;
+        appMaking = true;
+        mine = appCreate(f && appOne(f));
+        mine.catch(() => {});
+        id = await Promise.race([mine, came]);
+      }
+      if (!turned()) { wired = APP.wired; heard = APP.heard[id]; d = await Promise.race([api0(`/api/chat?id=${encodeURIComponent(id)}`), came]); }
+    } catch { if (!turned()) return false; }
+    if (turned()) { if (mine) mine.then(appDrop, () => {}); continue; }
+    if (!appMaking && (S.me || APP.late) || !d || d.id !== id) return false;
+    const info = APP.info || {};
+    if (!S.me) S.agents = info.agents || (d.agent ? [{id: d.agent, name: d.agent_name || "", seal: [...(d.agent_name || "")][0], base: d.base}] : []);
+    if (!S.me && info.models) S.models = info.models;
+    APP.first = null; APP.got = d; booted = true;
+    EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
+    try { route(); } catch (e) { console.error(e); }
+    await new Promise(ok => setTimeout(ok, 0));   // 对话是取好的，这时已经画出来了
+    if (detail === d && $("#input")) {
+      if (mine && !f) APP.blank = {id, at: Date.now()};
+      appAt(id); appLive();
+      if (!wired || APP.heard[id] !== heard) appCatch(id);
+      return true;
     }
-    id = String(id);
-    d = await api0(`/api/chat?id=${encodeURIComponent(id)}`);
-  } catch { return false; }
-  if (!appMaking && gone() || !d || d.id !== id) return false;
-  const info = APP.info || {};
-  if (!S.me) S.agents = info.agents || (d.agent ? [{id: d.agent, name: d.agent_name || "", seal: [...(d.agent_name || "")][0], base: d.base}] : []);
-  if (!S.me && info.models) S.models = info.models;
-  if (APP.first === f) APP.first = null;
-  APP.got = d; booted = true;
-  EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
-  try { route(); } catch (e) { console.error(e); }
-  await new Promise(ok => setTimeout(ok, 0));   // 对话是取好的，这时已经画出来了
-  if (detail === d && $("#input")) { appAt(id); appLive(); return true; }
-  booted = false; APP.got = detail = null;      // 没画成：退回去等整体状态
-  $("#main").innerHTML = APP_WAIT;
-  return false;
+    booted = false; APP.got = detail = null;      // 没画成：退回去等整体状态
+    $("#main").innerHTML = APP_WAIT;
+    return false;
+  }
+}
+// 取这个对话的时候又来了它的推送（或者推送还没接上），取到的可能少了刚发的那句：接上以后再取一次。只重画消息，输入框不动
+async function appCatch(id){
+  await APP.wire;
+  for (let i = 0; i < 10; i++) {
+    if (detail && detail.id === id && (detail.log || []).some(r => r.sending)) { await new Promise(ok => setTimeout(ok, 300)); continue; }   // 正在发：等它发完
+    const heard = APP.heard[id];
+    let d; try { d = await api0(`/api/chat?id=${encodeURIComponent(id)}`); } catch { return; }
+    if (!detail || detail.id !== id) return;
+    if (APP.heard[id] !== heard || (detail.log || []).some(r => r.sending)) continue;
+    detail = d; drawThread(); drawComposerState(); return;
+  }
+}
+function appDrop(id){ api0("/api/chat/delete", {id}).catch(() => {}); }   // 自己先建的、没用上的空对话
+function appBlankGone(){                  // 空对话刚显示出来，应用就要开别的：没说过话、没打字的不留
+  const b = APP.blank; APP.blank = null;
+  if (b && Date.now() - b.at < 15000 && detail && detail.id === b.id && !(detail.log || []).length && !detail.busy && !$("#input")?.value.trim()) appDrop(b.id);
 }
 function appFull(){                       // 整体状态到了：补上名字、头像、模型名。只重画这几块，正在打的字、光标、滚动位置不动
   if (!detail || !$("#input")) return;
   ctxMachine = ownerOf(detail.id) || ctxMachine || S.me;
   drawThread(); drawComposerState(); appInfoLate();
+  if (APP.again) { APP.again = false; refreshSoon(); }
 }
 // 应用给 Agent 提供的工具（#616）：登记、每 30 秒报在线；Agent 调用时平台推送 app_call，交给应用，结果交回去
 async function appRegister(){
@@ -19888,8 +19925,8 @@ function appMsg(m, from){
     else if (m.type === "insert") appInsert(m);
     else if (m.type === "kb") appKb(m);
     else if (m.type === "theme") { appTheme(m.theme, m.bg); if (m.style || m.vars) appStyle(m.style, m.vars); }
-    else if (m.type === "new") { if (booted) appNew(appOne(m)); else APP.first = m; }
-    else if (m.type === "open" && m.chat) { if (booted) { appWhere(String(m.chat), m.machine); appShow(String(m.chat)); } else APP.first = m; }
+    else if (m.type === "new") { if (booted) appNew(appOne(m)); else { APP.first = m; APP.poke?.(); } }
+    else if (m.type === "open" && m.chat) { if (booted) { if (String(m.chat) !== (detail && detail.id)) appBlankGone(); appWhere(String(m.chat), m.machine); appShow(String(m.chat)); } else { APP.first = m; APP.poke?.(); } }
     else if (m.type === "bind") { if (typeof m.agent === "string" || m.agent === null) appSetBound((m.agent || "").trim()); }
     else if (m.type === "who_state") appWhoState(m.open === true);
     else if (m.type === "mic_ok" || m.type === "mic_error") appMicReply(m);
@@ -21666,11 +21703,12 @@ addEventListener("resize", () => listTip());
     $("#main").innerHTML = APP_WAIT;
     if (!await appHello()) return;        // 应用里嵌的：先核对连接（#616）
     APP.asking = APP.opening = appInfo().then(appInfoLate);
+    if (pageLocal()) { APP.wire = new Promise(ok => { APP.onwire = ok; }); connectEvents(); }   // 先接上推送：对话一打开应用就可能发消息
     full = loadState();
     const p = appEarly(), done = () => booted || appMaking ? p : (APP.late = true, false);   // 已经在画的等它画完；还没取到的不要了
     early = await Promise.race([p, full.then(done, done)]);
     if (early) {
-      connectEvents(); UI.bootAt = performance.now(); perfMark("load", "打开网页", performance.now());
+      UI.bootAt = performance.now(); perfMark("load", "打开网页", performance.now());
       if (APP.first) { const f = APP.first; APP.first = null; appMsg(f); }   // 新建的时候又发来的 new、open
     }
   }
@@ -21699,7 +21737,7 @@ addEventListener("resize", () => listTip());
     if (current.view === "chats" && current.id && current.id !== "new") quietOpen = current.id;
   }
   if (!EMBED_IN) {                       // 右下角助理里嵌着的对话页：推送由外面的页面转过来（#294）；应用里嵌的自己连
-    if (!early) connectEvents();
+    if (!APP.wire) connectEvents();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });   // 切回前台：后台时可能漏了推送
   }
   if (DOC_ONLY) {
@@ -21714,6 +21752,7 @@ addEventListener("resize", () => listTip());
   route(); booted = true; UI.bootAt = performance.now();
   if (EMBED) window.pkReady = true;
   if (EMBED_APP && APP.first) { const f = APP.first; APP.first = null; appMsg(f); }   // 打开的过程中发来的 new、open（#972）
+  if (APP.again) { APP.again = false; refreshSoon(); }
   perfMark("load", S.hub ? "打开网页（经总控）" : "打开网页", performance.now());
 })();
 </script>

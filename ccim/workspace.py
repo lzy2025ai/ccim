@@ -207,20 +207,28 @@ def put(root, uploads, key, rel, name):
     return {"path": q}
 
 
-def paths(root, items):
-    """回复里写到的路径（#296）：哪些在工作目录里、确实存在。返回 {原样写的: {path, dir, view}}（view：网页里能预览），不在的不返回。"""
+def paths(root, items, outside=False):
+    """回复里写到的路径（#296）：哪些在工作目录里、确实存在。返回 {原样写的: {path, dir, view}}（view：网页里能预览），不在的不返回。
+    outside：绝对路径和 ~ 开头的不在工作目录里也算（#1084），带 out: True；path 照写的样子（不解开软链接），打开时按它去对话记录里核对。"""
     root = os.path.realpath(root)
     out = {}
     for rel in list(items or [])[:200]:
         if not isinstance(rel, str) or not rel.strip() or rel in out:
             continue
+        full = os.path.expanduser(rel)
         try:
-            p = resolve(root, os.path.expanduser(rel))
+            p, far = resolve(root, full), False
         except (Problem, OSError, ValueError):
+            if not (outside and os.path.isabs(full)):
+                continue
+            p, far = os.path.normpath(full), True
+        try:
+            if p == root or not os.path.exists(p):
+                continue
+        except (OSError, ValueError):
             continue
-        if p != root and os.path.exists(p):
-            d = os.path.isdir(p)
-            out[rel] = {"path": p, "dir": d, "view": not d and bool(docs.kind(p))}
+        d = os.path.isdir(p)
+        out[rel] = {"path": p, "dir": d, "view": not d and bool(docs.kind(p)), **({"out": True} if far else {})}
     return {"paths": out, "repo": repo_url(root)}
 
 

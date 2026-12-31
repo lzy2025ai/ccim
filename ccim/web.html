@@ -6523,6 +6523,7 @@ async function fpOpen(v, c, line){       // line：从 1 数的行号，没写�
   if (EMBED_APP) return appSay("open_file", {path: v.path, dir: !!v.dir, line: line || undefined});   // 应用里嵌的：交给应用自己打开
   if (DOC && DOC.dirty && !await confirmBox("还没保存", "刚才改的内容还没保存，现在离开就丢掉了。", "丢掉")) return;
   DOC_BACK = null;
+  if (v.dir && v.out) return fileReveal(c.chat, c.mid || ctxMachine, v.path);   // 工作目录外的文件夹（#1084）：在访达里打开
   if (v.dir) return openFolder(v.path, c.chat, c.mid || ctxMachine);
   if (v.view !== false) { await openDoc(v.path, null, c.chat); return line ? docLine(v.path, line) : undefined; }
   docOther(v.path, c.chat, c.mid || ctxMachine);
@@ -20329,7 +20330,7 @@ function docBody(){
   if (d.kind === "folder") return folderView(d);
   if (d.kind === "app") return `<iframe class="app-frame" sandbox="${APP_SANDBOX}" title="${esc(d.name)}"></iframe>`;
   if (d.kind === "other") return `<div class="ws-other"><b>${esc(d.name)}</b>${d.error ? `<p>${esc(d.error)}</p>` : `<p>这种文件不能在这里打开</p>`}<div class="ws-other-acts"><a class="btn" href="${esc(docFileUrl())}" download="${esc(d.name)}">${ICON.dl}下载</a>${!DOC.ws && canReveal(DOC.machine) ? `<button class="btn" onclick="docReveal()">在访达中显示</button>` : ""}</div></div>`;
-  if (d.kind === "text") return codeEd(!d.latest);
+  if (d.kind === "text") return codeEd(!d.latest || !d.editable);
   if (DOC.mode === "edit" && d.kind === "md" && !DOC.ws) return `<div id="doc-live" class="live-ed" contenteditable="true" spellcheck="false" autocapitalize="off" role="textbox" aria-multiline="true"></div>`;
   if (DOC.mode === "edit" && (DOC.ws || d.kind === "html")) return codeEd(false);
   if (DOC.mode === "edit") return `<textarea id="doc-ta" spellcheck="false" oninput="docInput(this)" onkeydown="docKey(event)">${esc(DOC.draft)}</textarea>`;

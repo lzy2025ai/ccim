@@ -78,7 +78,7 @@ assert.deepEqual(srcHeader(), {"X-CCIM-Src": "-"});
 """)
 
     def test_refresh_waits_while_hidden(self):
-        node(line("const bgQuiet =") + "\n" + func("function refreshSoon(") + r"""
+        node(func("function refreshSoon(") + line("function bgQuiet()") + r"""
 const assert = require("node:assert/strict");
 let EMBED_IN = false, EMBED_APP = false, S = {me: "m"}, APP = {}, syncLists = false, refreshTimer = null, marking = new Set();
 let loads = 0, lists = 0;

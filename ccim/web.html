@@ -7008,9 +7008,6 @@ function afterState(){
   const c = detail && chatById(detail.id);
   if (c && c.title !== detail.title) { detail.title = c.title; headTitle(); }
 }
-// 页面在后台（切到别的标签页、最小化）时推送照收，但不去重取整体状态和列表，切回前台补一次（#1047）；
-// 应用里嵌的照旧马上取，行为不变
-const bgQuiet = () => document.hidden && !EMBED_APP;
 function refreshSoon(lists = false){
   if (EMBED_IN && !lists) return;   // 右下角助理里：外面的页面刷新后会交过来
   if (EMBED_APP && (!S.me || APP.standby)) { APP.again = true; return; }   // 第一份整体状态还在路上、页面还备着：到时候再补取（#1093）
@@ -7024,6 +7021,9 @@ function refreshSoon(lists = false){
     else loadState(true);
   }, 400);
 }
+// 页面在后台（切到别的标签页、最小化）时推送照收，但不去重取整体状态和列表，切回前台补一次（#1047）；
+// 应用里嵌的照旧马上取，行为不变
+function bgQuiet(){ return !EMBED_APP && !!globalThis.document?.hidden; }
 // 推送里带着变化的那条对话（#798）：对话有了新记录，后台稍后把这一行（和它的 Agent 的状态）算好推过来，就地改，不整份取。
 // on：哪些电脑会这样推（收到过就算）；at：按推送改过的行，整份的回来时用来核对和补回；wait：等着哪些对话的行
 const ROWS = {on: new Set(), at: new Map(), wait: new Map(), dirty: false, drawT: null, safeT: null};

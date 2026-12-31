@@ -995,12 +995,34 @@ def app_info(app_id, acct=None, pf=None, others=True):
 APP_AGENT_FIELDS = ("id", "name", "avatar", "seal", "color", "base", "model", "effort", "role")
 
 
+RECENT_STATE = 20                            # 汇总的整体状态放了多少秒以上，用的同时在后台再算一份
+
+
+def _recent_state(pf):
+    """上次汇总好的整体状态，不等重新算（#1093）：重算一份忙的时候要好几秒，应用打开面板时等不起。
+    放久了就在后台再算一份，下次用新的；这个进程还没汇总过才现算。"""
+    last = getattr(pf, "merged_last", None)
+    if not last:
+        return shared_state(pf, None, False)
+    if time.time() - last[0] > RECENT_STATE and pf.recent_lock.acquire(blocking=False):
+        def again():
+            try:
+                with registry.snapshot():
+                    shared_state(pf, None, False)
+            except Exception:
+                pass                          # 没算成：下次再试，这次的照用
+            finally:
+                pf.recent_lock.release()
+        threading.Thread(target=again, daemon=True).start()
+    return last[1]
+
+
 def _other_machines(pf):
-    """别的电脑上的 Agent（#1081），按电脑分组：[{id, name, online, agents}]。用和网页同一份汇总的整体状态，
+    """别的电脑上的 Agent（#1081），按电脑分组：[{id, name, online, agents}]。用上次汇总的整体状态（_recent_state），
     离线的电脑用上次取到的；共享电脑上访客的 Agent 不列。只有这一台时是空的，不去汇总。"""
     if len(pf.peers.machines()) < 2:
         return []
-    view = shared_state(pf, None, False)
+    view = _recent_state(pf)
     groups = {m["id"]: {"id": m["id"], "name": m.get("name") or "", "online": bool(m.get("online")), "agents": []}
               for m in view.get("machines") or [] if not m.get("me") and not m.get("shared")}
     for x in view.get("agents") or []:
@@ -1200,6 +1222,8 @@ class Platform:
         from .taskindex import TaskIndex
         self.task_index = TaskIndex(self)     # 给应用的任务：哪些在干活、哪些等你处理（#1040）
         self.rows = rowpush.RowPush(self)     # 对话有变化时把这一行推给网页（#798）
+        self.merged_last = None               # (什么时候, 上次汇总的整体状态)，见 _recent_state
+        self.recent_lock = threading.Lock()
         self._merge_lock = threading.Lock()   # 合并会更新其他电脑的缓存，同一时间只合并一份
         # 整体状态里的底座状态（装没装、登没登录、权限、系统）：过期了先用上次的，后台重查，变了推一条让网页重取（#805）
         self.sysview = Lazy(_sys_view, 10, changed=lambda: self._sys_changed("sys"))
@@ -6025,6 +6049,7 @@ def shared_state(pf, acct, local, *, encoded=False):
         with perf.part("merge"), pf._merge_lock:
             if "merged" not in derived:
                 derived["merged"] = pf.peers.merged_state(view)
+                pf.merged_last = time.time(), derived["merged"]
             view = derived["merged"]
     if not encoded:
         return view

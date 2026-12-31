@@ -2404,6 +2404,9 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .doc-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:13.5px;background:var(--panel);z-index:1}
 .doc-wait .spin{width:22px;height:22px;border-width:2.5px}
 .doc-wait.done{display:none}
+.app-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:13px;animation:appWait .2s .3s both}   /* 0.3 秒内打开完的不闪一下（#1093） */
+.app-wait .spin{width:20px;height:20px;border-width:2.5px}
+@keyframes appWait{from{opacity:0}}
 @media (max-width:760px){
   .docpane{left:0;width:auto;z-index:26;border-left:0;box-shadow:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
   .doc-md{padding:22px 18px 60px;font-size:16px}
@@ -8877,7 +8880,7 @@ async function openChat(id){
     } else $("#main").innerHTML = `<div class="loading">…</div>`;
     return;
   }
-  if (!quiet) $("#main").innerHTML = `<div class="loading">…</div>`;
+  if (!quiet && !document.querySelector("#main>.app-wait")) $("#main").innerHTML = `<div class="loading">…</div>`;   // 应用里刚打开的：加载中一直留到对话画出来（#1093）
   const fresh = !detail || detail.id !== id;
   if (fresh) { chatRcpt = []; chatRefs = []; }
   if (DOC && DOC.chat !== id && !DOC.dirty) closeDoc(true);
@@ -19497,8 +19500,15 @@ async function appInfo(){                 // 底座列表、专用 Agent（和�
   try { APP.info = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app)); } catch { APP.info = APP.info || null; }
   return APP.info;
 }
+// 页面打开时就去取，和整体状态同时取（#1093）。知道要打开哪个对话的不等它，到了再补上「用谁」和空对话那一块
+function appInfoLate(){
+  if (!booted || !detail) return;
+  appBarDraw(); appWhoDraw(detail);
+  const w = document.querySelector(".app-welcome"); if (w) w.outerHTML = appEmpty();
+}
 async function appBoot(){
-  await appInfo();
+  const info = (APP.asking || appInfo()).then(appInfoLate); APP.asking = null;
+  if (APP.first ? APP.first.type !== "open" : !appCfg().chat) await info;   // 要新开对话：先知道有哪些底座、专用 Agent 是谁
   const f = APP.first; APP.first = null;  // 页面还没打开完应用就发来的 new、open（#972）：直接照它打开，不先开上次的
   let id = f && f.type === "open" ? String(f.chat) : "";
   if (f && f.type === "new") try { id = await appCreate(appOne(f)); await loadState(); }
@@ -21571,7 +21581,11 @@ addEventListener("resize", () => listTip());
   };
   document.addEventListener("visibilitychange",refreshMessages);
   setInterval(refreshMessages,60000);
-  if (EMBED_APP && !await appHello()) return;   // 应用里嵌的：先核对连接（#616）
+  if (EMBED_APP) {
+    $("#main").innerHTML = `<div class="app-wait"><span class="spin"></span>加载中</div>`;   // 打开完会整块换掉（#1093）
+    if (!await appHello()) return;        // 应用里嵌的：先核对连接（#616）
+    APP.asking = appInfo();
+  }
   try { if (localStorage.getItem("ccim.listOff") && !narrow()) document.querySelector(".app").classList.add("list-off"); } catch {}
   if (!location.hash && !DOC_ONLY && !EMBED) history.replaceState(null, "", lastChat() && !narrow() ? "#/chats" : "#/chats/new");   // 上次开着的对话由 route 接着打开
   const snap = !EMBED && !DOC_ONLY && /^#\/chats(\/|$)/.test(location.hash) ? snapRead() : null;   // 先用上次存的画出来（#560）

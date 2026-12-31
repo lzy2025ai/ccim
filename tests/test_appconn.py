@@ -306,6 +306,32 @@ class OtherMachinesTests(unittest.TestCase):
                          [("m2", "书房", True, [("a1", True)]), ("m3", "公司", False, [("a2", False)])])
         self.assertNotIn("cwd", r[0]["agents"][0])
 
+    def test_uses_last_state_without_waiting(self):
+        """用上次汇总的，不等重算；放久了在后台再算，同时只算一份（#1093）。"""
+        import threading
+        import time
+        from ccim import platform
+        go, calls = threading.Event(), []
+
+        class PF:
+            merged_last, recent_lock = (time.time(), {"n": 1}), threading.Lock()
+
+        def slow(pf, acct, local):
+            calls.append(1)
+            go.wait(5)
+        with patch.object(platform, "shared_state", slow):
+            self.assertEqual(platform._recent_state(PF), {"n": 1})
+            self.assertEqual(calls, [])                       # 刚汇总过的不重算
+            PF.merged_last = time.time() - platform.RECENT_STATE - 1, {"n": 2}
+            self.assertEqual([platform._recent_state(PF) for _ in range(3)], [{"n": 2}] * 3)
+            go.set()
+            for _ in range(200):
+                if not PF.recent_lock.locked():
+                    break
+                time.sleep(0.01)
+        self.assertEqual(calls, [1])
+        self.assertFalse(PF.recent_lock.locked())
+
     def test_single_machine(self):
         from ccim import platform
 

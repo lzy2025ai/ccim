@@ -67,12 +67,12 @@ _snap = threading.local()
 def snapshot():
     outer = getattr(_snap, "files", None) is not None
     if not outer:
-        _snap.files, _snap.keys = {}, {}
+        _snap.files, _snap.keys, _snap.peek = {}, {}, {}
     try:
         yield
     finally:
         if not outer:
-            _snap.files = _snap.keys = None
+            _snap.files = _snap.keys = _snap.peek = None
 
 
 def _json(path):
@@ -223,6 +223,7 @@ def state_path(path):
 
 _STATE = {}                                   # 文件路径 → (版本, 解析好的, marshal 编码)
 _STATE_LOCK = threading.Lock()
+_WRITES = {}                                  # 项目路径 → 本进程写过几次：一次请求里没写过就不用再看文件（#1093）
 
 
 def _stamp(st):
@@ -274,11 +275,20 @@ def read_state(path):
 
 
 def peek_state(path):
-    """状态文件缓存里的那份，不复制：只读，绝不能改（改了会带给之后所有读的人，直到文件再被写）。"""
+    """状态文件缓存里的那份，不复制：只读，绝不能改（改了会带给之后所有读的人，直到文件再被写）。
+    在 snapshot() 里，本进程没再写过就直接用这次请求里取到的那份：生成列表时每一行都要查，几百行各打开一次文件，
+    请求一多，每次打开都要和别的线程排队，一份列表能拖到好几秒（#1093）。别的进程这期间写的，下一次请求看到。"""
+    seen, ver = getattr(_snap, "peek", None), _WRITES.get(path, 0)
+    hit = seen.get(path) if seen is not None else None
+    if hit and hit[0] == ver:
+        return hit[1]
     try:
-        return _state_entry(state_path(path))[1]
+        data = _state_entry(state_path(path))[1]
     except (OSError, ValueError):
         return {}
+    if seen is not None:
+        seen[path] = (ver, data)
+    return data
 
 
 @contextlib.contextmanager
@@ -313,6 +323,7 @@ def write_state(path, **changes):
         os.replace(tmp, dest)
         with _STATE_LOCK:
             _STATE[dest] = (stamp, None, blob)
+            _WRITES[path] = _WRITES.get(path, 0) + 1
     return s
 
 

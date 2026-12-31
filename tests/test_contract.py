@@ -78,6 +78,14 @@ class RealTests(PlatformCase):
         self.listen()
         self.assertEqual(self.go("appagent-bind")["bound"], writer)
         self.assertEqual({a["id"] for a in self.go("appagent")["agents"]}, {writer, helper})
+        self.assertEqual(self.go("appagent")["other_machines"], [])          # 只有这一台
+        me = self.pf.peers.me["id"]
+        far = HTTP["appagent"]["response"]["other_machines"][0]
+        view = {"machines": [{"id": me, "name": "本机", "me": True, "online": True}, {"id": far["id"], "name": far["name"], "me": False, "online": True}],
+                "agents": [{"id": writer, "name": "写手", "machine": me}, *[dict(a, machine=far["id"], cwd="/x") for a in far["agents"]]]}
+        with patch.object(self.pf.peers, "machines", return_value=view["machines"]), \
+                patch("ccim.platform.shared_state", lambda pf, acct, local: view):
+            self.assertEqual(self.go("appagent")["other_machines"], [far])   # 别的电脑上的 Agent 按电脑分组（#1081）
         self.assertEqual(self.go("chat-new", temp={**self.fill(HTTP["chat-new"]["body"]["temp"]), "bound": True})["agent"], writer)
         self.assertIsNone(self.go("appagent-bind", agent=None)["bound"])
 

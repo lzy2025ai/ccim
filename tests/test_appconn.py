@@ -275,6 +275,44 @@ class AppInfoDefaultsTests(unittest.TestCase):
                 patch.object(platform, "app_bound", return_value=None), \
                 patch.object(platform.bases, "status", return_value={}), \
                 patch.object(platform, "models_now", return_value={}):
-            r = platform.app_info("obsidian", None, PF())
+            r = platform.app_info("obsidian", None, PF(), others=False)
         self.assertEqual({x["id"]: x["busy"] for x in r["agents"]}, {"a1": True, "a2": False, "a3": True})   # 网页对话或飞书、微信里在干活都算
         self.assertEqual({x["id"]: x["used_at"] for x in r["agents"]}, {"a1": None, "a2": "2026-01-02 10:00:00", "a3": None})
+
+
+class OtherMachinesTests(unittest.TestCase):
+    """/api/appagent 的 other_machines（#1081）：别的电脑上的 Agent 按电脑分组，桌面助理这类应用照它列出来。"""
+    def test_groups(self):
+        from ccim import platform
+        ms = [{"id": "me", "name": "本机", "me": True, "online": True}, {"id": "m2", "name": "书房", "me": False, "online": True},
+              {"id": "m3", "name": "公司", "me": False, "online": False}, {"id": "m4", "name": "别人的", "me": False, "online": True, "shared": True},
+              {"id": "m5", "name": "空的", "me": False, "online": True}]
+        view = {"machines": ms, "agents": [
+            {"id": "a0", "name": "本机的", "machine": "me"},
+            {"id": "a1", "name": "甲", "machine": "m2", "busy": True, "cwd": "/x"},
+            {"id": "a2", "name": "乙", "machine": "m3", "busy": True},                   # 离线电脑上的不算在干活
+            {"id": "a3", "name": "访客的", "machine": "m2", "account": "guest"},
+            {"id": "a4", "name": "共享来的", "machine": "m4"}]}
+
+        class Peers:
+            def machines(self):
+                return ms
+
+        class PF:
+            peers = Peers()
+        with patch.object(platform, "shared_state", lambda pf, acct, local: view):
+            r = platform._other_machines(PF())
+        self.assertEqual([(g["id"], g["name"], g["online"], [(a["id"], a["busy"]) for a in g["agents"]]) for g in r],
+                         [("m2", "书房", True, [("a1", True)]), ("m3", "公司", False, [("a2", False)])])
+        self.assertNotIn("cwd", r[0]["agents"][0])
+
+    def test_single_machine(self):
+        from ccim import platform
+
+        class PF:
+            class peers:
+                @staticmethod
+                def machines():
+                    return [{"id": "me", "me": True}]
+        with patch.object(platform, "shared_state", side_effect=AssertionError("只有一台不用汇总")):
+            self.assertEqual(platform._other_machines(PF()), [])

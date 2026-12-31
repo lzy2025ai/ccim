@@ -19443,7 +19443,7 @@ function appStyle(style, vars){
 }
 function appCfg(){
   const u = new URLSearchParams(location.search), i = APP.init || {}, g = k => String(i[k] || u.get(k) || "").trim();
-  return {app: g("app"), name: g("name"), dir: g("dir"), agent: g("agent"), base: g("base"), chat: g("chat"), translate: g("translate"), note: String(i.note || "").trim(),
+  return {app: g("app"), name: g("name"), dir: g("dir"), agent: g("agent"), base: g("base"), chat: g("chat"), machine: g("machine"), translate: g("translate"), note: String(i.note || "").trim(),
           features: Array.isArray(i.features) ? i.features.filter(x => typeof x === "string") : []};
 }
 // 应用的 new 带了 agent 或 base（#972）：只管这一个新对话，不改专用 Agent，也不改之后新对话的默认；两个都给时用 agent
@@ -19464,6 +19464,10 @@ async function appCreate(one){
   if (pick.agent === "") temp.bound = false;
   return (await api("/api/chat/new", {agent: agent || undefined, temp})).id;
 }
+// 应用说了对话在哪台电脑（#1081）：刚在别的电脑上开的，整体状态里还没有，按 id 找不到它在哪
+function appWhere(id, machine){
+  if (id && machine && typeof machine === "string" && !ownerOf(id) && machineOf(machine)) ctxMachine = machine;
+}
 function appAt(id){                       // 现在开着哪个对话：告诉应用，下次可以带 chat 直接打开
   if (!id || APP.chat === id) return;
   APP.chat = id; appSay("chat", {chat: id});
@@ -19478,7 +19482,8 @@ async function appBoot(){
   let id = f && f.type === "open" ? String(f.chat) : "";
   if (f && f.type === "new") try { id = await appCreate(appOne(f)); await loadState(); }
   catch (e) { id = ""; toast(e.message); APP.ins.forEach(x => { x.hold = true; }); }   // 没开成：照常打开，等着发的只放进输入框
-  if (!id) id = appCfg().chat;
+  if (id) appWhere(id, f.machine);
+  if (!id) { id = appCfg().chat; appWhere(id, appCfg().machine); }
   if (!id) try { id = await appCreate(); await loadState(); }
   catch (e) { $("#main").innerHTML = `<div class="empty"><h2>开不了对话</h2><p>${esc(e.message)}</p></div>`; return false; }
   EMBED_HASH = `#/chats/${encodeURIComponent(id)}`; history.replaceState(null, "", EMBED_HASH);
@@ -19773,7 +19778,7 @@ function appMsg(m, from){
     else if (m.type === "kb") appKb(m);
     else if (m.type === "theme") { appTheme(m.theme, m.bg); if (m.style || m.vars) appStyle(m.style, m.vars); }
     else if (m.type === "new") { if (booted) appNew(appOne(m)); else APP.first = m; }
-    else if (m.type === "open" && m.chat) { if (booted) appShow(String(m.chat)); else APP.first = m; }
+    else if (m.type === "open" && m.chat) { if (booted) { appWhere(String(m.chat), m.machine); appShow(String(m.chat)); } else APP.first = m; }
     else if (m.type === "bind") { if (typeof m.agent === "string" || m.agent === null) appSetBound((m.agent || "").trim()); }
     else if (m.type === "who_state") appWhoState(m.open === true);
     else if (m.type === "mic_ok" || m.type === "mic_error") appMicReply(m);

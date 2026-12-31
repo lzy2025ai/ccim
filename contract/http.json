@@ -27,11 +27,20 @@
         ],
         "bound": "agent-1a2b",
         "avatars": ["01-navigator"],
-        "models": {"claude": [["opus", "Opus", "复杂任务", "claude-opus-5-5", "more"]]}
+        "models": {"claude": [["opus", "Opus", "复杂任务", "claude-opus-5-5", "more"]]},
+        "other_machines": [
+          {"id": "m-5e6f", "name": "书房的 Mac", "online": true, "agents": [
+            {"id": "agent-7a8b", "name": "运营", "avatar": "01-navigator", "seal": "运营", "color": "qing", "base": "claude", "model": "opus",
+             "effort": "high", "role": "管公众号后台。", "busy": false}
+          ]}
+        ]
       },
       "maps": ["bases", "models", "base_list[].model_efforts"],
       "nullable": ["bases.*.need", "base_list[].need", "base_list[].default_model", "base_list[].default_effort", "agents[].avatar",
-                   "agents[].model", "agents[].effort", "agents[].role", "agents[].used_at", "bound"]
+                   "agents[].model", "agents[].effort", "agents[].role", "agents[].used_at", "bound",
+                   "other_machines[].agents[].avatar", "other_machines[].agents[].model", "other_machines[].agents[].effort",
+                   "other_machines[].agents[].role"],
+      "optional": ["other_machines"]
     },
     {
       "id": "appagent-bind", "method": "POST", "path": "/api/appagent/bind", "body": {"app": "demo", "agent": "agent-1a2b"},

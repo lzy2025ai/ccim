@@ -47,7 +47,7 @@ class BoardOpenTests(unittest.TestCase):
         subprocess.run(["node", "-e", js + """
 const assert = require('node:assert/strict');
 const REASON = {}, boardReply = null, BSEL = null;
-const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null;
+const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, shipOf=()=>null;
 const at = new Date(); at.setDate(at.getDate()+1); at.setHours(7,0,0,0);
 const limit = {until:at/1000, text:"额度用完了，明天 07:00 后自动继续"};
 const c = {id:"g", title:"群聊", ask:"好的，按这版改吧", agent:"a", members:["b","d"], limit, answered:false};
@@ -84,7 +84,7 @@ assert(boardRow({...solo,issue:{n:1,title:"修正目录"}},"work").includes(">#1
 const assert = require('node:assert/strict');
 const REASON = {}, boardReply = null, BSEL = null;
 const agentOf=id=>id?{name:id}:null, iconOf=(c,a)=>a?"[seal]":"[chat]", chatIcon=()=>"[chat]", seal=a=>"[seal:"+a.name+"]";
-const boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, openAge=()=>"", when=()=>"", q=JSON.stringify, ICON={}, opcM=()=>null;
+const boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, openAge=()=>"", when=()=>"", q=JSON.stringify, ICON={}, opcM=()=>null, shipOf=()=>null;
 const temp = {id:"t", title:"t", last_by:"ccim", brief:"做完了", answered:true};
 const w = boardRow(temp, "wait");
 assert(w.includes("[chat]") && w.includes('class="bat">[seal:ccim]</span><span class="btitle"') && w.includes(">ccim<"), w);

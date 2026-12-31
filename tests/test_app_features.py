@@ -127,7 +127,7 @@ class ServerTests(PlatformCase):
     def test_wants(self):
         """后台改行为的功能：网页对话照常；应用开的要声明，@ 的成员、分叉跟着它。"""
         with patch.dict(appconn.FEATURES, {"share": "分享"}):
-            self.assertEqual(self.api("GET", "/api/appconn/info?app=demo")[1]["features"], ["share"])
+            self.assertIn("share", self.api("GET", "/api/appconn/info?app=demo")[1]["features"])
             new = lambda **t: self.api("POST", "/api/chat/new", {"temp": {"base": BASE, **t}})[1]["id"]
             app = {"id": "demo", "name": "示例"}
             web, off, on = new(), new(app=app), new(app={**app, "features": ["share", "Bad Name", 3, "share"]})

@@ -5495,6 +5495,7 @@ def _handler(pf):
                 "/api/dev/check": lambda: pf._dev().check(b("prs") or []),
                 "/api/perf": lambda: (perf.web(b("items"), b("machine")), uselog.record(b("uses"), b("machine"))) and {},   # 功能使用跟着一起报（#533）
                 "/api/dev/ship": lambda: pf._dev().ship(b("prs") or [], b("caller"), b("auto")),
+                "/api/dev/unship": lambda: pf._dev().unship(b("pr")),                                # 取消还在排队的上线（#1104）
                 "/api/dev/revert": lambda: pf._dev().revert(str(b("key") or "")),        # 撤回已上线的需求（#862）
                 "/api/dev/dismiss": lambda: pf._dev().dismiss(str(b("key") or "")),      # 关掉顶部的推送
                 "/api/dev/update": lambda: pf._dev().update(),

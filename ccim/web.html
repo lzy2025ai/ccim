@@ -9424,7 +9424,7 @@ function rwHtml(){
   const w = rwNow(), mine = w && (w.chats || []).includes(detail.id), done = (rwDone.get(detail.id) || 0) > Date.now();
   if (!mine && !done) return "";
   const what = mine ? (w.labels || []).join("、") : "";
-  const text = !mine ? "已生效" : w.phase === "restart" ? "正在重启，网页会断开一会儿"
+  const text = !mine ? "已生效" : w.phase === "line" ? `已合并，等另外 ${w.more} 个上线完一起重启` : w.phase === "restart" ? "正在重启，网页会断开一会儿"
     : w.left ? `已合并，等 ${w.left} 个对话做完这一轮再重启` : "已合并，马上重启";
   const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
   return `<div class="msg"><div class="rw${mine ? "" : " ok"}" role="status">
@@ -10400,7 +10400,7 @@ function todoCard(r){
     <button class="go" onclick="location.hash='#/board/todo'">去待办</button></div>${timeActs(r)}</div></div>`;
 }
 // ---- 上线确认卡片（#1073）：Agent 开了 PR 后这一轮做完放一张，内容是 PR 描述里约定的几节；状态跟着开发页 ----
-const SHIP_ST = {open: ["等你确认", "y"], trying: ["试用中", "y"], going: ["正在上线", "y", true], wait: ["已合并，等重启", "y", true],
+const SHIP_ST = {open: ["等你确认", "y"], trying: ["试用中", "y"], line: ["排队上线", "y"], going: ["正在上线", "y", true], wait: ["已合并，等重启", "y", true],
   live: ["已上线", "ok"], revert: ["已撤回", ""], closed: ["已关闭", ""], back: ["打回中", "r", true]};
 const SH_WARN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.2"/><path d="M12 17.2v.1"/></svg>`;
 function shipVer(){ const m = devMachine(); return m ? verOf(machineOf(m)) || {} : {}; }
@@ -10435,6 +10435,7 @@ function shipCard(r){
   const pics = shots.length ? `<div class="sh-shots">${shots.map(x => { const u = sentUrl(x, x.path); return `<button class="sh-shot" onclick="showImage(${q(u)})" aria-label="看截图 ${esc(x.name)}"><img src="${u}" alt="" loading="lazy"></button>`; }).join("")}</div>` : "";
   const verify = r.verify || shots.length ? `<div class="sh-sec sh-verify"><div class="sh-h">验证</div>${r.verify ? `<div class="answer">${shipMd(r.verify)}</div>` : ""}${pics}</div>` : "";
   const btns = [`<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">查看 PR</a>`];
+  if (st === "line" && mid) btns.push(`<button class="btn" onclick="devUnship(${r.pr})">取消排队</button>`);
   if (open && mid) {
     if (!r.sub) btns.push(`<button class="btn" onclick="shipBack(${q(r.id)},${r.pr})">打回</button>`);
     if (st === "trying") btns.push(`<button class="btn" onclick="devTry('main')">换回正式版本</button>`);
@@ -13519,7 +13520,7 @@ async function renderBoard(quick, fromStats = false){
     const xs = shipOf(id), c = known.get(id) || {id, title: xs[0].chat_title || "", agent: xs[0].agent};
     return {...c, issue: {n: xs[0].issue || xs[0].pr, title: xs[0].title, more: xs.length - 1}};
   });
-  const loose = ships.filter(x => !x.chat).length, shipPrs = ships.filter(x => !x.draft).map(x => x.pr);
+  const loose = ships.filter(x => !x.chat).length, shipPrs = ships.filter(x => !x.draft && ["open", "trying", undefined].includes((shipVer().pr_states || {})[x.pr])).map(x => x.pr);
   if (boardShip && !ships.length && !shipVer().pr_states) boardShip = false;   // 开发版那台不在了
   const st = boardStats || {heat: {}, agents: {}};
   const ags = Object.entries(st.agents || {}).filter(([id, v]) => agentOf(id) && v[agTab]).sort((a, b) => b[1][agTab] - a[1][agTab]).slice(0, 6);
@@ -16763,16 +16764,18 @@ function drawDev(){
   clearTimeout(window._devPoll);
   if (updating || d.queue) devPoll();
   const review = d.review || [];
-  shipPick = new Set([...shipPick].filter(n => review.some(r => r.pr === n && r.checks !== "fail")));
+  shipPick = new Set([...shipPick].filter(n => review.some(r => r.pr === n && r.checks !== "fail") && !(d.line || []).some(x => x.pr === n && x.kind === "ship" && !["merged", "missed"].includes(x.state))));
   const tried = review.filter(r => r.trying);
   const grouped = tried.length > 1;
-  const st = r => r.trying ? "试用中" : r.checks === "fail" ? "检查没通过，回到对话让 Agent 看看" : r.checks === "running" ? "检查中" : "等你验收";
-  const tone = r => r.trying ? "y" : r.checks === "fail" ? "r" : "g";
+  const line = Object.fromEntries((d.line || []).filter(x => x.kind === "ship" && !["merged", "missed"].includes(x.state)).map(x => [x.pr, x.state === "wait" ? "wait" : "going"]));   // 上线队列（#1104）
+  const st = r => line[r.pr] ? (line[r.pr] === "wait" ? "排队上线" : "正在上线") : r.trying ? "试用中" : r.checks === "fail" ? "检查没通过，回到对话让 Agent 看看" : r.checks === "running" ? "检查中" : "等你验收";
+  const tone = r => line[r.pr] || r.trying ? "y" : r.checks === "fail" ? "r" : "g";
   const rows = review.map(r => devItem({...r, state: st(r), tone: tone(r)},
     (r.trying ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry('main')">${grouped ? "整组换回" : "换回来"}</button>`
       : r.local ? `<button class="btn" ${busy ? "disabled" : ""} onclick="devTry(${r.pr})">试用</button>` : "")
-    + `<button class="btn primary" ${busy || r.checks === "fail" ? "disabled" : ""} onclick="devShip([${r.pr}])">上线</button>`,
-    `<button class="ck-box ${shipPick.has(r.pr) ? "on" : ""}" role="checkbox" aria-checked="${shipPick.has(r.pr)}" aria-label="选中" ${busy || r.checks === "fail" ? "disabled" : ""} onclick="devToggle(${r.pr})"></button>`)).join("");
+    + (line[r.pr] === "wait" ? `<button class="btn" onclick="devUnship(${r.pr})">取消排队</button>`
+      : `<button class="btn primary" ${line[r.pr] || r.checks === "fail" ? "disabled" : ""} onclick="devShip([${r.pr}])">上线</button>`),
+    `<button class="ck-box ${shipPick.has(r.pr) ? "on" : ""}" role="checkbox" aria-checked="${shipPick.has(r.pr)}" aria-label="选中" ${line[r.pr] || r.checks === "fail" ? "disabled" : ""} onclick="devToggle(${r.pr})"></button>`)).join("");
   const behind = (d.merged || []).length || d.stale;
   const typing = document.activeElement && document.activeElement.closest(".dev-q");   // 重画时别把正在输的搜索框丢了
   const trialTitle = grouped ? tried.map(r => '#'+(r.issue || r.pr)).join('、') : tried.length ? `#${tried[0].issue || tried[0].pr} ${tried[0].title}` : d.trying?.label;
@@ -16783,7 +16786,7 @@ function drawDev(){
     : `${d.queue && !busy && !updating ? `<div class="dv-card dv-upd"><span>${d.queue.labels.length} 个改动等重启生效${d.queue.chats ? `<small>等 ${d.queue.chats} 个对话做完手头这一轮</small>` : ""}</span><button class="btn primary" onclick="devRestartNow()">立即重启</button></div>`
       : behind && !busy && !updating ? `<div class="dv-card dv-upd"><span>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上</span><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
       <div class="dv-grid"><div class="dv-card"><div class="dv-h">等你验收<small>${review.length || ""}</small></div>${rows || `<p class="dv-none">没有等验收的需求。</p>`}
-        ${shipPick.size ? `<div class="dv-foot"><span>已选 ${shipPick.size} 个</span>${shipPick.size > 1 ? `<button class="btn primary" ${busy ? "disabled" : ""} onclick="devShip([...shipPick])">一起上线 ${shipPick.size} 个</button>` : ""}</div>` : ""}</div>
+        ${shipPick.size ? `<div class="dv-foot"><span>已选 ${shipPick.size} 个</span>${shipPick.size > 1 ? `<button class="btn primary" onclick="devShip([...shipPick])">一起上线 ${shipPick.size} 个</button>` : ""}</div>` : ""}</div>
       ${(d.shipped || []).length ? `<div class="dv-card"><div class="dv-h">已上线<label class="search dev-q">${ICON.search}<input placeholder="编号或标题" aria-label="搜索已上线的需求" value="${esc(shippedQ)}" oninput="shippedQ=this.value;shippedN=20;drawShipped()"></label></div>
         <div id="dev-shipped"></div></div>` : ""}</div>`;
   $("#main").innerHTML = `<div class="agent-page set-page dev-pg"><div class="agent-top"><h2>开发</h2>
@@ -16900,9 +16903,11 @@ async function devShip(prs){
   dialog(ok.length > 1 ? `一起上线 ${ok.length} 个` : "上线", body,
     `<button class="btn" onclick="closeDialog()">${ok.length ? "取消" : "知道了"}</button>${go}`);
   if (!ok.length) return;
-  $("#dev-ship-ok").onclick = async () => { closeDialog(); await act(() => api("/api/dev/ship", {prs: ok.map(r => r.pr)}, devMachine())); shipPick = new Set();
+  $("#dev-ship-ok").onclick = async () => { closeDialog(); const r = await act(() => api("/api/dev/ship", {prs: ok.map(r => r.pr)}, devMachine())); shipPick = new Set();
+    if (r && r.ahead) toast(`已排队，前面还有 ${r.ahead} 个`);
     if (current.view === "settings" && current.id === "dev") renderDev(true); };
 }
+async function devUnship(pr){ await act(() => api("/api/dev/unship", {pr}, devMachine())); if (current.view === "settings" && current.id === "dev") renderDev(true); }
 async function devRestartNow(){
   if (!await confirmBox("立即重启", `正在做的对话会被打断，${devMac()}重启好后自动接着做。网页断开十几秒。`, "重启")) return;
   await act(() => api("/api/dev/update", {}, devMachine()));

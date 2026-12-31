@@ -5,6 +5,7 @@ Claude Code：连一次会话拿 initialize 里的 models（不发消息，不�
 「更多模型」（旧版本）：Claude Code 按账号缓存的模型目录 ~/.claude/cache/model-catalog/*-cc.json 里 section=overflow 的，
 和桌面端模型菜单里的「更多模型」一致。
 Codex：读它自己缓存的 ~/.codex/models_cache.json（只要 visibility=list 的），再补上正在用、清单里没有的（#729）。
+Codex 的思考深度也按这份清单：每个模型各有各的档位（supported_reasoning_levels，#1049），读不到的按 CODEX_BASIC。
 """
 import asyncio, glob, json, logging, os, re, time
 
@@ -82,7 +83,9 @@ def _catalog():
     return []
 
 
-_CODEX = [None, []]                           # 清单文件的修改时间、读出的列表：文件约 600KB，整体状态每次都要，没变就不重读
+_CODEX = [None, [], {}]                       # 清单文件的修改时间、读出的列表、每个模型的档位：文件约 600KB，整体状态每次都要，没变就不重读
+CODEX_BASIC = ("minimal", "low", "medium", "high", "xhigh")   # 清单里没有档位（旧版本、没这个模型）时能选的
+LONG = "persistent"                           # 持续工作：一轮可以连着做很久，只在单个对话里选，不当默认设置（#1049）
 
 
 def codex():
@@ -90,20 +93,51 @@ def codex():
     return _in_use(_codex_cache())
 
 
-def _codex_cache():
+def _codex_load():
     path = os.path.expanduser("~/.codex/models_cache.json")
     try:
         mt = os.path.getmtime(path)
         if mt == _CODEX[0]:
-            return _CODEX[1]
+            return
         with open(path, encoding="utf-8") as f:
             raw = json.load(f).get("models") or []
+        raw = [m for m in raw if isinstance(m, dict) and m.get("slug")]
     except (OSError, ValueError, AttributeError):
-        return []
-    out = [[m["slug"], m.get("display_name") or m["slug"], "", m["slug"]] for m in raw
-           if m.get("slug") and m.get("visibility", "list") == "list"]
-    _CODEX[:] = [mt, out]
-    return out
+        _CODEX[:] = [None, [], {}]
+        return
+    out = [[m["slug"], m.get("display_name") or m["slug"], "", m["slug"]] for m in raw if m.get("visibility", "list") == "list"]
+    levels = {}
+    for m in raw:
+        got = [x.get("effort") if isinstance(x, dict) else x for x in m.get("supported_reasoning_levels") or []]
+        got = [e for e in got if isinstance(e, str) and re.fullmatch(r"[a-z]{1,20}", e)]
+        if got:
+            levels[m["slug"]] = got
+    _CODEX[:] = [mt, out, levels]
+
+
+def _codex_cache():
+    _codex_load()
+    return _CODEX[1]
+
+
+def codex_levels():
+    """{模型: [档位…]}：Codex 清单里每个模型能选的思考深度（网页按它列选项，#1049）。"""
+    _codex_load()
+    return dict(_CODEX[2])
+
+
+def codex_efforts(model=None, path=None, long=True):
+    """这个模型能选的思考深度。没给模型按 ccim 全局设置、再按 Codex 自己的默认模型；清单里查不到的用 CODEX_BASIC。
+    long=False：默认设置（全局、项目、Agent）和多模型一起问用，去掉持续工作。"""
+    if not model or model == "默认":
+        from . import codex as cx
+        model = registry.global_config().get("codex_model") or cx.defaults(path or os.path.expanduser("~"))[0]
+    got = codex_levels().get(model or "") or list(CODEX_BASIC)
+    return got if long else [e for e in got if e != LONG]
+
+
+def codex_effort_ok(effort, model=None, path=None, long=True):
+    return effort in codex_efforts(model, path, long)
 
 
 def _codex_slug_name(slug):

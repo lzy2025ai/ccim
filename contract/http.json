@@ -18,7 +18,8 @@
         "bases": {"claude": {"installed": true, "ready": true, "need": "login"}},
         "base_list": [
           {"id": "claude", "name": "Claude Code", "desc": "Anthropic 的编程 Agent", "ready": true, "need": "login",
-           "models": [["opus", "Opus", "复杂任务"]], "efforts": ["low", "medium", "high"], "default_model": "opus", "default_effort": "high"}
+           "models": [["opus", "Opus", "复杂任务"]], "efforts": ["low", "medium", "high"], "model_efforts": {"opus": ["low", "medium", "high"]},
+           "default_model": "opus", "default_effort": "high"}
         ],
         "agents": [
           {"id": "agent-1a2b", "name": "写手", "avatar": "01-navigator", "seal": "写手", "color": "qing", "base": "claude", "model": "opus",
@@ -28,7 +29,7 @@
         "avatars": ["01-navigator"],
         "models": {"claude": [["opus", "Opus", "复杂任务", "claude-opus-5-5", "more"]]}
       },
-      "maps": ["bases", "models"],
+      "maps": ["bases", "models", "base_list[].model_efforts"],
       "nullable": ["bases.*.need", "base_list[].need", "base_list[].default_model", "base_list[].default_effort", "agents[].avatar",
                    "agents[].model", "agents[].effort", "agents[].role", "agents[].used_at", "bound"]
     },

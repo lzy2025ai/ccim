@@ -30,7 +30,7 @@ HELP = """\
 也可以发图片和文件给我。"""
 
 
-CODEX_EFFORTS = ["minimal", "low", "medium", "high", "xhigh"]
+LONG_NOTE = "持续工作会一直做到把事情做完，最长 24 小时，额度消耗比 max 多得多；随时可以发 /stop 停下。"
 CODEX_HELP = """\
 **直接发消息**就是在「{name}」项目里和 Codex 对话。它干活时再发的消息，会等手头这件做完再处理。
 
@@ -42,11 +42,15 @@ CODEX_HELP = """\
 /status　当前状态
 /usage　额度还剩多少
 /model 名字　换模型；/model 默认 回到默认
-/effort 等级　思考深度：minimal、low、medium、high、xhigh；/effort 默认 回到默认
+/effort 等级　思考深度，可选的档位跟着模型走，发 /effort 查看；/effort 默认 回到默认
 /cn2en　这个对话开、关中英翻译；/cn2en 默认 跟随设置
 /help　显示这段说明
 
 也可以发图片和文件给我。"""
+
+
+def _effort_name(e):
+    return "持续工作（persistent）" if e == "persistent" else e
 
 
 def _model_name(m):
@@ -276,8 +280,10 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
         elif not re.fullmatch(r"[A-Za-z0-9._\-]+", arg):
             await say("模型名不对。")
         else:
+            own = bridge.saved(chat.chat_id).get("effort")
             chat.set(model=arg)
-            await say(f"好，接下来用 {arg}。")
+            back = own and not bridge.saved(chat.chat_id).get("effort")
+            await say(f"好，接下来用 {arg}。" + (f"这个模型没有 {_effort_name(own)}，思考深度回到默认。" if back else ""))
     elif cmd == "/model":
         if not arg:
             await say(f"现在用的是 {_model_name(chat.effective()[0])}。可选：{'、'.join(MODELS)}，或者完整的模型名。")
@@ -287,12 +293,16 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
             chat.set(model=arg.lower() if arg.lower() in MODELS else arg)
             await say(f"好，接下来用 {_model_name(chat.model)}。")
     elif cmd == "/effort":
-        levels = CODEX_EFFORTS if codex else EFFORTS
+        from . import models
+        levels = models.codex_efforts(chat.model, bridge.path) if agent == "codex" else \
+            list(models.CODEX_BASIC) if codex else EFFORTS
         if arg.lower() not in levels:
-            await say(f"现在是 {chat.effective()[1]}。可选：{'、'.join(levels)}")
+            names = [f"{x}（持续工作）" if x == "persistent" else x for x in levels]
+            await say(f"现在是 {_effort_name(chat.effective()[1])}。可选：{'、'.join(names)}")
         else:
             chat.set(effort=arg.lower())
-            await say(f"好，思考深度改成 {chat.effort}。")
+            long = chat.effort == "persistent"
+            await say(f"好，思考深度改成 {_effort_name(chat.effort)}。" + (LONG_NOTE if long else ""))
     else:
         return False
     return True

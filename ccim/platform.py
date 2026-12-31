@@ -997,6 +997,9 @@ def base_list(st=None, mods=None):
     st = st if st is not None else bases.status()
     mods = mods if mods is not None else models_now()
     eff = {"claude": list(console.EFFORTS), "codex": list(console.CODEX_EFFORTS)}
+    from . import models
+    levels = {"claude": {m[0]: list(console.EFFORTS) for m in mods.get("claude") or []},   # 每个模型能选的思考深度（#1049），没有的按 efforts
+              "codex": models.codex_levels()}
     g = registry.global_config()
     out = []
     for b in registry.BASES:
@@ -1005,7 +1008,7 @@ def base_list(st=None, mods=None):
             continue
         out.append({"id": b, "name": registry.base_name(b), "desc": BASE_DESC.get(b, ""), "ready": bool(s.get("ready")),
                     "need": s.get("need"), "models": [list(m[:3]) for m in (mods.get(b) or [])], "efforts": eff.get(b, []),
-                    **dict(zip(("default_model", "default_effort"), base_default(b, g)))})
+                    "model_efforts": levels.get(b, {}), **dict(zip(("default_model", "default_effort"), base_default(b, g)))})
     return out
 
 
@@ -2049,6 +2052,10 @@ class Platform:
         else:
             rec["temp"] = {"base": t.get("base") if t.get("base") in registry.BASES else "claude", "dir": d or None,
                            "model": t.get("model") or None, "effort": t.get("effort") or None}
+            if rec["temp"]["base"] == "codex" and rec["temp"]["effort"]:
+                from . import models
+                if not models.codex_effort_ok(rec["temp"]["effort"], rec["temp"]["model"], d or None):
+                    raise Problem("这个模型不支持这个思考深度。")
             if app:                           # 本机别的应用开的（#550）：记下是谁，应用说明接在系统提示后面
                 rec["temp"]["app"] = app
                 note = str(t.get("note") or "").strip()
@@ -3221,6 +3228,10 @@ class Platform:
                 for sub in self.mentions.member_subs(cid):
                     await self.mentions.sync_perm(cid, sub)
         elif value:
+            if key == "effort" and c.agent == "codex":
+                from . import models
+                if not models.codex_effort_ok(value, c.model, b.path):
+                    raise Problem("这个模型不支持这个思考深度。")
             c.set(**{key: value})
         else:
             c.follow(key)
@@ -6003,6 +6014,8 @@ def state(pf, acct=None):
         codex, dsh, perms, base_status, os_kind = pf.sysview.get(wait=False)
     with part("models"):
         model_list = models_now()
+        from . import models
+        model_efforts = {"codex": models.codex_levels()}    # Codex 每个模型能选的思考深度（#1049）
     with part("filter"):
         return share.filter_state(pf, {
             "ccim": version,
@@ -6013,7 +6026,7 @@ def state(pf, acct=None):
             "codex": codex, "dsh": dsh, "home": os.path.expanduser("~"), "perms": perms,
             "bases": base_status, "os": os_kind,
             "caps": ["side_at", "far_work", jobs.CAP],      # 别的电脑看这台支持什么（side_at：侧边对话里被 @，#290；far_work：别的电脑上的群成员开任务，#875）
-            "models": model_list}, acct)
+            "models": model_list, "efforts": model_efforts}, acct)
 
 
 def _new_reply(pf, cid):
@@ -6040,6 +6053,8 @@ def save_agent(pf, aid, fields, acct=None):
         from . import web as console
         if not console._codex():
             raise Problem("这台电脑上还没装 Codex。装好 ChatGPT 桌面版后再选。")
+    if fields.get("effort") == "persistent":       # 持续工作只在单个对话里选（#1049）
+        raise Problem("持续工作只能在对话里单独选，不能设成默认。")
     if fields.get("base") == "dsh" and not dsh_status()["ready"]:
         raise Problem("这台电脑上还没装 DeepSeek Harness。")
     if fields.get("base") in registry.ACP_BASES:
@@ -6281,6 +6296,8 @@ def save_global(body):
         from . import dsh
         dsh.save_key(body["dsh_key"])
     keys = ("model", "effort", "codex_model", "codex_effort")
+    if any((body.get(k) or "").strip() == "persistent" for k in ("effort", "codex_effort")):
+        raise Problem("持续工作只能在对话里单独选，不能设成默认。")
     return registry.set_global(**{k: (body.get(k) or "").strip() or None for k in keys if k in body})
 
 

@@ -14,7 +14,7 @@ from . import asks, daemon, handoff, registry, runtime
 from .channels import NAMES, load, send_once
 
 CAPS = ["handoff", "safe-restart", "ask", "weixin-handoff"]   # 这个版本的 ccim 进程支持的功能；handoff 据此判断正在运行的是不是旧版本
-EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")   # minimal 只有 Codex 有
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")   # minimal、ultra 只有 Codex 有；持续工作不当默认设置（#1049）
 GLOBAL_KEYS = ("model", "effort", "codex_model", "codex_effort")
 CONFIG_KEYS = {"group": ("owner", "all"), "model": None, "effort": EFFORTS, "codex_model": None, "codex_effort": EFFORTS,
                "reaction": None, "runtime": ("dev", "stable"), "agent": registry.BASES}

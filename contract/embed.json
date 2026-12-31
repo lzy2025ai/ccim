@@ -1,7 +1,7 @@
 {
   "about": "嵌入的对话页和应用之间的 postMessage 消息，每种一份样例。每条都带 ccim: 1 和 type。",
   "url": {"embed": "app", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "theme": "dark", "bg": "#1e1e1e", "style": "native"},
-  "caps": ["kb", "send", "who"],
+  "caps": ["kb", "send", "who", "persistent"],
   "to_page": [
     {"ccim": 1, "type": "init", "app": "demo", "name": "示例", "dir": "/Users/me/notes", "agent": "agent-1a2b", "base": "claude", "chat": "w-0123456789", "note": "这是用户的笔记仓库。",
      "theme": "dark", "bg": "#1e1e1e", "style": "native", "vars": {"text": "#dddddd", "accent": "#7c5cff", "font": "Inter"}, "token": "连接令牌", "key": "应用凭据",
@@ -27,7 +27,7 @@
     {"ccim": 1, "type": "mic_error", "sid": "s1", "name": "NotAllowedError", "message": ""}
   ],
   "to_app": [
-    {"ccim": 1, "type": "ready", "version": 2, "caps": ["kb", "send", "who"]},
+    {"ccim": 1, "type": "ready", "version": 2, "caps": ["kb", "send", "who", "persistent"]},
     {"ccim": 1, "type": "need_connect", "url": "http://127.0.0.1:8977/#/connect-app?id=demo&name=%E7%A4%BA%E4%BE%8B&origin=app%3A%2F%2Fdemo"},
     {"ccim": 1, "type": "chat", "chat": "w-0123456789"},
     {"ccim": 1, "type": "turn_done", "chat": "w-0123456789", "changed": [{"path": "/Users/me/notes/a.md", "new": false, "deleted": false}], "turns": ["3f2a"]},

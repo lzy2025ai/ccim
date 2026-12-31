@@ -133,6 +133,7 @@ for (const text of ["/agents", "/agent/file", "提到 /agent", "/worktree"])
 const assert = require("node:assert/strict");
 const mmId = t => [t.base,t.model,t.effort].join(":");
 const EFFORTS = {claude:["medium"], codex:["high"]};
+const effortLevels = base => EFFORTS[base] || [];
 const opts = [{base:"claude",name:"Opus 5.5",model:"opus"},
               {base:"codex",name:"GPT-5.4",model:"gpt-5.4"}];
 const parse = text => tempParse(text,opts,[{base:"codex",name:"Codex",model:"gpt-5",baseOnly:true}]);
@@ -160,7 +161,7 @@ assert.equal(parse("Codex，Codex"),null);
                 + block("function atChip(", "function stateLabel("))
         script = r"""
 const assert = require("node:assert/strict");
-const esc = s => s, modelName = s => s;
+const esc = s => s, modelName = s => s, effName = s => s;
 const agentOf = id => id==="writer" ? {name:"作者", avatar:"04-writer"} : null;
 for (const base of ["claude","codex"]) {
   const chip = atChip("temp:"+base,null,{target:{base,model:"Test",effort:"high"}});

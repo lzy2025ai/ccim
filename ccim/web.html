@@ -5898,7 +5898,9 @@ async function lgCopy(btn, text){   // 登录弹框里的设备码（#766）
 }
 const CLAUDE_MODELS = [["opus","Opus","最强，复杂任务"],["sonnet","Sonnet","快，日常够用"],["haiku","Haiku","最快最省"],["fable","Fable",""]];
 const EFFORTS = {claude:["low","medium","high","xhigh","max"], codex:["minimal","low","medium","high","xhigh"]};
-const EFF_DESC = {minimal:"几乎不思考，最快", low:"快，适合简单的事", medium:"日常够用", high:"想得更周全", xhigh:"更深入", max:"最深入，最慢"};
+const EFF_DESC = {minimal:"几乎不思考，最快", low:"快，适合简单的事", medium:"日常够用", high:"想得更周全", xhigh:"更深入", max:"最深入，最慢",
+  ultra:"想得很深，还会主动把任务分给子 Agent 并行做", persistent:"一直做到把事情做完，最长 24 小时，额度用得多"};
+const effName = k => k === "persistent" ? "持续工作" : k || "默认";
 const ICON = {
   lang:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h10M8.5 4v2.5M11.5 6.5c-.8 3.6-3.5 6.7-7.5 8.5M5.8 9.5c1.2 2.2 3 3.9 5.4 5M12.5 20l4-9.5 4 9.5M13.9 16.8h5.2"/></svg>',
   mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>',
@@ -6707,7 +6709,24 @@ function modelOpts(base, followLabel, cur, machine){
   if (cur && !list.some(o => o[0] === cur)) list.push([cur, modelName(cur), ""]);   // 以前设过、现在列表里没有的
   return [["", followLabel, "用默认设置"]].concat(list);
 }
-function effortOpts(base, followLabel){ return [["", followLabel, "用默认设置"]].concat(EFFORTS[base].map(k => [k, k, EFF_DESC[k]])); }
+// Codex 每个模型能选的档位不一样（#1049）：按那台电脑 Codex 模型清单里这个模型的，旧版本的电脑没给就用 EFFORTS 里的
+function effortLevels(base, model, machine, long){
+  let ks = EFFORTS[base] || [];
+  if (base === "codex"){
+    const mid = machine || ctxMachine || S.me, info = (S.machine_info || {})[mid] || {};
+    const map = ((mid === S.me ? S.efforts : info.efforts) || {}).codex;
+    const m = model || (info.global || S.global || {}).codex_model || ((info.defaults || S.defaults || {}).codex || [])[0];
+    if (map && map[m]) ks = map[m];
+  }
+  return long && appHas("persistent") ? ks : ks.filter(k => k !== "persistent");   // 持续工作只在单个对话里选，不当默认
+}
+function effortOpts(base, followLabel, model, machine, long){
+  return [["", followLabel, "用默认设置"]].concat(effortLevels(base, model, machine, long).map(k => [k, effName(k), EFF_DESC[k] || ""]));
+}
+// 选持续工作先说清楚：会做很久、额度用得多、能停
+async function longOk(v){
+  return v !== "persistent" || await confirmBox("开启持续工作？", "它会一直做到把事情做完，最长 24 小时，额度消耗比 max 多得多。中途随时可以点停止。", "开启", "primary");
+}
 
 // ================= 状态和推送 =================
 let S = {agents:[], chats:[], global:{}, defaults:{}, home:""};
@@ -7883,7 +7902,7 @@ function mateForm(id,then){
     const box=$("#mate-more"); box.hidden=!f.adv; if(!f.adv) return;
     box.innerHTML=`${multi()&&!a?`<label>在哪台电脑</label><div>${dd("mate-machine",list.map(m=>machineOpt(m)),f.machine,v=>{ f.machine=v; f.model=""; if(!basesOf(v).includes(f.base)||f.base==="codex"&&!hasCodex()) f.base="claude"; adv(); })}</div>`:""}
       <label>底座</label><div>${baseChoice("mate-base",basesOf(f.machine),f.base,hasCodex(),b=>{ if(b===f.base) return; f.base=b; f.model=f.effort=""; adv(); },f.machine)}</div>
-      ${noModel(f.base)?"":`<label>模型</label><div>${dd("mate-model",modelOpts(f.base,"跟随全局设置",f.model,f.machine),f.model,v=>{f.model=v;adv();})}</div><label>思考深度</label><div>${dd("mate-effort",effortOpts(f.base,"跟随全局设置"),f.effort,v=>{f.effort=v;})}</div>`}`;
+      ${noModel(f.base)?"":`<label>模型</label><div>${dd("mate-model",modelOpts(f.base,"跟随全局设置",f.model,f.machine),f.model,v=>{f.model=v;adv();})}</div><label>思考深度</label><div>${dd("mate-effort",effortOpts(f.base,"跟随全局设置",f.model,f.machine),f.effort,v=>{f.effort=v;})}</div>`}`;
   };
   face(); marks(); adv();
   $("#mate-avs").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.v) f.avatar=b.dataset.v; else f.all=true; face(); };
@@ -9578,7 +9597,7 @@ function groupPanel(c){
     // 各成员在这个群里用的模型、思考深度（#855）：点开改，只管这个群
     const cfg = main ? c : (c.member_cfg || {})[aid], who = main ? "" : aid;
     const pick = cfg && !noModel(cfg.base) && !notCreator()
-      ? `<span class="gm-cfg" title="${esc(BASE[x.base || "claude"] || "")}">${baseLogo(x.base || "claude")}<button onclick="memPick(event,${q(who)},'model')">${esc(modelName(cfg.model))}${ICON.down}</button><i></i><button onclick="memPick(event,${q(who)},'effort')">${esc(cfg.effort || "默认")}${ICON.down}</button></span>` : "";
+      ? `<span class="gm-cfg" title="${esc(BASE[x.base || "claude"] || "")}">${baseLogo(x.base || "claude")}<button onclick="memPick(event,${q(who)},'model')">${esc(modelName(cfg.model))}${ICON.down}</button><i></i><button onclick="memPick(event,${q(who)},'effort')">${esc(effName(cfg.effort))}${ICON.down}</button></span>` : "";
     const st = x.busy ? `<span class="dlive"><i></i>干活中</span>` : memRing(main ? c.ctx : (c.member_ctx || {})[aid]);   // 干活时上下文还在变，只显示干活中
     return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span> ${main ? `<span class="owner">群主</span>` : whereTag(aid, home, true)}${st ? `<span class="gm-st">${st}</span>` : ""}</span>
       <span class="sub">${pick || baseName(x.base || "claude")}</span></span>
@@ -9830,8 +9849,8 @@ function drawComposerState(){
       : `<span class="cl">模型</span><i class="swap-dot"></i><span class="cv">${esc(modelName(c.swap.by))}</span>${ICON.down}`)
     : EMBED ? `${esc(!c.model ? "默认模型" : modelName(c.model))}${c.model_custom ? "" : "<span class='dflt'>默认</span>"}`
     : `<span class="cl">模型</span><span class="cv">${esc(modelName(c.model))}</span>${ICON.down}`;
-  $("#chip-effort").innerHTML = EMBED ? `${esc(c.effort || "默认")}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
-    : `<span class="cl">思考</span><span class="cv">${esc(c.effort || "默认")}</span>${ICON.down}`;
+  $("#chip-effort").innerHTML = EMBED ? `${esc(effName(c.effort))}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
+    : `<span class="cl">思考</span><span class="cv">${esc(effName(c.effort))}</span>${ICON.down}`;
   drawPerm(c);
   pkBaseDraw(c);
   if (EMBED_APP) { appWhoDraw(c); appBarDraw(); }
@@ -9930,7 +9949,7 @@ function memPick(e, aid, key){
   const c = detail, cfg = aid ? (c.member_cfg || {})[aid] : c;
   if (!cfg) return;
   const cur = key === "model" ? (cfg.model_custom ? cfg.model : "") : (cfg.effort_custom ? cfg.effort : "");
-  const opts = key === "model" ? modelOpts(cfg.base, "跟随 Agent 设置", cur, aid ? agentOf(aid)?.machine : undefined) : effortOpts(cfg.base, "跟随 Agent 设置");
+  const opts = key === "model" ? modelOpts(cfg.base, "跟随 Agent 设置", cur, aid ? agentOf(aid)?.machine : undefined) : effortOpts(cfg.base, "跟随 Agent 设置", cfg.model, aid ? agentOf(aid)?.machine : undefined);
   pop(e, `<div class="sec">${key === "model" ? "模型" : "思考深度"}</div>` + optList(opts, cur, v => `setMember(${q(aid)},'${key}',${q(v)})`));
 }
 async function setMember(aid, key, value){
@@ -10184,7 +10203,7 @@ function chatModel(e){
 }
 function chatEffort(e){
   const c = detail;
-  pop(e, `<div class="sec">思考深度</div>` + optList(effortOpts(c.base, "跟随默认"), c.effort_custom ? c.effort : "", v => `setChat('effort',${q(v)})`));
+  pop(e, `<div class="sec">思考深度</div>` + optList(effortOpts(c.base, "跟随默认", c.model, undefined, true), c.effort_custom ? c.effort : "", v => `setChat('effort',${q(v)})`));
 }
 // 权限（#396）：自动时被拦下的操作弹卡片问；逐条确认；全部放行。默认这一轮做完切回自动
 const PERM = {"": ["自动", "高风险的操作先问你"], ask: ["逐条确认", "改文件、跑命令前都先问你"], free: ["全部放行", "什么都不问，直接做"]};
@@ -10224,6 +10243,7 @@ async function setPerm(key, value){
 }
 async function setChat(key, value){
   closePop();
+  if (key === "effort" && !await longOk(value)) return;
   const v = await act(() => api("/api/chat/set", {id: detail.id, key, value: value || null}), key === "model" ? "下一条消息开始换模型" : "下一条消息开始换思考深度");
   Object.assign(detail, v); drawComposerState();
 }
@@ -10983,7 +11003,7 @@ const mmAllowed = () => !EMBED && !S.guest && !sharedM(mmMachine()) && (detail ?
   !detail.people_view && !detail.app && !detail.company && !detail.schedule && !detail.pocket && !detail.helper :
   current.view === "chats" && current.id === "new");
 const mmId = t => t.agent ? "a:"+t.agent : t.base+":"+(t.model || "")+":"+(t.effort || "");
-const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+t.effort:"");
+const mmName = t => t.agent ? t.name || agentOf(t.agent)?.name || "Agent" : (t.model ? modelName(t.model) : BASE[t.base])+(t.effort?" · "+effName(t.effort):"");
 const tempRobot = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="sky" x2=".4" y2="1"><stop stop-color="#56d5c0"/><stop offset="1" stop-color="#106368"/></linearGradient>
@@ -11054,7 +11074,7 @@ function tempParse(text,opts,defaults){
     if (!/^[\s,，、]*(?:和|与|及)?\s*(?:一[个位]\s*)?$/.test(lower.slice(cursor,h.pos))) configOnly=false;
     cursor=h.end+(match?.[0].length||0);
     const effort=aliases[level]||level||"";
-    if (!EFFORTS[h.t.base]?.includes(effort) && effort) return null;
+    if (effort && !effortLevels(h.t.base, h.t.model).includes(effort)) return null;
     found.push({base:h.t.base,model:h.t.model,effort});
   }
   const requested=text.match(/(?:opus|sonnet|haiku|gpt[-\d])/gi)||[];
@@ -11109,8 +11129,8 @@ function tempCard(text=""){
         ${rows.length>1?`<button class="icon-btn" data-drop="${i}" aria-label="移除第 ${i+1} 位" title="移除">${ICON.x}</button>`:""}</div>
         ${noModel(t.base)?`<p class="temp-info">模型和思考等级由 ${esc(BASE[t.base])} 管理。</p>`:
         `<div class="temp-picks">
-          <label class="temp-label">模型${dd("temp-model-"+i,models.get(t.base),t.model,v=>{t.model=v;check()})}</label>
-          <label class="temp-label">思考等级${dd("temp-effort-"+i,effortOpts(t.base,"默认"),t.effort,v=>{t.effort=v;check()})}</label>
+          <label class="temp-label">模型${dd("temp-model-"+i,models.get(t.base),t.model,v=>{t.model=v;if(t.effort&&!effortLevels(t.base,v).includes(t.effort)){t.effort="";render();}check()})}</label>
+          <label class="temp-label">思考等级${dd("temp-effort-"+i,effortOpts(t.base,"默认",t.model),t.effort,v=>{t.effort=v;check()})}</label>
         </div>`}
       </section>`;
     }).join("");
@@ -11844,7 +11864,7 @@ function renderNewChat(){
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
             ${basesOf(d.machine).length > 1 ? `<button class="chip" onclick="pickBase(event)" title="用哪个 Agent" aria-haspopup="listbox">${baseLogo(d.base)}${BASE[d.base]}${ICON.down}</button>` : ""}
             ${noModel(d.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')">${esc(modelName(d.model || dm))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
-            <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(d.effort || de || "默认")}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`}
+            <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || de))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`}
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>
             ${micBtn("input")}
             <button class="send" aria-label="发送" onclick="startTemp()">${ICON.up}</button>
@@ -11865,8 +11885,15 @@ function renderNewChat(){
   dropZone($("#box"));
 }
 function draftPick(e, k){
-  const opts = k === "model" ? modelOpts(draft.base, "跟随默认", draft.model) : effortOpts(draft.base, "跟随默认");
-  pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draft.${k}=${q(v)};closePop();renderNewChat()`));
+  const opts = k === "model" ? modelOpts(draft.base, "跟随默认", draft.model) : effortOpts(draft.base, "跟随默认", draft.model, draft.machine, true);
+  pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draftSet('${k}',${q(v)})`));
+}
+async function draftSet(k, v){
+  closePop();
+  if (k === "effort" && !await longOk(v)) return;
+  draft[k] = v;
+  if (k === "model" && draft.effort && !effortLevels(draft.base, v, draft.machine, true).includes(draft.effort)) draft.effort = "";   // 新模型没有这一档
+  renderNewChat();
 }
 const BASE_DESC = {claude: "Anthropic 的编程 Agent", codex: "OpenAI 的编程 Agent", dsh: "DeepSeek 的编程 Agent",
   kimi: "月之暗面的编程 Agent", agy: "Google 的编程 Agent", hermes: "Nous Research 的开源 Agent", pi: "开源的极简编程 Agent", openclaw: "开源的个人 AI 助手"};
@@ -15013,7 +15040,7 @@ function formHtml(a){
       <div class="help">每次和它对话都会带上这段话，飞书、微信里也一样。</div></div>
     <label>底座</label>${baseChoice("f-base", fd.from_chat ? [fd.base || "claude"] : basesOf(fd.machine), fd.base || "claude", hasCodex, b => { fd.base = b; fd.model = ""; fd.effort = ""; redrawForm(); }, fd.machine)}
     ${noModel(fd.base) ? "" : `<label>默认模型</label><div id="f-model-box">${dd("f-model", modelOpts(fd.base || "claude", "跟随全局设置", fd.model), fd.model || "", v => fd.model = v)}</div>
-    <label>默认思考深度</label><div>${dd("f-effort", effortOpts(fd.base || "claude", "跟随全局设置"), fd.effort || "", v => fd.effort = v)}</div>`}
+    <label>默认思考深度</label><div>${dd("f-effort", effortOpts(fd.base || "claude", "跟随全局设置", fd.model, fd.machine), fd.effort || "", v => fd.effort = v)}</div>`}
     ${(fd.base || "claude") === "claude" ? `${sharedM(fd.machine) ? "" : `<label>Chrome 浏览器</label><div><div class="seg">${[[false, "不用"], [true, "可以用"]].map(([v, n]) => `<button class="${!!fd.chrome === v ? "on" : ""}" aria-pressed="${!!fd.chrome === v}" onclick="fd.chrome=${v};redrawForm()">${n}</button>`).join("")}</div>
       <div class="help">能操作你电脑上的 Chrome，直接用你已经登录的网站。</div></div>`}
       <label>平台 Skill</label><div>${skillRows()}</div>` : ""}
@@ -17536,7 +17563,7 @@ async function renderSettings(){
       <label for="g-dk">API Key</label><input id="g-dk" class="input" type="password" autocomplete="off" placeholder="${st.dsh.key ? "已填写，留空不改" : "sk-…"}" oninput="gs.dsh_key=this.value"></div></div>` : ""}
       ${st.codex ? `<div class="sect"><h3>Codex</h3><div class="form">
       <label>模型</label>${dd("g-xm", modelOpts("codex", `跟随 Codex 设置（${xm || "默认"}）`, gs.codex_model, gsMachine), gs.codex_model, v => gs.codex_model = v)}
-      <label>思考深度</label>${dd("g-xe", effortOpts("codex", `跟随 Codex 设置（${xe || "默认"}）`), gs.codex_effort, v => gs.codex_effort = v)}</div></div>` : ""}
+      <label>思考深度</label>${dd("g-xe", effortOpts("codex", `跟随 Codex 设置（${xe || "默认"}）`, gs.codex_model), gs.codex_effort, v => gs.codex_effort = v)}</div></div>` : ""}
       <button class="btn primary" onclick="saveGlobal()">保存</button>`}</div></div>`;
 }
 async function saveGlobal(){
@@ -17603,7 +17630,7 @@ function quickAgent(opts){
   let base = "claude", model = "", effort = "", machine = opts.machine || S.me;   // 默认建在这个对话所在的电脑上（#86）
   const hasCodex = () => (((S.machine_info || {})[machine] || {}).codex ?? S.codex);
   const picks = () => noModel(base) ? "" : `<label>默认模型</label><div>${dd("q-model", modelOpts(base, "跟随全局设置", model, machine), model, v => model = v)}</div>
-      <label>默认思考深度</label><div>${dd("q-effort", effortOpts(base, "跟随全局设置"), effort, v => effort = v)}</div>`;
+      <label>默认思考深度</label><div>${dd("q-effort", effortOpts(base, "跟随全局设置", model, machine), effort, v => effort = v)}</div>`;
   const bases = () => baseChoice("q-base-in", basesOf(machine), base, hasCodex(), b => {
     if (base === b) return;
     base = b; model = effort = "";
@@ -19064,7 +19091,9 @@ const APP = {init: null, waiters: [], chat: null, origin: null, initFrom: null, 
 const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」菜单由应用自己画（#972）
 // 应用里默认关的功能（#982）：以后给对话页加新入口、加会改变行为的功能，在这里登记一个名字，画的地方、起作用的地方用 appHas("名字") 判断。
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
-const APP_FEATURES = {};                   // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
+const APP_FEATURES = {                    // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
+  persistent: "Codex 思考深度里的「持续工作」（#1049）",
+};
 function appHas(name){
   if (!Object.hasOwn(APP_FEATURES, name)) throw new Error("先在 APP_FEATURES 里登记：" + name);
   return !EMBED_APP || appCfg().features.includes(name);

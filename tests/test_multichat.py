@@ -241,7 +241,7 @@ class MultiChatTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(actual["base"], target["base"])
             self.assertEqual(actual["model"], target.get("model"))
             self.assertEqual(actual["effort"], target.get("effort"))
-        for base, level in (("codex", "max"), ("claude", "minimal"), ("kimi", "high")):
+        for base, level in (("codex", "persistent"), ("claude", "minimal"), ("kimi", "high")):   # 持续工作不能多个一起问（#1049）
             with self.assertRaises(ValueError):
                 await self.send([{"base": base, "effort": level}], text="不兼容", temporary=True)
 

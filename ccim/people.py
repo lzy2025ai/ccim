@@ -261,6 +261,7 @@ def attention(pf, cid, who, c):
         p = next((p for p in people(pf, rid) if p["id"] == who), {})
         c["invite"] = {"by": name_of(p.get("by") or OWNER)}
         c["attention"] = "ask"
+        c.pop("last_msg", None)                 # 同意之前看不到群里的内容
         return c
     c["people_role"] = st
     seen_t = (m.get("seen_of") or {}).get(who, 0)

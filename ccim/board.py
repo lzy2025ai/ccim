@@ -19,6 +19,7 @@ _SUM_LOCKS = [threading.Lock() for _ in range(64)]   # 同一文件第一次被�
 SUM_SAVE_EVERY = 30                           # 秒：有新算出来的摘要，隔这么久存一次（后台线程）
 _SUM_DISK = {"lock": threading.Lock(), "loaded": set(), "dirty": set(), "thread": None}
 BRIEF_MODEL = "haiku"
+PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg")
 _brief_lock = None
 
 
@@ -66,9 +67,9 @@ def _sum_file(logs):
 
 
 def _sum_version():
-    """摘要算法的版本：_summarize 的代码一变，磁盘上存的那份就不认了，全部重算。"""
+    """摘要算法的版本：算摘要的代码一变，磁盘上存的那份就不认了，全部重算。"""
     try:
-        return hashlib.sha1(inspect.getsource(_summarize).encode()).hexdigest()[:12]
+        return hashlib.sha1("".join(map(inspect.getsource, (_summarize, last_say, say_text))).encode()).hexdigest()[:12]
     except (OSError, TypeError):
         return None
 
@@ -181,7 +182,69 @@ def _summarize(rows):
             s["pending"] = bool(r.get("buttons"))
         elif t == "secret":
             s["pending"] = r.get("state") == "pending"
+    s["last_say"] = last_say(rows)
     return s
+
+
+def say_text(text):
+    """消息列表里那一行（#1144）：跳过引用和代码块的围栏，去掉图片、链接、加粗、标题的符号，合成一行。"""
+    t = re.sub(r"^\s*(>.*|```.*)$", "", text or "", flags=re.M)
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "[图片]", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"(\*\*|__)(?=\S)(.*?\S)\1", r"\2", t)
+    t = re.sub(r"`([^`\n]+)`", r"\1", t)
+    t = re.sub(r"^\s*#{1,6}\s+", "", t, flags=re.M)
+    return " ".join((t if t.strip() else text or "").split())[:120]     # 整条都是引用、代码的照原文
+
+
+def last_say(rows):
+    """群里最后一条消息是谁说的、说了什么（#1144）：{text, 谁}。谁：agent（编号）、sub（成员的子对话）、chat（别的对话转来的）、
+    person（多人群里的人）、name（当时的名字），host 是群主；都没有就是建群的人自己说的。
+    成员的回答合并在当初 @ 它的位置，所以按说完的时间比，不按先后。"""
+    at, best = -1, None
+    for r in rows:
+        t = r.get("type")
+        text, who = r.get("text"), {}
+        if t == "user":
+            if r.get("sched") or r.get("feed_run"):      # 定时任务交给员工的提示，不是谁在群里说的话
+                continue
+            names = r.get("names") or {}
+            if r.get("by"):
+                who = {"agent": r["by"], "name": r.get("by_name") or names.get(r["by"])}
+            elif r.get("desk"):
+                who = {"name": "总台"}
+            elif r.get("from_chat"):
+                who = {"chat": r["from_chat"]}
+            elif r.get("person"):
+                who = {"person": r["person"].get("id"), "name": r["person"].get("name")}
+        elif t == "mention":
+            if r.get("state") not in ("done", "error") or r.get("pass"):
+                continue
+            who = {"agent": r.get("agent"), "name": r.get("agent_name")}
+        elif t == "report":
+            who = {"agent": r.get("agent"), "name": r.get("agent_name")}
+        elif t in ("answer", "file", "chatlog", "appcard"):
+            who = {"sub": r["sub"]} if r.get("sub") else {"host": True}
+        else:
+            continue
+        when = r.get("done_at") or r.get("at") or 0
+        if when < at:
+            continue
+        if t in ("answer", "mention"):
+            text = (r.get("tr") or {}).get("zh") or text
+        if t in ("chatlog", "appcard"):
+            text = ("[聊天记录] " if t == "chatlog" else "[卡片] ") + (r.get("title") or "")
+        else:
+            text = say_text(text)
+        if t == "user" and r.get("to") and not r.get("free"):       # 没写在正文里的 @，消息上是标签
+            text = " ".join([f"@{names[i]}" for i in r["to"] if names.get(i) and f"@{names[i]}" not in text] + [text]).strip()
+        files = [r] if t == "file" else r.get("files") or [] if t == "user" else []
+        if not text and files:
+            name = files[0].get("name") or ""
+            text = "[图片]" if name.lower().endswith(PICTURES) else f"[文件] {name}"
+        if text.strip():
+            at, best = when, {"text": text.strip(), **{k: v for k, v in who.items() if v}}
+    return best
 
 
 def waiting_for_quota(meta, summ):

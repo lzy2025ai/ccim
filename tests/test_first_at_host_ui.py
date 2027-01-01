@@ -46,8 +46,6 @@ const at = (...ids) => { let v = ""; i.atTags = ids.map(id => { const t = {id, p
 
   assert.deepEqual([{}, {agent: "a"}, {agent: "a", via_chats: true}, {agent: "a", people_role: "in"}].map(inChats), [true, false, true, true]);
   assert.match(chatIcon({base: "codex"}), /<img codex>/);
-  assert.equal(atFirst({at_first: "a"}).id, "a");
-  for (const c of [null, {}, {at_first: "gone"}, {agent: "b", at_first: "a"}]) assert.equal(atFirst(c), null);
   for (const c of [null, {}, {base: "odd"}]) assert.match(chatIcon(c), /<svg/);
 })().catch(e => { console.error(e); process.exit(1); });
 """

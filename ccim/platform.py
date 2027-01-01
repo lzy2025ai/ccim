@@ -1351,6 +1351,11 @@ class Platform:
             self._split_direct_subs()
         except Exception:
             log.exception("子对话另开成独立对话出错")
+        try:                                  # 第一条就 @ 了 Agent 的老对话归给它（#1124）
+            from . import adopt
+            adopt.run(self)
+        except Exception:
+            log.exception("老对话归给 Agent 出错")
         try:
             self._stars_to_pins()
         except Exception:
@@ -1456,7 +1461,6 @@ class Platform:
         att = board_mod.attention(m, summ)
         marks = {"attention": None if (crew or stale) and att != "ask" else att, "unread": board_mod.unread(m, summ),
                  "ask": board_mod.ask_preview(summ.get("last_user")), "last_by": summ.get("last_by"), "crew": crew,
-                 **({"at_first": summ["at_first"]} if summ.get("at_first") and not m.get("agent") else {}),
                  "rounds": rounds, "answered": not stale and board_mod.answered(m, summ), "sched_turn": sched}
         if paused:
             marks["limited_crew"] = [{"agent": x["agent"], "until": x["limit"].get("until"),
@@ -3929,6 +3933,8 @@ class Platform:
             chats, settings = self.chats(), self.ViewSettings()
             for cid, m in chats.items():
                 aid, of = m.get("agent"), m.get("mention_of")
+                if (chats.get(of) or {}).get("agent") == aid:   # 归给它的老对话（#1124）：外层那条就是它，不重复列
+                    continue
                 if not of or not aid or m.get("side_at") or not ok(cid, aid) or board_mod.retired(chats.get(of) or {}):   # 一人公司（已下线）留下的大群里的不补
                     continue
                 info = settings.agent(aid) or {}

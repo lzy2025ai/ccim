@@ -162,8 +162,6 @@ def _summarize(rows):
         if t == "user":
             s["feed_last"] = False
         if t == "user" and not r.get("by"):
-            if "at_first" not in s and not (r.get("sched") or r.get("from_chat")):   # 第一条 @ 的第一个 Agent（#1124）：同时交给了底座的不算
-                s["at_first"] = (r.get("to") or [None])[0] if not r.get("call") else None
             lt = time.localtime(r.get("at") or 0)
             day = time.strftime("%Y-%m-%d", lt)
             s["days"][day] = s["days"].get(day, 0) + 1

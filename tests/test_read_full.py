@@ -36,12 +36,12 @@ const srv = http.createServer((q, r) => {
 const real = fetch;
 globalThis.fetch = (p, o) => real(`http://127.0.0.1:${srv.address().port}${p}`, o);
 const api = (...a) => api0(...a);
+const limit = ms => { for (const k in READ_WAIT) READ_WAIT[k] = ms; };   // 只在测「卡住」时调短：测断开时调短，电脑忙就会先超时
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("一直在等")), ms))]);
 """
 RUN = r"""
 srv.listen(0, "127.0.0.1", async () => {
   try {
-    for (const k in READ_WAIT) READ_WAIT[k] = 250;
     await main();
     process.exit(0);
   } catch (e) { console.error(e); process.exit(1); }
@@ -75,10 +75,11 @@ class ReadFull(unittest.TestCase):
   await assert.rejects(loadState(true), /没收完整/);
   assert.equal(S.chats[0].id, "old"); assert.equal(drawn, 0);     // 上次的还在，没有画成空的
   for (mode of ["drip", "hang"]) {
+    limit(300);
     const first = loadState(true), next = loadState(true);        // 第二个等第一个完了再取
-    setTimeout(() => { mode = "ok"; }, 120);
-    await assert.rejects(within(first, 3000), /响应太慢/);
-    await within(next, 3000);
+    first.catch(() => { limit(30000); mode = "ok"; });
+    await assert.rejects(within(first, 20000), /响应太慢/);
+    await within(next, 20000);
     assert.equal(S.chats[0].id, "new"); assert.equal(stateReq, null);
     S = {me: "a", chats: [{id: "old"}]};
   }
@@ -87,10 +88,10 @@ class ReadFull(unittest.TestCase):
 
     def test_wait_covers_body(self):
         self.node(r"""
-  mode = "drip";
-  await assert.rejects(within(api0("/api/chat?id=c1"), 3000), /响应太慢/);
-  await assert.rejects(within(api0("/api/agent?id=g1"), 3000), /响应太慢/);
-  await assert.rejects(within(api0("/api/space?inbox=1", undefined, "b", false, 150), 3000), /响应太慢/);
+  mode = "drip"; limit(300);
+  await assert.rejects(within(api0("/api/chat?id=c1"), 20000), /响应太慢/);
+  await assert.rejects(within(api0("/api/agent?id=g1"), 20000), /响应太慢/);
+  await assert.rejects(within(api0("/api/space?inbox=1", undefined, "b", false, 150), 20000), /响应太慢/);
 """)
 
     def test_writes_sent_once(self):
@@ -100,7 +101,7 @@ class ReadFull(unittest.TestCase):
   assert.deepEqual(await api0("/api/chat/mention", {id: "c1", text: "hi"}), {});
   await assert.rejects(api0("/api/chat/new", {agent: "g1"}), /已经提交/);
   assert.deepEqual(hits, ["POST /api/chat/send", "POST /api/chat/mention", "POST /api/chat/new"]);
-  hits.length = 0; mode = "drip";                                  // 改数据的不设时限：到点也不断开、不重发
+  hits.length = 0; mode = "drip"; limit(300);                                  // 改数据的不设时限：到点也不断开、不重发
   await assert.rejects(within(api0("/api/chat/send", {id: "c1", text: "hi"}), 700), /一直在等/);
   assert.equal(hits.length, 1);
 """)

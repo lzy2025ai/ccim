@@ -8606,6 +8606,7 @@ function route(){
   if (!WS || WS.chat !== (current.view === "agents" ? current.sub : current.view === "chats" ? current.id : null)) { document.querySelector(".app").classList.remove("ws-mode"); document.documentElement.classList.remove("ws-dark"); }
   closePop();
   if (SIDE && SIDE.of !== (current.view === "agents" ? current.sub : current.view === "chats" ? current.id : null)) closeSide();
+  if (current.view === "board" && prev.view !== "board" && DOC && !DOC.ws && !DOC.dirty) closeDoc(true);   // 进任务面板：对话里开着的文件预览收掉（#1026），面板里嵌的对话自己开的不动
   renderList();
   useView();
   if (current.view !== "schedules") sched = null;

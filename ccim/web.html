@@ -12833,7 +12833,7 @@ function liteKeep(c, l, mid){          // 上次的整行还能用：同一台�
     && !(c.crew || []).length && !(c.bg || []).length && !(c.limited_crew || []).length ? c : null;
 }
 const LITE = {busy: new Set(), need: []};   // busy：正在取整行的对话；need：这次画「等你处理」时碰到的轻量版
-async function fillLite(list){          // 要画出来的轻量版按电脑分批取整行，换进 boardStats.open。有换上的返回 true
+async function fillLite(list){          // 要画出来的轻量版按电脑分批取整行，换进 boardStats.open，任务面板开着就重画。有换上的返回 true
   const want = [...new Map(list.filter(c => c && c.lite && !LITE.busy.has(c.id)).map(c => [c.id, c])).values()];
   if (!want.length || !boardStats) return false;
   want.forEach(c => LITE.busy.add(c.id));
@@ -12850,6 +12850,7 @@ async function fillLite(list){          // 要画出来的轻量版按电脑分�
       got = true;
     })));
   } finally { want.forEach(c => LITE.busy.delete(c.id)); }
+  if (got && current.view === "board" && !current.id) renderBoard(true);
   return got;
 }
 function withOpen(){                  // 整体状态里的对话加上「等你处理」要的、更早的那些（#268、#390）
@@ -13034,7 +13035,7 @@ async function moreWait(){
   WMORE.busy = true;
   try { WAITN += WAIT_PAGE; await boardShow(); } finally { WMORE.busy = false; }
 }
-// 换了排法、显示法，往下翻、展开一组：要画的先取整行再画，免得一闪占位；最多等 0.3 秒，慢了先画占位的，取到再换上
+// 换了排法、显示法，往下翻、展开一组：要画的先取整行再画，免得一闪占位；最多等 0.3 秒，慢了先画占位的，取到了 fillLite 会重画
 async function boardShow(){
   if (boardStats && !boardShip) {
     const vis = waitItems(boardWait(withOpen().filter(c => onBoard(c) && !c.archived))).slice(0, WAITN).flatMap(itemRows);
@@ -13729,8 +13730,7 @@ async function renderBoard(quick, fromStats = false){
       <div class="bcard"><h2>本周各 Agent<span class="sp"></span><span class="rtabs" role="tablist">${[["turns", "条数"], ["tokens", "Token"]].map(([k, t]) => `<button role="tab" aria-selected="${agTab === k}" class="${agTab === k ? "on" : ""}" onclick="setAgTab('${k}')">${t}</button>`).join("")}</span></h2>
         ${ags.length ? ags.map(([id, v]) => { const a = agentOf(id), n = v[agTab] || 0; return `<a class="arow" href="#/agents/${encodeURIComponent(id)}">${seal(a, "sm", false)}<span class="an">${esc(a.name)}</span><span class="abar"><i style="width:${Math.round(n / maxT * 100)}%"></i></span><span class="acnt">${agTab === "tokens" ? fmtTok(n) : n + " 条"}</span></a>`; }).join("") : `<p class="bempty">${boardStats ? "这周还没和 Agent 聊过。" : "…"}</p>`}</div>
     </div></div></div>`;
-  const need = LITE.need;
-  if (need.length) fillLite(need).then(ok => { if (ok && current.view === "board" && !current.id) renderBoard(true); });
+  if (LITE.need.length) fillLite(LITE.need);
   if (!boardPaint(page, quick || fromStats)) return;
   watchMore();
   if (top && $(".board").scrollTop !== top) $(".board").scrollTop = top;

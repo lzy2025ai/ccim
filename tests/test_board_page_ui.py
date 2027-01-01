@@ -125,7 +125,8 @@ BGRP.fold.add("x"); shown = []; waitHtml(wait); assert.equal(shown.filter(id => 
         """画到的轻量版按电脑分批取（每批最多 60 个）；给回来的换成整行，没给回来的拿掉；同一个正在取的不重复取。"""
         self.check(block("const LITE =", "function withOpen(") + r"""
 const assert = require("node:assert/strict");
-const S = {me: "m"}, MORE = {known: {}}, calls = [];
+const S = {me: "m"}, MORE = {known: {}}, calls = [], current = {view: "board"};
+let draws = 0; const renderBoard = () => draws++;
 function remember(rows, mid){ return (rows || []).map(c => MORE.known[c.id] = {...c, machine: c.machine || mid}); }
 const api = async (path, body, mid) => {
   const ids = decodeURIComponent(path.split("ids=")[1]).split(",");
@@ -142,7 +143,9 @@ let boardStats = {open: [{id: "full", title: "已有"}, ...Array.from({length: 7
   assert.deepEqual(boardStats.open.map(c => c.id).slice(0, 3), ["full", "a0", "a1"]);
   assert.ok(boardStats.open.every(c => !c.lite) && !boardStats.open.some(c => c.id === "gone"));
   assert.equal(boardStats.open.find(c => c.id === "b").machine, "n");
+  assert.equal(draws, 1);                                                  // 取到了就重画（等得不耐烦先画了占位的，也会换上）
   assert.equal(await fillLite(boardStats.open), false);                  // 都是整行了
+  assert.equal(draws, 1);
 })().catch(e => { console.error(e); process.exit(1); });
 """)
 

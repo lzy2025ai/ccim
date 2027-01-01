@@ -291,12 +291,16 @@ class Live:
         return {k for k, v in self.apps.items() if now - v["seen"] <= ONLINE}
 
     def ping(self, app_id, client):
+        aid = clean_id(app_id)
         with self.lock:
-            a = self.apps.get(clean_id(app_id))
-            if a and a["client"] == str(client or ""):
-                a["seen"] = time.time()
-                return {"ok": True}
-        return {"ok": False}                   # 平台重启过、被别的页面顶掉了：页面重新登记
+            a = self.apps.get(aid)
+            if not a or a["client"] != str(client or ""):
+                return {"ok": False}           # 平台重启过、被别的页面顶掉了：页面重新登记
+            fresh = aid not in self.online_ids()
+            a["seen"] = time.time()
+        if fresh and self.on_change:           # 隔了很久才报（电脑睡眠醒来）：中间已经当它关了，和重新登记一样通知（#1048）
+            self.on_change(aid)
+        return {"ok": True}
 
     def bye(self, app_id, client):
         gone = False

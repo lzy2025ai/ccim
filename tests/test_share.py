@@ -212,6 +212,35 @@ class ShareTests(unittest.TestCase):
         self.assertEqual(seen, ["dev", "dev"])
         self.assertFalse(look(None)["desk"])
 
+    def test_desk_after_restart(self):
+        # 平台重启后、桌面助理重新登记前，先当它还开着；一直没登记才算关了（#1048）
+        from ccim import platform as pm
+        self.pf.live.register(pm.DESK_APP, "桌面助理", "c1", [])
+        again = pm.Platform(self.pf.home, self.pf.entry)
+        self.assertTrue(again.desk_on())
+        seen = []
+        again._sys_changed = seen.append
+        again._desk_late()
+        self.assertEqual((again.desk_on(), seen), (False, ["dev"]))
+        self.assertFalse(pm.Platform(self.pf.home, self.pf.entry).desk_on())          # 上次就没开着：不等
+        self.pf.live.register(pm.DESK_APP, "桌面助理", "c2", [])
+        self.pf.live.bye(pm.DESK_APP, "c2")
+        self.assertFalse(pm.Platform(self.pf.home, self.pf.entry).desk_on())          # 自己退出的：不等
+
+    def test_desk_ping_after_sleep(self):
+        # 隔了很久才报在线（睡眠醒来）：和重新登记一样推一条；平常每次报在线不推（#1048）
+        from ccim import platform as pm
+        seen = []
+        self.pf._sys_changed = seen.append
+        self.pf.live.register(pm.DESK_APP, "桌面助理", "c1", [])
+        self.pf.live.ping(pm.DESK_APP, "c1")
+        self.assertEqual(seen, ["dev"])
+        self.pf.live.apps[pm.DESK_APP]["seen"] -= 1000
+        self.assertFalse(self.pf.desk_on())
+        self.assertTrue(self.pf.live.ping(pm.DESK_APP, "c1")["ok"])
+        self.assertEqual(seen, ["dev", "dev"])
+        self.assertTrue(self.pf.desk_on())
+
     def test_chats_belong_to_agent_owner(self):
         aid = self.guest_agent()
         self.assertEqual(self.req("POST", "/api/chat/new", {"agent": self.owner_agent})[0], 403)

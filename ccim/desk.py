@@ -48,9 +48,9 @@ def find(pf, acct=None):
 
 
 def local_agents():
-    """总台能派活的 Agent：这台电脑上主人的（不含访客的、一人公司的员工）。[(编号, 名字, Agent)]"""
+    """总台能派活的 Agent：这台电脑上主人的（不含访客的）。[(编号, 名字, Agent)]"""
     return [(aid, a.get("name") or "", a) for aid, a in agents.all_agents().items()
-            if not a.get("account") and not a.get("staff")]
+            if not a.get("account")]
 
 
 def local_name(aid):

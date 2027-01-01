@@ -87,12 +87,17 @@ fun ChatRowItem(row: ChatRow, first: Boolean, busyChip: Boolean = true, onClick:
                     if (row.busy && busyChip) {
                         BusyChip(listOfNotNull(row.agentName, "在干活").joinToString(" "))
                         Spacer(Modifier.weight(1f))
+                    } else if (row.busy) {
+                        // 在干活那一组：每行前面一个呼吸的小点
+                        Breathing(6.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(subtitle(row), Modifier.weight(1f), color = C.mute, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         Text(subtitle(row), Modifier.weight(1f), color = C.mute, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (row.unread && !row.busy) {
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(C.ink))
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(C.red))
                     }
                 }
             }

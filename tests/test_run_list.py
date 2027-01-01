@@ -21,10 +21,10 @@ const assert = require("node:assert/strict");
 const EMBED = false, current = {}, ICON = {check: "", x: ""}, esc = x => String(x), q = JSON.stringify, store = {};
 const localStorage = {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }};
 const mmId = t => t.base + ":" + t.model + ":" + (t.effort || ""), mmName = t => t.name || t.model, effName = x => x;
-const agentOf = () => null, mainRecipient = () => ({name: "Claude Code"}), narrow = () => false, viewing = () => true;
+const agentOf = id => id === "w" ? {id, name: "写手"} : null, seal = a => "[头像" + a.id + "]", baseLogo = b => "[标志" + b + "]", mainRecipient = () => ({name: "Claude Code"}), narrow = () => false, viewing = () => true;
 const document = {hasFocus: () => true};
 let width = 1060, wide = false, seen = new Set();
-const box = {classList: {toggle(k, v){ box.pill = v; }}, style: {}, hidden: true, innerHTML: "", get firstChild(){ return this.innerHTML ? {scrollTop: 0} : null; }};
+const box = {classList: {toggle(k, v){ box[k] = v; }}, style: {}, hidden: true, innerHTML: "", get firstChild(){ return this.innerHTML ? {scrollTop: 0} : null; }};
 const thread = {get clientWidth(){ return width; }, querySelector: () => wide ? {} : null};
 const $ = s => s === "#runs" ? box : thread;
 """ + code.replace("function runInView(x){", "function runInView(x){ return seen.has(x.id); } function _unused(x){") + r"""
@@ -40,6 +40,9 @@ detail.log.push(m("2a", "a", "queued"), m("3a", "a", "queued"), m("2b", "b", "qu
 drawRuns();
 assert.deepEqual(rows().map(x => x.slice(1)), [["2a", "busy", false], ["2b", "busy", false]]);             // 同一位排着两件：写正在做的那件
 assert.match(box.innerHTML, /2 个在做/);
+assert.deepEqual([box.pill, box.tight], [false, true]);                                                    // 空白窄：收小一号
+assert.match(box.innerHTML, /\[标志claude\].*\[标志codex\]/s);                                            // 临时 Agent：底座标志
+assert.match(runRow({key: "a:w", t: {agent: "w"}, state: "done"}), /\[头像w\].*写手/);                     // 正式 Agent：自己的头像
 
 detail.log[2].state = "done"; detail.log[4].state = "done";
 drawRuns();

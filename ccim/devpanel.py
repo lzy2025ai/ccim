@@ -20,7 +20,7 @@ DEPLOY_TICK = 60                              # 隔多久问一次服务器的�
 AUTO_LINES = 300                              # 改动的代码行数（加的 + 删的，测试和文档不算）上限
 AUTO_RISKY = ("ccim/session.py", "ccim/codex.py", "ccim/acp.py", "ccim/bridge.py", "ccim/runtime.py", "ccim/upgrade.py",
               "ccim/daemon.py", "ccim/devpanel.py", "ccim/onboard.py", "ccim/join.sh", "ccim/peers.py", "ccim/hubserver.py",
-              "ccim/share.py", "ccim/remote.py", "ccim/admin.py", "ccim/approval.py", "ccim/toolsock.py", "ccim/registry.py",
+              "ccim/share.py", "ccim/remote.py", "ccim/admin.py", "ccim/approval.py", "ccim/toolsock.py", "ccim/keep.py", "ccim/keeper.py", "ccim/registry.py",
               "pyproject.toml", "deploy/", ".github/", "hooks/", ".claude-plugin/")
 CONFLICT = "和已经上线的改动有冲突"
 NOTE_KEEP = 86400                             # 推送（#862）：已上线、撤回了的留一天
@@ -231,14 +231,15 @@ def _phase():
 
 
 def _busy_now():
-    """各个在跑的 ccim 进程里正在干活的对话：{进程: {对话: 这一轮开始的时间}}。
+    """各个在跑的 ccim 进程里正在干活、重启会打断的对话：{进程: {对话: 这一轮开始的时间}}。
     用这一轮的开始时间认「是不是同一轮」：做完又起了新的一轮不算排队时在跑的那一轮（#672）。"""
     from . import daemon
     out = {}
     for p in registry.all_projects():
         if not daemon.running(p):
             continue
-        cs = {cid: c.get("since") or "" for cid, c in (registry.read_state(p).get("chats") or {}).items() if c.get("busy")}
+        cs = {cid: c.get("since") or "" for cid, c in (registry.read_state(p).get("chats") or {}).items()
+              if c.get("busy") and not c.get("kept")}   # kept：重启不会断，不用等（#1151）
         if cs:
             out[p] = cs
     return out

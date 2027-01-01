@@ -367,7 +367,11 @@ class Bridge:
 
     async def shutdown(self):
         for c in list(self.chats.values()):
+            if getattr(c, "left_to_keeper", False):   # 留给托管进程了，新的平台来接（#1151）
+                continue
             await c.stop(quitting=True)
+            if getattr(c, "link", None):
+                c.link.end()
             if c.worker:
                 c.worker.cancel()
         await asyncio.sleep(0.2)

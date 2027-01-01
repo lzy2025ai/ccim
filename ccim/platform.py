@@ -514,6 +514,25 @@ class WebChannel(Channel):
                 pass
         return out
 
+    def snap_note(self, chat_id):
+        """这一轮开始前的快照，写成能存下来的样子：平台重启后接着这一轮时还给 turn_restore（#1151）。"""
+        p = self.snaps.get(chat_id)
+        return dict(p, others=sorted(p.get("others") or [])) if p else None
+
+    def turn_restore(self, chat_id, pending):
+        self.snaps[chat_id] = dict(pending, others=set(pending.get("others") or []))
+
+    def answered(self, chat_id, at):
+        """这一轮（最后一条回答是 at）的回答是不是已经记下了：重启正好卡在发完回答、还没收尾的时候（#1151）。"""
+        if not at:
+            return False
+        for r in self.logs.read(self.shown_in(chat_id))[-20:]:
+            if r.get("type") == "answer" and (r.get("fork") or {}).get("at") == at:
+                self.progress_of.pop(chat_id, None)
+                self.snaps.pop(chat_id, None)
+                return True
+        return False
+
     async def _turn_snap(self, chat_id, shown):
         """一轮结束：再拍一次，有改动就记下来，回答记录带上轮次（#617）。"""
         pending = self.snaps.pop(chat_id, None)
@@ -1237,6 +1256,8 @@ def viewable_copy(key, name):
 
 
 class Platform:
+    quitting = False                          # 进程正在退出
+
     def __init__(self, home, entry):
         self.home, self.entry = home, entry
         self.channel = None
@@ -1742,6 +1763,7 @@ class Platform:
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
         task = Task(limits.RESUME)
+        task.free = self._nobody_waits(cid) and not getattr(c, "parked", None)
         c.submit(task)
         m = chats[cid]
         if (m.get("mention_of") and not (m.get("side_at") or m.get("remote_project"))
@@ -1755,6 +1777,11 @@ class Platform:
                 if g in chats:
                     self.channel._emit(g, self.channel.logs.append(g, {"type": "mention", "id": rid, "limit": None}))
         return True
+
+    def _nobody_waits(self, cid):
+        """这个对话做完不用交结果给谁：不是群成员的，也没有派来还没交回的任务（#1151）。"""
+        m = self.chats().get(cid) or {}
+        return not m.get("mention_of") and all(j.get("state") for j in (m.get("jobs_in") or {}).values())
 
     async def resume_cut(self, cid):
         """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。"""
@@ -1771,10 +1798,45 @@ class Platform:
         log.info("[%s] 重启打断了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
         task = Task(RESUME)
+        task.free = self._nobody_waits(cid)
         c.submit(task)
         self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）
         jobs.resumed(self, cid, task)         # 派来的任务：做完照样交回（#960）
         return True
+
+    async def adopt(self):
+        """平台刚起来：把重启前留给托管进程的会话接回来（#1151）。返回接上了的对话。要在开始收消息之前做。"""
+        from . import keep
+        self.channel.platform = self
+        taken, chats, cards = set(), self.chats(), []
+        for card in await asyncio.to_thread(keep.found, self.home):
+            if card.get("chat") in chats and not any(c["chat"] == card["chat"] for c in cards):
+                cards.append(card)
+            else:                             # 对话删了，或者同一个对话有更新的
+                self.background.add(asyncio.ensure_future(keep.drop(card)))
+
+        async def one(card):
+            cid, link = card["chat"], keep.Link(card=card)
+            try:
+                await link.connect()
+                if (link.info.get("tries") or 0) >= keep.MAX_TRIES:
+                    raise RuntimeError("接了几次都没做完")
+                chat = self._bridge(cid).chat(cid, "p2p")
+                if not link.begun and not link.info.get("tasks"):
+                    link.end()                # 重启时这一轮还没开始，也没有后台任务：下一句照常重新接上会话
+                    await link.close()
+                    return
+            except Exception:
+                log.warning("[%s] 重启前的会话没接上", cid[-6:], exc_info=True)
+                if link.ready:
+                    link.end()
+                    await link.close()
+                return
+            # 正在做的那一轮没接上：和以前一样，唤醒它接着做
+            chat.take(link, lambda: self.background.add(asyncio.ensure_future(self.resume_cut(cid))) if link.begun else None)
+            taken.add(cid)
+        await asyncio.gather(*(one(c) for c in cards))
+        return taken
 
     async def cleanup_archived(self):
         now = time.time()
@@ -2402,6 +2464,8 @@ class Platform:
         """hidden：接在用户这句话后面交给助手、不进记录的内容（复盘的材料）；mark：记在用户这条记录上的标记。
         多人群聊（#419）：who 是谁说的（账号编号，主人是 OWNER），call 是 @ 了这个对话的 Agent，at 是 @ 了群里哪些人；
         logged：这句话已经记过了（同时 @ 了别的 Agent，由 mentions 记的），只交给助手。"""
+        if self.quitting:
+            raise Problem("ccim 正在重启，过几秒再发。")
         m = self.meta(cid)
         crowd = not m.get("mention_of") and not m.get("side_of") and cid in people.visible_map(self)
         person = people.label(self, cid, who or people.OWNER) if crowd else None
@@ -4985,6 +5049,9 @@ class Platform:
     async def shutdown(self):
         if getattr(self, "peers", None):
             self.peers.stop()
+        self.quitting = True
+        if not registry.read_state(self.home).get("quit"):   # 重启：正在干活的对话留给托管进程（#1151）；关停就照旧停下
+            await asyncio.gather(*(c.detach() for b in self.bridges.values() for c in b.chats.values() if getattr(c, "link", None)))
         for b in list(self.bridges.values()):
             await b.shutdown()
 

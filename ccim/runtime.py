@@ -666,7 +666,7 @@ def _wait_idle(path, limit):
     """等这个项目手头的对话做完（最多 limit 秒）。返回到时候还没做完的对话。"""
     deadline = time.monotonic() + limit
     while True:
-        busy = [cid for cid, c in (registry.read_state(path).get("chats") or {}).items() if c.get("busy")]
+        busy = [cid for cid, c in (registry.read_state(path).get("chats") or {}).items() if c.get("busy") and not c.get("kept")]   # kept：重启不会断（#1151）
         if not busy or time.monotonic() >= deadline:
             return busy
         time.sleep(3)

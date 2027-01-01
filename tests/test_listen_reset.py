@@ -1,15 +1,19 @@
 """监听口被系统标成正在关闭之后，连接照常能用（#1130）。"""
+import errno
 import http.client
 import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import types
 import unittest
 from http.server import BaseHTTPRequestHandler
+from unittest.mock import patch
 
-from ccim import peers
+from ccim import peers, platform, registry
 
 BIG = 4 << 20
 
@@ -71,6 +75,14 @@ class ListenResetTests(unittest.TestCase):
     def test_normal(self):
         self.use(self.serve())
 
+    def test_connection_has_timeout(self):
+        srv = peers.Server(("127.0.0.1", 0), Handler)
+        self.addCleanup(srv.server_close)
+        with socket.create_connection(srv.server_address, timeout=10):
+            conn, _ = srv.get_request()
+            with conn:
+                self.assertEqual(conn.gettimeout(), peers.Server.conn_timeout)
+
     def test_idle_connection_ends_at_timeout(self):
         srv = self.serve()
         srv.conn_timeout = 0.2
@@ -95,7 +107,9 @@ class ListenResetTests(unittest.TestCase):
                         conn.recv(1)
                     except BlockingIOError:       # 等够了 50 毫秒没数据：正常
                         return False
-                    except OSError:
+                    except OSError as e:
+                        if e.errno != errno.EBADF:
+                            raise
                         return True
             return False
 
@@ -116,6 +130,39 @@ class ListenResetTests(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         for _ in range(5):
             self.use(srv)
+
+
+class UploadTests(unittest.TestCase):
+    """上传到一半停住、断开：不留半个文件，连接不再接着用。"""
+
+    def upload(self, *steps):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        h = object.__new__(platform._handler(types.SimpleNamespace(home=tmp.name)))
+        h.headers, h.close_connection = {"Content-Length": "10", "X-Name": "a.bin"}, False
+        steps = iter(steps)
+
+        def read(n):
+            x = next(steps)
+            if isinstance(x, Exception):
+                raise x
+            return x
+        h.rfile = types.SimpleNamespace(read=read)
+        with patch.object(registry, "pdir", lambda p: tmp.name):
+            try:
+                out = h._upload()
+            except platform.Problem:
+                out = None
+        return out, os.listdir(os.path.join(tmp.name, "uploads")), h.close_connection
+
+    def test_broken_upload_leaves_nothing(self):
+        for end in (TimeoutError("timed out"), ConnectionResetError(54, "reset"), b""):
+            with self.subTest(end=end):
+                self.assertEqual(self.upload(b"12345", end), (None, [], True))
+
+    def test_full_upload_kept(self):
+        out, files, closed = self.upload(b"12345", b"67890")
+        self.assertEqual((out["size"], len(files), closed), (10, 1, False))
 
 
 if __name__ == "__main__":

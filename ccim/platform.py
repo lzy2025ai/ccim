@@ -2488,6 +2488,8 @@ class Platform:
                 text = self._split_news(cid, m) + text
             if m.get("rewind_lost") and text:     # 退回后的第一句（#630）：之前没答完、会话里没有的话
                 text = rewind.lost_note(self, cid) + text
+            if m.get("came_from") and text:   # 从群聊的某条回答点「单聊」过来（#1147）：下一句带上从哪来的，只带这一次
+                text = self._came_from(cid, m) + text
             if m.get("fork_note") and text and not m.get("side_of"):   # 分叉出来的第一轮（#507）：只带这一次
                 text = self._fork_note(cid, m) + text
             if refs and text:                     # 用户指了以前的对话：告诉它在哪读，不用自己搜
@@ -2893,6 +2895,30 @@ class Platform:
             return path
         rp = os.path.realpath(path)
         return os.path.relpath(rp, root) if rp.startswith(root + os.sep) else path
+
+    def _came_from(self, cid, m):
+        """个人空间群聊里点「单聊」过来的（#1147）：告诉员工用户是从哪个群、哪条回答过来的，需要时去读那个群。带过就清掉。"""
+        c = m.get("came_from") or {}
+        chats = self.chats()
+        if cid in chats:
+            chats[cid].pop("came_from", None)
+            self.store.write(chats)
+        from .search import short
+        said = (c.get("text") or "").strip()
+        return (f"（用户刚才在群聊「{c.get('title') or '群聊'}」里，从{c.get('who') or '你'}的这条回答点了「单聊」来找你"
+                + (f"：「{said}」" if said else "") + "。下面的话可能和它有关；需要了解前因后果时，用 open_chat 读那个群聊，"
+                + f"id={short(c.get('chat') or '')}。）\n\n")
+
+    def set_came_from(self, cid, chat, title, who, text):
+        """记下用户是从哪个群、哪条回答点「单聊」过来的（#1147），下一句交给员工时带上。只记个人空间的单聊。"""
+        chats = self.chats()
+        m = chats.get(cid)
+        if not m or not m.get("space_chat") or m.get("members") or m.get("space_icon") is not None:
+            raise Problem("只能从个人空间的群聊跳到单聊。")
+        m["came_from"] = {"chat": str(chat or "")[:80], "title": str(title or "")[:60], "who": str(who or "")[:40],
+                          "text": str(text or "")[:300], "at": time.time()}
+        self.store.write(chats)
+        return {}
 
     def _fork_note(self, cid, m):
         """分叉出来的对话第一次发消息时的说明（#507），带过就清掉标记。"""
@@ -5473,6 +5499,7 @@ def _handler(pf):
                 "/api/chat/members": lambda: set_members(pf, b("id"), b("add") or [], b("remove") or []),
                 "/api/chat/note": lambda: pf.call(groups_mod.set_note, pf, b("id"), b("text") or ""),
                 "/api/chat/free": lambda: pf.call(groups_mod.set_free, pf, b("id"), bool(b("on"))),
+                "/api/chat/came_from": lambda: pf.call(pf.set_came_from, b("id"), b("chat"), b("title"), b("who"), b("text")),
                 "/api/peer/result": lambda: pf.call(pf.peer_result, b("token") or ""),
                 "/api/peer/ask": lambda: owner_peer(self.headers, lambda: pf.run(pf.peer_ask(
                     b("chat"), b("by"), b("to") or [], b("text"), int(b("depth") or 0)))),

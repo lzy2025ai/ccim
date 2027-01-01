@@ -1031,7 +1031,7 @@ def cmd_schedule(args):
         if not rows:
             print("没有定时任务。" + ("（加 --all 看所有的）" if not args.all else ""))
         for r in rows:
-            state = "正在跑" if r.get("running") else f"下一次 {_sched_when(r.get('next_run'))}" if r.get("on") else "已暂停"
+            state = "正在跑" if r.get("running") else f"下一次 {_sched_when(r.get('next_run'))}" if r.get("on") else "已跑完" if r.get("finished") else "已暂停"
             pre = _sched_pre_text(r)
             print(f"{r['id']}  {r['name']}  {_sched_freq(r)}  {state}\n    {r['prompt'][:80]}" + (f"\n    {pre}" if pre else ""))
         return

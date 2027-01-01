@@ -2133,7 +2133,8 @@ class Platform:
         return b
 
     def new_chat(self, agent=None, temp=None, fork_from=None, title=None, source=None, parent=None, fork_at=None, link=None,
-                 account=None, space=None):
+                 account=None, space=None, members=None, via=None):
+        """members：直接进群的其他 Agent；via="chats"：从「对话」里发起的（#1124），和 Agent 的也留在「对话」列表。"""
         cid = "w-" + uuid.uuid4().hex[:10]
         rec = {"type": "p2p", "created": registry.now(), "last_active": registry.now()}
         account = account or (self.chats().get(parent) or {}).get("account") if parent else account
@@ -2181,6 +2182,14 @@ class Platform:
             rec["agent"] = agent
             if d and not account and d != os.path.realpath(agents.cwd(a)):   # 用这个 Agent 在别的目录干活（#616）
                 rec["cwd"] = d
+            if via == "chats":
+                rec["via_chats"] = True
+            if members:                       # 新对话第一条就 @ 了几个（#1124）：第一个是群主，其余直接进群
+                if not isinstance(members, list) or not all(isinstance(x, str) and x for x in members):
+                    raise Problem("请重新选择群成员。")
+                rec["members"] = [x for x in dict.fromkeys(members) if x != agent]
+                if not all(agents.get(x) or self.peers.agent_home(x) for x in rec["members"]):
+                    raise Problem("找不到这个 Agent。")
         else:
             rec["temp"] = {"base": t.get("base") if t.get("base") in registry.BASES else "claude", "dir": d or None,
                            "model": t.get("model") or None, "effort": t.get("effort") or None}
@@ -3523,7 +3532,7 @@ class Platform:
         if tr and "show" not in tr:           # /cn2en 只管开关和底座（#973），怎么显示按账号的设置
             tr = {**tr, "show": translate.settings(share.chat_owner(self, cid))["show"], "own": True}
         return {"id": cid, **({"translate": tr} if tr else {}), "title": m.get("title") or self._fork_title(cid, m) or "新对话", "agent": m.get("agent"),
-                "agent_name": a["name"] if a else None, "temp": bool(not m.get("agent")),
+                "agent_name": a["name"] if a else None, "temp": bool(not m.get("agent")), **({"via_chats": True} if m.get("via_chats") else {}),
                 "dir": m.get("cwd") or (a.get("dir") if a else t.get("dir")), "busy": bool(m.get("busy")),
                 **({"member_hidden": True} if m.get("mention_of") and not _listed_member(self, cid, m, summ) else {}),
                 "mention_of": m.get("mention_of"), "side_of": m.get("side_of"), "side_at": bool(m.get("side_at")), "group": self._group_of(m),
@@ -3728,8 +3737,10 @@ class Platform:
 
     @staticmethod
     def _listed(t):
-        """出现在「对话」列表里的：和 Agent 的对话在 Agent 页里列（走 /api/agent），不算在这里。"""
-        return not (t[2] if t[2] is not None else t[3]).get("agent")
+        """出现在「对话」列表里的：和 Agent 的对话在 Agent 页里列（走 /api/agent），不算在这里；
+        从「对话」里 @ 它开始的（via_chats，#1124）两边都列。"""
+        m = t[2] if t[2] is not None else t[3]
+        return not m.get("agent") or bool(m.get("via_chats"))
 
     def _blank_app(self, t):
         """应用开的、还没说过话的对话（#616）：不进「对话」列表和 Agent 页，免得应用每开一次就多一条空的。"""
@@ -4483,7 +4494,8 @@ class Platform:
         kept = [i for i in keep if rows[i].get("type") in FORK_COPY
                 and not (rows[i]["type"] == "mention" and rows[i].get("state") == "queued")]
         # 标题留空：分出来以后的第一句话当标题
-        new = self.new_chat(agent=m.get("agent"), temp=dict(t) if t else None, fork_from=sid, fork_at=at, parent=cid)
+        new = self.new_chat(agent=m.get("agent"), temp=dict(t) if t else None, fork_from=sid, fork_at=at, parent=cid,
+                            via="chats" if m.get("via_chats") else None)
         subs = {}
         chats = self.chats()
         if new in chats:
@@ -5347,7 +5359,7 @@ def _handler(pf):
             b = body.get
             routes = {
                 "/api/chat/new": lambda: _new_reply(pf, pf.call(pf.new_chat, agent=b("agent"), temp=b("temp"),
-                                                                 account=acct, space=b("space"))),
+                                                                 account=acct, space=b("space"), members=b("members"), via=b("via"))),
                 "/api/appagent/bind": lambda: app_bind(b("app"), b("agent"), acct),
                 "/api/appconn/connect": lambda: appconn_connect(body or {}, acct),
                 "/api/appconn/disconnect": lambda: appconn_disconnect(pf, b("id"), acct),

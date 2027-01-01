@@ -253,11 +253,16 @@ async def send(pf, body, account=None, *, by=None, depth=0):
             "account", "people", "mention_of", "helper")):
         raise ValueError("多模型对话只在普通临时对话中使用。")
     targets = body.get("targets")
-    if own and any(isinstance(t, dict) and t.get("agent") for t in targets or []):
-        raise ValueError("临时 Agent 不能和其他 Agent 一起问。")
     call_main = bool(body.get("call")) and not append
     if not isinstance(targets, list) or not 1 <= len(targets) <= MAX_TARGETS - call_main:
         raise ValueError(f"每次请选择 1–{MAX_TARGETS} 位回答者。")
+    asked, crew = targets, []                 # crew：一起问的群成员（#1124），用它在群里自己的会话，交给 mentions
+    if own:
+        from . import groups
+        crew = list(dict.fromkeys(t["agent"] for t in targets if isinstance(t, dict) and t.get("agent")))
+        if crew and (append or not all(a in groups.members(m) for a in crew)):
+            raise ValueError("先把它拉进群，才能和临时 Agent 一起问。")
+        targets = [t for t in targets if not (isinstance(t, dict) and t.get("agent"))]
     log, chats, mentions = pf.channel.logs, pf.chats(), pf.mentions
     now = registry.now()
     if append and not isinstance(append, str):
@@ -326,7 +331,7 @@ async def send(pf, body, account=None, *, by=None, depth=0):
             raise ValueError("同一个回答者不用选两次。")
         keys.add(_key(t))
         jobs.append((t, sub, seed, copied))
-    if not append and len(jobs) == 1 and not call_main and not targets[0].get("sub") and not body.get("temporary"):
+    if not append and len(jobs) == 1 and not call_main and not crew and not targets[0].get("sub") and not body.get("temporary"):
         raise ValueError("请至少选两位，或使用普通对话。")
     if re.match(r"^/worktree(?:\s|$)", text):
         raise ValueError("请给项目中的已有 Agent 使用 /worktree。")
@@ -341,6 +346,7 @@ async def send(pf, body, account=None, *, by=None, depth=0):
                                 **({"by": by["who"], "by_name": by["name"], "by_target": by["target"], "by_chat": by["chat"]} if by else {})})
         pf.channel._emit(cid, user)
     names = [v.get("name") or v.get("model") or v["base"] for v, *_ in jobs]
+    mates = [mentions._agent_name(a) for a in crew]
     host = (agents.get(own) or {}).get("name") if own else None
     # 临时 Agent 的工具只有发文件、读群里回复和 Skill（#893）：用户要它做不了的事时，说清原因和该交给谁
     limits = ("你在这台电脑上自己的工作目录里能读写文件、运行命令；没有操作用户其他电脑、查其他对话的工具。"
@@ -351,7 +357,7 @@ async def send(pf, body, account=None, *, by=None, depth=0):
     for i, (t, sub, seed, copied) in enumerate(jobs):
         who = t.get("agent") or sub[len(f"m-{cid}-"):]
         rid = f"{mid}:{who}"
-        others = (["当前对话的助手"] if call_main else []) + names[:i] + names[i + 1:]
+        others = (["当前对话的助手"] if call_main else []) + mates + names[:i] + names[i + 1:]
         also = "（本题也交给了" + "、".join(others) + "，各自独立回答。）" if others else ""
         before = "" if append or seed and not copied else mentions.shared(cid, chats[sub].get("seen_upto", 0), sub, rows=history)
         prompt = (before + also + ("" if by else "【独立回答】") + "链接、视频或附件无法读取时，说明实际读到了什么。"
@@ -366,9 +372,12 @@ async def send(pf, body, account=None, *, by=None, depth=0):
         task = asyncio.create_task(mentions._run(cid, rid, sub, prompt, user["at"], text, depth, files=files))
         pf.background.add(task)
         task.add_done_callback(pf.background.discard)
-    if call_main:
+    if crew:
+        await mentions.send(cid, text, crew, raw_files, call_main=call_main, logged=user, history=history, others=names)
+    elif call_main:
         mentions.call_main(cid, mid, text, raw_files, names)
-    return {"id": mid, "chats": [sub for _, sub, *_ in jobs]}
+    subs = iter([sub for _, sub, *_ in jobs])
+    return {"id": mid, "chats": [None if t.get("agent") and crew else next(subs) for t in asked]}
 
 
 def members(pf, cid):

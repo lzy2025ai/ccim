@@ -20,7 +20,7 @@ class MarkUITests(unittest.TestCase):
                 + block("async function refreshLists(", "async function moveChat("))
         script = r"""
 const assert = require("node:assert/strict");
-const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"};
+const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"}, inChats = c => !c.agent || !!c.via_chats;
 const detail = null, agentSide = null, boardStats = null, EMBED_IN = false, EMBED_APP = false;
 const renders = [], messages = [], reads = [], saves = [], timers = new Set();
 const renderList = () => renders.push(S.chats[0]?.archived), afterState = renderList;
@@ -107,7 +107,7 @@ let S = {chats:[a,b,child]};
                 + block("async function finishOpen(", "function openBoardReply("))
         script = r"""
 const assert = require("node:assert/strict");
-const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"};
+const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"}, inChats = c => !c.agent || !!c.via_chats;
 const detail = null, agentSide = null, EMBED_IN = false, EMBED_APP = false;
 let boardStats = null, boardReply = null, BSEL = null, draws = 0;
 const messages = [], calls = [], timers = new Set();

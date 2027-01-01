@@ -389,12 +389,13 @@ class Mentions:
         return sub
 
     async def send(self, cid, text, to, files=(), by=None, depth=0, person=None, quiet=False, mark=None, call_main=False, back=None,
-                   outside=(), free=False):
+                   outside=(), free=False, logged=None, history=None, others=()):
         """在主循环里调。by：是对话里的助手自己 @ 的（ask_agent 工具），不是用户。
         depth：被 @ 的人是第几层派出来的（#179），交给它的任务带上，它再往下派时按这个拦。
         back：交回问题的回答（handback，#867），交给它的话换成这段，没人等它的回答。
         call_main：群主也收这条；outside：同时点名的、不在群里的 Agent（#957），它们收不到，由群主看要不要找。
-        free：个人空间群聊的自由讨论（#1102），没 @ 谁的话交给每个人，各自决定回不回；不开独立工作区。"""
+        free：个人空间群聊的自由讨论（#1102），没 @ 谁的话交给每个人，各自决定回不回；不开独立工作区。
+        logged：这句话已经记过了（同时 @ 了临时 Agent，由 multichat 记的，#1124），history 是记它之前的记录，others 是一起回答的临时 Agent。"""
         from . import groups
         m = self.pf.meta(cid)
         to = [a for a in dict.fromkeys(to or []) if a != m.get("agent")]
@@ -424,7 +425,7 @@ class Mentions:
         head = re.match(r"(?:>[^\n]*\n)*\s*", text).end()   # 网页的引用拼在最前面，跳过它再认
         q = None if by or side else QUEUE.match(text[head:])
         plain = text[:head] + text[head + q.end():] if q else text
-        mid = "u-" + uuid.uuid4().hex[:10]
+        mid = logged["id"] if logged else "u-" + uuid.uuid4().hex[:10]
         shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
         force = not by and re.match(r"^/worktree(?:\s+|$)", plain[head:], re.I)
         local = [a for a in to if home[a] == me]
@@ -449,19 +450,20 @@ class Mentions:
         # 之前的内容在记下这条消息之前取，不把它自己算进去
         upto = _upto(m)
         log = self.pf.channel.logs
-        history = log.read(cid) if not side else []
+        history = history if logged else log.read(cid) if not side else []
         ctx, first = {}, {}
         for aid in to:
             if not side:                      # 分叉出来的群里第一次 @ 它（#855）：可能改它看到哪，要在取之前的内容前面
                 first[aid] = multichat.member_first(self.pf, cid, aid, history, aid in spaces)
             seen = 0 if aid in spaces else upto.get(aid) or _seen(self.pf.chats().get(self._active(cid, aid)))
             ctx[aid] = self._context(cid, seen, aid) if side else self.shared(cid, seen, aid, rows=history)
-        user = log.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, "to": to,
+        user = logged or log.append(cid, {"type": "user", "id": mid, "text": text, "files": shown, "to": to,
                                 **({"by": by} if by else {}), **({"person": person} if person else {}),   # 多人群聊里谁说的（#419）
                                 **({"call": True} if call_main else {}),
                                 **({"quiet": True} if quiet else {}), **({"free": True} if free else {}),
                                 **(mark or {})})   # mark：动态里 @ 的（#537）
-        self.pf.channel._emit(cid, user)
+        if not logged:
+            self.pf.channel._emit(cid, user)
         att = "".join(f"\n（附件：{f['key']}）" for f in files)
         text = plain
         chats = self.pf.chats()
@@ -475,7 +477,7 @@ class Mentions:
         if cid in chats:                      # 各人看到哪了
             chats[cid]["ctx_upto"] = dict(_upto(chats[cid]), **{aid: user["at"] for aid in to})
             self.pf.store.write(chats)
-        if not (by or side or q or files or head or call_main) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
+        if not (by or side or q or files or head or call_main or logged) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
             rid = await self._command(cid, to[0], mid, text, view.get("dir"), title, person)
             if rid:                           # 斜杠命令（#794）：按这个成员自己的对话执行，结果回到群里
                 return {"id": mid, "rids": [rid]}
@@ -484,7 +486,7 @@ class Mentions:
         rids = []
         for aid in to:
             sub = self._active(cid, aid)
-            also = [self._agent_name(a) for a in to if a != aid]   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
+            also = [self._agent_name(a) for a in to if a != aid] + list(others)   # 同时 @ 了别人（#331）：话里分了工的只做自己那份
             if call_main and not (mark or {}).get("call_auto"):
                 also.insert(0, self._agent_name(m["agent"]) if m.get("agent") else "当前对话的助手")
             also = FREE_NOTE if free else (f"（这条同时 @ 了{'、'.join(also)}，你们是同时回答的，看不到彼此这一轮的回答：话里给各人分了工的，只做点到你的那份；"
@@ -546,7 +548,7 @@ class Mentions:
                 self.waiters[rid] = asyncio.get_running_loop().create_future()
                 self.asker[rid] = by
         if call_main:
-            names = [self._agent_name(a) for a in to]
+            names = [self._agent_name(a) for a in to] + list(others)
             auto = (mark or {}).get("call_auto")   # 用户没 @ 群主，只因为点了不在群里的才交给它
             self.call_main(cid, mid, text if force else user["text"], files, () if auto or free else names, (person or {}).get("id"),
                            FREE_NOTE if free else self.outside_note(m, outside, names if auto else (), also=not auto) if outside else "")

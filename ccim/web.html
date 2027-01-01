@@ -483,6 +483,7 @@ html.ws-dark #lg-body .input{border-color:var(--line-strong)}
 .rtabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .chaticon{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--ic);background:color-mix(in srgb, var(--ic) 12%, var(--panel));box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--ic) 28%, transparent)}
 .chaticon svg{width:20px;height:20px}
+.chaticon.base .blogo{width:58%;height:58%;margin:0;vertical-align:0}
 .chaticon.sm{width:24px;height:24px;border-radius:6px}
 .chaticon.sm svg{width:15px;height:15px}
 .chaticon.lg{width:44px;height:44px;border-radius:11px}
@@ -3342,7 +3343,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .gcard .srow .sw{margin-left:6px}
 .gcard .srow .sdel{flex:none;width:34px;height:34px;color:var(--faint)}
 .gcard .srow .sdel:hover{color:var(--bad);background:var(--sunk)}
-.gcard .feed-row .chaticon{background:var(--ink);color:#fff}
+.gcard .feed-row .chaticon:not(.base){background:var(--ink);color:#fff}
 .sfh{display:flex;align-items:center;justify-content:space-between;width:100%}
 .sfh h1{font:800 26px/1.2 var(--sans);letter-spacing:-.02em;margin:0}
 .feed-head:has(.sfh){flex-wrap:wrap;gap:12px}
@@ -3675,6 +3676,8 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .newchat .wchip{border-radius:999px;border:1.5px solid #E2DED6;box-shadow:0 2px 0 #ECE8E0;background:#fff;font-weight:700;padding:6px 14px;gap:7px}
 .newchat .wchip:hover{border-color:#CFC9BE}
 .newchat .hint{font-weight:500}
+.new-cfg{display:contents}
+.new-cfg .chip .seal{width:20px;height:20px;border-radius:50%;margin-left:-6px}
 
 /* ---- 导航和列表的尺寸对齐视觉稿（#612）：导航 84、列表 352，列表卡片左 6 右 14，右边内容区离列表 4 ---- */
 @media (min-width:1101px){
@@ -6427,9 +6430,11 @@ function sendKey(e){
   return TOUCH ? (e.metaKey || e.ctrlKey) : !e.shiftKey;
 }
 function sendHint(){ return TOUCH ? "点右边的按钮发送，Enter 换行" : "Enter 发送，Shift + Enter 换行"; }
-// 临时对话的图标：聊天气泡（#52）。#554 起不再按对话的颜色标记变色
+// 临时对话的图标：在用的底座的标志（#1124）；不知道底座的（几个临时对话归成一组、对话删了）才用聊天气泡
 function chatIcon(c, size = ""){
-  return `<span class="chaticon ${size}" style="--ic:var(--muted)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.4" stroke-linecap="round"/></svg></span>`;
+  const logo = c && c.base && baseLogo(c.base);
+  return logo ? `<span class="chaticon base ${size}" aria-hidden="true">${logo}</span>`
+    : `<span class="chaticon ${size}" style="--ic:var(--muted)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.4" stroke-linecap="round"/></svg></span>`;
 }
 const iconOf = (c, a, size = "", dot = false) => a ? seal(a, size, dot) : chatIcon(c, size);
 
@@ -7189,12 +7194,12 @@ async function loadPage(kind){        // 每台还有的各取一页：older 更
     if (kind === "arch") {
       MORE.archLoaded = true;
       // 刚保存就展开时，服务端计数还没刷新。把这时仍在首页的已完成行留在分页里。
-      for (const c of S.chats) if (c.archived && !c.agent && !c.mention_of) MORE.rows[c.id] = c;
+      for (const c of S.chats) if (c.archived && inChats(c) && !c.mention_of) MORE.rows[c.id] = c;
     }
   } finally { MORE.loading = false; renderList(); }
 }
 function archCount(){
-  return allChats().filter(c => !c.agent && c.archived).length + (MORE.archLoaded ? 0 : chatMachines().reduce((n, m) => n + ((moreOf(m.id) || {}).archived || 0), 0));
+  return allChats().filter(c => inChats(c) && c.archived).length + (MORE.archLoaded ? 0 : chatMachines().reduce((n, m) => n + ((moreOf(m.id) || {}).archived || 0), 0));
 }
 function toggleArchived(){
   showArchived = !showArchived;
@@ -8563,7 +8568,7 @@ function navAgents(e){
 }
 function restoreHash(){
   const l = lastChat(), c = l && chatById(l.id);
-  if (!l || EMBED || narrow() || (c && c.agent)) return null;
+  if (!l || EMBED || narrow() || (c && !inChats(c))) return null;
   lastRestore = {id: l.id, back: booted ? "#/chats" : "#/chats/new"};
   if (!ownerOf(l.id) && l.machine && machineOf(l.machine)) ctxMachine = l.machine;   // 不在列表里的（更早的）：先到原来那台找
   return `#/chats/${encodeURIComponent(l.id)}`;
@@ -8897,11 +8902,13 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
   return nest(c, me, kids, child, inAgent, depth);
 }
 const joinedOf = c => c.people_role === "in" || c.people_role === "invited";
+// 在「对话」列表里的：临时对话、被拉进的别人的群（#419）、在「对话」里 @ Agent 开始的（#1124，Agent 页里也有）
+const inChats = c => !c.agent || joinedOf(c) || !!c.via_chats;
 function renderChatList(){
   if (current.im) return imList();
   const kw = chatFilter.startsWith("#") ? "" : chatFilter;   // 打 # 是在挑标签（#880），不按标题搜
-  const rows = chatTag ? [] : kw ? searchRows().filter(c => !c.agent || joinedOf(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
-    : allChats().filter(c => (!c.agent || joinedOf(c)) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）；company：一人公司（已下线）留下的大群
+  const rows = chatTag ? [] : kw ? searchRows().filter(c => inChats(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
+    : allChats().filter(c => inChats(c) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）；company：一人公司（已下线）留下的大群
   const ph = chatTag === TAG_NONE ? "在未分类里搜" : chatTag ? `在 #${chatTag} 里搜` : "搜索对话";
   const tb = document.querySelector("#list .tagbar"), sx = tb ? tb.scrollLeft : 0;
   const typing = document.activeElement && document.activeElement.matches("#list .search input");   // 打字时整份重画：焦点和光标留在新的输入框里
@@ -8931,7 +8938,7 @@ function tagVocab(){                  // 几台电脑的标签合起来，按建
   for (const c of allChats().concat(TAGV ? TAGV.rows : [])) add(c.tags);
   return out;
 }
-const tagMatch = (c, t) => t === TAG_NONE ? !(c.tags || []).length && (!c.agent || joinedOf(c)) && !c.mention_of : (c.tags || []).includes(t);
+const tagMatch = (c, t) => t === TAG_NONE ? !(c.tags || []).length && inChats(c) && !c.mention_of : (c.tags || []).includes(t);
 function tagBar(){
   const v = tagVocab();
   if (!v.length && !chatTag) return "";
@@ -9100,10 +9107,10 @@ async function openChatNow(id, seq){
   if (detail.private && detail.mention_of && !detail.side_at && (current.view === "chats" || current.view === "agents")) {   // 群成员私聊过（#873）：打开那个私聊对话，不再进它在群里的会话
     quietOpen = null; location.replace(`#/chats/${encodeURIComponent(detail.private)}`); return;
   }
-  if (!current.im && current.view === "chats" && current.id === id && !EMBED) detail.agent && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
+  if (!current.im && current.view === "chats" && current.id === id && !EMBED) detail.agent && !detail.via_chats && !notCreator() ? forgetChat(id) : setLastChat({id, machine: ctxMachine});
   // 个人员工的聊天、个人空间建的群在个人空间里（#900）；从「AI 员工」页的地址打开也转过去（#1085）
   if (!current.im && (current.view === "chats" || current.view === "agents") && !EMBED && inSpace(detail) && (agentOf(detail.agent)?.mate || imGroup(detail))) { location.replace(imUrl(id)); return; }
-  if (!current.im && detail.agent && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）留在对话页
+  if (!current.im && detail.agent && !detail.via_chats && current.view === "chats" && !notCreator()) {   // 和 Agent 的对话：到 Agent 页里看（左边是它的对话列表）；被拉进别人的群（#419）、在「对话」里开始的（#1124）留在对话页
     history.replaceState(null, "", `#/agents/${encodeURIComponent(detail.agent)}/${encodeURIComponent(id)}`);
     current = {view: "agents", id: detail.agent, sub: id};
     $(".app").classList.add("ag-in");   // replaceState 不触发路由，列表样式也要切到 Agent 页
@@ -10362,7 +10369,7 @@ async function ctxCompact(){
 async function ctxFresh(){
   const c = detail; if (!c) return;
   const m = machineOfChat(c), typed = $("#input") ? $("#input").value : "";
-  const body = c.agent ? {agent: c.agent}
+  const body = c.agent ? {agent: c.agent, ...(c.via_chats ? {via: "chats"} : {})}
     : {temp: {base: c.base, dir: c.dir, model: c.model_custom ? c.model : null, effort: c.effort_custom ? c.effort : null}};
   const {id} = await act(() => api("/api/chat/new", body, m));
   if (typed.trim()) { prefill = typed; $("#input").value = ""; saveDraft(); }
@@ -10784,7 +10791,7 @@ async function setChat(key, value){
 }
 // ---- 对话列表里每一项的操作：重命名、置顶、排序、标记、已完成、删除 ----
 function listRows(){
-  return current.view === "agents" ? (agentSide && agentSide.chats || []) : allChats().filter(c => !c.agent);
+  return current.view === "agents" ? (agentSide && agentSide.chats || []) : allChats().filter(inChats);
 }
 function rowOf(id){
   return listRows().find(c => c.id === id) || current.im && IM.rows.find(c => c.id === id) || MORE.found?.find(c => c.id === id) || (detail && detail.id === id ? detail : null)
@@ -10887,11 +10894,11 @@ async function saveChatMark(c, changes, redrawHistory){
   }
   if (!redrawHistory && applyHead(mid, saved.head)) {
     // 首页和分页计数已经是保存后的：这一行不在首页了，就看它该在的那一页翻开过没有
-    if (!c.agent && !c.mention_of && !S.chats.some(r => r.id === id)) {
+    if (inChats(c) && !c.mention_of && !S.chats.some(r => r.id === id)) {
       if (c.archived ? MORE.archLoaded : mid in (MORE.next || {})) MORE.rows[id] = c; else delete MORE.rows[id];
     }
     changed = true;
-  } else if (!redrawHistory && "archived" in edit && !c.agent && !c.mention_of) {
+  } else if (!redrawHistory && "archived" in edit && inChats(c) && !c.mention_of) {
     // 未翻开已完成页时，下一份状态会带上未加载的总数，同一行不能再留在旧分页里。
     if (c.archived && !MORE.archLoaded) {
       if (MORE.rows[id] && !S.chats.some(r => r.id === id)) S.chats.push(c);
@@ -10914,7 +10921,7 @@ function applyHead(mid, head){
     if (!gone.has(c.id) || !here(c)) continue;
     MORE.known[c.id] = c;                 // 开着的对话还要按编号找到它
     // 它该在的那一页（已完成、更早的）翻开过就留在那一页，没翻开的算在分页计数里
-    if (!c.agent && !c.mention_of && (c.archived ? MORE.archLoaded : mid in (MORE.next || {}))) MORE.rows[c.id] = c;
+    if (inChats(c) && !c.mention_of && (c.archived ? MORE.archLoaded : mid in (MORE.next || {}))) MORE.rows[c.id] = c;
   }
   if (gone.size) S.chats = S.chats.filter(c => !gone.has(c.id) || !here(c));
   for (const r of head.enter) {
@@ -11375,6 +11382,7 @@ function markAtRefs(i){
 }
 // 发送按钮旁写这条交给谁（#1064）：输入框里有 @ 时才显示
 function drawAtTo(i){
+  if (!detail) drawNewCfg();
   const el=$("#at-to");
   if (!el) return;
   const tags=i?.atTags||[];
@@ -11767,12 +11775,12 @@ function inlineTargets(){
 function mmRows(mid){
   const rows = [];
   detail.log.forEach((r,i) => {
-    if (r.type !== "mention" || !r.multi || r.msg !== mid) return;
+    if (r.type !== "mention" || r.msg !== mid || !r.multi && (r.report || r.pass)) return;
     if (r.original){
       const j = detail.log.findIndex(x => x.type === "answer" && x.at === r.original.at);
       if (j >= 0) rows.push({r:detail.log[j],i:j,t:{...r.original.target,sub:r.original.chat},original:true});
     }
-    rows.push({r,i,t:{...r.target,sub:r.chat}});
+    rows.push({r,i,t:r.multi ? {...r.target,sub:r.chat} : {agent:r.agent,name:agentOf(r.agent)?.name}});   // 一起问的群成员（#1124）
   });
   return rows;
 }
@@ -11790,7 +11798,7 @@ function mmSet(list){
 }
 function mmFollow(mid, sub){
   const rows = mmRows(mid);
-  const items=rows.filter(x => !sub || x.t.sub===sub).map(x=>tempItem(x.t));
+  const items=rows.filter(x => !sub || x.r.chat===sub || x.t.sub===sub).map(x=>x.r.multi || x.original ? tempItem(x.t) : agentOf(x.r.agent)).filter(Boolean);
   if (!sub && detail.log.some(r=>r.id===mid && r.call)) items.unshift(mainRecipient());
   insertAt(items);
 }
@@ -11813,7 +11821,7 @@ function mmModel(base){
 async function mmSend(text,files){
   const inline=inlineTargets(), key=mmKey(), machine=mmMachine(), picked=inline.length?inline:mmCurrent(), src=detail;
   const mainId=detail?.agent || "__main__", targets=picked.filter(t=>t.agent!==mainId), call=targets.length!==picked.length;
-  if (detail?.agent && targets.some(t=>t.agent)) return toast("临时 Agent 不能和其他 Agent 一起问");
+  if (detail?.agent && targets.some(t=>t.agent && !(detail.members || []).includes(t.agent))) return toast("先把它拉进群，才能和临时 Agent 一起问");
   if (mmPending.has(key)) return;
   if (targets.some(t=>t.agent && (agentOf(t.agent)?.machine||S.me)!==machine)) return toast("临时 Agent 只能和同一台电脑上的 Agent 一起提问");
   if (!mmAllowed()) return toast(mmBlock());
@@ -11838,12 +11846,14 @@ async function mmSend(text,files){
     const t = $("#thread"); if (t) t.scrollTop = t.scrollHeight;
   }
   try {
-    const id = src?.id || (await act(() => api("/api/chat/new",{temp:{base:draft.base,model:draft.model,effort:draft.effort}},machine))).id;
+    const host = src ? null : newHost();   // 新对话里有正式 Agent（#1124）：第一个当群主，其他正式的进群
+    const id = src?.id || (host ? await newHosted(picked.filter(t=>t.agent).map(t=>t.agent), machine)
+      : (await act(() => api("/api/chat/new",{temp:{base:draft.base,model:draft.model,effort:draft.effort}},machine))).id);
     let res;
-    try { res = await act(() => api("/api/chat/multi",{id,text,files,targets,call,temporary:true},machine)); }
+    try { res = await act(() => api("/api/chat/multi",{id,text,files,targets:host ? targets.filter(t=>t.agent!==host) : targets,call:call || !!host,temporary:true},machine)); }
     catch (e) { if (undo) return undo(); throw e; }
     if (mmKey() !== key) return;
-    const next = targets.map((t,i) => ({...t,sub:res.chats[i]}));
+    const next = host ? [] : targets.map((t,i) => ({...t,sub:res.chats[i]}));
     mmChoices.set(id,!call && next.length===1?next:[]);
     if (!src && $("#input").value === input){
       $("#input").value = ""; pendingFiles = []; saveFiles(); drawPending();
@@ -11895,16 +11905,16 @@ function mmGroup(mid){
   const rows = mmRows(mid).filter(({t, original}) => !who || (original ? mainOk : t.agent === who));
   if (!rows.length && !(who && mainOk)) return "";
   const answers = rows.map(({t,r,i,original}) => {
-    const live = original ? null : liveOfMention(r), link = `${q(mid)},${q(t.sub)}`;
+    const live = original ? null : liveOfMention(r), link = `${q(mid)},${q(t.sub || r.chat)}`;
     const control = !mmAllowed() ? "" : r.state==="queued" ? `<button class="link danger-link" onclick="stopMention(${q(r.id)})">停下</button>`
       : current.im ? "" : `<button class="btn sm" onclick="mmFollow(${link})">继续追问</button>`;
     const say = !original && r.text && r.state !== "queued";
     const chap = say && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
-    const fork = say && mmAllowed() && !detail.side_of && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
+    const fork = say && mmAllowed() && !detail.side_of && r.chat && r.state === "done" ? `<button class="link" onclick="${r.multi ? "mmFork" : "mentionFork"}(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
     return `<section class="mm-col" data-run="${esc(original ? "main:" + r.at : r.id)}">
       ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}
-      <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${fork}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
+      <div class="mm-acts">${control}${t.agent && r.multi && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${fork}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
       ${original ? "" : forkMarks(r)}
     </section>`;
   });
@@ -12007,7 +12017,7 @@ async function forkAt(i, src = "log"){
 window.quietGo = id => { quietOpen = id; };
 // 打开这个对话（或从它分出来的）该去哪：和 Agent 的对话在 Agent 页里看；被拉进别人群的人照旧走对话页（openChat 再转）
 function chatHash(d, id){
-  const a = d && d.agent && !joinedOf(d) ? d.agent : null;
+  const a = d && d.agent && !joinedOf(d) && !(d.via_chats && current.view !== "agents") ? d.agent : null;
   return a ? `#/agents/${encodeURIComponent(a)}/${encodeURIComponent(id)}` : `#/chats/${encodeURIComponent(id)}`;
 }
 // 被分出去的回答下面：分到了哪几个对话（#504）。按会话里的消息编号或那条回答的时间对，不按下标（#288）
@@ -12435,13 +12445,12 @@ function dropZone(el){
 let draft = {base:"claude", model:"", effort:"", dir:""};
 function renderNewChat(){
   detail = null;
+  $("#main").classList.remove("with-panel");   // 刚看的是群聊：给成员面板留的位置收回来
   if (!draft.machine || !machineOf(draft.machine)) draft.machine = S.me;
   if (sharedM(draft.machine) && !draft.dir) draft.dir = guestOf(draft.machine).root || "";   // 共享给我的电脑：默认在共享文件夹里
   if (!basesOf(draft.machine).includes(draft.base)) { draft.base = "claude"; draft.model = draft.effort = ""; }
   ctxMachine = draft.machine;
-  const d = draft, mi = (S.machine_info || {})[d.machine] || {}, px = d.base === "claude" ? "" : "codex_";
-  const g = mi.global || S.global, dfl = mi.defaults || S.defaults;   // 按选的那台电脑自己的默认设置（服务器上打开时也是）
-  const dm = g[px + "model"] || (dfl[d.base] || [])[0], de = g[px + "effort"] || (dfl[d.base] || [])[1];
+  const d = draft;
   $("#main").innerHTML = `
     <div class="newchat">
       <h2>新对话</h2>
@@ -12457,21 +12466,19 @@ function renderNewChat(){
           <div class="bar"><div class="opts">
             <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
-            ${basesOf(d.machine).length > 1 ? `<button class="chip" onclick="pickBase(event)" title="用哪个 Agent" aria-haspopup="listbox">${baseLogo(d.base)}${BASE[d.base]}${ICON.down}</button>` : ""}
-            ${noModel(d.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')">${esc(modelName(d.model || dm))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
-            <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || de))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`}
+            <span class="new-cfg" id="new-cfg"></span>
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>
             <span class="at-to" id="at-to" hidden></span>
             ${micBtn("input")}
             <button class="send" aria-label="发送" onclick="startTemp()">${ICON.up}</button>
           </div>
         </div>
-        <div class="hint">${d.dir ? "它会在这个目录里读写文件、跑命令。" : "不选工作目录的话，它在一个空的临时目录里干活，适合问答、写作、调研。"}</div>
+        <div class="hint" id="new-hint"></div>
       </div>
       <div class="or">想和某个 Agent 聊？<button class="link" onclick="pickAgent(event)">选一个 Agent</button></div>
     </div>`;
   useFiles("new"); drawChatRcpt();
-  const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); atFocus(i);
+  const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); drawNewCfg(); atFocus(i);
   i.addEventListener("input", e => { draftText = i.value; atTyped(e); slashTyped(); });
   i.addEventListener("keydown", ev => {
     if (slashKey(ev)) return;
@@ -12480,16 +12487,40 @@ function renderNewChat(){
   i.addEventListener("paste", ev => { const fs = pastedFiles(ev.clipboardData); if (fs.length) { ev.preventDefault(); addFiles(fs); } });
   dropZone($("#box"));
 }
+// 输入框底下「跟谁、什么模型、思考深度」：@ 了一个 Agent 就是它的（#1124）；@ 了几个的各用各的设置，不在这里选
+function newCfg(){
+  const a = agentOf(newHost());
+  if (!a) {
+    const d = draft, mi = (S.machine_info || {})[d.machine] || {}, px = d.base === "claude" ? "" : "codex_";
+    const g = mi.global || S.global, dfl = mi.defaults || S.defaults;   // 按选的那台电脑自己的默认设置（服务器上打开时也是）
+    return {cfg: d, base: d.base, machine: d.machine, model: g[px + "model"] || (dfl[d.base] || [])[0], effort: g[px + "effort"] || (dfl[d.base] || [])[1]};
+  }
+  if (!draft.host || draft.host.id !== a.id) draft.host = {id: a.id, model: "", effort: ""};
+  const dfl = a.defaults || {};
+  return {a, many: newTo().length > 1, cfg: draft.host, base: a.base || "claude", machine: ownerOf(a.id) || S.me, model: a.model || dfl.model, effort: a.effort || dfl.effort};
+}
+function drawNewCfg(){
+  const el = $("#new-cfg"); if (!el || detail) return;
+  const x = newCfg(), d = x.cfg;
+  const html = (x.a ? "" : basesOf(draft.machine).length > 1 ? `<button class="chip" onclick="pickBase(event)" title="用哪个 Agent" aria-haspopup="listbox">${baseLogo(draft.base)}${BASE[draft.base]}${ICON.down}</button>` : "")
+    + (x.many || noModel(x.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')"${x.a ? ` title="${esc(x.a.name)}用的模型"` : ""}>${x.a ? seal(x.a, "sm", false) : ""}${esc(modelName(d.model || x.model))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
+            <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || x.effort))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`);
+  if (el.drawn !== html) { el.innerHTML = html; el.drawn = html; }
+  $("#new-hint").textContent = draft.dir && (!x.a || x.machine === (draft.machine || S.me)) ? "它会在这个目录里读写文件、跑命令。"
+    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "不选工作目录的话，它在一个空的临时目录里干活，适合问答、写作、调研。";
+}
 function draftPick(e, k){
-  const opts = k === "model" ? modelOpts(draft.base, "跟随默认", draft.model) : effortOpts(draft.base, "跟随默认", draft.model, draft.machine, true);
-  pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, draft[k], v => `draftSet('${k}',${q(v)})`));
+  const x = newCfg(), d = x.cfg;
+  const opts = k === "model" ? modelOpts(x.base, "跟随默认", d.model, x.machine) : effortOpts(x.base, "跟随默认", d.model || (x.a ? x.model : ""), x.machine, true);
+  pop(e, `<div class="sec">${k === "model" ? "模型" : "思考深度"}</div>` + optList(opts, d[k], v => `draftSet('${k}',${q(v)})`));
 }
 async function draftSet(k, v){
   closePop();
   if (k === "effort" && !await longOk(v)) return;
-  draft[k] = v;
-  if (k === "model" && draft.effort && !effortLevels(draft.base, v, draft.machine, true).includes(draft.effort)) draft.effort = "";   // 新模型没有这一档
-  renderNewChat();
+  const x = newCfg(), d = x.cfg;
+  d[k] = v;
+  if (k === "model" && d.effort && !effortLevels(x.base, v, x.machine, true).includes(d.effort)) d.effort = "";   // 新模型没有这一档
+  drawNewCfg();
 }
 const BASE_DESC = {claude: "Anthropic 的编程 Agent", codex: "OpenAI 的编程 Agent", dsh: "DeepSeek 的编程 Agent",
   kimi: "月之暗面的编程 Agent", agy: "Google 的编程 Agent", hermes: "Nous Research 的开源 Agent", pi: "开源的极简编程 Agent", openclaw: "开源的个人 AI 助手"};
@@ -12624,11 +12655,31 @@ async function startTemp0(v, files){
   if (isReview(v) && to.length > 1) return toast("复盘交给一个 Agent 就好");
   if (isReview(v) && to.length) return startReviewWith(to[0], v, files);   // 选了 Agent：就是和它的对话（#364）
   const m = draft.machine || S.me;
+  const host = newHost(), hm = host && ownerOf(host) || m;
+  if (host && !/^\/worktree(?:\s|$)/.test(typed) && (hm === m || !files.length)) {   // 附件传到了选的那台电脑：群主在别的电脑上又带附件时，照旧在这台开临时对话 @ 它
+    const id = await newHosted(to, hm);
+    closePop();
+    await act(() => api("/api/chat/mention", {id, text: v, files, to}, hm));
+    return startedNew(id);
+  }
   const {id} = await act(() => api("/api/chat/new", {temp: {base: draft.base, model: draft.model, effort: draft.effort, dir: draft.dir}}, m));
   closePop();
   await act(() => to.length ? api("/api/chat/mention", {id, text: v, files, to}, m) : api("/api/chat/send", {id, text: v, files}, m));
+  await startedNew(id);
+}
+async function startedNew(id){
   pendingFiles = []; saveFiles(); chatRcpt = []; draftText = ""; localStorage.removeItem(DRAFT + "new"); localStorage.removeItem(DRAFT+"new.tags");
   await loadState(); location.hash = `#/chats/${encodeURIComponent(id)}`;
+}
+// 新对话第一条就 @ 了 Agent（#1124）：第一个当群主，对话就是和它的，其余直接进群。同时 @ 了底座的还是临时对话
+const newTo = () => { const t = [...new Set(atLead($("#input")).filter(x => !x.target).map(x => x.id))]; return t.length ? t : mmCurrent().length ? [] : chatRcpt; };
+const newHost = () => { const t = detail ? [] : newTo(); return t.length && !t.includes("__main__") && agentOf(t[0]) ? t[0] : null; };
+async function newHosted(ids, m){
+  const [agent, ...members] = ids, cfg = draft.host && draft.host.id === agent && !members.length ? draft.host : {};
+  const dir = m === (draft.machine || S.me) && draft.dir;
+  const {id} = await act(() => api("/api/chat/new", {agent, members, via: "chats", ...(dir ? {temp: {dir}} : {})}, m));
+  for (const key of ["model", "effort"]) if (cfg[key]) await act(() => api("/api/chat/set", {id, key, value: cfg[key]}, m));
+  return id;
 }
 async function startReviewWith(aid, v, files){
   const m = ownerOf(aid) || S.me;
@@ -13070,7 +13121,7 @@ function openAge(c){                  // 开了多久
   const h = (Date.now() - t) / 3600000;
   return h < 1 ? "刚开" : h < 24 ? `开了 ${Math.floor(h)} 小时` : `开了 ${Math.floor(h / 24)} 天`;
 }
-function boardHref(c){ return inSpace(c) ? imUrl(c.id) : c.agent ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
+function boardHref(c){ return inSpace(c) ? imUrl(c.id) : c.agent && !c.via_chats ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(c.id)}` : `#/chats/${encodeURIComponent(c.id)}`; }
 function runFor(c){                    // 这一轮跑了多久：[数字, 单位]
   if (!c.since) return null;
   const min = Math.max(1, Math.floor((Date.now() / 1000 - c.since) / 60));
@@ -13474,7 +13525,7 @@ function renderBoardDay(quick){
   };
   const list = !data ? `<p class="bempty">…</p>` : !rows.length ? `<p class="bempty">这一天没有对话。</p>` : order.map(g => {
     const a = g.aid ? agentOf(g.aid) : null;
-    return `<div class="dgrp"><div class="dghead">${a ? seal(a, "sm", false) : chatIcon(g.rs[0].c || {}, "sm")}<span class="dgn">${esc(a ? a.name : "临时对话")}</span><span class="dgm">${g.rs.length} 个会话</span><span class="sp"></span>${g.tok ? `<span class="dgt">${fmtTok(g.tok)} Token</span>` : ""}</div>
+    return `<div class="dgrp"><div class="dghead">${a ? seal(a, "sm", false) : chatIcon(null, "sm")}<span class="dgn">${esc(a ? a.name : "临时对话")}</span><span class="dgm">${g.rs.length} 个会话</span><span class="sp"></span>${g.tok ? `<span class="dgt">${fmtTok(g.tok)} Token</span>` : ""}</div>
       ${g.rs.sort((x, y) => y.last - x.last).map(row).join("")}</div>`;
   }).join("");
   const hrs = data ? data.hours : Array(24).fill(0), mx = Math.max(1, ...hrs);

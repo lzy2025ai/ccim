@@ -243,6 +243,17 @@ class KeepTests(KeepCase):
         await self.until(lambda: [t["desc"] for t in new.channel.bg_of.get("c-1", [])] == ["跑测试"])
         self.assertFalse(self.chat(new).busy)
 
+    async def test_sdk_changed(self):
+        """SDK 换了版本、拼不出启动命令：不用托管进程，照原来的方式启动，对话照常。"""
+        pf = self.platform()
+        with patch.object(keep, "command", side_effect=ImportError("没有了")), patch.dict(os.environ, {"CLAUDE_AGENT_SDK_SKIP_VERSION_CHECK": "1"}):
+            await pf.send("c-1", self.script(["done", "好了"]))
+            r = (await self.until(lambda: self.rows(pf)))[0]
+        self.assertEqual(r["text"], "好了")
+        self.assertIsNone(self.chat(pf).link)
+        self.assertEqual(keep.found(self.h), [])
+        await pf.shutdown()
+
     async def test_quit_stops(self):
         """关停（不是重启）：照旧停下，不留托管进程。"""
         pf = self.platform()
@@ -316,7 +327,7 @@ class KeeperTests(KeepCase):
     async def test_key_and_grace(self):
         """钥匙不对不理；平台一直不回来就收掉 Claude、自己退出。"""
         opts = session.ClaudeAgentOptions(cwd=self.work, cli_path=session.CLI)
-        link = keep.Link(opts, {"home": self.h, "chat": "c-1"})
+        link = await keep.fresh(opts, {"home": self.h, "chat": "c-1"})
         with patch.object(keep.json, "dumps", lambda d, **k: json.JSONEncoder(**k).encode(dict(d, grace=1) if isinstance(d, dict) and "cmd" in d else d)):
             await link.connect()
         with socket.socket(socket.AF_UNIX) as s:

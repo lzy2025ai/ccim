@@ -1057,7 +1057,7 @@ class Chat:
                 include_partial_messages=True, max_buffer_size=MAX_BUFFER,
                 system_prompt={"type": "preset", "preset": "claude_code", "append": (prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_dir_note(kdirs)) + (translate.SYSTEM if self.english else "")}, cli_path=CLI,
                 stderr=lambda line: log.debug("claude: %s", line))
-            link = kept or (keep.Link(opts, {"home": self.b.home, "chat": self.chat_id, "english": self.english,
+            link = kept or (await keep.fresh(opts, {"home": self.b.home, "chat": self.chat_id, "english": self.english,
                                              "hooks": [f.__name__ for ms in hooks.values() for x in ms for f in x.hooks]}) if holds else None)
             client = ClaudeSDKClient(options=opts, **({"transport": link} if link else {}))
             try:

@@ -3,10 +3,9 @@
 `Link` 是给 SDK 用的 Transport：新会话时起一个托管进程；平台重启后用 `found()` 找到还在的，重新连上，
 把这一轮从头重放一遍，Chat 按原来的路子走一遍就还原出步骤、说过的话、没处理完的审批。设计见 docs/模块/会话.md。
 """
-import asyncio, json, logging, os, secrets, sys, types, uuid
+import asyncio, dataclasses, json, logging, os, secrets, sys, types, uuid
 
-from claude_agent_sdk import CLIConnectionError, ProcessError
-from claude_agent_sdk._internal.transport import Transport
+from claude_agent_sdk import CLIConnectionError, ProcessError, Transport
 
 from . import registry
 
@@ -70,12 +69,13 @@ def command(opts):
     """SDK 自己启动 Claude Code 时用的命令和环境变量（SubprocessCLITransport.connect 里那一份）。"""
     from claude_agent_sdk import __version__
     from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
-    from claude_agent_sdk.types import _configure_can_use_tool
 
     async def nothing():
         return
         yield
-    t = SubprocessCLITransport(prompt=nothing(), options=_configure_can_use_tool(opts))
+    if opts.can_use_tool:                     # 要批准的操作经标准输入输出来问，SDK 连接时也是这样补上的
+        opts = dataclasses.replace(opts, permission_prompt_tool_name="stdio")
+    t = SubprocessCLITransport(prompt=nothing(), options=opts)
     if t._cli_path is None:
         t._cli_path = t._find_cli()
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
@@ -86,12 +86,21 @@ def command(opts):
     return t._build_command(), env
 
 
-async def _launch(opts, info):
+async def fresh(opts, info):
+    """新会话用的 Link。启动命令是照着 SDK 内部拼的，SDK 换了版本可能拼不出来：返回 None，照原来的方式直接启动。"""
+    try:
+        return Link(await asyncio.to_thread(command, opts), info)
+    except Exception:
+        log.warning("这个版本的 SDK 用不了托管进程，直接启动 Claude", exc_info=True)
+        return None
+
+
+async def _launch(start, info):
     """起一个托管进程，返回它的名片。"""
     from . import daemon, keeper
-    cmd, env = await asyncio.to_thread(command, opts)
+    cmd, env = start
     kid, key = uuid.uuid4().hex[:12], secrets.token_urlsafe(24)
-    spec = {"id": kid, "dir": _dir(), "key": key, "cmd": cmd, "cwd": str(opts.cwd), "env": env, "info": info}
+    spec = {"id": kid, "dir": _dir(), "key": key, "cmd": cmd, "cwd": env["PWD"], "env": env, "info": info}
     argv = await asyncio.to_thread(daemon.detach, [sys.executable, "-I", os.path.abspath(keeper.__file__)])
     p = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                                              stderr=asyncio.subprocess.DEVNULL, cwd="/", start_new_session=True)
@@ -111,10 +120,10 @@ async def _launch(opts, info):
 
 
 class Link(Transport):
-    """opts：新起一个会话；card：连上已有的（平台重启后）。"""
+    """start：新起一个会话的（命令, 环境变量）；card：连上已有的（平台重启后）。"""
 
-    def __init__(self, opts=None, info=None, card=None):
-        self.opts, self.card = opts, card
+    def __init__(self, start=None, info=None, card=None):
+        self.start, self.card = start, card
         self.kept = card is not None          # 接手来的
         self.info = dict(info or {})
         self.r = self.w = None
@@ -139,7 +148,7 @@ class Link(Transport):
         if self.ready:
             return
         if not self.card:
-            self.card = await _launch(self.opts, self.info)
+            self.card = await _launch(self.start, self.info)
         self.r, self.w = await asyncio.wait_for(asyncio.open_unix_connection(self.card["sock"], limit=1 << 28), 10)
         self._say("hello", key=self.card["key"])
         line = await asyncio.wait_for(self.r.readline(), 30)

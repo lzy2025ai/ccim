@@ -3094,9 +3094,12 @@ body{background-color:var(--paper);background-image:radial-gradient(var(--dot) 1
 .gcard .item .mk svg{width:12px;height:12px}
 .gcard .item-tags .tag.mach{display:none}   /* 电脑名进对话里看，列表里省出标题的位置 */
 /* 对话标签（#880）：搜索框下面一排，选中的黑底；行右下角细边小胶囊；# 用浅灰 */
-.tagbar{display:flex;gap:6px;margin:0 14px 12px;overflow-x:auto;scrollbar-width:none;flex:none;padding-right:24px;
-  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
-.tagbar::-webkit-scrollbar{display:none}
+.tagbar{display:flex;gap:6px;margin:0 14px 12px;flex:none}
+/* 「全部」固定在左边，只滑后面的标签；滑开后左边也渐隐 */
+.tagscroll{--fl:0px;flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-right:24px;scroll-padding:0 28px 0 20px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fl),#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fl),#000 calc(100% - 28px),transparent)}
+.tagscroll.moved{--fl:20px}
+.tagscroll::-webkit-scrollbar{display:none}
 .tchip{flex:none;height:30px;padding:0 13px;border-radius:999px;background:var(--panel);box-shadow:inset 0 0 0 1.5px #E6E2DA;
   font-size:13px;font-weight:550;color:var(--ink-2);display:inline-flex;align-items:center;white-space:nowrap}
 .tchip:hover{box-shadow:inset 0 0 0 1.5px var(--line-strong)}
@@ -8911,7 +8914,7 @@ function renderChatList(){
   const rows = chatTag ? [] : kw ? searchRows().filter(c => inChats(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
     : allChats().filter(c => inChats(c) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）；company：一人公司（已下线）留下的大群
   const ph = chatTag === TAG_NONE ? "在未分类里搜" : chatTag ? `在 #${chatTag} 里搜` : "搜索对话";
-  const tb = document.querySelector("#list .tagbar"), sx = tb ? tb.scrollLeft : 0;
+  const tb = document.querySelector("#list .tagscroll"), sx = tb ? tb.scrollLeft : 0;
   const typing = document.activeElement && document.activeElement.matches("#list .search input");   // 打字时整份重画：焦点和光标留在新的输入框里
   $("#list").innerHTML = `
     <div class="list-head"><h1>对话</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/chats/new" style="text-decoration:none">${ICON.plus}新对话</a></div>
@@ -8920,8 +8923,8 @@ function renderChatList(){
     ${tagBar()}
     <div class="scroll">${chatTag ? tagList() : rows.length || (!kw && archCount()) ? kw ? `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>` : chatSections(rows)
       : `<p class="muted" style="padding:10px">${kw ? "没有找到。" : "还没有对话。"}</p>`}</div>`;
-  const nb = document.querySelector("#list .tagbar");
-  if (nb && sx) nb.scrollLeft = sx;
+  const nb = document.querySelector("#list .tagscroll");
+  if (nb && sx) { nb.scrollLeft = sx; tagMoved(nb); }
   if (typing) { const i = document.querySelector("#list .search input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 // ================= 对话标签（#880） =================
@@ -8946,14 +8949,15 @@ function tagBar(){
   const typed = chatFilter.startsWith("#") ? chatFilter.slice(1).trim() : null;   // 搜索框里打 #名字：只留对得上的
   const shown = typed ? v.filter(t => t.toLowerCase().includes(typed)) : v;
   const chip = (val, label, cls = "") => `<button class="tchip ${cls} ${chatTag === val ? "on" : ""}" aria-pressed="${chatTag === val}" onclick="pickTag(${q(val)})">${label}</button>`;
-  return `<div class="tagbar" role="toolbar" aria-label="按标签看">${typed ? "" : chip("", "全部")}${shown.map(t => chip(t, hashTag(t))).join("")}${typed ? "" : chip(TAG_NONE, "未分类", "none")}</div>`;
+  return `<div class="tagbar" role="toolbar" aria-label="按标签看">${typed ? "" : chip("", "全部")}<div class="tagscroll" onscroll="tagMoved(this)">${shown.map(t => chip(t, hashTag(t))).join("")}${typed ? "" : chip(TAG_NONE, "未分类", "none")}</div></div>`;
 }
+function tagMoved(el){ el.classList.toggle("moved", el.scrollLeft > 2); }
 async function pickTag(t){
   if (t && t === chatTag) t = "";
   chatTag = t; tagArchOpen = false; chatFilter = ""; MORE.found = null;
   TAGV = t ? {tag: t, rows: [], loading: true} : null;
   renderChatList();
-  document.querySelector("#list .tagbar .tchip.on")?.scrollIntoView({block: "nearest", inline: "nearest"});
+  document.querySelector("#list .tagscroll .tchip.on")?.scrollIntoView({block: "nearest", inline: "nearest"});
   if (t) await loadTagRows();
 }
 async function loadTagRows(){

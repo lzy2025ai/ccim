@@ -2408,6 +2408,9 @@ body.side-open{--doc-w:var(--side-w,min(36vw,460px))}
 .doc-wait.done{display:none}
 .app-wait{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:13px;animation:appWait .2s .3s both}   /* 0.3 秒内打开完的不闪一下（#1093） */
 .app-wait .spin{width:20px;height:20px;border-width:2.5px}
+.app-wait.said{position:relative;align-items:stretch;justify-content:flex-start;gap:0;color:inherit;animation:none}
+.app-wait.said .thread{min-height:0} .app-wait.said .box{height:123px}   /* 和画出来以后一样高，换上时不跳 */
+.app-wait.said .open-again{position:absolute;top:40%;left:50%;transform:translateX(-50%)}
 @keyframes appWait{from{opacity:0}}
 /* 打开对话：过了 8 秒还没好才出现「重新加载」（#1103） */
 .open-wait{display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -6946,7 +6949,7 @@ function afterState(){
 }
 function refreshSoon(lists = false){
   if (EMBED_IN && !lists) return;   // 右下角助理里：外面的页面刷新后会交过来
-  if (EMBED_APP && !S.me) { APP.again = true; return; }   // 第一份整体状态还在路上：到了再补取（#1093）
+  if (EMBED_APP && (!S.me || APP.standby)) { APP.again = true; return; }   // 第一份整体状态还在路上、页面还备着：到时候再补取（#1093）
   syncLists ||= lists;
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
@@ -7268,6 +7271,7 @@ const STATUS_EVENTS = new Set(["bg", "brief", "tr"]);   // 对话的状态，不
 const LOCAL_EVENTS = new Set(["tr", "bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills", "kb"]);
 let esFails = 0;                  // 推送连续连不上几次了：重连间隔 5、10、20…秒，最长 1 分钟
 function connectEvents(again){
+  if (EMBED_APP && appHas("relay_events")) { APP.wired = true; if (APP.onwire) APP.onwire(); return; }   // 应用转来（#1093）：每个窗口各占一条长连接，开几个就把浏览器的 6 条占满了
   const es = new EventSource("/api/events");
   let lost = !!again;
   APP.es = es;
@@ -7280,14 +7284,18 @@ function connectEvents(again){
     esFails = 0; APP.wired = true; if (APP.onwire) APP.onwire();
     if (!lost) return;
     lost = false;
-    ROWS.on.clear();                     // 重启后可能换了版本：会不会推行重新认（#798）
-    refreshSoon();
-    if (detail && !starting && !(detail.log || []).some(r => r.sending)) reloadChat(true).catch(() => {});
+    eventsBack();
     pocketForward({type: "resync"});    // 右下角助理、侧边栏里嵌着的对话页也重新取一次（#294）
     sideForward({type: "resync"});
   };
 }
+function eventsBack(){                    // 推送断过又接上了
+  ROWS.on.clear();                       // 重启后可能换了版本：会不会推行重新认（#798）
+  refreshSoon();
+  if (detail && !starting && !(detail.log || []).some(r => r.sending)) reloadChat(true).catch(() => {});
+}
 function onEvent(ev){
+    if (EMBED_APP && APP.standby) { APP.again = true; return; }   // 备着的页面（#1093）：用上时再取
     if (ev.type === "app_call") { appCall(ev); return; }   // Agent 调用应用的工具（#616）
     if (EMBED_APP && ev.chat && ev.type !== "progress") APP.heard[ev.chat] = (APP.heard[ev.chat] || 0) + 1;
     if (EMBED_APP && !S.me && !(detail && detail.id === ev.chat)) { APP.again = true; return; }   // 整体状态还没到（#1093）：只管正开着的对话，别的等它到了再补取一次
@@ -19514,7 +19522,9 @@ const APP_FEATURES = {                    // 名字: 一句说明；docs/应用�
   free_talk: "个人空间群聊的「自由讨论」开关：没 @ 人的话大家都会看，有话说的才回（#1102）",
   own_bar: "顶栏由应用自己画：页面不画标题、历史、新对话那一条，用 title 消息把标题和在不在干活告诉应用（#1100）",
   persistent: "Codex 思考深度里的「持续工作」（#1049）",
+  relay_events: "推送由应用用 event 消息转来，页面自己不连 /api/events（#1093）",
   ship_actions: "上线确认卡片：试用、上线、打回（#1073）",
+  standby: "提前打开好备着：不建对话，等应用发 open、new 再开（#1093）",
   strict_seen: "回答真的被看到了才算已读，不在最底下时输入框上方出现「有新回答」（#1046）",
 };
 function appHas(name){
@@ -19625,6 +19635,10 @@ function appAt(id){                       // 现在开着哪个对话：告诉�
   APP.chat = id; appSay("chat", {chat: id});
 }
 const APP_WAIT = `<div class="app-wait"><span class="spin"></span>加载中${OPEN_AGAIN}</div>`;   // 打开完会整块换掉
+function appOpening(m){                    // 应用发出去了、对话还在建：先显示用户这句话，画出来时整块换掉（#1093）
+  const text = String(m.text || ""), files = (Array.isArray(m.files) ? m.files : []).map(String).join("、");
+  $("#main").innerHTML = `<div class="app-wait said"><div class="thread"><div class="msg me"><div><div class="bubble">${esc(text || files)}</div></div></div></div><div class="composer"><div class="box" id="box"></div></div>${OPEN_AGAIN}</div>`;
+}
 async function appInfo(){                 // 底座列表、专用 Agent（和自己画界面的应用同一个接口 /api/appagent）
   try { APP.info = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app)); } catch { APP.info = APP.info || null; }
   return APP.info;
@@ -19993,6 +20007,7 @@ if (EMBED_APP) {
     if (e.source !== window.parent) return;
     const m = e.data; if (!m || m.ccim !== 1 || typeof m.type !== "string") return;
     // 核对来源之前只收 init，别的先存着（核对通过后按来源放行）；之后只认连接时登记的来源（#616）
+    if (!APP.origin && m.type === "event") { APP.again = true; return; }   // 不存：推送多，会把 open 挤掉
     if (!APP.origin && m.type !== "init") { if (APP.early.length < 50) APP.early.push([e.origin, m]); return; }
     if (APP.origin && e.origin !== APP.origin) return;
     appMsg(m, e.origin);
@@ -20016,6 +20031,9 @@ function appMsg(m, from){
     else if (m.type === "theme") { appTheme(m.theme, m.bg); if (m.style || m.vars) appStyle(m.style, m.vars); }
     else if (m.type === "new") { if (booted) appNew(appOne(m)); else { APP.first = m; APP.poke?.(); } }
     else if (m.type === "open" && m.chat) { if (booted) { if (String(m.chat) !== (detail && detail.id)) appBlankGone(); appWhere(String(m.chat), m.machine); appShow(String(m.chat)); } else { APP.first = m; APP.poke?.(); } }
+    else if (m.type === "event" && m.event) { if (appHas("relay_events")) onEvent(m.event); }
+    else if (m.type === "resync") { if (appHas("relay_events")) eventsBack(); }
+    else if (m.type === "opening") { if (!booted && appHas("standby")) appOpening(m); }
     else if (m.type === "bind") { if (typeof m.agent === "string" || m.agent === null) appSetBound((m.agent || "").trim()); }
     else if (m.type === "who_state") appWhoState(m.open === true);
     else if (m.type === "mic_ok" || m.type === "mic_error") appMicReply(m);
@@ -21804,10 +21822,20 @@ addEventListener("resize", () => listTip());
     if (!pageLocal()) APP.hold = false;
     if (pageLocal()) { APP.wire = new Promise(ok => { APP.onwire = ok; }); if (!APP.hold) connectEvents(); }   // 先接上推送：对话一打开应用就可能发消息
     full = loadState();
-    const p = appEarly(), done = () => booted || appMaking ? p : (APP.late = true, false);   // 已经在画的等它画完；还没取到的不要了
-    early = await Promise.race([p, full.then(done, done)]);
+    if (appHas("standby") && !APP.first && !appCfg().chat) {   // 备着：能先取的都取好，等应用说要开哪个
+      full.catch(() => { full = null; });   // 没取到：用上时再取
+      APP.standby = true;
+      await new Promise(ok => { APP.poke = ok; });
+      APP.standby = false; APP.again = true; APP.t0 = performance.now();
+      if (!document.querySelector("#main>.said")) $("#main").innerHTML = APP_WAIT;   // 重新算：0.3 秒内打开完的不闪，8 秒还没好才出「重新加载」
+    }
+    if (!S.me) {
+      full ||= loadState();
+      const p = appEarly(), done = () => booted || appMaking ? p : (APP.late = true, false);   // 已经在画的等它画完；还没取到的不要了
+      early = await Promise.race([p, full.then(done, done)]);
+    }
     if (early) {
-      UI.bootAt = performance.now(); perfMark("load", "打开网页", performance.now());
+      UI.bootAt = performance.now(); perfMark("load", "打开网页", performance.now() - (APP.t0 || 0));
       if (APP.first) { const f = APP.first; APP.first = null; appMsg(f); }   // 新建的时候又发来的 new、open
     }
   }
@@ -21852,7 +21880,7 @@ addEventListener("resize", () => listTip());
   if (EMBED) window.pkReady = true;
   if (EMBED_APP && APP.first) { const f = APP.first; APP.first = null; appMsg(f); }   // 打开的过程中发来的 new、open（#972）
   if (APP.again) { APP.again = false; refreshSoon(); }
-  perfMark("load", S.hub ? "打开网页（经总控）" : "打开网页", performance.now());
+  perfMark("load", S.hub ? "打开网页（经总控）" : "打开网页", performance.now() - (APP.t0 || 0));
 })();
 </script>
 </body>

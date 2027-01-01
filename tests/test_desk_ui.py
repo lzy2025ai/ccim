@@ -20,7 +20,7 @@ class DeskUITests(unittest.TestCase):
         script = """
 const assert = require("node:assert/strict");
 const current = {view:"board",id:"desk"}, ICON = {clock:"clock", check:"check", chev:"chev"};
-const agentOf = () => ({name:"测试"}), seal = () => "";
+const agentOf = () => ({name:"测试"}), agentFor = agentOf, agName = a => esc(a.name), seal = () => "";
 const task = (chat, action) => ({chat, title:chat, action, line:"状态", agent:"a", start:1234});
 const panel = {waiting:[task("approve","approve"), task("review","review"), task("<error>","inspect")],
                working:[task("busy")], done:[]};

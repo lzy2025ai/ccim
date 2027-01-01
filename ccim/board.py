@@ -435,6 +435,8 @@ def open_page(pf, chats, keep=None, summaries=None, order="new", view="agent"):
         marks = pf._board_marks(cid, m, s)
         lite.append(_lite(cid, m, marks))
         picked.append((cid, m, s))
+        if m.get("space_chat") and m.get("agent"):
+            aside.add(cid)                 # 个人空间的聊天网页不列（onBoard 的 inSpace，#1085），也不占位置
         if _whole(pf, cid, m, marks):
             whole.add(cid)
             if marks.get("attention") not in ("ask", "err") and (marks.get("crew") or marks.get("sched_turn") or pf.channel.bg_of.get(cid)):

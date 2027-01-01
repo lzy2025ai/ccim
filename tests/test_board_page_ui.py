@@ -1,0 +1,171 @@
+"""任务面板「等你处理」分页的网页部分（#1112）：直接取 web.html 里的函数用 node 跑。
+轻量版和整行判断、排序、分组一样；一台电脑给的两种返回（新的 open_lite、旧的全部整行）都能合；往下翻、展开一组一次一页；
+画到的轻量版按电脑分批取整行；批量标完成按轻量版自己带的电脑发。"""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+HTML = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+
+
+def block(start, end):
+    i = HTML.index(start)
+    return HTML[i:HTML.index(end, i)]
+
+
+def judge_js():
+    """「等你处理」判断、排序、分项用到的网页函数（不含 DOM）。用到的外部名字：agentOf、waitView、waitOrder、BSEL、boardReply。"""
+    defs = [re.search(p, HTML, re.S | re.M).group(0) for p in
+            (r"^const inSpace = .*?;$", r"^const joinedOf = .*?;$", r"^const working = .*?;$", r"^const isTop = .*?;$",
+             r"^const onBoard = .*?;", r"^const schedTurn = .*?;$", r"^const bgRun = .*?;", r"^const activeNow = .*?;",
+             r"^const quotaPending = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$", r"^const openAt = .*?;$")]
+    return ("\n".join(defs) + "\n" + block("function boardWait(", "async function renderBoard(")
+            + block("function waitItems(", "function waitHtml(")
+            + "\nconst WAIT_SHOW = 3, WAIT_PAGE = " + re.search(r"const WAIT_PAGE = (\d+);", HTML).group(1) + ";\n")
+
+
+def run(js):
+    return subprocess.run(["node", "-"], input=js, text=True, capture_output=True, check=True).stdout
+
+
+@unittest.skipUnless(shutil.which("node"), "需要 Node.js")
+class BoardPageUITests(unittest.TestCase):
+    def check(self, script):
+        out = subprocess.run(["node", "-"], input=script, text=True, capture_output=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_lite_judged_like_full_row(self):
+        """轻量版补上默认值后，算不算「等你处理」、进不进「正在干活」、按 Agent 分到哪组，和整行一样。"""
+        full = [
+            {"id": "a", "agent": "x", "attention": "done", "unread": True, "answered": True, "crew": [], "bg": [], "busy": False, "limit": None,
+             "created": "2026-01-01 00:00:00", "last_active": "2026-01-03 00:00:00", "title": "t", "brief": "b", "schedule": None, "listed": True},
+            {"id": "b", "agent": None, "temp": True, "attention": None, "unread": False, "answered": True, "crew": [], "bg": [],
+             "created": "2026-01-02 00:00:00", "last_active": "2026-01-02 00:00:00", "brief": "b"},
+            {"id": "c", "agent": "x", "attention": None, "unread": False, "answered": True, "space_chat": True, "crew": [], "bg": [],
+             "created": "2026-01-02 00:00:00", "last_active": "2026-01-04 00:00:00"},
+            {"id": "d", "agent": "y", "attention": None, "unread": False, "answered": True, "schedule": "s1", "listed": True, "crew": [], "bg": [],
+             "created": "2026-01-05 00:00:00", "last_active": "2026-01-05 00:00:00"},
+        ]
+        keys = ("id", "agent", "created", "last_active", "attention", "unread", "space_chat", "schedule", "listed")
+        lite = [{k: c[k] for k in keys if k in c and (k not in ("space_chat", "schedule", "listed") or c.get("schedule") or c.get("space_chat"))}
+                for c in full]
+        self.check(judge_js() + block("function openOf(", "const LITE =") + r"""
+const assert = require("node:assert/strict");
+const agentOf = id => id ? {name: id} : null, remember = (rows, mid) => rows.map(c => ({...c, machine: mid}));
+let waitView = "agent", waitOrder = "new", BSEL = null, boardReply = null;
+const full = %s, lite = openOf({open: [], open_lite: %s}, "m", new Map()).map(c => ({...c}));
+assert(lite.every(c => c.lite && c.machine === "m"));
+const view = cs => cs.map(c => [c.id, !!(onBoard(c) && isOpen(c)), !!busyNow(c)]);
+assert.deepEqual(view(lite), view(full));
+for (const o of ["new", "old"]) for (const v of ["agent", "flat"]) {
+  waitOrder = o; waitView = v;
+  const shape = cs => waitItems(boardWait(cs.filter(c => onBoard(c) && !c.archived))).map(g => g.c ? g.c.id : g.k + ":" + g.list.map(c => c.id));
+  assert.deepEqual(shape(lite), shape(full), o + v);
+}
+""" % (json.dumps(full), json.dumps(lite)))
+
+    def test_merge_new_and_old_machines(self):
+        """新电脑：按 open_lite 的先后，有整行的用整行；上次取过、判断用的字段没变的整行接着用。旧电脑只给 open：全部是整行。"""
+        self.check(block("function openOf(", "const LITE =") + r"""
+const assert = require("node:assert/strict");
+const MORE = {known: {}};
+function remember(rows, mid){ return (rows || []).map(c => MORE.known[c.id] = {...c, machine: c.machine || mid}); }
+const L = (id, extra) => ({id, agent: "x", created: "c", last_active: "t" + id, attention: null, unread: false, ...extra});
+const before = {...L("k"), title: "取过的", machine: "m", answered: true, crew: [], bg: []};
+const stale = {...L("s"), title: "旧", machine: "m", answered: true};
+const prev = new Map([["k", before], ["s", stale]]);
+const got = openOf({open: [{...L("f"), title: "第一屏"}], open_lite: [L("k"), L("f"), L("s", {attention: "done", unread: true}), L("z")]}, "m", prev);
+assert.deepEqual(got.map(c => c.id), ["k", "f", "s", "z"]);
+assert.equal(got[0], before);                                  // 没变：接着用上次的整行
+assert.equal(got[1].title, "第一屏"); assert.ok(!got[1].lite); assert.equal(MORE.known.f, got[1]);
+assert.ok(got[2].lite && got[2].attention === "done");        // 有新回答了：旧整行不能用
+assert.ok(got[3].lite && got[3].answered === true && got[3].machine === "m");
+assert.ok(!("z" in MORE.known));                               // 轻量版不进按编号找的表
+assert.ok(liteKeep(before, L("k"), "n") === null);             // 别的电脑上同编号的不算
+assert.ok(liteKeep({...before, crew: [{agent: "b"}]}, L("k"), "m") === null);
+const old = openOf({open: [{id: "o1"}, {id: "o2"}]}, "old", prev);
+assert.deepEqual(old.map(c => [c.id, c.machine, !!c.lite]), [["o1", "old", false], ["o2", "old", false]]);
+assert.deepEqual(openOf({recent: [{id: "r"}]}, "older", prev).map(c => c.id), ["r"]);
+assert.deepEqual(openOf(null, "x", prev), []);
+""")
+
+    def test_pages_and_group_expand(self):
+        """逐条先画 30 条、「还有 N 条」；按 Agent 每组露 3 条，点「还有 N 条」再露一页；组头整组勾选、全部标完成算组里全部对话。"""
+        self.check(judge_js() + block("function waitHtml(", "const WMORE =") + block("function waitGroup(", "function openBoardReply(") + r"""
+const assert = require("node:assert/strict");
+const agentOf = id => id ? {name: id} : null, esc = s => String(s), q = s => JSON.stringify(s), seal = () => "", when = s => s, ICON = {down: "", check: ""};
+let waitView = "flat", waitOrder = "new", BSEL = null, boardReply = null, WAITN = WAIT_PAGE, WAITI = [], shown = [];
+const BGRP = {open: new Map(), ids: {}, fold: new Set()};
+const waitBlocks = (items, render, keyOf) => items.map(render).join("");
+const boardRow = c => { shown.push(c.id); return `<a data-k="${c.id}">`; };
+let shows = 0; const boardShow = () => { shows++; }, renderBoard = () => {};
+const T = i => "2026-01-01 00:" + String(99 - i).padStart(2, "0") + ":00";
+const wait = Array.from({length: 100}, (_, i) => ({id: "w" + i, agent: i < 60 ? "x" : null, last_active: T(i), created: T(i), answered: true, lite: i > 5}));
+waitHtml(wait);
+assert.equal(shown.length, 30); assert.equal(waitMore(), `<button class="bgmore wmore" onclick="moreWait()">还有 70 条</button>`);
+WAITN += WAIT_PAGE; shown = []; waitHtml(wait); assert.equal(shown.length, 60);
+WAITN = 1000; waitHtml(wait); assert.equal(waitMore(), "");
+waitView = "agent"; WAITN = WAIT_PAGE; shown = [];
+const html = waitHtml(wait);
+assert.equal(WAITI.length, 41);                                 // 一组（60 条）+ 40 条没有 Agent 的
+assert.deepEqual(shown.slice(0, 3), ["w0", "w1", "w2"]); assert.equal(shown.length, 3 + 29);
+assert.ok(html.includes("还有 57 条") && html.includes("60 条"));
+assert.equal(waitMore(), `<button class="bgmore wmore" onclick="moreWait()">还有 11 条</button>`);
+openGroup("x"); assert.equal(BGRP.open.get("x"), 33); assert.equal(shows, 1);
+shown = []; assert.ok(waitHtml(wait).includes("还有 27 条")); assert.equal(shown.filter(id => +id.slice(1) < 60).length, 33);
+BSEL = new Set(); pickGroup("x"); assert.equal(BSEL.size, 60);  // 整组勾选：组里全部，不只露出来的
+pickGroup("x"); assert.equal(BSEL.size, 0); BSEL = null;
+BGRP.fold.add("x"); shown = []; waitHtml(wait); assert.equal(shown.filter(id => +id.slice(1) < 60).length, 0);
+""")
+
+    def test_fill_lite_by_machine(self):
+        """画到的轻量版按电脑分批取（每批最多 60 个）；给回来的换成整行，没给回来的拿掉；同一个正在取的不重复取。"""
+        self.check(block("const LITE =", "function withOpen(") + r"""
+const assert = require("node:assert/strict");
+const S = {me: "m"}, MORE = {known: {}}, calls = [];
+function remember(rows, mid){ return (rows || []).map(c => MORE.known[c.id] = {...c, machine: c.machine || mid}); }
+const api = async (path, body, mid) => {
+  const ids = decodeURIComponent(path.split("ids=")[1]).split(",");
+  calls.push([mid, ids.length]);
+  return {rows: ids.filter(id => id !== "gone").map(id => ({id, title: "整行 " + id}))};
+};
+const lite = (id, machine) => ({id, machine, lite: true});
+let boardStats = {open: [{id: "full", title: "已有"}, ...Array.from({length: 70}, (_, i) => lite("a" + i, "m")), lite("gone", "m"), lite("b", "n")]};
+(async () => {
+  const p = fillLite([...boardStats.open.slice(1), boardStats.open[5]]);
+  assert.equal(await fillLite(boardStats.open.slice(1, 3)), false);      // 正在取
+  assert.equal(await p, true);
+  assert.deepEqual(calls.sort(), [["m", 11], ["m", 60], ["n", 1]]);
+  assert.deepEqual(boardStats.open.map(c => c.id).slice(0, 3), ["full", "a0", "a1"]);
+  assert.ok(boardStats.open.every(c => !c.lite) && !boardStats.open.some(c => c.id === "gone"));
+  assert.equal(boardStats.open.find(c => c.id === "b").machine, "n");
+  assert.equal(await fillLite(boardStats.open), false);                  // 都是整行了
+})().catch(e => { console.error(e); process.exit(1); });
+""")
+
+    def test_finish_uses_lite_machine(self):
+        """批量标完成里有轻量版：发到它自己带的那台电脑。"""
+        self.check(block("async function finishOpen(", "function openBoardReply(") + r"""
+const assert = require("node:assert/strict");
+const calls = [], S = {me: "m"}, MORE = {known: {}};
+let boardStats = {open: [{id: "l", machine: "far", lite: true}, {id: "f", machine: "m"}]}, boardReply = null, BSEL = null, markVersion = 0;
+const withOpen = () => boardStats.open, machineOfChat = c => c.lite ? "wrong" : c.machine;
+const api = async (path, body, mid) => { calls.push([body.id, mid]); return {}; };
+const toast = () => {}, drawAttention = () => {}, renderBoard = () => {}, renderList = () => {}, syncHead = async mid => calls.push(["head", mid]);
+const syncLists = false, stateReq = null, refreshSoon = () => {};
+finishOpen(["l", "f"]).then(() => {
+  assert.deepEqual(calls.slice(0, 2), [["l", "far"], ["f", "m"]]);
+  assert.deepEqual(calls.slice(2).map(x => x[1]).sort(), ["far", "m"]);
+  assert.deepEqual(boardStats.open, []);
+}).catch(e => { console.error(e); process.exit(1); });
+""")
+
+    def test_request_carries_order_and_view(self):
+        self.assertIn("api(`/api/board?wait=${waitOrder}&view=${waitView}`, undefined, m.id)", HTML)
+
+
+if __name__ == "__main__":
+    unittest.main()

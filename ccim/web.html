@@ -3743,6 +3743,39 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .toc li button:hover{background:#fff;color:var(--ink)}
 .toc li button.on{background:#fff;color:var(--ink);font-weight:800;border:0;box-shadow:0 1px 2px rgba(60,50,30,.06)}
 .toc li button.on i{background:var(--ink)}
+/* ---- 几个 Agent 一起跑时的任务列表（#1114）：浮在消息区左边的空白里，放不下时收成一颗胶囊 ---- */
+.rl{position:absolute;left:14px;top:14px;z-index:5}
+.rl-box{background:var(--sunk);border-radius:18px;padding:12px 6px 6px;max-height:min(420px,60vh);overflow:auto;overscroll-behavior:contain}
+.rl-box h3{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font:800 13px/1.3 var(--sans);color:var(--ink);margin:0 8px 6px}
+.rl-box h3 small{font-weight:600;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.rl-row{display:flex;align-items:flex-start;gap:7px;width:100%;padding:7px 8px;border-radius:12px;text-align:left;color:var(--ink);font-size:13px;line-height:1.35}
+.rl-box .rl-row:hover{background:var(--panel)}
+.rl-row .rl-i{flex:none;width:14px;height:18px;display:grid;place-items:center;color:var(--faint)}
+.rl-row .rl-i .spin{width:12px;height:12px}
+.rl-row .rl-i svg{width:13px;height:13px}
+.rl-row .rl-i i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.rl-row .rl-t{flex:1;min-width:0}
+.rl-row .rl-t>*{display:block;overflow:hidden;text-overflow:ellipsis}
+.rl-row small{white-space:nowrap}
+.rl-row .rl-t b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}   /* 型号往往只差最后几个字，截掉就分不清 */
+.rl-row+.rl-row{margin-top:3px}
+.rl-row b{font-weight:600}
+.rl-row small{font-size:11.5px;color:var(--muted)}
+.rl-row.is-error .rl-i,.rl-row.is-error small{color:var(--bad)}
+.rl-row.is-fresh{background:var(--panel);box-shadow:0 1px 2px rgba(60,50,30,.06)}
+.rl-row.is-fresh b{font-weight:800}
+.rl-row.is-fresh.is-done .rl-i,.rl-row.is-fresh.is-done small{color:var(--ok)}
+.rl-row.is-fresh{position:relative}
+.rl-row.is-fresh b{padding-right:10px}
+.rl-row.is-fresh::after{content:"";position:absolute;right:8px;top:13px;width:7px;height:7px;border-radius:50%;background:var(--zhu)}
+.rl.pill{left:50%;top:10px;transform:translateX(-50%)}
+.rl-pill{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel);color:var(--ink);
+  font:600 12.5px var(--sans);white-space:nowrap;box-shadow:0 4px 14px -4px rgba(0,0,0,.18)}
+.rl-pill i{width:7px;height:7px;border-radius:50%;background:var(--zhu)}
+.pop .rl-row{align-items:flex-start}
+.pop .rl-row.is-fresh{background:none;box-shadow:none}
+#thread .rl-hit{animation:runHit 1.6s ease-out}
+@keyframes runHit{0%,40%{box-shadow:0 0 0 3px color-mix(in srgb,var(--huang) 55%,transparent);border-radius:16px}100%{box-shadow:0 0 0 3px transparent;border-radius:16px}}
 /* 和它开个新对话：白色胶囊按钮 */
 .side-new{border:1.5px solid #E2DED6;border-radius:999px;background:#fff;box-shadow:0 2px 0 #E9E5DD;padding:9px;font-weight:700;font-size:14px;color:var(--ink)}
 .side-new:hover{border-color:#CFC9BE;color:var(--ink)}
@@ -9590,6 +9623,7 @@ function drawThread(){
   if (near) t.scrollTop = t.scrollHeight;
   if (EMBED_IN) pkScrolled(t);
   drawToc();
+  drawRuns();
 }
 // 消息区按块重画（#884）：和上次一模一样的块留着原来的元素，只换变了的。干活时每零点几秒一条推送，以前整块重建，
 // 鼠标下面的元素被换掉、页面跟着重排，在旁边输入框里打字时光标、鼠标一闪一闪的
@@ -9706,7 +9740,108 @@ function tocBtn(e){
   if (tocWide()) { showToc = !showToc; try { localStorage.setItem("ccim.toc", showToc ? "1" : "0"); } catch {} drawToc(); return; }
   pop(e, `<div class="sec">章节</div>` + chapters().map(([i, n]) => `<button onclick="jumpChapter(${i})"><span class="mic">${ICON.flag}</span><span class="ml">${esc(n)}</span></button>`).join(""), true);
 }
-addEventListener("resize", () => drawToc());
+addEventListener("resize", () => { drawToc(); drawRuns(); });
+addEventListener("focus", () => drawRuns());
+
+// ---- 几个 Agent 一起跑时的任务列表（#1114）：一位一行，写最近一次交给它的做到哪了，点了跳到那份回答 ----
+// 先只在临时对话里有
+const runsOn = () => !EMBED && !!detail && !!detail.temp && !current.im && !detail.company && !detail.side_of && !detail.readonly;
+// 见过在做、还没看到结果的那些：存在浏览器里，刷新、换个对话再回来还认得；翻到老对话时不会把以前的全标成没看
+const RUN_WAIT = "ccim.runWait";
+function runWait(){ try { const v = JSON.parse(localStorage.getItem(RUN_WAIT)); return Array.isArray(v) ? v : []; } catch { return []; } }
+function runRows(){
+  const by = new Map(), log = detail.log;
+  const put = (key, row) => { if (!by.has(key)) by.set(key, []); by.get(key).push(row); };
+  log.forEach((r, i) => {
+    if (r.type === "answer" && !r.run_chat) put("__main__", {i, id: "main:" + r.at, at: r.at, state: r.state in RUN_TEXT ? r.state : "done"});
+    if (r.type !== "mention" || r.report || r.pass) return;
+    const t = r.multi && r.target || {agent: r.agent};
+    const first = r.state === "queued" && log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
+    put(t.agent ? "a:" + t.agent : mmId(t), {i, id: r.id, t, state: first ? r.limit ? "limit" : first === r ? "busy" : "queued" : r.state});
+  });
+  if (detail.busy) put("__main__", {i: -1, id: "main", state: "busy"});
+  return [...by].map(([key, list]) => ({key, list}));
+}
+// 每一位挑哪一次来显示：做完没看的先给看，再是在做的，都没有就是最近一次
+function runPick(list, wait){
+  const fresh = list.find(x => RUN_OVER.has(x.state) && wait.has(x.id));
+  const busy = list.find(x => x.state === "busy") || list.find(x => !RUN_OVER.has(x.state) && x.state !== "stopped");
+  const at = fresh || busy || list[list.length - 1];
+  return {...at, state: (busy || at).state, fresh: !!fresh};
+}
+const RUN_OVER = new Set(["done", "error", "lost"]);
+const RUN_TEXT = {busy: "在做", queued: "排队中", limit: "等额度恢复", done: "做完了", error: "出错了", stopped: "停下了", lost: "没做完"};
+function runEl(x){   // 这份回答在页面上的那一块
+  const t = $("#thread"); if (!t) return null;
+  if (x.i < 0) return t.querySelector("#live");
+  const a = t.querySelector(`[data-run="${CSS.escape(x.id)}"]`) || t.querySelector("#rec-" + x.i);
+  if (!a || a.matches(".mm-col")) return a;
+  const box = a.closest(".mg-one,.compare>.col,.msg");
+  if (box) return box;
+  let n = a.nextElementSibling; while (n && n.matches(".anc,.chap")) n = n.nextElementSibling;
+  return n;
+}
+function runInView(x){
+  const el = runEl(x), t = $("#thread"); if (!el) return false;
+  const r = el.getBoundingClientRect(), v = t.getBoundingClientRect(), c = el.closest(".compare")?.getBoundingClientRect() || v;
+  return Math.min(r.bottom, v.bottom) - Math.max(r.top, v.top) >= Math.min(80, r.height)
+    && Math.min(r.right, c.right, v.right) - Math.max(r.left, c.left, v.left) >= r.width / 2;
+}
+let runHtml = "", runMoved = 0, runT = 0;
+// 停下来才算看到：跳去看后面那份时，一路滚过的不算
+function runScrolled(){ runMoved = Date.now(); clearTimeout(runT); runT = setTimeout(drawRuns, 450); }
+function drawRuns(){
+  const el = $("#runs"), t = $("#thread"); if (!el || !t) return;
+  const all = runsOn() ? runRows() : [];
+  if (all.length < 2){ el.hidden = true; el.innerHTML = runHtml = ""; return; }
+  const old = runWait(), wait = new Set(old), look = viewing(detail.id) && document.hasFocus() && Date.now() - runMoved >= 400;
+  // 当前助手这一轮没有编号：在做时记下它上一条回答的时间，之后到的回答才算这一轮的
+  const mine = (all.find(x => x.key === "__main__") || {list: []}).list.filter(x => x.at), last = mine.length ? mine[mine.length - 1].at : 0;
+  const tag = `main@${detail.id}@`, held = old.find(id => id.startsWith(tag));
+  if (detail.busy && !held) wait.add(tag + last);
+  else if (!detail.busy && held && last > +held.slice(tag.length)) { wait.delete(held); wait.add("main:" + last); }
+  for (const {list} of all) for (const x of list){
+    if (x.id !== "main" && (x.state === "busy" || x.state === "queued" || x.state === "limit")) wait.add(x.id);
+    if (wait.has(x.id) && (x.state === "stopped" || RUN_OVER.has(x.state) && look && runInView(x))) wait.delete(x.id);
+  }
+  if (wait.size !== old.length || old.some(id => !wait.has(id))) try { localStorage.setItem(RUN_WAIT, JSON.stringify([...wait].slice(-200))); } catch {}
+  const rows = all.map(({key, list}) => ({key, ...runPick(list, wait)}));
+  const busy = rows.filter(x => x.state === "busy" || x.state === "queued" || x.state === "limit").length, fresh = rows.filter(x => x.fresh).length;
+  // 一行行的回答 760 宽，并排看时放宽到 1180：两边剩下的地方够不够放列表
+  const room = (t.clientWidth - (t.querySelector(".msg.wide") ? 1180 : 760)) / 2 + 22 - 14 - 10, pill = narrow() || room < 112;
+  el.classList.toggle("pill", pill);
+  el.style.width = pill ? "" : Math.min(210, Math.floor(room)) + "px";
+  el.hidden = pill && !busy && !fresh;
+  const say = [busy ? `${busy} 个在做` : "", fresh ? `${fresh} 个做完没看` : ""].filter(Boolean).join(" · ");
+  const h = el.hidden ? "" : pill ? `<button class="rl-pill" aria-haspopup="menu" onclick="runMenu(event)">${busy ? `<span class="spin"></span>` : "<i></i>"}${say}</button>`
+    : `<div class="rl-box"><h3><span>任务</span>${busy ? `<small>${busy} 个在做</small>` : ""}</h3>${rows.map(runRow).join("")}</div>`;
+  if (h !== runHtml || !el.firstChild) { const y = el.firstChild?.scrollTop || 0; el.innerHTML = runHtml = h; if (y && el.firstChild) el.firstChild.scrollTop = y; }
+}
+function runRow(x){
+  const t = x.t, temp = t && !t.agent;
+  const name = !t ? mainRecipient().name : temp ? mmName({...t, effort: ""}) : mmName({agent: t.agent, name: agentOf(t.agent)?.name || t.name});
+  const sub = (temp && t.effort ? effName(t.effort) + " · " : "") + RUN_TEXT[x.state];
+  const icon = x.state === "busy" ? `<span class="spin"></span>` : x.state === "done" ? ICON.check : x.state === "error" ? ICON.x : "<i></i>";
+  return `<button class="rl-row is-${x.state}${x.fresh ? " is-fresh" : ""}" title="${esc(name)}" onclick="runGo(${q(x.key)})"><span class="rl-i">${icon}</span><span class="rl-t"><b>${esc(name)}</b><small>${esc(sub)}</small></span></button>`;
+}
+function runMenu(e){
+  const wait = new Set(runWait());
+  pop(e, runRows().map(({key, list}) => runRow({key, ...runPick(list, wait)})).join(""), true);
+}
+function runGo(key){
+  closePop();
+  const row = runRows().find(x => x.key === key); if (!row) return;
+  const x = runPick(row.list, new Set(runWait()));
+  if (whoOf()) setWho("");                // 正只看某一位时，要跳的那份可能没画出来
+  if (x.i >= 0) ensureShown(x.i);
+  const el = runEl(x), t = $("#thread"); if (!el) return;
+  t.upBy = true;                          // 别的还在写：不要又被拉回最底下
+  const c = el.closest(".compare");
+  if (c) c.scrollLeft += el.getBoundingClientRect().left - c.getBoundingClientRect().left;
+  t.scrollTo({top: t.scrollTop + el.getBoundingClientRect().top - t.getBoundingClientRect().top - ($("#runs").classList.contains("pill") ? 50 : 14), behavior: "smooth"});
+  el.classList.remove("rl-hit"); void el.offsetWidth; el.classList.add("rl-hit");
+  setTimeout(() => el.classList.remove("rl-hit"), 1700);
+}
 // 终端、桌面端的对话：在网页里接着聊的内容接进原对话（#94）
 function extNotice(c){
   if (c.readonly && !c.linkable) return `<div class="notice" id="ext-notice">这个对话来自${esc(c.source)}。在这里接着聊会另开一个分支，${esc(c.source)}那边的对话不受影响。</div>`;
@@ -9997,7 +10132,7 @@ function drawChat(){
     <section class="ws-ed" id="ws-ed" aria-label="编辑区"></section>
     <div class="ws-convo">
     <div class="ws-cgrip" onpointerdown="wsGrip(event)" ondblclick="wsGripReset()" title="拖动调整宽度"></div>
-    <div class="chat-mid"><div class="thread" id="thread" onscroll="tocSpy()"></div><aside class="toc" id="toc" hidden></aside></div>
+    <div class="chat-mid"><div class="thread" id="thread" onscroll="tocSpy();runScrolled()"></div><nav class="rl" id="runs" aria-label="任务" hidden></nav><aside class="toc" id="toc" hidden></aside></div>
     <div class="composer">
       <div id="perm-strip"></div>
       <div id="ctx-tip"></div>
@@ -11373,7 +11508,7 @@ function fpScope(r, html){   // 被 @ 的 Agent 回答里的路径按它自己�
 function mentionOne(r, i){
   const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"}, live = liveOfMention(r);
   const files = r.state === "queued" ? "" : workFiles(r.files, r.files_chat || r.chat);   // 派出去的活做完了，它回来汇报时附上的
-  return `${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
+  return `<i class="anc" data-run="${esc(r.id)}"></i>${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
       ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${subOutHtml(i)}${mentionActs(i, r, live)}${forkMarks(r)}`;
 }
 // 临时对话多选（#855）。有 sub 是接着那一份问；新选的回答者只收到本次问题。
@@ -11693,7 +11828,7 @@ function mmGroup(mid){
     const say = !original && r.text && r.state !== "queued";
     const chap = say && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)] ? `<button class="link" onclick="editChapter(${i})" title="长对话里方便找到这里">标为章节</button>` : "";
     const fork = say && mmAllowed() && !detail.side_of && r.chat && r.state === "done" ? `<button class="link" onclick="mmFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">分叉</button>` : "";
-    return `<section class="mm-col">
+    return `<section class="mm-col" data-run="${esc(original ? "main:" + r.at : r.id)}">
       ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}
       <div class="mm-acts">${control}${t.agent && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${fork}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>

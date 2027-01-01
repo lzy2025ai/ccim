@@ -11402,6 +11402,7 @@ function drawAtTo(i){
     names=to.length ? [...new Map([...to.filter(t=>!out(t)).map(t=>[t.id==="__main__" ? main.id : t.id,t.target ? mmName(t.target) : t.id==="__main__" ? main.name : agentOf(t.id)?.name || t.label.slice(1)]),
         ...(to.some(out) ? [[main.id,main.name]] : [])]).values()]
       : mmCurrent().length ? mmCurrent().map(mmName) : chatRcpt.length ? chatRcpt.map(id=>agentOf(id)?.name).filter(Boolean) : [main.name];
+    if (tags.some(out) && tags.every(t=>out(t) || t.id==="__main__" || t.id===main.id)) names=[];   // 只有群主收到，和不 @ 一样，不用写
   }
   el.hidden=!names.length;
   el.textContent=names.length ? "交给 "+(names.length>2 ? names.slice(0,2).join("、")+" 等 "+names.length+" 位" : names.join("、")) : "";

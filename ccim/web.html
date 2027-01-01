@@ -706,6 +706,12 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .bkids>.brow::before{height:20px}
 .bgmore{display:block;padding:6px 0 8px;font-size:13px;color:var(--qing);text-align:left}
 .bgmore:hover{text-decoration:underline}
+.wmore{padding:4px 2px 8px}
+/* 整行还没取到的占位（#1112） */
+.brow.lite{pointer-events:none}
+.brow.lite .bsk{display:block;height:11px;width:58%;max-width:320px;border-radius:6px;background:var(--line)}
+.brow.lite .bsk.s{width:36%;margin-top:8px}
+.brow.lite .bsk.sq{width:34px;height:34px;max-width:none;border-radius:11px}
 .bkids>.bgmore::before{top:-1px;height:16px}
 @media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{padding-left:16px}.bkids>*::before,.bkids>:not(:last-child)::after{left:-16px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}}
 .glass-bed .brow.picked{border-color:color-mix(in srgb,var(--qing) 55%,transparent)}
@@ -12773,15 +12779,16 @@ function refreshBoardStats(){
 async function loadBoardStats(req){
   const ms = multi() ? (S.machines || []).filter(m => m.online && !(S.hub && m.hub)) : [{id: S.me}];
   const valid = () => boardRead === req && req.me === S.me && req.version === markVersion;
+  const prev = new Map((boardStats?.open || []).filter(c => !c.lite).map(c => [c.id, c]));
   let timer;
   const parts = await Promise.all(ms.map(async m => {
-    const part = await api("/api/board", undefined, m.id).catch(() => null);
+    const part = await api(`/api/board?wait=${waitOrder}&view=${waitView}`, undefined, m.id).catch(() => null);
     // 即使网页连的是本机，其他电脑也可能经总控转发。首次进来先补齐本机列表，汇总数字等所有电脑。
     // 两边几乎同时返回时合起来画，已有上次完整结果时也不用中途再画一次。
     if (part && !S.hub && !boardStats && ms.length > 1 && m.id === req.me && valid()) {
       timer = setTimeout(() => {
         if (!valid() || boardStats) return;
-        req.preview = remember(part.open || part.recent, m.id);
+        req.preview = openOf(part, m.id, prev);
         if (current.view === "board" && !current.id) renderBoard(true, true);
       }, 80);
     }
@@ -12808,8 +12815,42 @@ async function loadBoardStats(req){
     }
     for (const [k, n] of Object.entries(p.base_tokens || {})) { out.base_tokens = out.base_tokens || {}; out.base_tokens[k] = (out.base_tokens[k] || 0) + n; }
   }
-  out.open = parts.flatMap((p, i) => p ? remember(p.open || p.recent, ms[i].id) : []);   // 没标完成的对话（#390；旧版本的电脑给的是最近 7 天的）
+  out.open = parts.flatMap((p, i) => openOf(p, ms[i].id, prev));   // 没标完成的对话（#390；旧版本的电脑给的是最近 7 天的）
   boardStats = out; boardStatsAt = Date.now();
+}
+// 一台电脑给的「等你处理」（#1112）：新版本给全部在等你的对话的轻量版（open_lite，够判断、排序、分组、数条数）和第一屏的整行（open），
+// 轻量的标 lite，画到它时再按编号取整行（fillLite）；上次取过整行、判断用的字段没变的接着用，不然每次刷新往下翻过的又要重取。
+// 旧版本的电脑只给 open（全部整行；更旧的给最近 7 天的 recent）
+function openOf(p, mid, prev){
+  if (!p) return [];
+  if (!Array.isArray(p.open_lite)) return remember(p.open || p.recent, mid);
+  const full = new Map(remember(p.open, mid).map(c => [c.id, c]));
+  return p.open_lite.map(l => full.get(l.id) || liteKeep(prev.get(l.id), l, mid) || {...l, answered: true, machine: mid, lite: true});
+}
+function liteKeep(c, l, mid){          // 上次的整行还能用：同一台电脑、判断用的字段和这次的轻量版一样，也没有要整行判断的那些情况
+  return c && (c.machine || mid) === mid && ["agent", "created", "last_active", "attention"].every(k => (c[k] ?? null) === (l[k] ?? null))
+    && !!c.unread === !!l.unread && !!c.space_chat === !!l.space_chat && !c.archived && !c.busy && c.answered !== false && !c.sched_turn && !c.limit
+    && !(c.crew || []).length && !(c.bg || []).length && !(c.limited_crew || []).length ? c : null;
+}
+const LITE = {busy: new Set(), need: []};   // busy：正在取整行的对话；need：这次画「等你处理」时碰到的轻量版
+async function fillLite(list){          // 要画出来的轻量版按电脑分批取整行，换进 boardStats.open。有换上的返回 true
+  const want = [...new Map(list.filter(c => c && c.lite && !LITE.busy.has(c.id)).map(c => [c.id, c])).values()];
+  if (!want.length || !boardStats) return false;
+  want.forEach(c => LITE.busy.add(c.id));
+  const by = new Map();
+  for (const c of want) { const k = c.machine || S.me; by.set(k, [...(by.get(k) || []), c.id]); }
+  let got = false;
+  try {
+    await Promise.all([...by].flatMap(([mid, ids]) => Array.from({length: Math.ceil(ids.length / 60)}, (_, i) => ids.slice(i * 60, i * 60 + 60)).map(async part => {
+      const r = await api(`/api/board/open?ids=${encodeURIComponent(part.join(","))}`, undefined, mid).catch(() => null);
+      if (!r || !Array.isArray(r.rows) || !boardStats?.open) return;
+      const rows = new Map(remember(r.rows, mid).map(c => [c.id, c])), asked = new Set(part);
+      // 没给回来的是已经删掉、不给看的：拿掉；给回来的可能已经标完成、在干活，交给 isOpen 重新判断
+      boardStats.open = boardStats.open.flatMap(c => c.lite && (c.machine || S.me) === mid && asked.has(c.id) ? (rows.has(c.id) ? [rows.get(c.id)] : []) : [c]);
+      got = true;
+    })));
+  } finally { want.forEach(c => LITE.busy.delete(c.id)); }
+  return got;
 }
 function withOpen(){                  // 整体状态里的对话加上「等你处理」要的、更早的那些（#268、#390）
   const seen = new Set(S.chats.map(c => c.id));
@@ -12842,6 +12883,7 @@ function quotaBack(c){                 // 等额度的对话几点继续（#563�
   return [t.toDateString() === day(0) ? "" : t.toDateString() === day(1) ? "明天" : `${t.getMonth() + 1} 月 ${t.getDate()} 日`, `${two(t.getHours())}:${two(t.getMinutes())}`];
 }
 function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 Agent 分组下面，不再画头像和 Agent 名（#548）
+  if (c.lite) { LITE.need.push(c); return liteHtml(c, kid); }
   // 正在干活用对话标题，避免后续消息覆盖任务名；没有标题时才回退到用户消息。
   // 群聊：头像和名字用在干活的、或最后回答的那个成员（#192）
   const crew = c.crew || [], byCrew = kind === "work" && !c.busy && crew.length;
@@ -12892,6 +12934,9 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
       oninput="boardReply.text=this.value" onkeydown="if(sendKey(event)){event.preventDefault();sendBoardReply()}else if(event.key==='Escape')closeBoardReply()">${esc(boardReply.text)}</textarea>
     <div class="acts"><button class="btn" onclick="closeBoardReply()">取消</button><button class="btn primary" id="br-send" onclick="sendBoardReply()">发送</button></div></div></div>`;
 }
+function liteHtml(c, kid){            // 整行还没取到（#1112）：同样大小的占位，取到就换上
+  return `<div data-k="${esc(c.id)}" class="brow w lite ${kid ? "kid" : ""}" aria-busy="true">${kid ? "" : `<span class="bico"><i class="bsk sq"></i></span>`}<span class="bmain"><span class="btop"><i class="bsk"></i></span><span class="bprog"><i class="bsk s"></i></span></span><span class="bround"></span><span class="bside"></span></div>`;
+}
 let boardReply = null;               // 面板里正在回复的 {id, text}；面板重画时输入的内容不丢
 // 待上线（#1073）：开发版那台电脑上开着的 PR，按提它的对话分；任务面板行上标出来，「等你处理」能切到只看这些
 let SHIPM = {src: null, map: new Map()};
@@ -12901,7 +12946,7 @@ function shipOf(id){
   return SHIPM.map.get(id);
 }
 let boardShip = false;               // 切到了「待上线」：只记在这次打开的页面里
-function setBoardShip(on){ boardShip = on; BSEL = null; boardReply = null; renderBoard(true); }
+function setBoardShip(on){ boardShip = on; BSEL = null; boardReply = null; WAITN = WAIT_PAGE; renderBoard(true); }
 function boardMenu(e, id){           // 右上角的三点：快捷回复、打开、标为已完成（#273、#390）
   e.preventDefault(); e.stopPropagation();
   const c = withOpen().find(x => x.id === id);
@@ -12913,9 +12958,9 @@ function boardMenu(e, id){           // 右上角的三点：快捷回复、打�
 }
 function pickOpen(id){ if (!BSEL) return; BSEL.has(id) ? BSEL.delete(id) : BSEL.add(id); renderBoard(true); }
 let waitOrder = localStorage.getItem("ccim.waitOrder") === "old" ? "old" : "new";   // 「等你处理」的排法，记在这台浏览器上
-function setWaitOrder(k){ waitOrder = k; localStorage.setItem("ccim.waitOrder", k); renderBoard(true); }
+function setWaitOrder(k){ waitOrder = k; localStorage.setItem("ccim.waitOrder", k); WAITN = WAIT_PAGE; boardShow(); }
 let waitView = localStorage.getItem("ccim.waitView") === "flat" ? "flat" : "agent";   // 「等你处理」按 Agent 分组还是逐条（#548），记在这台浏览器上
-function setWaitView(k){ waitView = k; localStorage.setItem("ccim.waitView", k); renderBoard(true); }
+function setWaitView(k){ waitView = k; localStorage.setItem("ccim.waitView", k); WAITN = WAIT_PAGE; boardShow(); }
 function waitMenu(e){   // 显示方式和排序收进一个菜单，标题栏只留一个按钮
   const row = (fn, label, desc, on) => `<button onclick="closePop();${fn}"><span><div>${esc(label)}</div>${desc ? `<div class="desc">${esc(desc)}</div>` : ""}</span>${on ? `<span class="ck">✓</span>` : ""}</button>`;
   pop(e, `<div class="sec">显示</div>` + row("setWaitView('agent')", "按 Agent", "同一个 Agent 的对话收成一组", waitView === "agent") + row("setWaitView('flat')", "逐条", "一个对话一行", waitView === "flat")
@@ -12926,7 +12971,9 @@ function endPick(){ BSEL = null; renderBoard(true); }
 // 「等你处理」按 Agent 分组（#548）：等批准、出错停下的照旧单独在最上面；同一个 Agent 有两条以上的收成一组，
 // 组的先后跟着组里排得最前的那条走（两种排法都一样）；没有 Agent 的对话、只有一条的 Agent 仍是一行
 const WAIT_SHOW = 3;                  // 每组默认露几条，其余收进「还有 N 条」
-const BGRP = {open: new Set(), ids: {}, fold: new Set((() => { try { return JSON.parse(localStorage.getItem("ccim.waitFold") || "[]"); } catch { return []; } })())};
+const WAIT_PAGE = 30;                 // 先画几项（逐条是几条，按 Agent 是几行 / 几组），往下翻、点「还有 N 条」再画一页（#1112）
+let WAITN = WAIT_PAGE, WAITI = [];    // WAITN：这次打开的页面画到第几项，换排法、显示法回到第一页；WAITI：这次分好的项
+const BGRP = {open: new Map(), ids: {}, fold: new Set((() => { try { return JSON.parse(localStorage.getItem("ccim.waitFold") || "[]"); } catch { return []; } })())};   // open：组 → 露几条
 // 每块保留十几张卡。给每张卡单独开 content-visibility 会产生几百次可见性变化。
 let WAITV = null;                   // 这次画的「等你处理」：{html 整段, rows [[标识, 内容]…], chunks [每块估的高度, 几条]… 或 null}，boardPaint 用它只换变了的条目
 function waitBlocks(items, render, keyOf){
@@ -12939,7 +12986,7 @@ function waitBlocks(items, render, keyOf){
     const height = block.reduce((sum, g) => {
       if (!g.list || g.list.length === 1) return sum + 78;
       if (!BSEL && BGRP.fold.has(g.k)) return sum + 50;
-      const count = BGRP.open.has(g.k) ? g.list.length : Math.min(WAIT_SHOW, g.list.length);
+      const count = Math.min(BGRP.open.get(g.k) || WAIT_SHOW, g.list.length);
       return sum + 66 + count * 62;
     }, 0);
     chunks.push([height, block.length]);
@@ -12948,9 +12995,8 @@ function waitBlocks(items, render, keyOf){
   WAITV = {rows, chunks, html};
   return html;
 }
-function waitHtml(wait){
-  BGRP.ids = {};
-  if (waitView === "flat") return waitBlocks(wait, c => boardRow(c, "wait"), c => c.id);
+function waitItems(wait){             // 一项一行（{c}）或一组（{k, list}）：逐条每条一项；按 Agent 两条以上的收成一组
+  if (waitView === "flat") return wait.map(c => ({c}));
   const out = [], groups = new Map();
   for (const c of wait) {
     const k = c.attention === "ask" || c.attention === "err" || !c.agent || !agentOf(c.agent) ? "" : c.agent;
@@ -12959,14 +13005,48 @@ function waitHtml(wait){
     if (!g) { g = {k, list: []}; groups.set(k, g); out.push(g); }
     g.list.push(c);
   }
-  return waitBlocks(out, g => g.c ? boardRow(g.c, "wait") : g.list.length === 1 ? boardRow(g.list[0], "wait") : waitGroup(g),
-                    g => g.c ? g.c.id : g.list.length === 1 ? g.list[0].id : "g:" + g.k);
+  return out.map(g => g.list && g.list.length === 1 ? {c: g.list[0]} : g);
+}
+function itemRows(g){                 // 这一项画出来的对话：折起的组一条不露，多选时也只露前几条，整组用组头的勾选
+  if (g.c) return [g.c];
+  if (BGRP.fold.has(g.k) && !BSEL) return [];
+  const n = BGRP.open.get(g.k) || WAIT_SHOW;
+  return g.list.filter((c, i) => i < n || (boardReply && boardReply.id === c.id));
+}
+function waitHtml(wait){
+  BGRP.ids = {};
+  WAITI = waitItems(wait);
+  return waitBlocks(WAITI.slice(0, WAITN), g => g.c ? boardRow(g.c, "wait") : waitGroup(g), g => g.c ? g.c.id : "g:" + g.k);
+}
+function waitMore(){                  // 后面还没画的：「还有 N 条」，滚到它就画下一页
+  const n = WAITI.slice(WAITN).reduce((sum, g) => sum + (g.c ? 1 : g.list.length), 0);
+  return n ? `<button class="bgmore wmore" onclick="moreWait()">还有 ${n} 条</button>` : "";
+}
+const WMORE = {io: null, busy: false};
+function watchMore(){
+  const b = $(".wmore");
+  if (!b || b.watched || typeof IntersectionObserver === "undefined") return;
+  WMORE.io ||= new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) moreWait(); });
+  WMORE.io.disconnect(); b.watched = true; WMORE.io.observe(b);
+}
+async function moreWait(){
+  if (WMORE.busy || WAITN >= WAITI.length) return;
+  WMORE.busy = true;
+  try { WAITN += WAIT_PAGE; await boardShow(); } finally { WMORE.busy = false; }
+}
+// 换了排法、显示法，往下翻、展开一组：要画的先取整行再画，免得一闪占位；最多等 0.3 秒，慢了先画占位的，取到再换上
+async function boardShow(){
+  if (boardStats && !boardShip) {
+    const vis = waitItems(boardWait(withOpen().filter(c => onBoard(c) && !c.archived))).slice(0, WAITN).flatMap(itemRows);
+    await Promise.race([fillLite(vis), new Promise(r => setTimeout(r, 300))]);
+  }
+  renderBoard(true);
 }
 function waitGroup(g){
   const a = agentOf(g.k), n = g.list.length, ids = g.list.map(c => c.id);
   BGRP.ids[g.k] = ids;
-  const fold = BGRP.fold.has(g.k) && !BSEL, all = BGRP.open.has(g.k);   // 多选时也只露前几条，整组用组头的勾选
-  const show = fold ? [] : g.list.filter((c, i) => all || i < WAIT_SHOW || (boardReply && boardReply.id === c.id));
+  const fold = BGRP.fold.has(g.k) && !BSEL;
+  const show = itemRows(g);
   const rest = fold ? 0 : n - show.length;
   const last = g.list.reduce((m, c) => (c.last_active || "") > m ? c.last_active : m, "");
   const picked = BSEL && ids.every(id => BSEL.has(id));
@@ -12982,7 +13062,7 @@ function foldGroup(k){
   try { localStorage.setItem("ccim.waitFold", JSON.stringify([...BGRP.fold])); } catch {}
   renderBoard(true);
 }
-function openGroup(k){ BGRP.open.add(k); renderBoard(true); }
+function openGroup(k){ BGRP.open.set(k, (BGRP.open.get(k) || WAIT_SHOW) + WAIT_PAGE); boardShow(); }
 function pickGroup(k){
   const ids = BGRP.ids[k] || [];
   if (!BSEL) return;
@@ -12998,8 +13078,9 @@ async function finishGroup(k){
 function pickAll(ids){ BSEL = BSEL && BSEL.size === ids.length ? new Set() : new Set(ids); renderBoard(true); }
 async function finishOpen(ids){       // 标为已完成：离开「等你处理」
   const rows = withOpen().filter(c => ids.includes(c.id));
+  const boardMachine = c => c.lite && c.machine || machineOfChat(c);   // 轻量版（#1112）不在列表、分页里，按它自己带的电脑
   if (!rows.length) return;
-  const res = await Promise.allSettled(rows.map(c => api("/api/chat/mark", {id: c.id, changes: {archived: true, pin: null}}, machineOfChat(c))));
+  const res = await Promise.allSettled(rows.map(c => api("/api/chat/mark", {id: c.id, changes: {archived: true, pin: null}}, boardMachine(c))));
   const ok = rows.filter((c, i) => res[i].status === "fulfilled");
   if (ok.length) markVersion++;   // 仍在等另一台电脑的旧面板不能把刚完成的项目补回来
   ok.forEach(c => { c.archived = true; const k = MORE.known[c.id]; if (k) k.archived = true; });
@@ -13010,7 +13091,7 @@ async function finishOpen(ids){       // 标为已完成：离开「等你处理
   toast(bad ? `${ok.length} 个标好了，${bad} 个没标上：${res.find(x => x.status === "rejected").reason.message}` : ok.length > 1 ? `${ok.length} 个已标为完成` : "已标为完成");
   drawAttention(); renderBoard(true);
   // 每台电脑对一次列表首页（#789）：补进来的行、分页计数就地改；对面是旧版本才整份取
-  await Promise.all([...new Set(ok.map(c => machineOfChat(c) || S.me))].map(syncHead));
+  await Promise.all([...new Set(ok.map(c => boardMachine(c) || S.me))].map(syncHead));
   renderList();
   if (syncLists || stateReq) refreshSoon(true);
 }
@@ -13593,23 +13674,27 @@ function boardPaint(page, quick){
   bedSync(root, v, true);
   return true;
 }
+// 等你批准、出错停下的总在最上面（#390）。默认「最近回答」：有新回答没看过的（红点）在前，
+// 再按最后回答从新到旧，刚做完的一眼看到；切到「开得最久」按开对话的时间从早到晚，方便清理拖着的老对话
+function boardWait(tops){
+  const old = waitOrder === "old";
+  const rank = c => c.attention === "ask" ? 0 : c.attention === "err" ? 1 : !old && (c.attention || c.unread) ? 2 : 3;
+  const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+  return tops.filter(isOpen).sort((a, b) => rank(a) - rank(b)
+    || (old ? cmp(openAt(a), openAt(b)) : cmp(b.last_active || "", a.last_active || "")));
+}
 async function renderBoard(quick, fromStats = false){
   if (current.view === "board" && current.id === "day") return renderBoardDay(quick);
   if (!quick || !boardStats || Date.now() - boardStatsAt > 60000) refreshBoardStats();
   if (current.view !== "board") return;
   if (current.id === "todo") return renderBoardTodo();   // 待办（#588，取代了这里的动态，动态在「定时」页）
   if (current.id === "desk") return renderDesk();   // 总台（#543）：对话是嵌着的页面，右边一栏自己取
-  WAITV = null;
+  WAITV = null; WAITI = []; LITE.need = [];
   const tops = withOpen().filter(c => onBoard(c) && !c.archived);
-  // 等你批准、出错停下的总在最上面（#390）。默认「最近回答」：有新回答没看过的（红点）在前，
-  // 再按最后回答从新到旧，刚做完的一眼看到；切到「开得最久」按开对话的时间从早到晚，方便清理拖着的老对话
-  const old = waitOrder === "old";
-  const rank = c => c.attention === "ask" ? 0 : c.attention === "err" ? 1 : !old && (c.attention || c.unread) ? 2 : 3;
-  const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
-  const wait = tops.filter(isOpen).sort((a, b) => rank(a) - rank(b)
-    || (old ? cmp(openAt(a), openAt(b)) : cmp(b.last_active || "", a.last_active || "")));
+  const wait = boardWait(tops);
   const work = tops.filter(busyNow).sort((a, b) => (b.pin != null) - (a.pin != null));
-  const ships = shipVer().ships || [], known = new Map(withOpen().map(c => [c.id, c]));
+  const ships = shipVer().ships || [], known = new Map(withOpen().filter(c => !c.lite).map(c => [c.id, c]));
+  if (boardShip) LITE.need.push(...withOpen().filter(c => c.lite && shipOf(c.id)));   // 待上线的行要整行
   const shipRows = [...new Set(ships.map(x => x.chat).filter(Boolean))].map(id => {
     const xs = shipOf(id), c = known.get(id) || {id, title: xs[0].chat_title || "", agent: xs[0].agent};
     return {...c, issue: {n: xs[0].issue || xs[0].pr, title: xs[0].title, more: xs.length - 1}};
@@ -13635,16 +13720,19 @@ async function renderBoard(quick, fromStats = false){
       ${ships.length || boardShip ? sec(`等你处理<span class="rtabs wtabs" role="tablist" aria-label="筛选">${[[false, "全部", wait.length], [true, "待上线", shipRows.length + loose]].map(([k, t, n]) => `<button role="tab" aria-selected="${boardShip === k}" class="${boardShip === k ? "on" : ""}" onclick="setBoardShip(${k})">${t}<span class="tn">${n}</span></button>`).join("")}</span>`, "var(--zhu)", "",
           boardShip ? (shipRows.length ? `<div class="glass-bed">${waitBlocks(shipRows, c => boardRow(c, "wait"), c => c.id)}</div>` : !loose ? `<div class="bempty bship-none">没有待上线的需求。<button class="link" onclick="setBoardShip(false)">看全部</button></div>` : "")
             + (loose ? `<a class="bship-loose" href="#/settings/dev">${shipRows.length ? "还有" : "有"} ${loose} 个不是在对话里提的，去开发页看${ICON.chev}</a>` : "")
-          : wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`,
+          : wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>${waitMore()}` : `<p class="bempty">没有在等你的事。</p>`,
           "waiting", boardShip ? (shipPrs.length ? `<span class="sp"></span><button class="btn primary" onclick="devShip(${esc(JSON.stringify(shipPrs))})">${shipPrs.length > 1 ? `全部上线（${shipPrs.length}）` : "上线"}</button>` : "") : tool)
-        : sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
+        : sec("等你处理", "var(--zhu)", wait.length, wait.length ? `<div class="glass-bed">${waitHtml(wait)}</div>${waitMore()}` : `<p class="bempty">没有在等你的事。</p>`, "waiting", tool)}
     </div><div class="bright">
       <div class="bcard"><h2>活跃度<span class="sp"></span><small>点一天查看</small></h2>${boardStats ? heatHtml(st.heat || {}, st.today, st.done || {}) : `<p class="bempty">…</p>`}</div>
       ${finCard(st)}
       <div class="bcard"><h2>本周各 Agent<span class="sp"></span><span class="rtabs" role="tablist">${[["turns", "条数"], ["tokens", "Token"]].map(([k, t]) => `<button role="tab" aria-selected="${agTab === k}" class="${agTab === k ? "on" : ""}" onclick="setAgTab('${k}')">${t}</button>`).join("")}</span></h2>
         ${ags.length ? ags.map(([id, v]) => { const a = agentOf(id), n = v[agTab] || 0; return `<a class="arow" href="#/agents/${encodeURIComponent(id)}">${seal(a, "sm", false)}<span class="an">${esc(a.name)}</span><span class="abar"><i style="width:${Math.round(n / maxT * 100)}%"></i></span><span class="acnt">${agTab === "tokens" ? fmtTok(n) : n + " 条"}</span></a>`; }).join("") : `<p class="bempty">${boardStats ? "这周还没和 Agent 聊过。" : "…"}</p>`}</div>
     </div></div></div>`;
+  const need = LITE.need;
+  if (need.length) fillLite(need).then(ok => { if (ok && current.view === "board" && !current.id) renderBoard(true); });
   if (!boardPaint(page, quick || fromStats)) return;
+  watchMore();
   if (top && $(".board").scrollTop !== top) $(".board").scrollTop = top;
   const nt = $("#br-text");
   if (nt && (focused || boardReply.focus)) {

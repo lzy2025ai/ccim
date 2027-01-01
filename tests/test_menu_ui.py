@@ -22,7 +22,7 @@ const assert = require("node:assert/strict");
 const pending=[], shown=[], S={me:"local",chats:[],machines:[]};
 const api=()=>new Promise(resolve=>pending.push(resolve)), api0=api;
 const narrow=()=>false, multi=()=>S.machines.length>1, remember=rows=>rows;
-let current={view:"agents",id:"a"}, agentSide=null, sig=1;
+let current={view:"agents",id:"a"}, agentSide=null, sig=1, waitOrder="new", waitView="agent";
 const agentSig=()=>sig, renderAgentSide=()=>shown.push(agentSide.a.name);
 const renderBoard=()=>{}, tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{

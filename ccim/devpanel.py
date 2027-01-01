@@ -7,7 +7,7 @@ GitHub 上的数据用 gh 取，后台每 2 分钟刷新一次放在内存里，
 """
 import json, logging, os, re, subprocess, sys, threading, time, uuid
 
-from . import registry, runtime
+from . import conflicts, registry, runtime
 
 log = logging.getLogger("ccim.dev")
 
@@ -26,6 +26,7 @@ CONFLICT = "和已经上线的改动有冲突"
 NOTE_KEEP = 86400                             # 推送（#862）：已上线、撤回了的留一天
 RESTART_HOLD = 600                            # 上线的更新要重启网页平台时（#1104）：先不接着合排着的，等重启；这么久还没重启就照常接着合
 LINE_KEEP = 3600                              # 上线队列里做完的、没合上的留多久
+CONFLICT_KEEP = 86400                         # 因为冲突没合上的留一天（#1117）：还要从那里交给 Agent 处理
 RESTART_SHOW = 1800                           # 对话里的等待条（#1079）：排完队还没换上新版本的，最多显示这么久
 
 
@@ -289,6 +290,15 @@ def _save_line(items):
 def _left(items):
     """还没做完的：排着的和正在合的。"""
     return [x for x in items if x["state"] not in ("merged", "missed")]
+
+
+def _conflicted(x):
+    """因为冲突没合上的（#1117）：检查时发现的、合到一半对齐时发现的，说法不同，都写着「有冲突」。"""
+    return x.get("kind") == "ship" and x.get("state") == "missed" and "有冲突" in (x.get("why") or "")
+
+
+def _keep(x):
+    return CONFLICT_KEEP if _conflicted(x) else LINE_KEEP
 
 
 def _tag(x):
@@ -870,11 +880,29 @@ class Dev:
         now, waiting = time.time(), {x["key"] for x in (load_notes() or {}).get("items") or [] if x.get("wait")}
         out = []
         for x in load_line():
-            if x["state"] in ("merged", "missed") and now - x.get("since", 0) > LINE_KEEP and x.get("key") not in waiting:
+            if x["state"] in ("merged", "missed") and now - x.get("since", 0) > _keep(x) and x.get("key") not in waiting:
                 continue
-            out.append(dict({k: x.get(k) for k in ("kind", "pr", "issue", "title", "url", "chat", "state", "why", "at", "since")},
-                            live=x["state"] == "merged" and x.get("key") not in waiting))
+            row = dict({k: x.get(k) for k in ("kind", "pr", "issue", "title", "url", "chat", "state", "why", "at", "since")},
+                       live=x["state"] == "merged" and x.get("key") not in waiting)
+            if _conflicted(x):                # 能交给 Agent 处理的（#1117）；PR 后来合了、关了就不用再处理
+                if self.at > x.get("since", 0) and not any(p["pr"] == x["pr"] for p in (self.cache or {}).get("review") or [x]):
+                    continue
+                row.update(conflict=True, fix=conflicts.view(self.pf, x.get("fix")))
+            out.append(row)
         return out
+
+    def resolve(self, prs):
+        """因为冲突没合上的几个，一次交给负责这个代码目录的 Agent（#1117）。"""
+        return conflicts.hand_over(self, prs)
+
+    def mark_fix(self, prs, cid):
+        with self.llock:
+            items = load_line()
+            for x in items:
+                if x["pr"] in prs and _conflicted(x):
+                    x["fix"] = {"id": cid, "at": time.time()}
+            _save_line(items)
+        self._publish()
 
     def _set(self, x, **kw):
         """改队列里的一项（x 是取出来的那份，一起改）。换了状态就从现在起重新计时。"""
@@ -906,7 +934,7 @@ class Dev:
             has = {(x["kind"], x["pr"]) for x in left}
             new = [dict(x, state="wait", at=now, since=now) for x in new if (x["kind"], x["pr"]) not in has]
             again = {x["pr"] for x in new}
-            keep = [x for x in items if x in left or (x["pr"] not in again and (now - x.get("since", 0) < LINE_KEEP or x.get("tell")))]
+            keep = [x for x in items if x in left or (x["pr"] not in again and (now - x.get("since", 0) < _keep(x) or x.get("tell")))]
             _save_line(keep + new)
         self._kick()
         self._publish()
@@ -931,11 +959,12 @@ class Dev:
         if auto and len(prs) != 1:
             raise ValueError("Agent 自己上线一次只上一个。")
         info, req = {x["pr"]: x for x in (self.cache or {}).get("review") or []}, uuid.uuid4().hex[:8]
-        new = []
+        new, fix = [], {x["pr"]: x["fix"] for x in load_line() if x.get("fix")}   # 处理过又撞上了的：还是原来那个对话接着处理（#1117）
         for n in prs:
             r = info.get(n) or {}
             new.append({"kind": "ship", "req": req, "pr": n, "issue": r.get("issue"), "title": r.get("title") or "", "url": r.get("url"),
-                        "chat": r.get("chat"), "key": str(r["issue"]) if r.get("issue") else f"pr{n}", "caller": caller, "auto": bool(auto)})
+                        "chat": r.get("chat"), "key": str(r["issue"]) if r.get("issue") else f"pr{n}", "caller": caller, "auto": bool(auto),
+                        **({"fix": fix[n]} if n in fix else {})})
         return {"ok": True, "ahead": self._add(new)}
 
     def revert(self, key):

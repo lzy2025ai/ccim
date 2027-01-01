@@ -1066,7 +1066,7 @@ async def make_brief(user, answer, first=None, tags=None):
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
     from .session import CLI
     opts = ClaudeAgentOptions(model=BRIEF_MODEL, max_turns=1, allowed_tools=[], setting_sources=[],
-                              cwd=os.path.expanduser("~"), cli_path=CLI, permission_mode="default",
+                              cwd=os.path.expanduser("~"), cli_path=CLI, permission_mode="default", env=PLAIN_TEXT,
                               extra_args={"no-session-persistence": None})   # 不留对话记录，否则主目录的 Agent 会把它们列成终端对话（#67）
     prompt = PROMPT.format(user=user[-1500:], answer=answer[-3000:])
     if first or tags:
@@ -1105,6 +1105,7 @@ def renamed(m, first):
     return bool(m.get("title_set") or t and not m.get("title_auto") and not " ".join(first.split()).startswith(t))
 
 
+PLAIN_TEXT = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}   # 对话文字里的 @路径 就是文字，不当成要附上的文件（#995）
 TITLE_ROUNDS = 3          # 前三轮每轮回答完重新起标题，之后固定；手动改过名（title_set）的不动
 
 

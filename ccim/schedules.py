@@ -323,7 +323,8 @@ class Schedules:
         hit = self._summaries.get(sid)
         if hit and hit[0] == stamp:
             return hit[1]
-        runs = [{k: r.get(k) for k in ("id", "state", "at", "done_at", "chat")}
+        runs = [dict({k: r.get(k) for k in ("id", "state", "at", "done_at", "chat", "precheck")},
+                     blank=not (r.get("text") or "").strip() or is_quiet(r.get("text")))   # 没有正文的完成不进动态（#1146）
                 for r in logs.read(key) if r.get("type") == "run"]
         self._summaries[sid] = stamp, runs
         return runs
@@ -347,14 +348,25 @@ class Schedules:
         return out
 
     @staticmethod
-    def _unseen(s, runs, chats):
-        """跑出了还没看的结果（#447）：[几次, 最近那次的时间]。完成或出错的算（没有新情况不出声的不算），
-        晚于看过这个定时任务、也晚于看过那次发结果的对话才算没看。"""
+    def _unseen(s, runs, chats, now=None, window=True):
+        """跑出了还没看的结果（#447）：[几次, 最近那次的时间]。晚于看过这个定时任务、也晚于看过那次发结果的对话才算没看。
+        和动态同一套规则（#1146），角标上的每一次都能在动态里看到、滚过就清掉：完成的要有正文、没藏起来、在动态的天数内；
+        出错的只算最近一次、动态顶上会提醒的那次（预检出的错要还在连续出错），后来又跑过的不再单独算。
+        window=False：不管动态的天数（清理跑完的任务时用，没看过的多旧都留着）。"""
+        since = (now or time.time()) - FEED_DAYS * 86400 if window else 0
+        hidden, pre = set(s.get("hidden") or []), s.get("pre") or {}
+        ended = [r for r in runs if r.get("state") in ("done", "error", "quiet")]
+        fail = ended[-1] if ended and ended[-1].get("state") == "error" else None
+        if fail and fail.get("precheck") and (pre.get("fail") or 0) < PRE_ALERT:   # 预检恢复了：顶上不再提醒
+            fail = None
         n, last = 0, 0
         for r in runs:
-            if r.get("state") not in ("done", "error"):
-                continue
             at = r.get("done_at") or r.get("at") or 0
+            if r.get("state") == "done":
+                if r.get("blank") or r.get("id") in hidden or at < since:
+                    continue
+            elif r is not fail:
+                continue
             if at > max(s.get("seen_at") or 0, (chats.get(r.get("chat") or "") or {}).get("seen_at") or 0):
                 n, last = n + 1, max(last, at)
         return n, last
@@ -530,6 +542,7 @@ class Schedules:
         hid = [x for x in data[sid].get("hidden") or [] if x != rid]
         data[sid]["hidden"] = (hid + [rid])[-500:] if on else hid
         self._write(data)
+        self._emit(sid)                       # 藏起来的不算没看（#1146）：角标跟着变
         return {}
 
     def bring(self, sid, rid):
@@ -629,7 +642,7 @@ class Schedules:
         for sid, s in self.all().items():
             runs = self._summary_runs(sid)
             at = finished_at(s, runs)
-            if at is None or at > since or s.get("stars") or s.get("app") or self._unseen(s, runs, chats)[0]:
+            if at is None or at > since or s.get("stars") or s.get("app") or self._unseen(s, runs, chats, window=False)[0]:
                 continue
             own = [c for c, m in chats.items() if m.get("schedule") == sid]
             if any(listed(c, chats[c]) or any((r.get("at") or 0) > since for r in self.pf.channel.logs.read(c)) for c in own):

@@ -466,6 +466,41 @@ def open_by_ids(pf, ids, keep=None):
     return rows
 
 
+# 下面几个照网页 web.html 的同名判断（working / bgRun / quotaPending / busyNow / isOpen），v 是 chat_view 的一行，或者 task_judge 拼的那几个字段：
+# 网页任务面板、角标和给应用的 /api/tasks 要数得一样，改一边要改另一边。
+def _sched_turn(v):
+    return bool(v.get("sched_turn")) and v.get("attention") != "ask"
+
+
+def _working(v):
+    return bool(v.get("busy") or v.get("crew"))
+
+
+def _bg_run(v):
+    return not _working(v) and bool(v.get("bg")) and v.get("attention") not in ("ask", "err")
+
+
+def busy_now(v):
+    """在干活：自己在跑或群里 @ 的成员在跑（没在等你确认）、一轮答完后台任务还在跑、等额度的；定时任务发起的那一轮不算。"""
+    quota = bool(v.get("limit") and not v.get("busy") or v.get("limited_crew"))
+    return (not v.get("archived") and not _sched_turn(v)
+            and ((_working(v) and not v.get("attention")) or _bg_run(v) or quota))
+
+
+def is_open(v):
+    """等你处理：等你确认的，或者没在干活、回答过的（出错停下的也算）。"""
+    if v.get("archived"):
+        return False
+    if v.get("attention") == "ask":
+        return True
+    if _working(v) or _bg_run(v) or _sched_turn(v):
+        return False
+    if v.get("attention") == "err":
+        return True
+    a = v.get("answered")
+    return bool(a) if a is not None else bool(v.get("attention") or not v.get("schedule") and v.get("brief"))
+
+
 def task_judge(pf, cid, m):
     """这个对话在给应用的任务里算什么：("busy", None) 在干活，("wait", attention) 等你处理，None 不算。不看账号。
     逐个判断（task_scan）和索引（taskindex，#1040）都只用这一个口径；索引要知道这里读了哪些东西才知道什么时候重算，
@@ -473,12 +508,15 @@ def task_judge(pf, cid, m):
     if not _counted(cid, m, None) or m.get("archived") or m.get("bg_task") or m.get("helper"):
         return None
     s = summary(pf.channel.logs, cid)
-    if board_kind(pf.channel.logs, cid, m, s) != "top":
+    kind = board_kind(pf.channel.logs, cid, m, s)      # 顶层的，和群成员子对话里直接聊的那一轮（同网页 onBoard）
+    if not kind:
         return None
-    if m.get("busy"):
+    v = {**pf._board_marks(cid, m, s), "busy": bool(m.get("busy")), "bg": pf.channel.bg_of.get(cid), "brief": m.get("brief"),
+         "limit": isinstance(m.get("limit"), dict) and not m.get("busy"), "schedule": m.get("schedule")}
+    if busy_now(v):
         return "busy", None
-    if answered(m, s):
-        return "wait", pf._board_marks(cid, m, s).get("attention")
+    if is_open(v) if kind == "top" else v.get("attention"):   # 子对话答完看过就不再提示（同 _direct_subs）
+        return "wait", v.get("attention")
     return None
 
 
@@ -519,14 +557,15 @@ def task_pick(pf, acct=None, limit=20):
 
 
 def tasks(pf, keep=None, limit=20, pick=None, detail=False):
-    """给应用的「任务」（#1028）：在干活的、等你处理的顶层对话（和 Agent 的、临时对话都算），口径同任务面板。
+    """给应用的「任务」（#1028）：在干活的、等你处理的对话（和 Agent 的、临时对话都算），口径同网页任务面板和角标。
     等你处理的先放等你确认的（attention 是 ask），再放新回答，再按最近排，只给前 limit 个，另给总数。
     fresh_total（新回答，含等你确认的）就是网页任务面板角标没在干活时的数。
     pick：task_pick 算好的（几个请求共用一份），不给就逐个判断。在干活的那几行每次现取：正在做哪一步、卡没卡住随时在变（#1037）。
     detail：桌面组件这类要直接显示内容的（#1095），在干活的行加 steps，等你处理的行加 answer。"""
     p = pick or task_scan(pf, keep, limit)
     chats, settings = pf.chats_view(), pf.ViewSettings()
-    busy = [pf.chat_view(cid, m=chats[cid], settings=settings) for cid in p["busy"] if (chats.get(cid) or {}).get("busy")]
+    busy = [pf.chat_view(cid, m=chats[cid], settings=settings) for cid in p["busy"] if cid in chats]
+    busy = [v for v in busy if busy_now(v)]
     out = {**p, "busy": busy}
     if detail:                                # 卡片内容（#1095）：在干活的带这一轮最近几步，等你处理的带最近一条回答
         prog = pf.channel.progress_of

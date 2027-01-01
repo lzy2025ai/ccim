@@ -436,6 +436,9 @@ class WebChannel(Channel):
             self.bg_of[chat_id] = tasks
         elif not self.bg_of.pop(chat_id, None):
             return
+        index = getattr(getattr(self, "platform", None), "task_index", None)
+        if index:                             # 后台任务不写对话状态和记录：任务索引要单独告诉它（#1028）
+            index.touch(chat_id)
         self._emit(chat_id, {"type": "bg", "tasks": tasks, "moved": moved})
 
     async def progress(self, chat_id, snap):

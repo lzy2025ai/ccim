@@ -102,6 +102,8 @@ class RealTests(PlatformCase):
         Path(self.notes, "a.md").write_text("新\n", encoding="utf-8")
         self.assertTrue(self.go("chat")["busy"])
         self.assertEqual([r["id"] for r in self.go("tasks")["busy"]], [self.cid])
+        with patch.dict(self.pf.channel.progress_of, {self.cid: {"state": "working", "steps": ["运行：make"]}}):
+            self.assertEqual(self.go("tasks-detail")["busy"][0]["steps"], ["运行：make"])   # 带这一轮最近几步（#1095）
         self.go("chat-skip")
         self.assertTrue(self.go("chat-stop")["stopped"])
         self.answered(2)
@@ -109,7 +111,8 @@ class RealTests(PlatformCase):
         card = self.until(lambda: next((e for e in self.events if e.get("type") == "card" and e.get("buttons")), None), "确认卡片")
         self.event("progress", chat=self.cid, steps=["运行：rm -rf build"], state="working")
         self.assertTrue(self.go("chat")["progress"])
-        self.assertEqual(self.go("tasks-detail")["busy"][0]["steps"], ["运行：rm -rf build"])   # 带这一轮最近几步（#1095）
+        asking = self.go("tasks-detail")                            # 停在等批准上：算等你处理，不算在干活（#1028）
+        self.assertEqual(([r["id"] for r in asking["busy"]], [(r["id"], r["attention"]) for r in asking["waiting"]]), ([], [(self.cid, "ask")]))
         self.go("chat-action", mid=card["id"], value=card["buttons"][0]["value"])
         self.answered(3)
         self.assertEqual(self.go("chat-action", mid=card["id"], value=card["buttons"][0]["value"])["toast"], "这个请求已经处理过了")

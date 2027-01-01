@@ -54,6 +54,14 @@ class Offline(Exception):
 class Server(ThreadingHTTPServer):
     """监听队列默认只有 5：网页一下发出很多请求、进程又正忙的时候，多出来的连接会被直接重置。"""
     request_queue_size = 128
+    conn_timeout = 24 * 3600                  # 只为了让连接带上超时，正常用不到这么久
+
+    def get_request(self):
+        """连接带上超时（#1130）：子进程刚起来时和这边共用监听口，macOS 上这时有程序查它打开的文件（lsof 等），监听口会被系统
+        标成正在关闭，之后接进来的连接一阻塞着等数据就断。带超时的连接先等到能读写再收发，不受影响。"""
+        conn, addr = super().get_request()
+        conn.settimeout(self.conn_timeout)
+        return conn, addr
 
 
 def _file(name):

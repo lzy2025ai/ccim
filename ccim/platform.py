@@ -1239,7 +1239,14 @@ class Platform:
         self.mentions = Mentions(self)
         self.live = appconn.Live(lambda ev: self.channel.events.publish(ev))   # 开着的应用提供的工具（#616）
         # 桌面助理开了、关了：网页重新取整体状态，决定顶部要不要显示上线推送（#1048）
-        self.live.on_change = lambda aid: aid == DESK_APP and self._sys_changed("dev")
+        self.live.on_change = lambda aid: aid == DESK_APP and self._desk_changed()
+        # 上次停的时候桌面助理开着：它过一会儿才会重新登记，这段时间先当它还开着（#1048）
+        self.desk_mark = os.path.join(registry.pdir(home), "desk-on")
+        self.desk_until = time.time() + appconn.ONLINE if os.path.exists(self.desk_mark) else 0
+        if self.desk_until:
+            t = threading.Timer(appconn.ONLINE + 1, self._desk_late)
+            t.daemon = True
+            t.start()
         skills_mod.ON_CHANGE.append(lambda: (self.kb_changed(), self.channel.events.publish({"type": "skills", "chat": None})))
         self.cleaner = devices.Cleaner(registry.pdir(home))
         self.storage = storage.Store(registry.pdir(home), lambda: storage.refs_of(self))   # ccim 自己的占用（#1024）
@@ -1280,6 +1287,26 @@ class Platform:
         ch = getattr(self, "channel", None)
         if ch is not None:
             ch.events.publish({"type": kind, "chat": None})
+
+    def desk_on(self):
+        return DESK_APP in self.live.online() or time.time() < self.desk_until
+
+    def _desk_changed(self):
+        """桌面助理开了、关了：记下来给下次启动用，网页重新取整体状态。"""
+        self.desk_until = 0
+        try:
+            if DESK_APP in self.live.online():
+                open(self.desk_mark, "w").close()
+            elif os.path.exists(self.desk_mark):
+                os.remove(self.desk_mark)
+        except OSError:
+            log.exception("记桌面助理开没开出错")
+        self._sys_changed("dev")
+
+    def _desk_late(self):
+        """重启后一直没等到桌面助理登记：当它关了。"""
+        if self.desk_until:
+            self._desk_changed()
 
     def attach(self, channel):
         self.channel = channel
@@ -6167,7 +6194,7 @@ def state(pf, acct=None):
         version = dict(upgrade.status(lazy=True), **({"dev": pf.dev.badge(), "notices": pf.dev.notices(),
                                                       "ships": pf.dev.ships(), "pr_states": pf.dev.pr_states(),
                                                       "restart_wait": pf.dev.restart_wait()} if pf.dev else {}))
-        version["desk"] = DESK_APP in pf.live.online()     # 桌面助理开着：上线推送在桌面卡片里，网页顶部不重复（#1048）
+        version["desk"] = pf.desk_on()       # 桌面助理开着：网页顶部不显示上线推送（#1048）
     with part("agents"):
         agent_rows = [agent_view(pf, aid, activity=activity, settings=settings) for aid in agents.all_agents()]
     with part("schedules"):

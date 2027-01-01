@@ -295,6 +295,21 @@ def defaults(path):
     return model, effort
 
 
+FAST_TIERS = ("fast", "priority")             # Codex 设置里写这两个都是极速（/fast 存的是 fast，清单里的编号是 priority）
+
+
+def fast_default(path):
+    """Codex 自己设置里开没开极速（#1120）：项目 .codex/config.toml 优先，其次 ~/.codex/config.toml 的 service_tier。"""
+    for f in (os.path.join(path, ".codex", "config.toml"), os.path.expanduser("~/.codex/config.toml")):
+        try:
+            tier = registry.load_file(f, _toml).get("service_tier")
+        except (OSError, ValueError):
+            continue
+        if tier:
+            return str(tier).lower() in FAST_TIERS
+    return False
+
+
 def _command(cmd):
     """`/bin/zsh -lc 'ls -la'` → `ls -la`。"""
     if isinstance(cmd, list):
@@ -328,12 +343,14 @@ class CodexChat(Chat):
     SID_KEY = "codex_session_id"
     skills_sig = None                         # 这一轮对应哪一版平台 Skill 清单（_opening）
     SNAP_BG = False                           # 没有工具调用前的钩子，快照拍完再开工（#835）
+    fast = None                               # 极速（#1120），见 __init__
 
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         super().__init__(bridge, chat_id, chat_type, fork_from)
         self.proc = None                      # fork_at 是 Codex 的轮次编号：第一次开口前先分出到这一轮为止的对话（#1018）
         self.srv = None                       # app-server 跑的这一轮（#1057）
         self.steer = False                    # 这一轮用 app-server：补充等它开始再交
+        self.fast = bridge.saved(chat_id).get("fast")   # 极速（#1120）：True / False 是这个对话选过的，None 跟随 Codex 设置
 
     # ----- 和 Claude Code 不同的几处 -----
 
@@ -410,6 +427,25 @@ class CodexChat(Chat):
     def effective(self):
         m, e = defaults(self.b.path)
         return self.model or m or "默认", self.effort or e or "默认", bool(self.model), bool(self.effort)
+
+    def fast_tier(self):
+        """当前模型极速档的编号，没有极速档（或不是 Codex）返回 None（#1120）。"""
+        if self.agent != "codex":
+            return None
+        from . import models
+        return models.codex_fast_tier(self.model, self.b.path)
+
+    def fast_on(self):
+        """现在用不用极速：这个对话选过的，没选过跟随 Codex 设置；模型没有极速档就是不用。"""
+        if not self.fast_tier():
+            return False
+        return fast_default(self.b.path) if self.fast is None else bool(self.fast)
+
+    def _tier(self):
+        """这一轮要传给 Codex 的 service_tier：对话没选过不传（跟随 Codex 设置），选了极速传极速档，选了标准传 default。"""
+        if self.agent != "codex" or self.fast is None:
+            return None
+        return (self.fast_tier() or None) if self.fast else "default"
 
     async def _after_turn(self):
         """占用在一轮里取过了（读本地记录，很快，而且要赶在发回答之前），收尾之后不用再取。"""
@@ -522,6 +558,9 @@ class CodexChat(Chat):
         cfg = mcp_config(env)
         if self.effort:
             cfg["model_reasoning_effort"] = self.effort
+        tier = self._tier()
+        if tier:
+            cfg["service_tier"] = tier
         common = {"cwd": self.b.path, "approvalPolicy": "never", "config": cfg}   # 和 exec 一样没人能批准
         if self.model:
             common["model"] = self.model
@@ -541,7 +580,9 @@ class CodexChat(Chat):
                 r = await srv.call("thread/start", common)
             srv.thread = (r.get("thread") or {}).get("id")
             self._got_thread(srv.thread)
-            r = await srv.call("turn/start", {"threadId": srv.thread, "input": _inputs(prompt)})
+            # 接着以前的对话聊：对话里记着上次的速度，这一轮再明说一次，改过的才生效
+            r = await srv.call("turn/start", {"threadId": srv.thread, "input": _inputs(prompt),
+                                              **({"serviceTier": tier} if tier else {})})
             srv.turn_id = (r.get("turn") or {}).get("id")
             t.ready = time.monotonic()
             if self.stopping:
@@ -598,6 +639,8 @@ class CodexChat(Chat):
             args += ["-m", self.model]
         if self.effort:
             args += ["-c", f"model_reasoning_effort={self.effort}"]
+        if tier := self._tier():
+            args += ["-c", f"service_tier={tier}"]
         for p in _images(prompt):             # 用户发来的图片直接给 Codex 看
             args.append(f"--image={p}")       # 不能写成「-i 路径」：-i 能接多个文件，会把后面的消息也当成图片吞掉
         if self.session_id:

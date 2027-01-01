@@ -83,7 +83,7 @@ def _catalog():
     return []
 
 
-_CODEX = [None, [], {}]                       # 清单文件的修改时间、读出的列表、每个模型的档位：文件约 600KB，整体状态每次都要，没变就不重读
+_CODEX = [None, [], {}, {}]                   # 清单文件的修改时间、读出的列表、每个模型的档位、极速档：文件约 600KB，整体状态每次都要，没变就不重读
 CODEX_BASIC = ("minimal", "low", "medium", "high", "xhigh")   # 清单里没有档位（旧版本、没这个模型）时能选的
 LONG = "persistent"                           # 持续工作：一轮可以连着做很久，只在单个对话里选，不当默认设置（#1049）
 
@@ -103,7 +103,7 @@ def _codex_load():
             raw = json.load(f).get("models") or []
         raw = [m for m in raw if isinstance(m, dict) and m.get("slug")]
     except (OSError, ValueError, AttributeError):
-        _CODEX[:] = [None, [], {}]
+        _CODEX[:] = [None, [], {}, {}]
         return
     out = [[m["slug"], m.get("display_name") or m["slug"], "", m["slug"]] for m in raw if m.get("visibility", "list") == "list"]
     levels = {}
@@ -112,7 +112,16 @@ def _codex_load():
         got = [e for e in got if isinstance(e, str) and re.fullmatch(r"[a-z]{1,20}", e)]
         if got:
             levels[m["slug"]] = got
-    _CODEX[:] = [mt, out, levels]
+    fast = {}                                 # 极速档（#1120）：清单里名字叫 Fast 的那一档的编号（现在是 priority）
+    for m in raw:
+        for t in m.get("service_tiers") or []:
+            if isinstance(t, dict) and str(t.get("name", "")).lower() == "fast" and isinstance(t.get("id"), str):
+                fast[m["slug"]] = t["id"]
+                break
+        else:
+            if "fast" in (m.get("additional_speed_tiers") or []):
+                fast[m["slug"]] = "fast"
+    _CODEX[:] = [mt, out, levels, fast]
 
 
 def _codex_cache():
@@ -138,6 +147,21 @@ def codex_efforts(model=None, path=None, long=True):
 
 def codex_effort_ok(effort, model=None, path=None, long=True):
     return effort in codex_efforts(model, path, long)
+
+
+def codex_fast_tier(model=None, path=None):
+    """这个模型极速档的编号（#1120），没有极速档返回 None。没给模型的取法和 codex_efforts 一样。
+    清单里查不到这个模型（清单比模型旧）按 fast 算：Codex 认这个写法，不支持时只是提醒一句、照常用标准速度。"""
+    if not model or model == "默认":
+        from . import codex as cx
+        model = registry.global_config().get("codex_model") or cx.defaults(path or os.path.expanduser("~"))[0]
+    _codex_load()
+    fast = _CODEX[3] if len(_CODEX) > 3 else {}
+    if not fast and not _CODEX[1]:
+        return None
+    if model in fast:
+        return fast[model]
+    return None if any(m[0] == model for m in _CODEX[1]) or model in _CODEX[2] else "fast"
 
 
 def _codex_slug_name(slug):

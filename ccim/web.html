@@ -10302,8 +10302,9 @@ function drawComposerState(){
       : `<span class="cl">模型</span><i class="swap-dot"></i><span class="cv">${esc(modelName(c.swap.by))}</span>${ICON.down}`)
     : EMBED ? `${esc(!c.model ? "默认模型" : modelName(c.model))}${c.model_custom ? "" : "<span class='dflt'>默认</span>"}`
     : `<span class="cl">模型</span><span class="cv">${esc(modelName(c.model))}</span>${ICON.down}`;
-  $("#chip-effort").innerHTML = EMBED ? `${esc(effName(c.effort))}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
-    : `<span class="cl">思考</span><span class="cv">${esc(effName(c.effort))}</span>${ICON.down}`;
+  const fast = c.fast === true && appHas("fast") ? " · 极速" : "";   // 极速（#1120）跟在思考深度后面
+  $("#chip-effort").innerHTML = EMBED ? `${esc(effName(c.effort) + fast)}${c.effort_custom ? "" : "<span class='dflt'>默认</span>"}${ICON.down}`
+    : `<span class="cl">思考</span><span class="cv">${esc(effName(c.effort) + fast)}</span>${ICON.down}`;
   drawPerm(c);
   pkBaseDraw(c);
   if (EMBED_APP) { appWhoDraw(c); appBarDraw(); }
@@ -10746,7 +10747,15 @@ function chatModel(e){
 }
 function chatEffort(e){
   const c = detail;
-  pop(e, `<div class="sec">思考深度</div>` + optList(effortOpts(c.base, "跟随默认", c.model, undefined, true), c.effort_custom ? c.effort : "", v => `setChat('effort',${q(v)})`));
+  // 极速（#1120）：只有模型有极速档的 Codex 对话才给 fast（true / false）。放在最上面：思考深度档位多，放下面要滚才看得到
+  const opts = [["off", "标准", ""], ["on", "极速", "出字约快 2 倍，额度消耗更快"]];
+  const speed = typeof c.fast === "boolean" && appHas("fast") ? `<div class="sec">速度</div>` + optList(opts, c.fast ? "on" : "off", v => `setFast(${v === "on"})`) : "";
+  pop(e, speed + `<div class="sec">思考深度</div>` + optList(effortOpts(c.base, "跟随默认", c.model, undefined, true), c.effort_custom ? c.effort : "", v => `setChat('effort',${q(v)})`));
+}
+async function setFast(on){
+  closePop();
+  const v = await act(() => api("/api/chat/set", {id: detail.id, key: "fast", value: on}), on ? "下一条消息开始用极速" : "下一条消息开始用标准速度");
+  Object.assign(detail, v); drawComposerState();
 }
 // 权限（#396）：自动时被拦下的操作弹卡片问；逐条确认；全部放行。默认这一轮做完切回自动
 const PERM = {"": ["自动", "高风险的操作先问你"], ask: ["逐条确认", "改文件、跑命令前都先问你"], free: ["全部放行", "什么都不问，直接做"]};
@@ -19767,6 +19776,7 @@ const appDrawsWho = () => (APP.init || {}).who_menu === true;   // 「用谁」�
 // 应用里默认关的功能（#982）：以后给对话页加新入口、加会改变行为的功能，在这里登记一个名字，画的地方、起作用的地方用 appHas("名字") 判断。
 // 应用在 init 的 features 里写了才出现，网页里照常。修复、新的消息和卡片样式不用登记。tests/test_app_features.py 守着对话页上的入口。
 const APP_FEATURES = {                    // 名字: 一句说明；docs/应用接入.md「新功能默认关」里也要写
+  fast: "Codex 对话思考深度菜单里的「速度：标准 / 极速」，按钮上标出极速（#1120）",
   free_talk: "个人空间群聊的「自由讨论」开关：没 @ 人的话大家都会看，有话说的才回（#1102）",
   own_bar: "顶栏由应用自己画：页面不画标题、历史、新对话那一条，用 title 消息把标题和在不在干活告诉应用（#1100）",
   persistent: "Codex 思考深度里的「持续工作」（#1049）",

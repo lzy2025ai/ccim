@@ -3311,9 +3311,11 @@ class Platform:
         return {"toast": toast}
 
     async def set_chat(self, cid, key, value, member=None):
-        if key not in ("model", "effort", "perm", "perm_once", "turn_free"):
-            raise Problem("只能改模型、思考深度和权限。")
+        if key not in ("model", "effort", "perm", "perm_once", "turn_free", "fast"):
+            raise Problem("只能改模型、思考深度、速度和权限。")
         if member:                            # 群成员在这个群里用的模型、思考深度：记在它的子会话上（#855）
+            if key == "fast":
+                raise Problem("群成员的速度不能在这里改。")
             if key not in ("model", "effort"):
                 raise Problem("权限在群聊里统一设置。")
             m = self.meta(cid)
@@ -3350,6 +3352,10 @@ class Platform:
             if key != "turn_free":            # 群聊的权限管所有成员（#855）：本机的子会话跟着改，下一步就按新的来
                 for sub in self.mentions.member_subs(cid):
                     await self.mentions.sync_perm(cid, sub)
+        elif key == "fast":                   # 极速（#1120）：True / False 记在对话上，None 跟随 Codex 设置
+            if c.agent != "codex" or not c.fast_tier():
+                raise Problem("这个模型没有极速档。")
+            c.set(fast=None if value is None else bool(value))
         elif value:
             if key == "effort" and c.agent == "codex":
                 from . import models
@@ -3475,7 +3481,13 @@ class Platform:
         model = c.get("model") or (keep["model"] if "model" in keep else (a or t).get("model")) or g.get(px + "model")
         effort = c.get("effort") or (keep["effort"] if "effort" in keep else (a or t).get("effort")) or g.get(px + "effort")
         dm, de = settings.model(base, agents.cwd(a) if a else (t.get("dir") or os.path.expanduser("~")))
-        return {"base": base, "model": model or dm, "effort": effort or de,
+        fast = None
+        if base == "codex":                   # 极速（#1120）：模型没有极速档就不给，网页不显示这一项
+            from . import codex as cx, models
+            where = agents.cwd(a) if a else (t.get("dir") or os.path.expanduser("~"))
+            if models.codex_fast_tier(model or dm, where):
+                fast = c.get("fast") if c.get("fast") is not None else cx.fast_default(where)
+        return {"base": base, "model": model or dm, "effort": effort or de, "fast": fast,
                 "model_custom": bool(c.get("model") or keep.get("model")), "effort_custom": bool(c.get("effort") or keep.get("effort")),
                 "perm": c.get("perm"), "perm_once": c.get("perm_once") is not False,
                 "turn_free": bool(c.get("turn_free")), "swap": c.get("swap") if base == "claude" else None}

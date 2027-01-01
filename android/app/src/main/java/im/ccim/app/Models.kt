@@ -50,7 +50,8 @@ data class ChatRow(
     }
 }
 
-data class Tasks(val busy: List<ChatRow> = emptyList(), val waiting: List<ChatRow> = emptyList(), val waitingTotal: Int = 0)
+/** waiting 只放要你处理的（等你确认、出错停下、没看过的回答）；fresh 是它们的总数，同网页的「新回答」（#1106）。 */
+data class Tasks(val busy: List<ChatRow> = emptyList(), val waiting: List<ChatRow> = emptyList(), val fresh: Int = 0)
 
 /** 对话里的一条记录：直接留着原始 JSON，界面按 type 画。 */
 data class Entry(val o: JsonObject) {

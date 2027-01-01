@@ -116,7 +116,7 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                         if (searching) SearchField(query) { query = it }
                         else Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Bottom) {
                             Stat(tasks.busy.size, "个对话", "在干活") { jump("busy") }
-                            Stat(tasks.waitingTotal, "件", "等你处理") { jump("wait") }
+                            Stat(tasks.fresh, "条", "新回答") { jump("wait") }
                         }
                         offline?.let {
                             Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(12.dp),

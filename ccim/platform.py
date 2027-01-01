@@ -5384,7 +5384,8 @@ def _handler(pf):
                 "/api/appconn/bye": lambda: (_owner_only(acct), pf.live.bye(b("app"), b("client")))[1],
                 "/api/appconn/result": lambda: (_owner_only(acct), pf.live.result(b("call"), b("ok"), b("result") if b("ok") else (b("error") or "出错了")))[1],
                 "/api/chat/send": lambda: send(pf, b("id"), b("text") or "", b("files") or [], b("ctx"), b("refs"), acct,
-                                               bool(b("call")), b("at") or [], b("from_chat"), typed=bool(b("typed"))),
+                                               bool(b("call")), b("at") or [], b("from_chat"), typed=bool(b("typed")),
+                                               hidden=SPOKEN if b("voice") and b("text") else None),
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},
                 "/api/desk/reassign": lambda: {"card": pf.run(desk_mod.reassign(pf, b("desk") or "", b("card") or "",
                                                                                 b("agent") or None, b("chat") or None))},
@@ -5826,6 +5827,10 @@ def my_schedules(pf, acct):
 def space_group(m):
     """个人空间里建的群（#1097）：没 @ 谁的话只记进群里，谁也不回，@ 到谁谁回。"""
     return bool(m.get("space_chat") and (m.get("members") or m.get("space_icon") is not None) and not m.get("mention_of"))
+
+
+# 按住说话直接发出来的（#1138）：没经过整理，告诉助手按意思理解
+SPOKEN = "（这句是用户说出来、语音转成的文字，可能有同音错字、漏标点；人名、项目名对不上时按你知道的最接近的理解，不用指出错字。）"
 
 
 def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None, hidden=None, mark=None,

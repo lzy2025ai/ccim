@@ -36,6 +36,8 @@ object Store {
     val refreshing = MutableStateFlow(false)
     val offline = MutableStateFlow<String?>(null)
     val open = MutableStateFlow<ChatDetail?>(null)
+    /** 用别人共享的电脑：没有总台。 */
+    val guest = MutableStateFlow(false)
     val toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
     /** 开着几个底部面板：面板是单独一层，盖住页面上的轻提示，开着时轻提示改在面板里显示。 */
     val sheets = MutableStateFlow(0)
@@ -61,6 +63,7 @@ object Store {
     fun clear() {
         chats.value = emptyList(); tasks.value = Tasks(); asks.value = emptyMap(); agents.value = emptyList()
         machines.value = emptyList(); open.value = null
+        Talk.cancel(); Desk.clear()
         dir.listFiles()?.forEach { it.deleteRecursively() }
         dir.mkdirs()
     }
@@ -72,13 +75,15 @@ object Store {
         chats.value = emptyList(); tasks.value = Tasks(); asks.value = emptyMap(); next.value = null
         listOf("chats.json", "tasks.json", "asks.json").forEach { cache(it).delete() }
         open.value?.takeIf { it.draft }?.let { open.value = it.copy(machine = id) }
+        Desk.load()
         refresh(full = true)
     }
 
-    fun agentOf(id: String?) = id?.let { a -> agents.value.firstOrNull { it.id == a } }
+    fun agentOf(id: String?) = if (id == Desk.AGENT) Desk.face else id?.let { a -> agents.value.firstOrNull { it.id == a } }
 
     fun rowOf(id: String) = chats.value.firstOrNull { it.id == id }
         ?: tasks.value.waiting.firstOrNull { it.id == id } ?: tasks.value.busy.firstOrNull { it.id == id }
+        ?: if (Desk.isDesk(id)) Desk.row()?.copy(id = id) else null
 
     // ---------- 缓存 ----------
 
@@ -130,7 +135,7 @@ object Store {
             takeChats(chatsJ); saveCache("chats.json", chatsJ)
             takeTasks(tasksJ); saveCache("tasks.json", tasksJ)
             if (stateJ != null) {
-                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"),
+                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"), "guest" to stateJ.b("guest"),
                     "models" to stateJ.o("models"), "efforts" to stateJ.o("efforts"), "defaults" to stateJ.o("defaults"), "global" to stateJ.o("global"),
                     "machine_info" to stateJ.o("machine_info")?.let { mi -> JsonObject(mi.mapValues { (_, v) ->
                         val o = v as? JsonObject; jobj("models" to o.o("models"), "efforts" to o.o("efforts"), "defaults" to o.o("defaults"),
@@ -139,7 +144,7 @@ object Store {
             }
             false
         }
-        if (!stale) loadAsks()
+        if (!stale) { loadAsks(); Desk.sync() }
     }
 
     private fun takeChats(o: JsonObject) {
@@ -206,6 +211,8 @@ object Store {
             (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online"), o.o("machine_info")?.o(it.s("id") ?: "")?.s("os")) }
         }.filter { it.id.isNotBlank() }
         home.value = o.s("me")
+        guest.value = o.b("guest")
+        Desk.load()
         val bases = o.o("bases")
         if (bases != null) readyBases.value = bases.keys.filter { bases.o(it).b("ready") }.ifEmpty { listOf("claude") }
     }
@@ -322,7 +329,8 @@ object Store {
     }
 
     /** to：@ 到的 Agent，有就走 mention，和网页一样。 */
-    suspend fun send(id: String, text: String, files: List<JsonObject>, machine: String?, to: List<String> = emptyList()) {
+    suspend fun send(id: String, text: String, files: List<JsonObject>, machine: String?, to: List<String> = emptyList(),
+                     voice: Boolean = false, ctx: String? = null) {
         val cur = open.value
         if (cur?.id == id) {
             val local = Entry(jobj("type" to "user", "text" to text, "files" to files.map { jobj("name" to it.s("name")) },
@@ -331,7 +339,7 @@ object Store {
         }
         try {
             withContext(Dispatchers.IO) {
-                if (to.isEmpty()) Api.post("/api/chat/send", jobj("id" to id, "text" to text, "files" to files), machine)
+                if (to.isEmpty()) Api.post("/api/chat/send", jobj("id" to id, "text" to text, "files" to files, "voice" to voice, "ctx" to ctx), machine)
                 else Api.post("/api/chat/mention", jobj("id" to id, "text" to text, "files" to files, "to" to to), machine)
             }
         } catch (e: Exception) {
@@ -410,11 +418,12 @@ object Store {
         pending = scope.launch { delay(1200); refresh() }
     }
 
-    private val LOG_TYPES = setOf("user", "answer", "note", "card", "mention", "file", "secret", "app", "chatlog")
+    private val LOG_TYPES = setOf("user", "answer", "note", "card", "mention", "file", "secret", "app", "chatlog", "work", "choices")
 
     fun apply(ev: JsonObject) {
         val type = ev.s("type") ?: return
         val chat = ev.s("chat") ?: return
+        Desk.apply(ev)
         open.value?.takeIf { it.id == chat }?.let { open.value = applyTo(it, type, ev) }
         when (type) {
             "progress" -> {
@@ -447,7 +456,7 @@ object Store {
                 d.copy(log = log)
             }
             "answer" -> d.copy(log = d.log + e, busy = false, progress = null)
-            "card", "mention", "secret" -> {
+            "card", "mention", "secret", "work", "choices" -> {
                 val i = if (e.id != null) d.log.indexOfFirst { it.type == type && it.id == e.id } else -1
                 d.copy(log = if (i >= 0) d.log.toMutableList().apply { this[i] = e } else d.log + e)
             }

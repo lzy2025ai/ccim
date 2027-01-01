@@ -75,6 +75,11 @@ object Api {
     /** 小请求（查更新）：整次 15 秒没完就算失败，不让用户干等。 */
     private val quick: OkHttpClient by lazy { http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build() }
 
+    /** 说话时一块块传的：网络不好时早点放弃，改成最后整段重传。 */
+    private val voiceHttp: OkHttpClient by lazy {
+        http.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(15, TimeUnit.SECONDS).build()
+    }
+
     fun init(ctx: Context) {
         cacheRoot = ctx.cacheDir
         prefs = ctx.getSharedPreferences("api", Context.MODE_PRIVATE)
@@ -138,6 +143,11 @@ object Api {
     suspend fun transcribe(pcm: ByteArray, machine: String? = null): JsonObject =
         call(Request.Builder().url(url("/api/voice/transcribe")).common(machine)
             .post(pcm.toRequestBody("application/octet-stream".toMediaType())).build())
+
+    /** 边说边识别：seq 从 0 数起，同一块重发电脑不会重复收。 */
+    suspend fun voiceChunk(sid: String, seq: Int, final: Boolean, pcm: ByteArray, machine: String? = null): JsonObject =
+        call(Request.Builder().url(url("/api/voice/chunk", mapOf("sid" to sid, "seq" to "$seq", "final" to if (final) "1" else "0"))).common(machine)
+            .post(pcm.toRequestBody("application/octet-stream".toMediaType())).build(), client = voiceHttp)
 
     fun download(chat: String, path: String, machine: String? = null): okhttp3.Response =
         http.newCall(Request.Builder().url(fileUrl(chat, path, machine)).common(machine).build()).execute()

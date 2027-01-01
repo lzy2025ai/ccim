@@ -40,7 +40,7 @@ class App : Application() {
                 foreground = true
                 if (Store.signedIn.value) { Live.start(); Store.refresh() }
             }
-            override fun onStop(owner: LifecycleOwner) { foreground = false }
+            override fun onStop(owner: LifecycleOwner) { foreground = false; Talk.background() }
         })
     }
 

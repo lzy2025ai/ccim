@@ -99,7 +99,7 @@ data class ChatDetail(
         fun of(o: JsonObject, machine: String?) = ChatDetail(
             id = o.s("id") ?: "",
             title = o.s("title")?.takeIf { it.isNotBlank() } ?: "新对话",
-            agent = o.s("agent"),
+            agent = if (Desk.isDesk(o.s("id"))) Desk.AGENT else o.s("agent"),
             agentName = o.s("agent_name"),
             base = o.s("base"),
             busy = o.b("busy"),

@@ -73,6 +73,11 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.font.FontFamily
+import im.ccim.app.Desk
+import im.ccim.app.b
+import im.ccim.app.Prefs
+import im.ccim.app.Talk
+import im.ccim.app.TalkTo
 import im.ccim.app.Agent
 import im.ccim.app.Api
 import im.ccim.app.ChatDetail
@@ -110,6 +115,12 @@ fun ChatScreen(onBack: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val agent = Store.agentOf(d.agent)
+    val desk = d.agent == Desk.AGENT
+    // 撤回的、说到一半被打断的那句，放进来接着改
+    val draft by Talk.draft.collectAsState()
+    LaunchedEffect(draft, d.id) {
+        draft?.takeIf { it.first == d.id }?.let { text = if (text.isBlank()) it.second else text.trimEnd() + "\n" + it.second; Talk.draft.value = null }
+    }
 
     fun addFiles(uris: List<Uri>) {
         for (u in uris) {
@@ -160,6 +171,9 @@ fun ChatScreen(onBack: () -> Unit) {
         }
     }
 
+    // 自己刚说的那句（按住说话发出去的不经过 send）：不管翻到哪，都滚到最下面让人看见
+    val mine = d.log.lastOrNull()?.takeIf { it.o.b("_local") }
+    LaunchedEffect(mine) { if (mine != null) list.scrollToItem(0) }
     // 新内容来了滚到最下面（列表是倒着排的，第 0 项在最下面）
     LaunchedEffect(d.log.size, d.progress?.text?.length) {
         if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0)
@@ -185,6 +199,7 @@ fun ChatScreen(onBack: () -> Unit) {
             picked = picked, onPickAgent = { if (it !in picked) picked.add(it) }, onUnpick = { picked.remove(it) },
             top = if (d.draft) ({ DirChip(dir) { pick = "dir" } }) else null,
             onAt = if (agents.any { it.id != d.agent }) ({ pick = "agent" }) else null,
+            talkTo = if (d.draft) null else TalkTo(false, d.id, if (desk) Desk.TITLE else d.agentName ?: "这个对话", agent?.avatar, d.machine),
             onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onPickFile = { pickFile.launch(arrayOf("*/*")) },
             onRemove = { files.remove(it) },
@@ -209,7 +224,7 @@ fun ChatScreen(onBack: () -> Unit) {
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(d.agentName ?: im.ccim.app.baseName(d.base), fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (!desk) Text(d.agentName ?: im.ccim.app.baseName(d.base), fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         if (d.busy) BusyChip("在干活")
                     }
                 }
@@ -274,6 +289,7 @@ fun ChatScreen(onBack: () -> Unit) {
                 }
             }
             OpeningBar()
+            TalkCard(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), showDesk = false, chat = d.id)
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) { runChip() }
             input(false)
         }
@@ -405,6 +421,10 @@ private fun EntryView(e: Entry, d: ChatDetail, last: Boolean) {
             e.o.a("items").mapNotNull { it as? JsonObject }.take(8).forEach {
                 Text("${it.s("name") ?: ""}：${it.s("text") ?: ""}", fontSize = 13.5.sp, color = C.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        }
+        "work" -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) { WorkRow(e, null, d.machine) }
+        "choices" -> if (d.log.lastOrNull { it.type == "user" || it.type == "choices" } === e) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(vertical = 4.dp)) {
+            ChoiceRows(e) { item -> scope.launch { runCatching { Desk.pick(d.id, d.machine, item) }.onFailure { Store.toast.tryEmit(it.message ?: "没发出去") } } }
         }
         "app" -> Note("打开了应用「${e.o.s("name") ?: ""}」")
     }
@@ -604,8 +624,10 @@ private fun InputBar(
     agents: List<Agent>, hero: Boolean = false, tools: (@Composable () -> Unit)? = null,
     top: (@Composable () -> Unit)? = null, onAt: (() -> Unit)? = null,
     picked: List<Agent> = emptyList(), onPickAgent: (Agent) -> Unit = {}, onUnpick: (Agent) -> Unit = {},
+    talkTo: TalkTo? = null,
     onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
 ) {
+    var talk by remember { mutableStateOf(Prefs.talk) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var attach by remember { mutableStateOf(false) }
@@ -720,6 +742,7 @@ private fun InputBar(
                                     }
                                     recording = false
                                     val pcm = voice.stop(cancel = cancelling)
+                                    if (pcm == null && !cancelling && talkTo != null) { talk = true; Prefs.talk = true; return@awaitEachGesture }   // 点了一下：换成按住说话
                                     if (pcm == null) { if (!cancelling) Store.toast.tryEmit("没听清，再说一次"); return@awaitEachGesture }
                                     converting = true
                                     scope.launch {
@@ -746,7 +769,12 @@ private fun InputBar(
                     ) { I(Ic.up, 20.dp, if (canSend && !sending) Color.White else C.faint) }
                 }
             }
-            if (hero) {
+            if (talk && talkTo != null && text.isBlank() && files.isEmpty() && picked.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                attachBtn()
+                TalkPill(talkTo, Modifier.weight(1f), 44.dp, 15.5f)
+                if (busy) sendBtn()
+                Box(Modifier.size(40.dp).clip(CircleShape).tap { talk = false; Prefs.talk = false }, contentAlignment = Alignment.Center) { I(Ic.keyboard, 23.dp, Color(0xFF55514A)) }
+            } else if (hero) {
                 top?.let { Box(Modifier.padding(start = 4.dp, top = 2.dp)) { it() } }
                 pickedRow()
                 field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).heightIn(min = 64.dp, max = 220.dp))

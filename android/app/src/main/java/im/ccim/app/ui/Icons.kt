@@ -30,6 +30,7 @@ object Ic {
     val search = line("M17.5 11a6.5 6.5 0 1 1-13 0a6.5 6.5 0 0 1 13 0zM16 16l4 4")
     val more = line("M5 10.7a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 0 1 0-2.6zM12 10.7a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 0 1 0-2.6zM19 10.7a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 0 1 0-2.6z", filled = setOf(0))
     val mic = line("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5")
+    val keyboard = line("M4.5 6h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6zM7 10h.01M10.3 10h.01M13.6 10h.01M17 10h.01M8 14h8", width = 1.9f)
     val up = line("M12 19V5M6 11l6-6 6 6", width = 2.5f)
     val close = line("M6 6l12 12M18 6L6 18")
     val chevron = line("M9 5l7 7-7 7")

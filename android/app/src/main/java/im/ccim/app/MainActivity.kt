@@ -43,6 +43,7 @@ import im.ccim.app.ui.ListScreen
 import im.ccim.app.ui.LoginScreen
 import im.ccim.app.ui.PhoneSheet
 import im.ccim.app.ui.UpdateHost
+import im.ccim.app.ui.TalkOverlay
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -102,6 +103,7 @@ private fun Root(afterLogin: () -> Unit) {
         if (account) AccountSheet(onDismiss = { account = false }, onPhone = { account = false; phone = true })
         if (phone) PhoneSheet(onDismiss = { phone = false })
         UpdateHost()
+        if (signedIn) TalkOverlay()
         Toasts(Modifier.align(Alignment.BottomCenter))
     }
 }

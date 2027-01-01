@@ -113,11 +113,11 @@ assert.equal(n, 1);
 """)
 
     def test_space_keeps_slow_machine(self):
-        node(line("const IM =") + "\n" + line("const IM_WAIT =") + "\n" + func("async function imLoad()") + r"""
+        node(line("const IM =") + "\n" + line("const IM_WAIT =") + "\n" + HTML[HTML.index("function imLoad(){"):HTML.index("let imSoonT=0;")] + r"""
 const assert = require("node:assert/strict");
 const S = {me: "a"}, current = {}, detail = null;
 const ms = [{id: "a"}, {id: "b"}];
-const chatMachines = () => ms, readChatRows = f => f(), imNavCount = () => {}, imList = () => {};
+const chatMachines = () => ms, readChatRows = f => f(), imNavCount = () => {}, imList = () => {}, snapSoon = () => {};
 let slow = false, waits = [];
 const api0 = async (path, body, m, again, wait) => {
   waits.push([m, wait]);

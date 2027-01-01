@@ -51,6 +51,7 @@ STATIC = {"/manifest.webmanifest": "application/manifest+json", "/apple-touch-ic
           "/favicon.svg": "image/svg+xml"}    # 添加到主屏幕用（#17）
 STATIC["/moment-2.30.1.js"] = "text/javascript; charset=utf-8"
 STATIC["/codemirror-6.js"] = "text/javascript; charset=utf-8"   # 笔记的编辑器（#597），源头和版本见 deploy/codemirror
+STATIC["/events-1.js"] = "text/javascript; charset=utf-8"   # 标签页共用的推送连接（#1123）
 STATIC.update({f"/avatars/{name}.webp": "image/webp" for name in agents.AVATARS})
 STATIC.update({f"/src-{k}.png": "image/png" for k in ("feishu", "weixin", "wecom")})   # 聊天记录卡片上的来源图标（#682）
 

@@ -7397,15 +7397,8 @@ const LOCAL_EVENTS = new Set(["tr", "bg", "ctx", "brief", "edit", "file", "app",
 let esFails = 0;                  // 推送连续连不上几次了：重连间隔 5、10、20…秒，最长 1 分钟
 function connectEvents(again){
   if (EMBED_APP && appHas("relay_events")) { APP.wired = true; if (APP.onwire) APP.onwire(); return; }   // 应用转来（#1093）：每个窗口各占一条长连接，开几个就把浏览器的 6 条占满了
-  const es = new EventSource("/api/events");
   let lost = !!again;
-  APP.es = es;
-  es.onmessage = e => onEvent(JSON.parse(e.data));
-  es.onerror = () => {                   // 一般浏览器会自己重连；重启、部署时收到错误响应就彻底关了，要自己再连（#249）
-    lost = true;
-    if (es.readyState === EventSource.CLOSED) { clearTimeout(window._esT); window._esT = setTimeout(() => connectEvents(true), Math.min(60000, 5000 * 2 ** esFails++)); }
-  };
-  es.onopen = () => {                    // 断开期间错过的推送：重连后把列表和正开着的对话重新取一次（#98）
+  const opened = () => {                 // 断开期间错过的推送：重连后把列表和正开着的对话重新取一次（#98）
     esFails = 0; APP.wired = true; if (APP.onwire) APP.onwire();
     if (!lost) return;
     lost = false;
@@ -7414,6 +7407,40 @@ function connectEvents(again){
     sideForward({type: "resync"});
     deskForward({type: "resync"});
   };
+  if (!EMBED_APP && !esAlone && shareEvents(opened, () => { lost = true; })) return;
+  const es = new EventSource("/api/events");
+  APP.es = es;
+  es.onmessage = e => onEvent(JSON.parse(e.data));
+  es.onerror = () => {                   // 一般浏览器会自己重连；重启、部署时收到错误响应就彻底关了，要自己再连（#249）
+    lost = true;
+    if (es.readyState === EventSource.CLOSED) { clearTimeout(window._esT); window._esT = setTimeout(() => connectEvents(true), Math.min(60000, 5000 * 2 ** esFails++)); }
+  };
+  es.onopen = opened;
+}
+let esAlone = false;              // 共用的没起来：这一页自己连
+// 和同一个浏览器里别的标签页共用一条推送（#1123，static/events-1.js）。按账号分开：换了账号不会接到原来那个的。
+// 浏览器不支持返回 false；脚本取不到、10 秒没回音，改成自己连。
+function shareEvents(opened, gone){
+  let w;
+  try { w = new SharedWorker("/events-1.js", "ccim-events " + (S.account?.id || "")); } catch { return false; }
+  let on = true, met = false;
+  const stop = () => { on = false; clearTimeout(t); w.port.postMessage("bye"); w.port.close(); removeEventListener("pagehide", bye); };
+  const alone = () => { if (!on) return; stop(); esAlone = true; connectEvents(true); };
+  const t = setTimeout(alone, 10000);
+  const bye = () => {                    // 这一页关了、换走了；按「后退」回到原来的画面时再接上
+    stop();
+    addEventListener("pageshow", e => { if (e.persisted) connectEvents(true); }, {once: true});
+  };
+  w.onerror = alone;
+  w.port.onmessage = ({data: m}) => {
+    if (!on) return;
+    if (m.hi) { clearTimeout(t); if (met) gone(); met = true; }   // Safari：Worker 跟着最早打开的那页关掉、换到别的页里重开，中间的会漏，接上后补取
+    else if (m.open) opened();
+    else if (m.lost) gone();
+    else if (m.data) onEvent(JSON.parse(m.data));
+  };
+  addEventListener("pagehide", bye);
+  return true;
 }
 function eventsBack(){                    // 推送断过又接上了
   ROWS.on.clear();                       // 重启后可能换了版本：会不会推行重新认（#798）

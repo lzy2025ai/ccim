@@ -3337,9 +3337,10 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .gcard .srow .t{flex:1;min-width:0}
 .gcard .srow .title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gcard .srow .sub{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.gcard .srow .sub .fq{min-width:0;overflow:hidden;text-overflow:ellipsis}.gcard .srow .sub .nx{flex:none}   /* 窄屏放不下时截时间，标签留全（#1126） */
 .gcard .srow .seal,.gcard .srow .chaticon{width:40px;height:40px;border-radius:13px}
 .gcard .srow.off .title{color:var(--faint)}
-.gcard .srow.off .sico{opacity:.45;filter:grayscale(.6)}
+.gcard .srow.off .sico>:not(.ucount){opacity:.45;filter:grayscale(.6)}
 .gcard .srow .sw{margin-left:6px}
 .gcard .srow .sdel{flex:none;width:34px;height:34px;color:var(--faint)}
 .gcard .srow .sdel:hover{color:var(--bad);background:var(--sunk)}
@@ -18217,27 +18218,29 @@ function schedTarget(s){
   if (s.target.kind === "project") return "项目（已经不在了）";
   return (agentOf(s.target.id) || {name: "已删除的 Agent"}).name;
 }
+// 只跑一次的跑完、结果看过了就从任务列表里收走（#1126），结果在动态里；正打开着的那个先不收
+const schedListed = x => !x.finished || !!x.unseen || current.id === x.id;
 function renderScheduleList(){
   // #608：按下次跑的时间分组（今天还要跑 / 明天 / 以后 / 已暂停），每行右边是开关；手机上顶部「动态 | 任务」切换
-  const all = S.schedules || [];
+  const all = S.schedules || [], rows = all.filter(schedListed);
   const dayOf = sec => { const d = new Date(sec * 1000), n = new Date(); n.setHours(0, 0, 0, 0); return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - n) / 864e5); };
-  const on = all.filter(x => x.on && x.next_run).sort((x, y) => x.next_run - y.next_run);
+  const on = rows.filter(x => x.on && x.next_run).sort((x, y) => x.next_run - y.next_run);
   const groups = [["今天还要跑", on.filter(x => dayOf(x.next_run) <= 0)], ["明天", on.filter(x => dayOf(x.next_run) === 1)],
-    ["以后", on.filter(x => dayOf(x.next_run) > 1)], ["已暂停", all.filter(x => !x.on || !x.next_run)]].filter(g => g[1].length);
+    ["以后", on.filter(x => dayOf(x.next_run) > 1)], ["已暂停", rows.filter(x => !x.on || !x.next_run)]].filter(g => g[1].length);
   const hhmm = sec => { const d = new Date(sec * 1000); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   const row = (x, g) => `<a class="item srow ${x.on ? "" : "off"} ${current.id === x.id ? "on" : ""}" href="#/schedules/${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit">
       <span class="sico">${schedMark(x)}${x.unseen ? `<span class="ucount" title="${+x.unseen} 次新结果没看">${+x.unseen > 99 ? "99+" : +x.unseen}</span>` : ""}</span>
       <span class="t"><span class="title">${esc(x.name)}</span>${x.running ? `<span class="working"><span class="spin"></span>正在跑</span>`
-        : `<span class="sub">${esc(freqText(x))}${x.on && x.next_run && g !== "以后" && x.freq === "every" ? `<span class="nx">下次 ${hhmm(x.next_run)}</span>` : ""}${x.on && g === "以后" ? `<span class="nx">${esc(fmtTs(x.next_run))}</span>` : ""}${x.last_state === "error" ? `<span class="nx err">上次出错</span>` : ""}</span>`}</span>
+        : `<span class="sub"><span class="fq">${esc(freqText(x))}</span>${x.on && x.next_run && g !== "以后" && x.freq === "every" ? `<span class="nx">下次 ${hhmm(x.next_run)}</span>` : ""}${x.on && g === "以后" ? `<span class="nx">${esc(fmtTs(x.next_run))}</span>` : ""}${x.last_state === "error" ? `<span class="nx err">上次出错</span>` : ""}</span>`}</span>
       ${g === "已暂停" ? `<button class="icon-btn sdel" aria-label="删除「${esc(x.name)}」" title="删除" onclick="event.preventDefault();event.stopPropagation();schedDrop(${q(x.id)})">${ICON.trash}</button>` : ""}
       <button class="sw ${x.on ? "on" : ""}" role="switch" aria-checked="${!!x.on}" aria-label="${x.on ? "暂停" : "恢复"}「${esc(x.name)}」" title="${x.on ? "暂停" : "恢复"}" onclick="event.preventDefault();event.stopPropagation();schedFlip(${q(x.id)})"></button></a>`;
   const feedRow = `<a class="item feed-row ${!current.id || current.id === "feed" ? "on" : ""}" href="#/schedules/feed" style="text-decoration:none;color:inherit">
       <span class="sico"><span class="chaticon">${ICON.feed}</span>${feedUnseen() ? `<span class="ucount">${feedUnseen() > 99 ? "99+" : feedUnseen()}</span>` : ""}</span><span class="t"><span class="title">动态</span><span class="sub">各个任务跑出的结果</span></span></a>`;
   $("#list").innerHTML = `
     <div class="list-head"><h1>定时任务</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/schedules/new" style="text-decoration:none">${ICON.plus}新建</a></div>
-    ${all.length ? `<div class="lstats">${schedStats(all)}</div>${narrow() ? schedSeg("list") : ""}` : ""}
-    <div class="scroll">${all.length ? (narrow() ? "" : `<div class="gcard">${feedRow}</div>`) + groups.map(([g, xs]) => `<div class="gcard"><div class="group">${g}</div>${xs.map(x => row(x, g)).join("")}</div>`).join("")
-      : `<p class="muted" style="padding:10px">还没有定时任务。</p>`}</div>`;
+    ${all.length ? `${rows.length ? `<div class="lstats">${schedStats(rows)}</div>` : ""}${narrow() ? schedSeg("list") : ""}` : ""}
+    <div class="scroll">${all.length ? (narrow() ? "" : `<div class="gcard">${feedRow}</div>`) + groups.map(([g, xs]) => `<div class="gcard"><div class="group">${g}</div>${xs.map(x => row(x, g)).join("")}</div>`).join("") : ""}
+      ${rows.length ? "" : `<p class="muted" style="padding:10px">${all.length ? "没有要跑的任务。" : "还没有定时任务。"}</p>`}</div>`;
 }
 // 手机上定时页顶部的「动态 | 任务」切换（#608）
 function schedSeg(on){

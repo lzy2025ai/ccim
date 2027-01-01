@@ -22,6 +22,7 @@ from . import agents, notewrite, precheck, registry
 log = logging.getLogger("ccim.schedules")
 
 TICK = 30
+SWEEP_GAP = 3600                             # 隔多久清一次跑完很久的一次性任务（#1126）
 CATCHUP_AFTER = 300                          # 比预定时间晚这么多秒才跑，算补跑
 FREQS = ("daily", "workday", "weekly", "monthly", "once", "every")
 EVERY = (5, 24 * 60)                         # 每隔几分钟：最少、最多
@@ -124,11 +125,28 @@ def next_time(s, after):
     return None
 
 
+def finished_at(s, runs):
+    """只跑一次的任务跑完的时间（#1126）；还没到点、正在跑、出错、没跑成的返回 None。
+    只认预定时间之后的运行：改到以后再跑、或者提前手动试跑过的，不算跑完。"""
+    if s.get("freq") != "once" or s.get("on"):
+        return None
+    try:
+        due = next_time(s, 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+    last = runs[-1] if runs else {}
+    if (last.get("at") or 0) >= due:
+        return (last.get("done_at") or last["at"]) if last.get("state") in ("done", "quiet") else None
+    pre = s.get("pre") or {}                  # 预检没发现什么，没有运行记录（#1060）
+    return pre["ok_at"] if not pre.get("fail") and (pre.get("ok_at") or 0) >= due else None
+
+
 class Schedules:
     def __init__(self, pf):
         self.pf = pf
         self.running = {}                     # 运行编号 → 正在跑的 asyncio 任务
         self.loop_task = None
+        self._swept = 0                       # 上次清理跑完的一次性任务的时间
         self._summaries = {}                  # 只留计算摘要用的字段，不缓存回答全文
         self.ver = 0                          # 任务和运行有变化就加 1，应用用它判断要不要重新拉列表（#847）
         self.boot = uuid.uuid4().hex[:6]
@@ -279,12 +297,12 @@ class Schedules:
         self._emit(sid)
         return {}
 
-    async def delete(self, sid):
+    async def delete(self, sid, auto=False):
         for rid, t in list(self.running.items()):
             if rid.startswith(sid + ":"):
                 raise Problem("它正在跑，等这次跑完再删。")
         for cid in [c for c, m in self.pf.chats().items() if m.get("schedule") == sid]:
-            await self.pf.delete_chat(cid)
+            await self.pf.delete_chat(cid, auto=auto)
         data = self.all()
         data.pop(sid, None)
         self._write(data)
@@ -320,6 +338,7 @@ class Schedules:
             n, at = self._unseen(s, runs, chats)
             row = dict(s, id=sid, last_state=last, running=any(r.startswith(sid + ":") for r in self.running),
                        unseen=n, unseen_at=at)
+            row["finished"] = not row["running"] and finished_at(s, runs) is not None   # 看过了网页就从任务列表里收走（#1126）
             if s["target"]["kind"] == "chat":     # 网页的对话列表分页了（#268），目标对话不一定在里面，头像、标题直接带上（#385）
                 c = chats.get(s["target"]["id"])
                 row["target_chat"] = {"agent": c.get("agent"), "title": c.get("title") or ""} if c else None
@@ -595,7 +614,30 @@ class Schedules:
                 await self._tick()
             except Exception:
                 log.exception("定时任务检查出错")
+            if time.time() - self._swept > SWEEP_GAP:
+                self._swept = time.time()
+                try:
+                    await self._sweep()
+                except Exception:
+                    log.exception("清理跑完的一次性任务出错")
             await asyncio.sleep(TICK)
+
+    async def _sweep(self):
+        """只跑一次的任务跑完、看过，又过了动态的天数（#1126）：连运行记录一起删。
+        收藏过的、应用建的、自己的对话在对话列表里的留着；跑完之后在它的对话里又聊过的，从最后一句算起。"""
+        since, chats = time.time() - FEED_DAYS * 86400, self.pf.chats()
+        for sid, s in self.all().items():
+            runs = self._summary_runs(sid)
+            at = finished_at(s, runs)
+            if at is None or at > since or s.get("stars") or s.get("app") or self._unseen(s, runs, chats)[0]:
+                continue
+            own = [c for c, m in chats.items() if m.get("schedule") == sid]
+            if any(listed(c, chats[c]) or any((r.get("at") or 0) > since for r in self.pf.channel.logs.read(c)) for c in own):
+                continue
+            try:
+                await self.delete(sid, auto=True)
+            except Exception:
+                log.warning("没清掉跑完的定时任务 %s", sid, exc_info=True)
 
     async def _tick(self):
         now = time.time()

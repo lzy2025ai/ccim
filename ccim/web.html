@@ -2628,6 +2628,11 @@ html.embed.pk-dark .cite-card{background:var(--sunk);box-shadow:0 18px 44px -14p
 .chatlog{display:block;width:min(340px,100%);text-align:left;background:var(--panel);border:1.5px solid var(--line);border-radius:20px;
   padding:12px;margin:2px 0 10px;color:inherit;transition:border-color .15s,box-shadow .15s}
 .chatlog:hover{border-color:var(--line-strong);box-shadow:0 8px 22px -10px rgba(60,50,30,.18)}
+.call-voice{width:180px}
+.call-key{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin:14px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+.call-key label{display:block;font-size:13px;font-weight:600;color:var(--ink-2);margin:0 0 6px}
+@media (max-width:760px){.call-voice{width:100%}.call-key{grid-template-columns:1fr}.call-key .btn{justify-self:end}}
+.chatlog .hd svg{width:15px;height:15px;flex:none}
 .chatlog .hd{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);font-weight:650;padding:2px 4px 8px}
 .chatlog .hd .n{margin-left:auto;background:var(--sunk);border-radius:999px;padding:2px 8px;font-family:var(--num);font-size:11.5px;color:var(--ink-2)}
 .chatlog .t{font-weight:800;font-size:15px;letter-spacing:-.015em;padding:0 4px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -7350,7 +7355,7 @@ function saveFile(ev, a){
 
 const stallSeen = new Set();
 // 这些推送只动对话里的内容、或者上面已经就地改好 / 各自会刷新，列表用不着整份重取（#256）
-const STATUS_EVENTS = new Set(["bg", "brief", "tr"]);   // 对话的状态，不是记录，下面另外处理
+const STATUS_EVENTS = new Set(["calling", "bg", "brief", "tr"]);   // 对话的状态，不是记录，下面另外处理
 const LOCAL_EVENTS = new Set(["tr", "bg", "ctx", "brief", "edit", "file", "app", "drop", "dev", "skills"]);
 let esFails = 0;                  // 推送连续连不上几次了：重连间隔 5、10、20…秒，最长 1 分钟
 function connectEvents(again){
@@ -9492,6 +9497,10 @@ function recHtml(r, i, src = "log"){
       <div class="t">${esc(r.title)}</div>
       ${items.length ? `<div class="box">${items.slice(0, 4).map(x => `<div class="ln"><b>${esc(x.sender)}</b>：${esc(clLine(x))}</div>`).join("")}</div>` : ""}</button>${timeActs(r)}</div>`;
   }
+  if (r.type === "call") return `<div class="msg"><button class="chatlog" onclick="openCall(${i})">
+      <div class="hd">${ICON.mic}语音通话</div><div class="t">${callDur(r.secs)}${(r.works || []).length ? `，安排了 ${r.works.length} 件事` : ""}</div>
+      ${(r.works || []).length || (r.lines || []).length ? `<div class="box">${(r.works || []).length ? r.works.slice(0, 4).map(w => `<div class="ln">${esc(w.title)}</div>`).join("")
+        : r.lines.slice(0, 4).map(([w, t]) => `<div class="ln"><b>${w === "me" ? "我" : "总台"}</b>：${esc(t)}</div>`).join("")}</div>` : ""}</button>${timeActs(r)}</div>`;
   if (r.type === "diary") return diaryShown() ? `<div class="msg me"><div><div class="diary-card${diaryCls()}"><div class="dh">${ICON.kb}日记</div>${r.text ? `<div class="dt">${esc(r.text)}</div>` : ""}${diaryFiles(r.files)}</div>${timeActs(r)}</div></div>` : "";
   if (r.type === "todo") return todoCard(r);
   if (r.type === "ship") return appHas("ship_actions") ? shipCard(r) : "";
@@ -9522,6 +9531,12 @@ function clSrc(k, big){
 }
 // 「12-02 16:31」拆成日期和时刻，同一天的放在一个日期下面；写不出日期的照原样显示
 function clTime(t){ const m = /^(\S+)\s+(\d{1,2}:\d{2}(?::\d{2})?)$/.exec((t || "").trim()); return m ? [m[1], m[2]] : ["", (t || "").trim()]; }
+const callDur = s => s < 60 ? `通话 ${Math.max(1, Math.round(s || 0))} 秒` : `通话 ${Math.round(s / 60)} 分钟`;
+function openCall(i){   // 和总台的语音通话（#1139）：全文
+  const r = detail.log[i]; if (!r) return;
+  dialog(callDur(r.secs), (r.lines || []).length ? r.lines.map(([w, t]) => `<div class="cl-it"><div class="cl-main"><div class="cl-hd"><b>${w === "me" ? "我" : "总台"}</b></div><div class="cl-tx">${esc(t)}</div></div></div>`).join("")
+    : `<p class="muted">没有说话</p>`, `<button class="btn primary" onclick="closeDialog()">关闭</button>`);
+}
 function openChatlog(i){
   const r = detail.log[i]; if (!r) return;
   const items = r.items || [], ts = items.map(x => clTime(x.time));
@@ -17832,8 +17847,8 @@ function renderChatSettings(){
       ${dyOn ? `<div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">日记样式</div>
         <div class="seg" role="radiogroup">${DIARY_STYLES.map(([v, l]) => `<button role="radio" aria-checked="${dyStyle === v}" class="${dyStyle === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setDiaryStyle('${v}')"`}>${l}</button>`).join("")}</div></div>` : ""}
       ${ro ? "" : `<div id="diary-where">${diaryWhere()}</div>`}
-    </div>${ro ? "" : sideSettings() + pocketSettings()}${voiceSettings()}</div></div>`;
-  if (!ro) { loadDiaryWhere(); loadTagSet(); }
+    </div>${ro ? "" : sideSettings() + pocketSettings()}${voiceSettings()}${ro ? "" : `<div class="sect" id="call-set">${callSettings()}</div>`}</div></div>`;
+  if (!ro) { loadDiaryWhere(); loadTagSet(); loadCallSet(); }
 }
 // 设置 → 对话 → 标签（#880）：自动打标签开关、各标签有几个对话、改名 / 合并 / 删除、新建。每台电脑各存一份，一起改
 let TAGSET = null;                    // [{name, count}]，几台电脑加起来
@@ -17915,6 +17930,30 @@ function voiceSettings(){   // 语音输入说完后自动整理（#578），记
   return `<div class="sect"><h3>语音输入</h3>
     <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">说完后自动整理<div class="muted" style="font-size:12.5px">去掉口头禅、修正错字、加标点；关掉后可以在输入框旁点「整理」</div></div>
       ${setSw(on, `localStorage.setItem('ccim.voicePolish','${on ? "off" : "on"}');renderChatSettings()`, false, "语音说完后自动整理")}</div></div>`;
+}
+// 和总台语音通话（#1139）：语音服务的密钥和声音，存在 S.me 那台电脑上
+let CALLSET = null;
+function callSettings(){
+  const c = CALLSET; if (!c) return `<h3>语音通话</h3>`;
+  return `<h3>语音通话</h3>
+    <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">总台的声音<div class="muted" style="font-size:12.5px">下一通电话开始用</div></div><div class="call-voice">${dd("call-voice", c.voices, c.voice, v => saveCallSet({voice: v}))}</div></div>
+    <div class="call-key">
+      <div><label for="call-ws">阿里云百炼的业务空间 ID</label><input id="call-ws" class="input" autocomplete="off" spellcheck="false" value="${esc(c.workspace)}"></div>
+      <div><label for="call-key">API Key</label><input id="call-key" class="input" type="password" autocomplete="off" placeholder="${c.key_tail ? `已填写，尾号 ${esc(c.key_tail)}，留空不改` : "sk-…"}"></div>
+      <button class="btn primary" onclick="saveCallKey()">保存</button></div>`;
+}
+async function loadCallSet(){
+  try { CALLSET = await api("/api/call/settings", {}, S.me); } catch { return; }
+  const el = $("#call-set"); if (el) el.innerHTML = callSettings();
+}
+async function saveCallSet(change){
+  CALLSET = await act(() => api("/api/call/settings", change, S.me));
+  const el = $("#call-set"); if (el) el.innerHTML = callSettings();
+}
+async function saveCallKey(){
+  const key = $("#call-key").value.trim();
+  await saveCallSet({workspace: $("#call-ws").value.trim(), ...(key ? {key} : {})});
+  toast(CALLSET.ready ? "已保存，手机上可以打电话了" : "已保存");
 }
 function sideSettings(){   // 侧边对话同时开着的标签最多几个（#476），存在 S.me 那台
   const n = sideMax();

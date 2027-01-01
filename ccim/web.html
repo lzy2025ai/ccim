@@ -10748,8 +10748,8 @@ function chatModel(e){
 function chatEffort(e){
   const c = detail;
   // 极速（#1120）：只有模型有极速档的 Codex 对话才给 fast（true / false）。放在最上面：思考深度档位多，放下面要滚才看得到
-  const speed = typeof c.fast === "boolean" && appHas("fast") ? `<div class="sec">速度</div>` + optList([["off", "标准", ""], ["on", "极速", "出字约快 2 倍，额度消耗更快"]],
-    c.fast ? "on" : "off", v => `setFast(${v === "on"})`) : "";
+  const opts = [["off", "标准", ""], ["on", "极速", "出字约快 2 倍，额度消耗更快"]];
+  const speed = typeof c.fast === "boolean" && appHas("fast") ? `<div class="sec">速度</div>` + optList(opts, c.fast ? "on" : "off", v => `setFast(${v === "on"})`) : "";
   pop(e, speed + `<div class="sec">思考深度</div>` + optList(effortOpts(c.base, "跟随默认", c.model, undefined, true), c.effort_custom ? c.effort : "", v => `setChat('effort',${q(v)})`));
 }
 async function setFast(on){
@@ -11496,7 +11496,6 @@ const SLASH = [
   ["/usage", "额度和用量", "", "claude codex", true],
   ["/model", "换模型", "名字"],
   ["/effort", "换思考深度", "等级"],
-  ["/fast", "开、关极速", "开 / 关", "codex"],
   ["/cn2en", "开、关中英翻译", "底座（可选）", "", true],
   ["/review", "复盘：写下复盘哪段时间、看什么", "要求", "", true],   // 第五项：新对话页也能用（#364）
 ];

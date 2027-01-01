@@ -9,7 +9,8 @@ import calendar, glob, json, os, re, threading, time
 from . import handoff, registry, translate
 from .progress import describe_tool
 
-NOTE_END = "有问题直接在回复里问。\n\n"     # codex.NOTE 的最后一句，用户的话从它后面开始
+NOTE_END = "有问题直接在回复里问。\n\n"     # 老对话里说明的最后一句，用户的话从它后面开始
+NOTE_DONE = "（ccim 的说明到这里，下面是用户的消息）\n\n"   # 现在的说明都以它结尾（codex.CodexChat._opening）
 
 
 def _ts(iso):
@@ -199,8 +200,10 @@ def codex(thread_id, limit=200):
             text = "\n".join(c.get("text", "") for c in item.get("content") or [] if isinstance(c, dict)).strip()
             kind = item.get("type")
             if kind == "UserMessage":
-                if NOTE_END in text:
-                    text = text.split(NOTE_END, 1)[1]
+                for end in (NOTE_DONE, NOTE_END):
+                    if end in text:
+                        text = text.split(end, 1)[1]
+                        break
                 out.append({"type": "user", "text": translate.strip(text).strip(), "files": [], "at": at})
             elif kind in ("AgentMessage", "CommandExecution"):
                 if not out or out[-1]["type"] != "answer":

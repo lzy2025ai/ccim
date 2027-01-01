@@ -51,17 +51,55 @@ object Files {
 
     fun isImage(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "gif", "webp", "heic", "bmp")
 
-    /** 下载对话里的文件，用手机上能打开它的 App 打开。 */
-    suspend fun open(ctx: Context, chat: String, path: String, name: String, machine: String?) {
-        val f = withContext(Dispatchers.IO) {
+    /** 取到手机上（走 HTTP 缓存，没变过的不重新下载）。progress(已收, 总数)，总数不知道时是 -1。 */
+    suspend fun fetch(ctx: Context, chat: String, path: String, name: String, machine: String?, progress: (Long, Long) -> Unit = { _, _ -> }): File =
+        withContext(Dispatchers.IO) {
             val dir = File(ctx.cacheDir, "files").apply { mkdirs() }
             val out = File(dir, name.replace('/', '_'))
+            val tmp = File(dir, out.name + ".part")
             Api.download(chat, path, machine).use { r ->
                 if (!r.isSuccessful) throw ApiError(r.code, "文件取不到了")
-                out.outputStream().use { o -> r.body!!.byteStream().copyTo(o) }
+                val body = r.body!!
+                val total = body.contentLength()
+                tmp.outputStream().use { o ->
+                    val input = body.byteStream()
+                    val buf = ByteArray(64 shl 10)
+                    var got = 0L
+                    var last = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        o.write(buf, 0, n)
+                        got += n
+                        val now = System.currentTimeMillis()
+                        if (now - last > 150) { last = now; withContext(Dispatchers.Main) { progress(got, total) } }
+                    }
+                }
             }
+            tmp.renameTo(out)
             out
         }
+
+    /** 存到相册（Pictures/ccim）。 */
+    suspend fun saveImage(ctx: Context, chat: String, path: String, name: String, machine: String?) {
+        if (android.os.Build.VERSION.SDK_INT < 29) throw ApiError(0, "这台手机的系统版本太旧，存不了")
+        val f = fetch(ctx, chat, path, name, machine)
+        withContext(Dispatchers.IO) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE,
+                    MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "image/png")
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ccim")
+            }
+            val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw ApiError(0, "没存成")
+            ctx.contentResolver.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
+        }
+    }
+
+    /** 下载对话里的文件，用手机上能打开它的 App 打开。 */
+    suspend fun open(ctx: Context, chat: String, path: String, name: String, machine: String?, progress: (Long, Long) -> Unit = { _, _ -> }) {
+        val f = fetch(ctx, chat, path, name, machine, progress)
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)

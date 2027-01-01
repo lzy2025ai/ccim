@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -47,6 +50,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -66,6 +73,11 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.font.FontFamily
+import im.ccim.app.Desk
+import im.ccim.app.b
+import im.ccim.app.Prefs
+import im.ccim.app.Talk
+import im.ccim.app.TalkTo
 import im.ccim.app.Agent
 import im.ccim.app.Api
 import im.ccim.app.ChatDetail
@@ -92,22 +104,35 @@ fun ChatScreen(onBack: () -> Unit) {
     val d = detail ?: return
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by remember(d.id) { mutableStateOf("") }
+    // 新对话的输入和设置存在 Store 里，点进别的对话再回来还在；普通对话每个对话一份
+    val ds = remember(d.id) {
+        if (d.draft) Store.draftState ?: Store.DraftState(d.base ?: "claude", d.machine).also { Store.draftState = it }
+        else Store.DraftState(d.base ?: "claude", d.machine)
+    }
+    var text by ds::text
     val files = remember(d.id) { mutableStateListOf<Pending>() }
     var sending by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val agent = Store.agentOf(d.agent)
+    val desk = d.agent == Desk.AGENT
+    // 撤回的、说到一半被打断的那句，放进来接着改
+    val draft by Talk.draft.collectAsState()
+    LaunchedEffect(draft, d.id) {
+        draft?.takeIf { it.first == d.id }?.let { text = if (text.isBlank()) it.second else text.trimEnd() + "\n" + it.second; Talk.draft.value = null }
+    }
 
     fun addFiles(uris: List<Uri>) {
         for (u in uris) {
             val info = Files.info(ctx, u)
             val p = Pending(u, info.name, Files.isImage(info.name) || ctx.contentResolver.getType(u)?.startsWith("image/") == true)
             files.add(p)
+            val to = if (d.draft) ds.machine else d.machine
+            fun moved() = d.draft && ds.machine != to   // 传的时候换了电脑：已经往新的那台重传了
             scope.launch {
-                runCatching { Files.upload(ctx, u, d.machine) }
-                    .onSuccess { f -> val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(file = f) }
-                    .onFailure { e -> val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(error = e.message ?: "没传上去") }
+                runCatching { Files.upload(ctx, u, to) }
+                    .onSuccess { f -> if (moved()) return@onSuccess; val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(file = f) }
+                    .onFailure { e -> if (moved()) return@onFailure; val i = files.indexOf(p); if (i >= 0) files[i] = p.copy(error = e.message ?: "没传上去") }
             }
         }
     }
@@ -115,12 +140,13 @@ fun ChatScreen(onBack: () -> Unit) {
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { addFiles(it) }
 
     // 新对话：用哪个底座、哪台电脑、哪个文件夹、模型、思考深度、权限（发第一句时才建对话）
-    var base by remember(d.id) { mutableStateOf(d.base ?: "claude") }
-    var machine by remember(d.id) { mutableStateOf(d.machine) }
-    var dir by remember(d.id) { mutableStateOf("") }
-    var model by remember(d.id) { mutableStateOf("") }
-    var effort by remember(d.id) { mutableStateOf("") }
-    var perm by remember(d.id) { mutableStateOf<String?>(null) }
+    var base by ds::base
+    var machine by ds::machine
+    var dir by ds::dir
+    var model by ds::model
+    var effort by ds::effort
+    var perm by ds::perm
+    val picked = ds.picked   // @ 到的 Agent，输入框里显示成带头像的小标签
     var pick by remember { mutableStateOf<String?>(null) }   // 打开的选择面板：run / machine / dir / agent
     val agents by Store.agents.collectAsState()
     Store.machines.collectAsState().value   // state 取回来后重算默认模型
@@ -132,19 +158,22 @@ fun ChatScreen(onBack: () -> Unit) {
         val ready = files.mapNotNull { it.file }
         if (t.isEmpty() && ready.isEmpty() || sending) return
         if (files.any { it.file == null && it.error == null }) { Store.toast.tryEmit("文件还在上传"); return }
-        val to = agents.filter { it.id != d.agent && "@" + it.name in t }.map { it.id }
+        val to = (picked.map { it.id } + agents.filter { it.id != d.agent && "@" + it.name in t }.map { it.id }).distinct()
         sending = true
         scope.launch {
             runCatching {
                 if (d.draft) Store.startDraft(t, ready, to, base, dir.ifBlank { null }, machine, model, effort, perm)
                 else Store.send(d.id, t, ready, d.machine, to)
             }
-                .onSuccess { text = ""; files.clear(); list.scrollToItem(0) }
+                .onSuccess { text = ""; files.clear(); picked.clear(); list.scrollToItem(0) }
                 .onFailure { Store.toast.tryEmit(it.message ?: "没发出去") }
             sending = false
         }
     }
 
+    // 自己刚说的那句（按住说话发出去的不经过 send）：不管翻到哪，都滚到最下面让人看见
+    val mine = d.log.lastOrNull()?.takeIf { it.o.b("_local") }
+    LaunchedEffect(mine) { if (mine != null) list.scrollToItem(0) }
     // 新内容来了滚到最下面（列表是倒着排的，第 0 项在最下面）
     LaunchedEffect(d.log.size, d.progress?.text?.length) {
         if (list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0)
@@ -152,21 +181,25 @@ fun ChatScreen(onBack: () -> Unit) {
 
     // 模型 · 思考 · 权限：一个小标，点开一起改
     val runLabel = if (d.draft) listOfNotNull(
-        if (Store.basesOf(machine).size > 1) im.ccim.app.baseName(base) else null,
+        if (base != "claude") im.ccim.app.baseName(base) else null,
         modelName(model.ifBlank { opts.defModel }, opts.models),
-        "思考 " + (effort.ifBlank { opts.defEffort } ?: "默认"),
+        effort.ifBlank { opts.defEffort } ?: "默认思考",
         if (base == "claude") permName(perm) else null,
     ).joinToString(" · ") else listOfNotNull(
         modelName(d.model ?: opts.defModel, opts.models),
-        "思考 " + (d.effort ?: opts.defEffort ?: "默认"),
+        d.effort ?: opts.defEffort ?: "默认思考",
         if (d.permOk) permName(d.perm) else null,
     ).joinToString(" · ")
-    val runChip: @Composable () -> Unit = { RunChip(runLabel) { pick = "run" } }
+    val runChip: @Composable () -> Unit = { RunChip(runBase, runLabel) { pick = "run" } }
 
     val input: @Composable (Boolean) -> Unit = { hero ->
         InputBar(
             text = text, onText = { text = it }, files = files, busy = d.busy, sending = sending, machine = if (d.draft) machine else d.machine,
-            agents = agents.filter { it.id != d.agent }, hero = hero, tools = if (hero) runChip else null,
+            agents = agents.filter { it.id != d.agent && it !in picked }, hero = hero, tools = if (hero) runChip else null,
+            picked = picked, onPickAgent = { if (it !in picked) picked.add(it) }, onUnpick = { picked.remove(it) },
+            top = if (d.draft) ({ DirChip(dir) { pick = "dir" } }) else null,
+            onAt = if (agents.any { it.id != d.agent }) ({ pick = "agent" }) else null,
+            talkTo = if (d.draft) null else TalkTo(false, d.id, if (desk) Desk.TITLE else d.agentName ?: "这个对话", agent?.avatar, d.machine),
             onPickMedia = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             onPickFile = { pickFile.launch(arrayOf("*/*")) },
             onRemove = { files.remove(it) },
@@ -182,12 +215,16 @@ fun ChatScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(42.dp).clip(CircleShape).tap(onBack), contentAlignment = Alignment.Center) { I(Ic.back) }
-            if (!d.draft) {
+            if (d.draft) {
+                Spacer(Modifier.weight(1f))
+                MachineChip(machine) { pick = "machine" }
+                Spacer(Modifier.width(8.dp))
+            } else {
                 Avatar(agent?.avatar, 36.dp, 11.dp)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(d.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = C.ink)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(d.agentName ?: im.ccim.app.baseName(d.base), fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (!desk) Text(d.agentName ?: im.ccim.app.baseName(d.base), fontSize = 12.5.sp, color = C.mute, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         if (d.busy) BusyChip("在干活")
                     }
                 }
@@ -205,19 +242,32 @@ fun ChatScreen(onBack: () -> Unit) {
         }
 
         if (d.draft) {
-            // 新对话：输入框在中间，发出第一句后变成普通对话页
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                NewChatBackdrop()
-                Column(
-                    Modifier.align(Alignment.Center).fillMaxWidth().padding(bottom = 40.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(C.ink), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.ic_mark), null, Modifier.size(30.dp))
+            // 新对话：鲸鱼、问候语、输入框，下面「接着做」列最近的对话。整组在可用高度里上下居中：
+            // 对话多时自然铺满，只有一两条或没有时也不会上空下空；底部垫一条浪花。键盘弹出时只留问候语和输入框
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val roomy = maxHeight > 600.dp
+                val h = maxHeight
+                val tasks by Store.tasks.collectAsState()
+                val chats by Store.chats.collectAsState()
+                val recent = if (!roomy) emptyList() else (tasks.busy + tasks.waiting + chats).distinctBy { it.id }.filter { !it.hidden }.take(4)
+                if (roomy) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.newchat_waves), null,
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth(), contentScale = ContentScale.FillWidth)
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = h).padding(bottom = if (roomy) 28.dp else 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                    ) {
+                        if (roomy) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(im.ccim.app.R.drawable.newchat_whale), null,
+                            Modifier.width(112.dp))
+                        Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
+                        Box(Modifier.fillMaxWidth()) { input(true) }
+                        if (recent.isNotEmpty()) {
+                            Text("接着做", Modifier.fillMaxWidth().padding(start = 18.dp, top = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.mute)
+                            Card(Modifier.padding(horizontal = 10.dp)) {
+                                recent.forEachIndexed { i, r -> ChatRowItem(r, i == 0, busyChip = false) { Store.openFromDraft(r.id, r.machine) } }
+                            }
+                        }
                     }
-                    Text("想让它做什么？", fontSize = 27.sp, fontWeight = FontWeight.Black, color = C.ink, letterSpacing = (-0.5).sp)
-                    Box(Modifier.fillMaxWidth()) { input(true) }
-                    DraftBar(machine, dir, onPick = { pick = it })
                 }
             }
         } else {
@@ -238,10 +288,15 @@ fun ChatScreen(onBack: () -> Unit) {
                         color = C.mute, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
             }
+            OpeningBar()
+            TalkCard(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), showDesk = false, chat = d.id)
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) { runChip() }
             input(false)
         }
     }
+
+    viewing.collectAsState().value?.let { v -> ImageViewer(v) { viewing.value = null } }
+    DisposableEffect(Unit) { onDispose { viewing.value = null } }
 
     when (pick) {
         "run" -> if (d.draft) RunSheet(
@@ -259,21 +314,15 @@ fun ChatScreen(onBack: () -> Unit) {
             onPermOnce = { v -> scope.launch { runCatching { Store.setChat("perm_once", v) }.onFailure { Store.toast.tryEmit(it.message ?: "没改成") } } },
             onDismiss = { pick = null },
         )
-        "machine" -> MachineSheet(machine, { pick = null }) { machine = it; dir = ""; model = ""; effort = ""; if (base !in Store.basesOf(it)) base = "claude"; pick = null }
+        "machine" -> MachineSheet(machine, { pick = null }) {
+            if (it != machine) files.map { f -> f.uri }.let { us -> files.clear(); machine = it; addFiles(us) }   // 附件传到新选的那台
+            Store.useMachine(it); dir = ""; model = ""; effort = ""; if (base !in Store.basesOf(it)) base = "claude"; pick = null }
         "dir" -> DirSheet(machine, dir, { pick = null }) { dir = it; pick = null }
         "agent" -> AgentSheet(agents.filter { it.id != d.agent }, { pick = null }) { a ->
-            text = if (text.isBlank()) "@${a.name} " else text.trimEnd() + " @${a.name} "
+            if (a !in picked) picked.add(a)
             pick = null
         }
     }
-}
-
-/** 新对话页的背景：铺一张插画（有的话），只占上方和四角。 */
-@Composable
-private fun NewChatBackdrop() {
-    val ctx = LocalContext.current
-    val id = remember { ctx.resources.getIdentifier("newchat_bg", "drawable", ctx.packageName) }
-    if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 
 @Composable
@@ -373,13 +422,95 @@ private fun EntryView(e: Entry, d: ChatDetail, last: Boolean) {
                 Text("${it.s("name") ?: ""}：${it.s("text") ?: ""}", fontSize = 13.5.sp, color = C.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
+        "work" -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) { WorkRow(e, null, d.machine) }
+        "choices" -> if (d.log.lastOrNull { it.type == "user" || it.type == "choices" } === e) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(vertical = 4.dp)) {
+            ChoiceRows(e) { item -> scope.launch { runCatching { Desk.pick(d.id, d.machine, item) }.onFailure { Store.toast.tryEmit(it.message ?: "没发出去") } } }
+        }
         "app" -> Note("打开了应用「${e.o.s("name") ?: ""}」")
     }
 }
 
+/** 正在打开的文件：名字和进度（0～1，不知道总大小时是 -1），输入框上面显示一条。 */
+private val opening = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Float>?>(null)
+/** 在看的图片。 */
+private data class Viewing(val d: ChatDetail, val path: String, val name: String)
+private val viewing = kotlinx.coroutines.flow.MutableStateFlow<Viewing?>(null)
+
 private fun openFile(ctx: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, d: ChatDetail, path: String, name: String) {
-    Store.toast.tryEmit("正在打开 $name")
-    scope.launch { runCatching { Files.open(ctx, d.id, path, name, d.machine) }.onFailure { Store.toast.tryEmit(it.message ?: "打不开") } }
+    opening.value = name to -1f
+    scope.launch {
+        runCatching { Files.open(ctx, d.id, path, name, d.machine) { got, total -> opening.value = name to (if (total > 0) got.toFloat() / total else -1f) } }
+            // 下载中途离开了对话页：协程被取消，不算打不开
+            .onFailure { if (it !is kotlinx.coroutines.CancellationException) Store.toast.tryEmit(it.message ?: "打不开") }
+        opening.value = null
+    }
+}
+
+/** 打开文件时输入框上面的一条：名字 + 进度条。 */
+@Composable
+private fun OpeningBar() {
+    val o by opening.collectAsState()
+    val (name, p) = o ?: return
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (p < 0) CircularProgressIndicator(Modifier.size(14.dp), color = C.mute, strokeWidth = 1.8.dp, trackColor = C.track)
+        else CircularProgressIndicator({ p }, Modifier.size(14.dp), color = C.ink, strokeWidth = 1.8.dp, trackColor = C.track)
+        Text("正在打开 $name", Modifier.weight(1f), fontSize = 13.sp, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p >= 0) Text("${(p * 100).toInt()}%", fontSize = 12.5.sp, color = C.mute)
+    }
+}
+
+/** 全屏看图：用对话里已经显示过的那份（Coil 缓存），双指缩放、双击放大，右上角存相册或用别的 App 打开。 */
+@Composable
+private fun ImageViewer(v: Viewing, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var menu by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            AsyncImage(
+                Api.fileUrl(v.d.id, v.path, v.d.machine), null,
+                Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = { if (scale > 1f) { scale = 1f; offset = androidx.compose.ui.geometry.Offset.Zero } else scale = 2.5f },
+                            onTap = { if (scale == 1f) onClose() },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                        }
+                    }
+                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+                contentScale = ContentScale.Fit,
+            )
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).tap(onClose), contentAlignment = Alignment.Center) { I(Ic.close, 20.dp, Color.White) }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).tap { menu = true }, contentAlignment = Alignment.Center) { I(Ic.more, 20.dp, Color.White) }
+                    DropdownMenu(menu, { menu = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
+                        DropdownMenuItem({ Text("存到相册") }, {
+                            menu = false
+                            scope.launch {
+                                runCatching { Files.saveImage(ctx, v.d.id, v.path, v.name, v.d.machine) }
+                                    .onSuccess { Store.toast.tryEmit("已存到相册") }
+                                    .onFailure { if (it !is kotlinx.coroutines.CancellationException) Store.toast.tryEmit(it.message ?: "没存成") }
+                            }
+                        })
+                        DropdownMenuItem({ Text("用其他应用打开") }, { menu = false; onClose(); openFile(ctx, scope, v.d, v.path, v.name) })
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -408,7 +539,7 @@ private fun RemoteImage(d: ChatDetail, path: String) {
     AsyncImage(
         Api.fileUrl(d.id, path, d.machine), null,
         Modifier.widthIn(max = 260.dp).heightIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(C.track)
-            .tap { openFile(ctx, scope, d, path, path.substringAfterLast('/')) },
+            .tap { viewing.value = Viewing(d, path, path.substringAfterLast('/')) },
         contentScale = ContentScale.Fit,
     )
 }
@@ -491,8 +622,12 @@ private fun SecretView(e: Entry, d: ChatDetail) {
 private fun InputBar(
     text: String, onText: (String) -> Unit, files: List<Pending>, busy: Boolean, sending: Boolean, machine: String?,
     agents: List<Agent>, hero: Boolean = false, tools: (@Composable () -> Unit)? = null,
+    top: (@Composable () -> Unit)? = null, onAt: (() -> Unit)? = null,
+    picked: List<Agent> = emptyList(), onPickAgent: (Agent) -> Unit = {}, onUnpick: (Agent) -> Unit = {},
+    talkTo: TalkTo? = null,
     onPickMedia: () -> Unit, onPickFile: () -> Unit, onRemove: (Pending) -> Unit, onSend: () -> Unit, onStop: () -> Unit,
 ) {
+    var talk by remember { mutableStateOf(Prefs.talk) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var attach by remember { mutableStateOf(false) }
@@ -521,7 +656,8 @@ private fun InputBar(
                 hits.forEach { a ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap {
-                            onText(text.substring(0, at!!.range.first + at.groupValues[1].length) + "@" + a.name + " ")
+                            onText(text.substring(0, at!!.range.first + at.groupValues[1].length))
+                            onPickAgent(a)
                         }.padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -533,6 +669,22 @@ private fun InputBar(
                     }
                 }
             }
+            val pickedRow: @Composable () -> Unit = {
+            // @ 到的 Agent：头像 + 名字，点叉去掉
+            if (picked.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(picked, key = { it.id }) { a ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(999.dp)).background(C.soft).padding(start = 3.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Avatar(a.avatar, 22.dp, 11.dp)
+                        Text(a.name, Modifier.widthIn(max = 140.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.size(20.dp).clip(CircleShape).tap { onUnpick(a) }, contentAlignment = Alignment.Center) { I(Ic.close, 12.dp, C.mute) }
+                    }
+                }
+            }
+            }
+            if (!hero) pickedRow()
             if (files.isNotEmpty()) LazyRow(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(files, key = { it.uri.toString() }) { p ->
                     Row(
@@ -555,7 +707,14 @@ private fun InputBar(
                     DropdownMenu(attach, { attach = false }, containerColor = Color.White, shape = RoundedCornerShape(16.dp)) {
                         DropdownMenuItem({ Text("图片和视频") }, { attach = false; onPickMedia() }, leadingIcon = { I(Ic.image, 20.dp, C.mute) })
                         DropdownMenuItem({ Text("文件") }, { attach = false; onPickFile() }, leadingIcon = { I(Ic.file, 20.dp, C.mute) })
+                        if (onAt != null && !hero) DropdownMenuItem({ Text("@ Agent") }, { attach = false; onAt() },
+                            leadingIcon = { Text("@", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.mute) })
                     }
+                }
+            }
+            val atBtn: @Composable () -> Unit = {
+                if (onAt != null) Box(Modifier.size(40.dp).clip(CircleShape).tap(onAt), contentAlignment = Alignment.Center) {
+                    Text("@", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF55514A))
                 }
             }
             val field: @Composable (Modifier) -> Unit = { m ->
@@ -583,6 +742,7 @@ private fun InputBar(
                                     }
                                     recording = false
                                     val pcm = voice.stop(cancel = cancelling)
+                                    if (pcm == null && !cancelling && talkTo != null) { talk = true; Prefs.talk = true; return@awaitEachGesture }   // 点了一下：换成按住说话
                                     if (pcm == null) { if (!cancelling) Store.toast.tryEmit("没听清，再说一次"); return@awaitEachGesture }
                                     converting = true
                                     scope.launch {
@@ -609,10 +769,18 @@ private fun InputBar(
                     ) { I(Ic.up, 20.dp, if (canSend && !sending) Color.White else C.faint) }
                 }
             }
-            if (hero) {
-                field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).heightIn(min = 76.dp, max = 220.dp))
+            if (talk && talkTo != null && text.isBlank() && files.isEmpty() && picked.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                attachBtn()
+                TalkPill(talkTo, Modifier.weight(1f), 44.dp, 15.5f)
+                if (busy) sendBtn()
+                Box(Modifier.size(40.dp).clip(CircleShape).tap { talk = false; Prefs.talk = false }, contentAlignment = Alignment.Center) { I(Ic.keyboard, 23.dp, Color(0xFF55514A)) }
+            } else if (hero) {
+                top?.let { Box(Modifier.padding(start = 4.dp, top = 2.dp)) { it() } }
+                pickedRow()
+                field(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).heightIn(min = 64.dp, max = 220.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     attachBtn()
+                    atBtn()
                     Box(Modifier.weight(1f).padding(horizontal = 2.dp)) { tools?.invoke() }
                     micBtn(); sendBtn()
                 }

@@ -1,5 +1,6 @@
 package im.ccim.app.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +43,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,8 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import im.ccim.app.Api
 import im.ccim.app.ChatRow
+import im.ccim.app.Desk
 import im.ccim.app.Entry
 import im.ccim.app.Store
+import im.ccim.app.Talk
+import im.ccim.app.TalkStep
+import im.ccim.app.TalkTo
 import im.ccim.app.s
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +90,13 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
     val topIds = (tasks.waiting + busyRows).map { it.id }.toSet()
     val pinned = chats.filter { it.pinned && it.id !in topIds }
     val rest = chats.filter { !it.pinned && it.id !in topIds }
+    val guest by Store.guest.collectAsState()
+    val deskId by Desk.id.collectAsState()
+    val deskLast by Desk.last.collectAsState()
+    val turn by Desk.turn.collectAsState()
+    val talking by Talk.state.collectAsState()
+    val desk = remember(deskId, deskLast, turn?.busy) { Desk.row() }.takeIf { !guest }
+    val carded = turn != null || talking?.step == TalkStep.Hold || talking?.step == TalkStep.Failed
     val scope = rememberCoroutineScope()
     // 点上面的数字跳到对应那组（第 0 项是顶部）
     fun jump(key: String) {
@@ -100,7 +115,7 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
         PullToRefreshBox(refreshing, onRefresh = { Store.refresh(full = true) }, Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(), state = list,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (carded) 330.dp else 120.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item("head") {
@@ -122,6 +137,7 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                             Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(12.dp),
                                 color = C.red, fontSize = 13.5.sp)
                         }
+                        UpdateBanner()
                     }
                 }
                 val shown = found
@@ -144,10 +160,10 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                     if (tasks.waiting.isNotEmpty()) item("wait") {
                         WaitingCard(tasks.waiting, asks, onOpen)
                     }
-                    if (pinned.isNotEmpty()) item("pin") {
+                    if (pinned.isNotEmpty() || desk != null) item("pin") {
                         Card {
                             GroupTitle("置顶")
-                            pinned.forEachIndexed { i, r -> ChatRowItem(r, i == 0) { onOpen(r) } }
+                            (listOfNotNull(desk) + pinned).forEachIndexed { i, r -> ChatRowItem(r, i == 0) { onOpen(r) } }
                             Spacer(Modifier.height(4.dp))
                         }
                     }
@@ -160,16 +176,25 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                     }
                     if (chats.isEmpty() && !refreshing) item("empty") {
                         Card {
-                            Text("还没有对话，点右下角开一个", Modifier.padding(20.dp), color = C.mute, fontSize = 14.5.sp)
+                            Text(if (guest) "还没有对话，点右下角开一个" else "还没有对话，按住下面说一件事", Modifier.padding(20.dp), color = C.mute, fontSize = 14.5.sp)
                         }
                     }
                 }
             }
         }
         // 底部渐隐，按钮浮在上面
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(110.dp).background(
-            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, C.paper.copy(alpha = 0.95f)))))
-        Row(
+        var card by remember { mutableIntStateOf(0) }
+        val fade by animateDpAsState(110.dp + if (card > 0) with(LocalDensity.current) { card.toDp() } + 60.dp else 0.dp, label = "fade")
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(fade).background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, (if (card > 0) 0.22f else 1f) to C.paper.copy(alpha = 0.95f))))
+        if (!guest) Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            TalkCard(Modifier.onSizeChanged { card = it.height }, showDesk = true)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DockButton(onNew) { I(Ic.plus, 24.dp) }
+                TalkPill(TalkTo(true, null, Desk.TITLE, Desk.AVATAR, Api.machine), Modifier.weight(1f).shadow(14.dp, RoundedCornerShape(30.dp), ambientColor = C.ink, spotColor = C.ink))
+            }
+        } else Row(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 18.dp)
                 .shadow(14.dp, RoundedCornerShape(20.dp), ambientColor = C.ink, spotColor = C.ink)
                 .clip(RoundedCornerShape(20.dp)).background(C.ink).tap(onNew).padding(horizontal = 22.dp, vertical = 16.dp),
@@ -179,6 +204,14 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
             Text("新对话", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
         }
     }
+}
+
+@Composable
+fun DockButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(60.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x66503C1E), spotColor = Color(0x66503C1E)).clip(CircleShape).background(Color.White).tap(onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable

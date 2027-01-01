@@ -1,6 +1,8 @@
 package im.ccim.app
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,7 +36,11 @@ object Store {
     val refreshing = MutableStateFlow(false)
     val offline = MutableStateFlow<String?>(null)
     val open = MutableStateFlow<ChatDetail?>(null)
+    /** 用别人共享的电脑：没有总台。 */
+    val guest = MutableStateFlow(false)
     val toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** 开着几个底部面板：面板是单独一层，盖住页面上的轻提示，开着时轻提示改在面板里显示。 */
+    val sheets = MutableStateFlow(0)
 
     fun init(ctx: Context) {
         dir = File(ctx.filesDir, "cache").apply { mkdirs() }
@@ -57,14 +63,27 @@ object Store {
     fun clear() {
         chats.value = emptyList(); tasks.value = Tasks(); asks.value = emptyMap(); agents.value = emptyList()
         machines.value = emptyList(); open.value = null
+        Talk.cancel(); Desk.clear()
         dir.listFiles()?.forEach { it.deleteRecursively() }
         dir.mkdirs()
     }
 
-    fun agentOf(id: String?) = id?.let { a -> agents.value.firstOrNull { it.id == a } }
+    /** 换电脑：账号面板和新对话页选的是同一个设置，一直记着。列表是按电脑取的，换了就清掉重取；写到一半的新对话留着。 */
+    fun useMachine(id: String?) {
+        if (id == Api.machine) return
+        Api.machine = id
+        chats.value = emptyList(); tasks.value = Tasks(); asks.value = emptyMap(); next.value = null
+        listOf("chats.json", "tasks.json", "asks.json").forEach { cache(it).delete() }
+        open.value?.takeIf { it.draft }?.let { open.value = it.copy(machine = id) }
+        Desk.load()
+        refresh(full = true)
+    }
+
+    fun agentOf(id: String?) = if (id == Desk.AGENT) Desk.face else id?.let { a -> agents.value.firstOrNull { it.id == a } }
 
     fun rowOf(id: String) = chats.value.firstOrNull { it.id == id }
         ?: tasks.value.waiting.firstOrNull { it.id == id } ?: tasks.value.busy.firstOrNull { it.id == id }
+        ?: if (Desk.isDesk(id)) Desk.row()?.copy(id = id) else null
 
     // ---------- 缓存 ----------
 
@@ -106,23 +125,26 @@ object Store {
     }
 
     private suspend fun coroutineScopeAll(withState: Boolean) = withContext(Dispatchers.IO) {
+        val from = Api.machine
         val c = async { Api.get("/api/chats") }
         val t = async { Api.get("/api/tasks", mapOf("limit" to "20")) }
         val s = if (withState) async { Api.get("/api/state") } else null
         val chatsJ = c.await(); val tasksJ = t.await(); val stateJ = s?.await()
-        withContext(Dispatchers.Main) {
+        val stale = withContext(Dispatchers.Main) {
+            if (Api.machine != from) return@withContext true   // 取的时候换了电脑：这份是原来那台的，不要
             takeChats(chatsJ); saveCache("chats.json", chatsJ)
             takeTasks(tasksJ); saveCache("tasks.json", tasksJ)
             if (stateJ != null) {
-                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"),
+                val slim = jobj("agents" to stateJ.a("agents"), "machines" to stateJ.a("machines"), "bases" to stateJ.o("bases"), "me" to stateJ.s("me"), "guest" to stateJ.b("guest"),
                     "models" to stateJ.o("models"), "efforts" to stateJ.o("efforts"), "defaults" to stateJ.o("defaults"), "global" to stateJ.o("global"),
                     "machine_info" to stateJ.o("machine_info")?.let { mi -> JsonObject(mi.mapValues { (_, v) ->
                         val o = v as? JsonObject; jobj("models" to o.o("models"), "efforts" to o.o("efforts"), "defaults" to o.o("defaults"),
-                            "global" to o.o("global"), "bases" to o.o("bases")) }) })
+                            "global" to o.o("global"), "bases" to o.o("bases"), "os" to o.s("os")) }) })
                 takeState(slim); saveCache("state.json", slim); lastState = System.currentTimeMillis()
             }
+            false
         }
-        loadAsks()
+        if (!stale) { loadAsks(); Desk.sync() }
     }
 
     private fun takeChats(o: JsonObject) {
@@ -186,15 +208,18 @@ object Store {
         stateRaw = o
         agents.value = o.a("agents").mapNotNull { (it as? JsonObject)?.let(Agent::of) }.filter { it.id.isNotBlank() }
         machines.value = o.a("machines").mapNotNull { m ->
-            (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online")) }
+            (m as? JsonObject)?.let { Machine(it.s("id") ?: "", it.s("name") ?: "", it.b("online"), o.o("machine_info")?.o(it.s("id") ?: "")?.s("os")) }
         }.filter { it.id.isNotBlank() }
         home.value = o.s("me")
+        guest.value = o.b("guest")
+        Desk.load()
         val bases = o.o("bases")
         if (bases != null) readyBases.value = bases.keys.filter { bases.o(it).b("ready") }.ifEmpty { listOf("claude") }
     }
 
     /** 等你审批的几个对话：取出还没处理的那张卡片。 */
     private suspend fun loadAsks() {
+        val from = Api.machine
         val ids = tasks.value.waiting.filter { it.attention == "ask" }.take(5).map { it.id }
         val found = mutableMapOf<String, Entry>()
         for (id in ids) {
@@ -203,6 +228,7 @@ object Store {
                 pendingCard(d.a("log").mapNotNull { (it as? JsonObject)?.let(::Entry) })?.let { found[id] = it }
             }
         }
+        if (Api.machine != from) return
         asks.value = found
         saveCache("asks.json", JsonObject(found.mapValues { it.value.o }))
     }
@@ -212,16 +238,18 @@ object Store {
 
     fun loadMore() {
         val cursor = next.value ?: return
+        val from = Api.machine
         next.value = null
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { Api.get("/api/chats", mapOf("before" to cursor)) } }
                 .onSuccess { o ->
+                    if (Api.machine != from) return@onSuccess
                     val more = o.a("rows").mapNotNull { (it as? JsonObject)?.let { r -> ChatRow.of(r) } }.filter { !it.hidden }
                     val have = chats.value.map { it.id }.toSet()
                     chats.value = chats.value + more.filter { it.id !in have }
                     next.value = o.s("next")
                 }
-                .onFailure { next.value = cursor }
+                .onFailure { if (Api.machine == from) next.value = cursor }
         }
     }
 
@@ -264,7 +292,33 @@ object Store {
         files.drop(30).forEach { it.delete() }
     }
 
-    fun closeChat() { open.value = null }
+    /** 新对话页上写到一半的东西：从「接着做」点进别的对话再返回时还在。 */
+    class DraftState(base: String, machine: String?) {
+        var text by androidx.compose.runtime.mutableStateOf("")
+        var base by androidx.compose.runtime.mutableStateOf(base)
+        var machine by androidx.compose.runtime.mutableStateOf(machine)
+        var dir by androidx.compose.runtime.mutableStateOf("")
+        var model by androidx.compose.runtime.mutableStateOf("")
+        var effort by androidx.compose.runtime.mutableStateOf("")
+        var perm by androidx.compose.runtime.mutableStateOf<String?>(null)
+        val picked = androidx.compose.runtime.mutableStateListOf<Agent>()
+    }
+    var draftState: DraftState? = null
+    /** 从新对话页点进去的对话：返回时回到新对话页。 */
+    private var backToDraft: ChatDetail? = null
+
+    fun openFromDraft(id: String, machine: String?) {
+        backToDraft = open.value?.takeIf { it.draft }
+        openChat(id, machine)
+    }
+
+    fun closeChat() {
+        val back = backToDraft
+        backToDraft = null
+        if (back != null && open.value?.draft == false) { open.value = back; return }
+        open.value = null
+        draftState = null
+    }
 
     fun seen(id: String, machine: String?) {
         scope.launch {
@@ -275,7 +329,8 @@ object Store {
     }
 
     /** to：@ 到的 Agent，有就走 mention，和网页一样。 */
-    suspend fun send(id: String, text: String, files: List<JsonObject>, machine: String?, to: List<String> = emptyList()) {
+    suspend fun send(id: String, text: String, files: List<JsonObject>, machine: String?, to: List<String> = emptyList(),
+                     voice: Boolean = false, ctx: String? = null) {
         val cur = open.value
         if (cur?.id == id) {
             val local = Entry(jobj("type" to "user", "text" to text, "files" to files.map { jobj("name" to it.s("name")) },
@@ -284,7 +339,7 @@ object Store {
         }
         try {
             withContext(Dispatchers.IO) {
-                if (to.isEmpty()) Api.post("/api/chat/send", jobj("id" to id, "text" to text, "files" to files), machine)
+                if (to.isEmpty()) Api.post("/api/chat/send", jobj("id" to id, "text" to text, "files" to files, "voice" to voice, "ctx" to ctx), machine)
                 else Api.post("/api/chat/mention", jobj("id" to id, "text" to text, "files" to files, "to" to to), machine)
             }
         } catch (e: Exception) {
@@ -320,6 +375,8 @@ object Store {
 
     /** 新对话先是一页空白对话，发第一句时才真的建（和网页的新对话一样）。 */
     fun newDraft() {
+        backToDraft = null
+        draftState = null
         open.value = ChatDetail("", "新对话", null, null, readyBases.value.firstOrNull() ?: "claude", false, null, emptyList(), Api.machine)
     }
 
@@ -335,6 +392,7 @@ object Store {
             withContext(Dispatchers.IO) { Api.post("/api/chat/set", jobj("id" to id, "key" to "perm", "value" to perm), machine) }
         }
         open.value?.takeIf { it.draft }?.let { open.value = it.copy(id = id, base = base, machine = machine) }
+        draftState = null
         send(id, text, files, machine, to)
         refresh()
         reloadChat()
@@ -360,11 +418,12 @@ object Store {
         pending = scope.launch { delay(1200); refresh() }
     }
 
-    private val LOG_TYPES = setOf("user", "answer", "note", "card", "mention", "file", "secret", "app", "chatlog")
+    private val LOG_TYPES = setOf("user", "answer", "note", "card", "mention", "file", "secret", "app", "chatlog", "work", "choices")
 
     fun apply(ev: JsonObject) {
         val type = ev.s("type") ?: return
         val chat = ev.s("chat") ?: return
+        Desk.apply(ev)
         open.value?.takeIf { it.id == chat }?.let { open.value = applyTo(it, type, ev) }
         when (type) {
             "progress" -> {
@@ -397,7 +456,7 @@ object Store {
                 d.copy(log = log)
             }
             "answer" -> d.copy(log = d.log + e, busy = false, progress = null)
-            "card", "mention", "secret" -> {
+            "card", "mention", "secret", "work", "choices" -> {
                 val i = if (e.id != null) d.log.indexOfFirst { it.type == type && it.id == e.id } else -1
                 d.copy(log = if (i >= 0) d.log.toMutableList().apply { this[i] = e } else d.log + e)
             }

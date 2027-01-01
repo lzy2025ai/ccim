@@ -6302,7 +6302,7 @@ function uiFlush(){
 }
 try { new PerformanceObserver(list => uiLong(list.getEntries())).observe({type: "longtask", buffered: true}); } catch {}
 try { new PerformanceObserver(list => uiFrames(list.getEntries())).observe({type: "long-animation-frame", buffered: true}); } catch {}
-const uiParse = uiTimed("解析返回内容", raw => { try { return JSON.parse(raw); } catch { return {}; } });
+const uiParse = uiTimed("解析返回内容", raw => { try { return JSON.parse(raw); } catch {} });   // 不完整的：undefined
 // 函数声明会提升，这里换成带计时的；之后页面里调用的就是它们
 afterState = uiTimed("整体状态回来后重画", afterState);
 renderList = uiTimed("重画对话列表", renderList);
@@ -6323,31 +6323,37 @@ function srcHeader(){
   const v = tag((/^#\/([\w-]+)/.exec(location.hash) || [])[1]);
   return {"X-CCIM-Src": [e && "embed-" + e, v, document.hidden && "hidden"].filter(Boolean).join(" ") || "-"};
 }
-async function api0(path, body, machine, again, wait){   // wait：最多等几毫秒（后台读别的电脑时用，一台慢不占住浏览器的连接）
-  const to = targetOf(path, body, machine), t0 = performance.now();
-  const ctl = wait ? new AbortController() : null, timer = ctl && setTimeout(() => ctl.abort(), wait);
-  let r;
+// 这几个读的结果大家合用，一次卡住后面的刷新都跟着等，所以有时限（#1132）：从发出到内容收完，毫秒。
+// 改数据的请求不设：断开了也不知道那边做没做
+const READ_WAIT = {"/api/state": 30000, "/api/agent": 30000, "/api/chat": 60000};
+const SENT = new Set(["/api/chat/send", "/api/chat/mention"]);   // 回了 200 就是已经发出去了，内容没收完整也不能当成没发出、把原文放回输入框
+async function api0(path, body, machine, again, wait){   // wait：到内容收完最多等几毫秒（后台读别的电脑时用，一台慢不占住浏览器的连接）
+  const to = targetOf(path, body, machine), t0 = performance.now(), limit = wait || body === undefined && READ_WAIT[path.split("?")[0]];
+  const ctl = limit ? new AbortController() : null, timer = ctl && setTimeout(() => ctl.abort(), limit);
+  let r, took, raw;
   try {
     // no-store：网址一样、只是发给不同电脑的请求，浏览器会为了缓存让它们一个等一个
     r = await fetch(path, {method: body === undefined ? "GET" : "POST", cache: "no-store", signal: ctl ? ctl.signal : undefined,
                            headers: {"X-CCIM": "1", "Content-Type": "application/json", ...remoteHeader(to), ...appKeyHeader(), ...srcHeader()},
                            body: body === undefined ? undefined : JSON.stringify(body)});
+    took = performance.now() - t0;
+    raw = await r.text().catch(e => { if (ctl && ctl.signal.aborted) throw e; return ""; });
   } catch (e) {
-    if (ctl && ctl.signal.aborted) throw new Error(`${(machineOf(to) || {name: "那台电脑"}).name}响应太慢，稍后再试`);
+    if (ctl && ctl.signal.aborted) throw new Error(`${(machineOf(to) || {name: to ? "那台电脑" : "ccim "}).name}响应太慢，稍后再试`);
     throw e;
   } finally { clearTimeout(timer); }
-  const took = performance.now() - t0;
-  const raw = await r.text().catch(() => "");
   if (took >= PERF_SLOW && path !== "/api/perf")   // 浏览器要等内容收完才有这个请求的排队时间，所以放在读完之后记
     perfMark("api", `${body === undefined ? "GET" : "POST"} ${path.split("?")[0]}`, took,
              {server: serverMs(r), ctx: {status: r.status, to: to ? ((machineOf(to) || {}).name || to) : "", hub: S && S.hub ? 1 : 0, queue: queuedMs(path)}});
-  const d = uiParse(raw);
-  if (r.status === 401 && EMBED_APP && path !== "/auth/app" && !again && await appRelogin()) return api0(path, body, machine, true);   // 应用里：拿应用的令牌重新换登录（#616）
+  const got = uiParse(raw), d = got === undefined ? {} : got;
+  if (r.status === 401 && EMBED_APP && path !== "/auth/app" && !again && await appRelogin()) return api0(path, body, machine, true, wait);   // 应用里：拿应用的令牌重新换登录（#616）
   if (r.status === 401 && S.hub && !EMBED_APP) { location.reload(); throw new Error(d.error || "登录过期了"); }   // 服务器上：登录过期回到登录页
   // 别的电脑还没升级到有这个接口的版本（#74）
   if (r.status === 404 && d.error === "not found" && to && (to !== S.me || S.hub))
     throw new Error(`${(machineOf(to) || {name: "那台电脑"}).name}上的 ccim 版本较旧，先在「设置 → 电脑」里升级`);
   if (!r.ok) throw Object.assign(new Error(d.error || "出错了，再试一次。"), {status: r.status});
+  if (got === undefined && !SENT.has(path))   // 传到一半断了：按失败处理，不能当成空结果
+    throw new Error(body === undefined ? "内容没收完整，再试一次。" : "已经提交，但没收到完整的结果，刷新页面看看。");
   return d;
 }
 async function act(fn, ok){ try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message); throw e; } }
@@ -9084,7 +9090,7 @@ async function openChatNow(id, seq){
     detail = next;
   } catch (e) {
     if (current !== dest || seq !== openSeq) return;
-    if (lastRestore && lastRestore.id === id && current.view === "chats" && current.id === id) {   // 记着的那个已经没了：照旧显示新对话页
+    if (e.status && lastRestore && lastRestore.id === id && current.view === "chats" && current.id === id) {   // 记着的那个已经没了：照旧显示新对话页
       forgetChat(id); history.replaceState(null, "", lastRestore.back); route(); return;
     }
     if (current.view === "schedules" && sched) { detail = null; drawSchedule(); return; }   // 定时任务的对话没了：显示任务详情（#449）
@@ -15244,10 +15250,14 @@ function fetchAgentSide(id, quiet){
   if (agentRead?.id === id) agentRead.next = req;   // 等待打开页面的调用也要拿到新版
   agentRead = req;
   req.promise = readChatRows(() => (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`))
-    .then(a => ({id, a, chats: a.chats || [], sig, at}), e => ({id, error: e.message, chats: []}))
+    .then(a => ({id, a, chats: a.chats || [], sig, at}), e => ({id, error: e.message, chats: [], lost: !e.status}))
     .then(side => {
       if (current.view !== "agents" || current.id !== id) return;
       if (agentRead !== req) return req.next?.promise;
+      if (side.lost && agentSide?.id === id && agentSide.a) {   // 没连上、没收完整：留着上次的列表，下次整体状态回来会再取（#1132）
+        if (!quiet) toast(side.error);
+        return agentSide;
+      }
       agentSide = side;
       renderAgentSide();
       if (side.a && narrow() && !current.sub) menuReady();

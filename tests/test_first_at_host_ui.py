@@ -16,12 +16,12 @@ class FirstAtHostUITests(unittest.TestCase):
 
         code = (block("function atLead(", "function toggleAt(") + block("const newTo =", "async function startReviewWith(")
                 + block("function newCfg(", "function drawNewCfg(") + block("const joinedOf =", "function renderChatList(")
-                + block("function chatIcon(", "const iconOf ="))
+                + block("function chatIcon(", "// ---- 回复里写到的文件路径"))
         script = r"""
 const assert = require("node:assert/strict");
 let i = {value: "", atTags: []}, detail = null, chatRcpt = [], mm = [], calls = [];
 let draft = {base: "claude", model: "opus", effort: "", dir: "/w", machine: "m"};
-const S = {me: "m", machine_info: {}, global: {}, defaults: {claude: ["sonnet", "high"]}}, $ = () => i, mmCurrent = () => mm;
+const seal = a => a.id, S = {me: "m", machine_info: {}, global: {}, defaults: {claude: ["sonnet", "high"]}}, $ = () => i, mmCurrent = () => mm;
 const AG = {a: {id: "a", base: "codex", model: "gpt", defaults: {effort: "low"}}, b: {id: "b"}, far: {id: "far"}};
 const agentOf = id => AG[id], ownerOf = id => id === "far" ? "other" : "m", act = f => f();
 const api = async (path, body, m) => { calls.push([path, body, m]); return {id: "w-1"}; };
@@ -46,6 +46,8 @@ const at = (...ids) => { let v = ""; i.atTags = ids.map(id => { const t = {id, p
 
   assert.deepEqual([{}, {agent: "a"}, {agent: "a", via_chats: true}, {agent: "a", people_role: "in"}].map(inChats), [true, false, true, true]);
   assert.match(chatIcon({base: "codex"}), /<img codex>/);
+  assert.equal(atFirst({at_first: "a"}).id, "a");
+  for (const c of [null, {}, {at_first: "gone"}, {agent: "b", at_first: "a"}]) assert.equal(atFirst(c), null);
   for (const c of [null, {}, {base: "odd"}]) assert.match(chatIcon(c), /<svg/);
 })().catch(e => { console.error(e); process.exit(1); });
 """

@@ -1456,6 +1456,7 @@ class Platform:
         att = board_mod.attention(m, summ)
         marks = {"attention": None if (crew or stale) and att != "ask" else att, "unread": board_mod.unread(m, summ),
                  "ask": board_mod.ask_preview(summ.get("last_user")), "last_by": summ.get("last_by"), "crew": crew,
+                 **({"at_first": summ["at_first"]} if summ.get("at_first") and not m.get("agent") else {}),
                  "rounds": rounds, "answered": not stale and board_mod.answered(m, summ), "sched_turn": sched}
         if paused:
             marks["limited_crew"] = [{"agent": x["agent"], "until": x["limit"].get("until"),

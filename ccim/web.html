@@ -1005,10 +1005,6 @@ body.doc-only .docpane{left:0;width:auto;border-left:0;box-shadow:none}
 .item .t2{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .item .r1,.item .r2{display:flex;align-items:center;gap:8px;min-width:0}
 .item .r1 .title,.item .r2 .sub{flex:1;min-width:0}
-.item .r1 .title.by{display:flex;align-items:center}
-.item .r1 .title.by .nm{overflow:hidden;text-overflow:ellipsis}
-.item .r1 .title.by .seal{width:18px;height:18px;border-radius:5px;font-size:8px;padding:1px;margin-right:6px}
-.item .r1 .title.by .seal.one{font-size:10px}
 .item-tags{display:flex;justify-content:flex-end;flex:0 1 auto;min-width:0;max-width:60%}
 .item-tags .tag{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;display:inline-block}
 .item-tags .tag:not(.mach){flex:none}   /* 来源短，留全；电脑名字长的先截 */
@@ -6440,6 +6436,8 @@ function chatIcon(c, size = ""){
   return logo ? `<span class="chaticon base ${size}" aria-hidden="true">${logo}</span>`
     : `<span class="chaticon ${size}" style="--ic:var(--muted)" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" stroke-width="2.4" stroke-linecap="round"/></svg></span>`;
 }
+// 临时对话第一条就 @ 了谁（#1124）：#1124 之前开的、安卓和 /worktree 开的，还是临时对话，图标用那个 Agent 的头像，不然看不出在跟谁聊
+const atFirst = c => c && !c.agent && c.at_first ? agentOf(c.at_first) || null : null;
 const iconOf = (c, a, size = "", dot = false) => a ? seal(a, size, dot) : chatIcon(c, size);
 
 // ---- 回复里写到的文件路径（#296）：在对话工作目录里、确实存在的，点了能打开、在访达中显示、下载 ----
@@ -8894,18 +8892,17 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
       <span class="t">${marks}<span class="title">${esc(c.title)}</span>${c.attention && c.attention !== "ask" ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? `<span class="minis">${seal(agentOf(c.agent) || {name: "?"}, "sm", false)}</span>` : ""}${spinMark(c)}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="--brief-indent:${Math.max(0, (marks.match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
     return nest(c, me, kids, child, inAgent, depth);
   }
-  // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
-  const by = !a && !working(c) && c.last_by ? agentOf(c.last_by) : null;
+  const icon = iconOf(c, a || atFirst(c));
   const sub = c.mention_of && c.group ? `<span>来自「${esc(c.group.title)}」</span>`
     : c.stall ? `<span class="wtext stuck">${stallText(c.stall)}</span>`
     : working(c) ? `<span class="wtext">${esc(crewIds(c).length ? crewText(c) : "在干活")}</span>`
     : (c.bg || []).length ? `<span class="wtext">后台 ${c.bg.length} 个任务在跑</span>`
-    : c.limit ? `<span class="working">${esc(c.limit.text)}</span>` : `<span>${esc(c.brief || c.agent_name || "临时对话")}</span>`;
+    : c.limit ? `<span class="working">${esc(c.limit.text)}</span>` : `<span>${esc(c.brief || c.agent_name || atFirst(c)?.name || "临时对话")}</span>`;
   const me = child
     ? `<a class="item child ${today} ${current.id === c.id ? "on" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">
         <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
     : `<a class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
-        ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${whenTag(c)}</span>
+        ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${icon}</span>` : icon}<span class="t2"><span class="r1"><span class="title">${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${esc(c.title)}</span>${foldBtn(c, kids)}${whenTag(c)}</span>
           <span class="r2"><span class="sub">${showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
   return nest(c, me, kids, child, inAgent, depth);
 }
@@ -10192,7 +10189,7 @@ function drawChat(){
   const host = (c.members || []).length > 0;   // 群聊：头部按成员筛选消息（#990）
   $(".app").classList.toggle("im-group", !!current.im && imGroup(c));   // 群里每条回答写上名字，单聊只留头像
   $("#main").innerHTML = `
-    ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${a ? seal(a) : chatIcon(c)}
+    ${current.im ? imHead(c,a) : `<div class="chat-head">${linkTrail.length ? `<button class="icon-btn lback" aria-label="返回" title="返回" onclick="linkBack()">${ICON.left}</button>` : ""}${iconOf(c, a || atFirst(c))}
       <div class="grow"><div class="name" title="${esc(c.title)}">${esc(c.title)}</div>
         <div class="meta">${host ? whoBtn() : a ? `<a class="muted" style="font-size:13px" href="#/agents/${encodeURIComponent(a.id)}">${esc(a.name)}</a>` : ""}
         ${headMach(c, a)}${a && current.view === "agents" && !baseNeedOf(c.base, ctxMachine) ? "" : baseTag(c.base, ctxMachine)}${srcTag(c.source === "网页" ? "" : c.source)}${a && current.view === "agents" ? "" : chanTags(c, a)}${forkFrom(c)}${splitFrom(c)}
@@ -13152,10 +13149,10 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const a = paused && !c.limit ? agentOf(c.limited_crew?.[0]?.agent) || agentOf(c.agent)
     : byCrew ? agentOf(crew[0].agent) || agentOf(c.agent)
     : kind !== "work" && c.last_by ? agentOf(c.last_by) || agentOf(c.agent) : c.agent ? agentOf(c.agent) : null;
-  // 临时对话里 @ 来回答的 Agent（#991）：图标仍是临时对话的气泡，名字前面放它的小头像，和跟它直接聊的对话分开
-  const atBy = !!a && !c.agent;
+  // 临时对话里 @ 来回答的 Agent（#991）：图标是底座的，名字前面放它的小头像；第一条就 @ 了谁的（#1124）图标用那个 Agent，同一个人不画两遍
+  const atBy = !!a && !c.agent, first = atFirst(c);
   const aName = a ? a.name : "";
-  const atSeal = atBy ? `<span class="bat">${seal(a, "sm", false)}</span>` : "";
+  const atSeal = atBy && !(first && a.id === first.id) ? `<span class="bat">${seal(a, "sm", false)}</span>` : "";
   const doing = byCrew ? crew[0].doing : c.doing;
   const many = kind === "work" ? crewIds(c).length : 0;
   const who = (c.members || []).length ? `群聊 ${(c.members || []).length + 1} 人` : "";   // 不再写哪台电脑（#612），点进对话里看
@@ -13185,7 +13182,7 @@ function boardRow(c, kind, kid = false){   // kid：挂在「等你处理」的 
   const ran = kind === "work" && !paused ? runFor(c) : null;
   const back = paused ? quotaBack(c) : null;
   const round = paused ? `<span class="bround">${back ? `${back[0] ? `<small>${back[0]}</small>` : ""}<b>${back[1]}</b><small>继续</small>` : `<small>即将继续</small>`}</span>` : ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
-  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${atBy ? chatIcon(c, "sm") : iconOf(c, a, "sm")}${dot}</span>`}
+  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${iconOf(c, atBy ? first : a || first, "sm")}${dot}</span>`}
     <span class="bmain ${plain && kid ? "only-prog" : ""}"><span class="btop">${kid ? dot : ""}${plain ? atSeal : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${shipOf(c.id) ? `<span class="reason ship">待上线</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
     <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${atSeal}${esc(aName)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}${quota ? `<span class="bstate stuck part">${quota} 人等额度刷新</span>` : ""}</span></span>
     ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;

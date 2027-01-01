@@ -100,6 +100,23 @@ class FirstAtHostTests(unittest.TestCase):
                 {"agent": self.member}, {"base": "claude", "model": "opus"}]}))
         self.assertFalse(self.pf.channel.logs.read(cid))
 
+    def test_old_temp_chat_shows_first_agent(self):
+        """以前开的：还是临时对话，行数据里给出第一条 @ 了谁，列表用它的头像。"""
+        pf = self.pf
+        ask = lambda **k: {"type": "user", "id": "u1", "text": "问", **k}
+        for rows, want in (([ask(to=[self.helper, self.member]), ask(to=[self.member])], self.helper),
+                           ([ask(), ask(to=[self.helper])], None),                 # 先跟底座聊，中途才 @
+                           ([ask(to=[self.helper], call=True)], None),             # 同时 @ 了底座
+                           ([ask(sched=True), ask(to=[self.helper])], self.helper)):
+            cid = pf.call(pf.new_chat, temp={"base": "claude"})
+            for r in rows:
+                pf.channel.logs.append(cid, r)
+            self.assertEqual(pf.chat_view(cid).get("at_first"), want)
+            self.assertTrue(pf.chat_view(cid)["temp"])
+        own = pf.call(pf.new_chat, agent=self.main_agent)
+        pf.channel.logs.append(own, ask(to=[self.member]))
+        self.assertNotIn("at_first", pf.chat_view(own))
+
     def test_fork_stays_in_chats(self):
         cid = self.start()
         logs = self.pf.channel.logs

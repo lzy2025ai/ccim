@@ -47,7 +47,7 @@ class BoardOpenTests(unittest.TestCase):
         subprocess.run(["node", "-e", js + """
 const assert = require('node:assert/strict');
 const REASON = {}, boardReply = null, BSEL = null;
-const agentOf=id=>({name:id}), iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, shipOf=()=>null;
+const agentOf=id=>({name:id}), atFirst=()=>null, iconOf=()=>"", boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, shipOf=()=>null;
 const at = new Date(); at.setDate(at.getDate()+1); at.setHours(7,0,0,0);
 const limit = {until:at/1000, text:"额度用完了，明天 07:00 后自动继续"};
 const c = {id:"g", title:"群聊", ask:"好的，按这版改吧", agent:"a", members:["b","d"], limit, answered:false};
@@ -83,7 +83,7 @@ assert(boardRow({...solo,issue:{n:1,title:"修正目录"}},"work").includes(">#1
         subprocess.run(["node", "-e", js + """
 const assert = require('node:assert/strict');
 const REASON = {}, boardReply = null, BSEL = null;
-const agentOf=id=>id?{name:id}:null, iconOf=(c,a)=>a?"[seal]":"[chat]", chatIcon=()=>"[chat]", seal=a=>"[seal:"+a.name+"]";
+const agentOf=id=>id?{id,name:id}:null, atFirst=c=>!c.agent&&agentOf(c.at_first), iconOf=(c,a)=>a?"[seal]":"[chat]", chatIcon=()=>"[chat]", seal=a=>"[seal:"+a.name+"]";
 const boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, openAge=()=>"", when=()=>"", q=JSON.stringify, ICON={}, opcM=()=>null, shipOf=()=>null;
 const temp = {id:"t", title:"t", last_by:"ccim", brief:"做完了", answered:true};
 const w = boardRow(temp, "wait");
@@ -93,6 +93,10 @@ assert(work.includes("[chat]") && work.includes('class="bat">[seal:ccim]</span>c
 const own = boardRow({...temp, agent:"ccim"}, "wait");   // 直接跟 Agent 的对话：还是它的头像和名字
 assert(own.includes("[seal]") && !own.includes("bat") && !own.includes('class="bat"'), own);
 assert(!boardRow({...temp, last_by:null}, "wait").includes("bat"));   // 没 @ 别人的临时对话照旧
+const first = boardRow({...temp, at_first:"ccim"}, "wait");   // 第一条就 @ 它的（#1124）：图标就是它，名字前不再画一遍
+assert(first.includes("[seal]") && !first.includes('class="bat"') && first.includes(">ccim<"), first);
+const other = boardRow({...temp, at_first:"aib"}, "wait");    // 后来换了别人答：图标还是第一条 @ 的，名字前放答的人
+assert(other.includes("[seal]") && other.includes('class="bat">[seal:ccim]'), other);
 """], check=True)
 
     def test_ask_while_busy(self):

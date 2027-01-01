@@ -3543,7 +3543,7 @@ class Platform:
                                     or m.get("dispatched_title") or "另一个对话",
                                     **({"machine": m["dispatched_machine"]} if m.get("dispatched_machine") else {})}
                 if m.get("dispatched_from") else None,
-                **(self._space_fields(m, summ) if m.get("space_chat") else {}),
+                **(self._space_fields(cid, m, summ) if m.get("space_chat") else {}),
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
                 # project：老的项目留下的对话（编号 p- 开头；项目已经拿掉，#935），不进各个列表，这里只标来源
                 "source": f"项目「{m.get('title')}」" if m.get("project") else f"定时任务「{m.get('title')}」" if m.get("schedule")
@@ -3811,9 +3811,25 @@ class Platform:
         enter += [self.chat_view(cid, m=m, summ=summ, settings=settings) for cid, m, summ in subs if cid not in have]
         return {"enter": share.mark_people(self, enter, acct), "leave": sorted(have - now), "more": more}
 
-    @staticmethod
-    def _space_fields(m, summ):
+    def _last_msg(self, cid, m, summ):
+        """个人空间的群最后一条消息（#1144）：{agent, name, text}，网页写成「名字: 内容」；agent、name 都空是自己说的。"""
+        say = (summ or {}).get("last_say")
+        if not say:
+            return None
+        aid, name = say.get("agent") or "", say.get("name") or ""
+        if say.get("host"):
+            aid = m.get("agent") or ""
+        elif say.get("sub") or say.get("chat"):
+            src = self.chats_view().get(say.get("sub") or say["chat"]) or {}
+            aid, name = src.get("agent") or "", "" if src.get("agent") else "其他对话"
+        elif say.get("person") == people.creator(self, cid):
+            name = ""
+        a = agents.get(aid) if aid else None
+        return {"agent": aid, "name": a["name"] if a else name, "text": say["text"]}
+
+    def _space_fields(self, cid, m, summ):
         return {"space_chat": True, "space_icon": m.get("space_icon"), "free_talk": bool(m.get("free_talk")),
+                **({"last_msg": self._last_msg(cid, m, summ)} if space_group(m) else {}),
                 "space_started": bool((summ or {}).get("ever_direct") or m.get("members") or m.get("space_icon") is not None)}
 
     def inbox_rows(self, acct=None):
@@ -3827,7 +3843,7 @@ class Platform:
                     ("archived", "company", "staff", "schedule", "pocket", "app", "temp")):   # company / staff：一人公司（已下线）留下的对话
                 continue
             summ = board_mod.summary(self.channel.logs, cid) or {}
-            row = self._space_fields(m, summ)
+            row = self._space_fields(cid, m, summ)
             if not row["space_started"]:
                 continue
             row.update({k: m.get(k) for k in ("title", "agent", "busy", "pin", "last_active", "brief", "created")})

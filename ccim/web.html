@@ -7827,6 +7827,10 @@ const imGroup = c => !!(c.space_icon!=null || c.members?.length || c.people > 1 
 const imTime = c => String(c.last_active || c.created || "");
 const imSort = (a,b) => imTime(b).localeCompare(imTime(a));
 function imPreview(c){
+  if(imGroup(c) && c.last_msg){            // 群里最后一条消息（#1144）：自己说的不带名字；没升级的电脑不给，照旧
+    const {agent, name, text} = c.last_msg, who = agentOf(agent)?.name || name;
+    return who ? who + ": " + text : text;
+  }
   const ask = c.sched_turn ? "" : c.ask;   // 定时任务交给它的提示不当成你说的话（#1076）
   if(working(c)) return ask || "正在处理…";
   if(c.brief || ask) return c.brief || ask;
@@ -8234,7 +8238,7 @@ function imList(){
     if (IM.tab==="group" && !x.group || IM.tab==="ask" && !x.confirm || IM.tab==="unread" && !x.unread) return "";
     const named = matches(x.name);
     const c = x.topics.find(t=>(IM.tab!=="ask" || t.attention==="ask") && (IM.tab!=="unread" || t.unread)
-        && (named || matches(t.title) || matches(t.ask) || matches(t.brief)));
+        && (named || matches(t.title) || matches(t.ask) || matches(t.brief) || matches(t.last_msg?.text)));
     if(!c) return "";
     const id = c.id;
     const active = current.id && (current.id===id || x.topics.some(t=>t.id===current.id));

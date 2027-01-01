@@ -11,7 +11,7 @@ GET = {
     "/api/state", "/api/events", "/api/chats", "/api/chat", "/api/chat/sig", "/api/chat/turn_diff",
     "/api/tasks",                             # 在干活的、等你处理的（#1028）
     # 选 Agent、底座、模型、工作目录，输入框里的 / 命令
-    "/api/agent", "/api/agent/recent", "/api/appagent", "/api/models", "/api/slash", "/api/dirs", "/api/kb",
+    "/api/agent", "/api/agent/recent", "/api/appagent", "/api/models", "/api/slash", "/api/dirs",
     # 附件和文件
     "/api/file", "/api/doc",
     "/api/space",                             # 只给待办：对话里的待办卡片要用
@@ -22,7 +22,7 @@ POST = {
     "/api/chat/set", "/api/chat/seen", "/api/chat/mark", "/api/chat/delete",
     "/api/chat/mention", "/api/chat/mention/stop", "/api/chat/multi", "/api/chat/members", "/api/chat/note",
     "/api/chat/fork", "/api/chat/rewind_preview", "/api/chat/rewind", "/api/chat/turn_revert", "/api/chat/translate",
-    "/api/chat/kbs", "/api/chat/kb_dir",
+    "/api/chat/kb_dir",
     "/api/upload", "/api/ws/paths", "/api/doc/save",
     "/api/voice/prepare", "/api/voice/chunk", "/api/voice/transcribe", "/api/voice/polish",
     "/api/text",                              # 处理一小段文字（#983）

@@ -1398,6 +1398,7 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .mm-who{font-size:13px;min-height:34px;min-width:0;padding:0 4px 0 12px}
 .mm-who b,.mm-who svg,.mm-reset{flex:none}
 .mm-who .seal{width:22px;height:22px;border-radius:50%}
+.mm-who .seal+.seal{margin-left:-15px;box-shadow:0 0 0 2px var(--panel)}   /* 同时追问几位：头像叠起来 */
 .mm-who span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mm-who svg,.mm-reset svg{width:15px;height:15px}
 .mm-reset{width:26px;height:26px;margin-right:4px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
@@ -3307,6 +3308,13 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .box .at-editor .at.out{background:none!important;box-shadow:inset 0 0 0 1px var(--line-strong)!important;color:var(--muted)!important;font-weight:500}
 .msg .bubble .at.out{background:none!important;box-shadow:inset 0 0 0 1px currentColor;opacity:.72}
 .at.out .seal{filter:grayscale(1);opacity:.75}
+/* 句中只提到、不交给它的（#1064）：不加底色，字淡一些；点标签切换 */
+.box .at-editor .at.ref{background:none!important;box-shadow:none!important;color:var(--muted)!important;font-weight:500}
+.box .at-editor .at{cursor:pointer}
+/* 发送按钮旁写交给谁：只占选项后面剩下的空位，不够时省略，不把选项挤到第二行 */
+.box .bar:has(> .at-to:not([hidden])) > .opts{flex:0 1 auto}
+.box .bar .at-to{flex:1 1 0;min-width:0;text-align:right;padding:0 4px;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box .bar .at-to[hidden]{display:none}
 .box textarea{padding:14px 18px 6px;font-size:15px}
 .box textarea#input{min-height:100px}
 #quotes:not(:empty)~.ta-wrap textarea#input{min-height:52px}   /* 有引用时引用区已经占了高度，输入区回到两行 */
@@ -9312,9 +9320,10 @@ function atInText(who){
 }
 function recHtml(r, i, src = "log"){
   if (r.type === "user" && r.by){           // 对话里的助手自己 @ 的人；assistant：没选 Agent 的对话里的（#179）
-    const a = r.by === "assistant" ? null : agentOf(r.by) || {name: "已删除的 Agent", base: "claude"};
-    return `<div class="msg">${a ? `<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b></div>` : fromRow()}
-      <div class="bubble">${userBubble(r)}</div>${timeActs(r)}</div>${src === "log" ? mentionGroup(r.id) : ""}`;
+    const tt = r.by_target && !r.by_target.agent ? r.by_target : null;   // 多模型群里临时 Agent 转给别的成员（#1064）
+    const a = tt || r.by === "assistant" ? null : agentOf(r.by) || {name: r.by_name || "已删除的 Agent", base: "claude"};
+    return `<div class="msg">${tt ? `<div class="from-row">${mmAvatar(tt)}<b>${esc(mmName(tt))}</b></div>` : a ? `<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b></div>` : fromRow()}
+      <div class="bubble">${userBubble(r)}</div>${timeActs(r)}</div>${src !== "log" ? "" : r.multi ? mmGroup(r.id) : mentionGroup(r.id)}`;
   }
   if (r.type === "user" && PV() && !r.from_chat && !r.sched){   // 多人群聊（#419）：别人说的放左边、写上名字
     const w = r.person || PV().creator;
@@ -10010,6 +10019,7 @@ function drawChat(){
           <button class="chip" id="chip-perm" hidden onclick="chatPerm(event)"></button>
           ${c.readonly || inviteOnly(c) ? "" : `<button class="chip" id="chip-at" aria-label="@ Agent" onclick="chatAt(event)">@ Agent${ICON.down}</button>`}
           ${c.readonly || c.base !== "claude" || !kbEnabled() ? "" : `<button class="chip" onclick="pickKbs(event)">${ICON.kb}知识库${ICON.down}</button>`}`}</div>
+          <span class="at-to" id="at-to" hidden></span>
           ${c.readonly ? "" : micBtn("input")}
           <button class="ctx-ring" id="ctx-ring" hidden onclick="ctxPop(event)"></button>
           <button class="send" id="send"></button>
@@ -10316,10 +10326,10 @@ async function sendChat(){
   if (qs.some(x => x.to)) return quoteSplit(entry, raw, tags, files, qs);
   const args = tempArgs(typed);
   if (args !== null) return tempCard(args);
-  if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
+  if (/^\/worktree(?:\s|$)/.test(typed) && !atTo().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
   quotes.list = []; drawQuotes();
-  const selected=detail.readonly ? [] : atInline(), mainId=detail.agent || "__main__";
+  const selected=detail.readonly ? [] : atTo(), mainId=detail.agent || "__main__";
   const onlyMain=selected.length===1 && selected[0]===mainId;
   // 个人空间群聊开着自由讨论、没 @ 人（#1102）：交给群主和每个成员，各自决定回不回
   const free=spaceGroup(detail) && detail.free_talk && !detail.readonly && !selected.length && !chatRcpt.length && !!(detail.members || []).length;
@@ -11048,13 +11058,14 @@ function paintAt(i){
   if (!i?.atTags) return;
   let ed=i.atEditor;
   if (!i.atTags.length){
+    drawAtTo(i);
     if (!ed) return;
     const focused=ed.contains(document.activeElement);
     i.atEditor=null; ed.remove(); i.hidden=false;
     if (focused) i.focus();
     return;
   }
-  if (ed && ed.atValue===i.value) return; // 输入法组字和普通键入时不重建 DOM
+  if (ed && ed.atValue===i.value) return markAtRefs(i); // 输入法组字和普通键入时不重建 DOM
   const focused=document.activeElement===(ed||i);
   if (!ed) ed=i.atEditor=makeAtEditor(i);
   const parts=document.createDocumentFragment();
@@ -11065,12 +11076,14 @@ function paintAt(i){
     tpl.innerHTML=atChip(t.target?.agent || t.id,"dropInlineAt(this)",t,!t.target && t.id!=="__main__" && atOut(t.id));
     const chip=tpl.content.firstElementChild;
     chip.contentEditable="false"; chip.atTag=t;
+    chip.onclick=e=>{ if (!e.target.closest("button")) toggleAt(i,chip); };
     parts.append(chip);
     last=t.pos+t.label.length;
   }
   parts.append(i.value.slice(last)+(i.value.endsWith("\n")?"\n":""));
   ed.replaceChildren(parts);
   ed.atValue=i.value;
+  markAtRefs(i);
   if (focused) atFocus(i);
   fitInput();
 }
@@ -11112,6 +11125,56 @@ function setupAt(i){
 function atInline(){
   const i=$("#input"); syncAt(i);
   return [...new Set((i?.atTags||[]).map(t=>t.id))];
+}
+// 交给谁（#1064）：句首连着的 @ 是收件人，句中的只算提到；句首一个 @ 都没有时，句中的都是收件人。
+// 点标签改过的（mode：to 交给 / ref 只提到）按改过的算
+function atLead(i){
+  const tags=i?.atTags||[], v=i?.value||"", lead=[];
+  let at=v.length-v.trimStart().length;
+  for (const t of tags){
+    if (t.pos!==at) break;
+    lead.push(t); at=t.pos+t.label.length;
+    while (/\s/.test(v[at]||"")) at++;
+  }
+  const dflt=new Set(lead.length ? lead : tags);
+  return tags.filter(t => t.mode ? t.mode==="to" : dflt.has(t));
+}
+function toggleAt(i,chip){
+  readAtEditor(i);
+  const k=[...i.atEditor.querySelectorAll(".at")].indexOf(chip), t=i.atTags[k];
+  if (!t) return;
+  t.mode=chip.atTag.mode=atLead(i).includes(t) ? "ref" : "to";
+  saveDraft(); markAtRefs(i);
+}
+function atTo(){
+  const i=$("#input"); syncAt(i);
+  return [...new Set(atLead(i).map(t=>t.id))];
+}
+function markAtRefs(i){
+  const ed=i?.atEditor;
+  drawAtTo(i);
+  if (!ed) return;
+  const to=new Set(atLead(i));
+  ed.querySelectorAll(".at").forEach((c,k)=>{
+    const ref=!!i.atTags[k] && !to.has(i.atTags[k]);
+    c.classList.toggle("ref",ref);
+    c.title=c.classList.contains("out") ? "不在对话里，对方收不到" : ref ? "只提到，不交给它。点一下改成交给它" : "交给它。点一下改成只提到";
+  });
+}
+// 发送按钮旁写这条交给谁（#1064）：输入框里有 @ 时才显示
+function drawAtTo(i){
+  const el=$("#at-to");
+  if (!el) return;
+  const tags=i?.atTags||[];
+  let names=[];
+  if (tags.length){
+    const to=atLead(i);
+    names=to.length ? [...new Map(to.map(t=>[t.id,t.target ? mmName(t.target) : t.id==="__main__" ? mainRecipient().name : agentOf(t.id)?.name || t.label.slice(1)])).values()]
+      : mmCurrent().length ? mmCurrent().map(mmName) : chatRcpt.length ? chatRcpt.map(id=>agentOf(id)?.name).filter(Boolean) : [mainRecipient().name];
+  }
+  el.hidden=!names.length;
+  el.textContent=names.length ? "交给 "+(names.length>2 ? names.slice(0,2).join("、")+" 等 "+names.length+" 位" : names.join("、")) : "";
+  el.title=names.length ? "交给 "+names.join("、") : "";
 }
 function insertAt(items){
   closePop();
@@ -11483,8 +11546,9 @@ function tempCard(text=""){
 function inlineTargets(){
   const i=$("#input");
   syncAt(i);
-  if(!i?.atTags?.some(t=>t.target)) return [];
-  return [...new Map(i.atTags.map(t=>[t.id,t.target||{agent:t.id,name:agentOf(t.id)?.name}])).values()];
+  const tags=atLead(i);
+  if(!tags.some(t=>t.target)) return [];
+  return [...new Map(tags.map(t=>[t.id,t.target||{agent:t.id,name:agentOf(t.id)?.name}])).values()];
 }
 function mmRows(mid){
   const rows = [];
@@ -11522,7 +11586,7 @@ function mmRecipients(){
   if (!detail && $("#input")) $("#input").placeholder = sel.length ? "写下问题，或粘贴一个链接" : "想让它做什么？";
   if (!sel.length) return "";
   const follow = sel.every(t => t.sub);
-  return `<span class="mm-pill"><button class="mm-who" onclick="chatAt(event)">${sel.length===1 && !sel[0].agent ? mmAvatar(sel[0]) : ""}<b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
+  return `<span class="mm-pill"><button class="mm-who" onclick="chatAt(event)">${sel.slice(0,3).map(mmAvatar).join("")}<b>${follow ? "追问" : "提问"}</b><span>${sel.map(t => esc(mmName(t))).join("、")}</span>${ICON.down}</button>
     <button class="mm-reset" onclick="mmSet([])" aria-label="取消追问，恢复普通对话" title="恢复普通对话">${ICON.x}</button></span>`;
 }
 function mmModel(base){
@@ -12193,6 +12257,7 @@ function renderNewChat(){
             ${noModel(d.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')">${esc(modelName(d.model || dm))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
             <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || de))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`}
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>
+            <span class="at-to" id="at-to" hidden></span>
             ${micBtn("input")}
             <button class="send" aria-label="发送" onclick="startTemp()">${ICON.up}</button>
           </div>
@@ -12349,9 +12414,9 @@ async function startTemp0(v, files){
   }
   const args = tempArgs(typed);
   if (args !== null) return tempCard(args);
-  if (/^\/worktree(?:\s|$)/.test(typed) && !atInline().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
+  if (/^\/worktree(?:\s|$)/.test(typed) && !atTo().length && !chatRcpt.length) return toast("请先 @ 要参与的 Agent");
   if (inlineTargets().length || mmCurrent().length) return mmSend(v,files);
-  const selected=atInline(), to=selected.length===1 && selected[0]==="__main__" ? [] : selected.length ? selected : chatRcpt;
+  const selected=atTo(), to=selected.length===1 && selected[0]==="__main__" ? [] : selected.length ? selected : chatRcpt;
   if (isReview(v) && to.length > 1) return toast("复盘交给一个 Agent 就好");
   if (isReview(v) && to.length) return startReviewWith(to[0], v, files);   // 选了 Agent：就是和它的对话（#364）
   const m = draft.machine || S.me;

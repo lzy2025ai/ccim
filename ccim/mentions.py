@@ -313,7 +313,8 @@ class Mentions:
             elif r.get("type") == "answer" and r.get("reply_to"):
                 to.setdefault(r["reply_to"], []).append(label(r, main))
         for r in rows:
-            if r.get("by") or r.get("from_chat") or r.get("dispatch") or r.get("sched"):
+            # by_name：多模型群聊里成员转给别的成员的话（#1064），按它说的写进背景
+            if (r.get("by") and not r.get("by_name")) or r.get("from_chat") or r.get("dispatch") or r.get("sched"):
                 continue
             kind = r.get("type")
             if (r.get("done_at") or r.get("at") or 0) <= since:
@@ -325,7 +326,7 @@ class Mentions:
                     continue
                 text = self.public_question(r)
                 if text:
-                    who = (r.get("person") or {}).get("name") or "用户"
+                    who = (r.get("person") or {}).get("name") or ("你" if aid and r.get("by_chat") == aid else r.get("by_name")) or "用户"
                     names = list(dict.fromkeys(to.get(r.get("id")) or []))
                     if r.get("at_out"):
                         text = f"（点名了不在群里的{'、'.join(self._agent_name(a) for a in r['at_out'])}）{text}"

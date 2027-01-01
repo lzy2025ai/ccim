@@ -80,7 +80,7 @@ const atBody = i => i.value.trim(), atRestore = () => {}, withQuotes = (qs, v) =
 const TODO = /^\/todo(?=\s|$)/i, DIARY = /^\/(diary|日记)(?=\s|$)/i;
 const PV = () => null, atOut = () => false, toSplit = async r => !!(r && r.chat && r.chat !== detail.id);
 let picked = [];
-const atInline = () => picked;
+const atInline = () => picked, atTo = atInline;
 const act = async fn => fn();
 let call = null;
 const api = (path, body) => new Promise((ok, no) => { call = {path, body, ok, no, log: detail.log.slice()}; });

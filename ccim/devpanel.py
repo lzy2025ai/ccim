@@ -108,8 +108,21 @@ def refs(logs, cid, meta, first=False):
     for x in meta.get("issues") or []:
         if x.get("kind") == "issue" and x.get("repo") and x.get("n"):
             k = (x["repo"], x["n"])
-            out[k] = 0 if first else max(out.get(k, 0), x.get("at", 0))   # 记下的就是提需求的对话：排最前
+            out[k] = pick(out.get(k, x.get("at", 0)), x.get("at", 0))
     return out
+
+
+def _outer(chats, cid):
+    """子对话（群聊里 @ 的 Agent、侧边对话）算到最外层、用户能打开的那个对话；外层删掉了返回空。"""
+    for _ in range(4):
+        m = chats.get(cid)
+        if m is None or m.get("helper"):
+            return None
+        up = m.get("mention_of") or m.get("side_of")
+        if not up:
+            return cid
+        cid = up
+    return None
 
 
 def _mentioned(logs, cid):
@@ -609,16 +622,30 @@ class Dev:
         return sorted(out.values(), key=lambda x: x["merged"] or "", reverse=True)
 
     def _links(self, repo):
-        """issue 编号 → 提这个需求的对话（网页对话）：最早提到它的那个。"""
-        out = {}
-        logs = getattr(self.pf.channel, "logs", None)
-        for cid, m in self.pf.chats().items():
-            if m.get("mention_of") or m.get("helper") or m.get("side_of"):
+        """issue 编号 → 提这个需求的对话（网页对话）：最早记下在做它的那个。群聊里 @ 的 Agent、侧边对话记在它们自己的子对话上，
+        算外层的对话。一个都没记下的（老对话、别处建的）才用最早贴过它链接的：只是提到它的对话不能盖过真正在做的。"""
+        made, said = {}, {}
+        chats, logs = self.pf.chats(), getattr(self.pf.channel, "logs", None)
+
+        def add(out, n, cid, m, at):
+            if n not in out or at < out[n]["at"]:
+                out[n] = {"id": cid, "title": m.get("title") or "", "agent": m.get("agent"), "at": at}
+
+        known = set()                         # 记下过的：对话删掉了也不拿只是提到它的顶上
+        for cid, m in chats.items():
+            if m.get("helper"):
                 continue
-            for (r, n), at in refs(logs, cid, m, first=True).items():
-                if r == repo and (n not in out or at < out[n]["at"]):
-                    out[n] = {"id": cid, "title": m.get("title") or "", "agent": m.get("agent"), "at": at}
-        return out
+            top, sub = _outer(chats, cid), bool(m.get("mention_of") or m.get("side_of"))
+            for x in m.get("issues") or []:
+                if x.get("kind") == "issue" and x.get("repo") == repo and x.get("n"):
+                    known.add(x["n"])
+                    if top:
+                        add(made, x["n"], top, chats[top], x.get("at") or 0)
+            if not sub:
+                for (r, n), at in refs(logs, cid, {}, first=True).items():
+                    if r == repo:
+                        add(said, n, cid, m, at)
+        return {**{n: v for n, v in said.items() if n not in known}, **made}
 
     # ----- 网页顶部的推送（#862）-----
 

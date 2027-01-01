@@ -116,6 +116,24 @@ def ctx_of(q=None, body=None):
     return out
 
 
+_UA = (("obsidian", "obsidian"), ("ccim-pocket", "pocket"), ("electron", "electron"), ("edg/", "edge"),
+       ("chrome/", "chrome"), ("firefox/", "firefox"), ("safari/", "safari"), ("applewebkit", "webkit"),
+       ("curl/", "curl"), ("python", "python"), ("okhttp", "android"), ("dalvik", "android"))   # 小写比
+
+
+def src_of(headers):
+    """请求是谁发的（#1047）：哪个程序（看 User-Agent）+ 网页自己报的页面和在不在前台（X-CCIM-Src），
+    应用带凭据的再标上 app。每条记录都带，好按来源数清是谁在反复拉。"""
+    ua = (headers.get("User-Agent") or "").lower()
+    who = next((v for k, v in _UA if k in ua), "other" if ua else "none")
+    page = "".join(c for c in (headers.get("X-CCIM-Src") or "") if c.isalnum() or c in " -_")[:60].strip()
+    if page == "-":
+        page = ""
+    if headers.get("X-CCIM-App"):
+        page = (page + " app").strip()
+    return f"{who} {page}".strip()
+
+
 @contextmanager
 def part(name):
     """这个请求里的一步：with perf.part("chats"): …。同名的累加；不在请求里（定时器、主循环自己的事）就什么都不记。"""
@@ -213,6 +231,8 @@ class Track:
             rec["parts"] = {k: round(v, 1) for k, v in parts.items()}
         if self.status is not None:
             rec["st"] = self.status
+        if self.ctx.get("src"):
+            rec["src"] = self.ctx["src"]
         if et is not None:
             rec["st"] = rec.get("st") or "error"
         if ms >= SLOW * 1000:

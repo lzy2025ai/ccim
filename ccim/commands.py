@@ -43,6 +43,7 @@ CODEX_HELP = """\
 /usage　额度还剩多少
 /model 名字　换模型；/model 默认 回到默认
 /effort 等级　思考深度，可选的档位跟着模型走，发 /effort 查看；/effort 默认 回到默认
+/fast　开、关极速：出字约快 2 倍，额度消耗更快；/fast 默认 跟随 Codex 设置
 /cn2en　这个对话开、关中英翻译；/cn2en 默认 跟随设置
 /help　显示这段说明
 
@@ -74,7 +75,8 @@ def _setting(chat):
     m, e, m_set, e_set = chat.effective()
     who = registry.base_name(getattr(chat, "agent", None))
     follow = f"（跟随 {who} 设置）" if not (m_set or e_set) else ""
-    return f"**模型**：{_model_name(m)}　**思考深度**：{e}{follow}"
+    speed = "　**速度**：极速" if getattr(chat, "fast_on", None) and chat.fast_on() else ""
+    return f"**模型**：{_model_name(m)}　**思考深度**：{e}{speed}{follow}"
 
 
 async def _quota(path, agent=None):
@@ -118,7 +120,8 @@ async def _resume(bridge, chat, arg, say):
         await say(f"已接上「{_title(hits[0])}」，之前的内容都在，接着说就行。原来那边的对话不受影响。")
 
 
-NAMES = {"/help", "/new", "/clear", "/resume", "/restart", "/usage", "/stop", "/skip", "/跳过", "/status", "/model", "/effort"}
+NAMES = {"/help", "/new", "/clear", "/resume", "/restart", "/usage", "/stop", "/skip", "/跳过", "/status", "/model", "/effort", "/fast"}
+FAST_ON, FAST_OFF = ("开", "on", "打开", "极速"), ("关", "off", "关闭", "标准")
 TRANSLATE = {"/cn2en", "/中译英"}
 NAMES |= TRANSLATE
 
@@ -303,6 +306,21 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
             chat.set(effort=arg.lower())
             long = chat.effort == "persistent"
             await say(f"好，思考深度改成 {_effort_name(chat.effort)}。" + (LONG_NOTE if long else ""))
+    elif cmd == "/fast":                      # 极速（#1120），只有 Codex 对话能切
+        a = arg.lower()
+        if agent != "codex":
+            await say("只有 Codex 对话能切极速。")
+        elif not chat.fast_tier():
+            await say(f"{chat.effective()[0]} 没有极速档。")
+        elif a in ("默认", "default"):
+            chat.follow("fast")
+            await say(f"好，这个聊天不再单独设置，跟随 Codex 设置：{'极速' if chat.fast_on() else '标准'}。")
+        elif a and a not in FAST_ON + FAST_OFF:
+            await say("发 /fast 切换，/fast 开、/fast 关，/fast 默认 跟随 Codex 设置。")
+        else:
+            on = (a in FAST_ON) if a else not chat.fast_on()
+            chat.set(fast=on)
+            await say("好，接下来用极速，出字约快 2 倍，额度消耗更快。" if on else "好，接下来用标准速度。")
     else:
         return False
     return True

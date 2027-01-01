@@ -290,6 +290,8 @@ def check(pf, acct, method, path, q, body):
                     if not isinstance(member, str):
                         raise Denied("请重新选择员工。")
                     _usable_agent(acct, member)
+            for member in b.get("members") or []:
+                _usable_agent(acct, member)
         else:                                 # 临时对话：没选文件夹就在共享文件夹里
             t = b.get("temp") if isinstance(b.get("temp"), dict) else {}
             t["dir"] = guest_dir(acct, t.get("dir") or "")

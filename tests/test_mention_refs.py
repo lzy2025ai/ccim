@@ -62,7 +62,7 @@ assert.deepEqual(atTo(), ["ccim"]);
         code = block("function atLead(", "function insertAt(")
         script = r"""
 const assert = require("node:assert/strict");
-const $ = () => null;
+const $ = () => null, detail = {};
 const chip = out => {
   const cls = new Set(out ? ["at", "out"] : ["at"]), c = {title: out ? "x" : ""};
   c.classList = {toggle: (k, on) => on ? cls.add(k) : cls.delete(k), contains: k => cls.has(k)};
@@ -94,6 +94,7 @@ assert.equal(two[1].title, "交给它。点一下改成只提到");
         script = r"""
 const assert = require("node:assert/strict");
 const el = {hidden: true, textContent: "", title: ""};
+const detail = {};
 let i, mm = [], chatRcpt = [];
 const $ = s => s === "#at-to" ? el : i, syncAt = () => {}, saveDraft = () => {}, readAtEditor = () => {};
 const agentOf = id => ({name: id === "own" ? "群主" : id.toUpperCase()}), mmName = t => t.model, mmCurrent = () => mm, mainRecipient = () => ({id: "own", name: "群主"});

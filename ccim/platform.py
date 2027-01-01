@@ -5198,7 +5198,10 @@ def _handler(pf):
                                  (q.get("tag") or "").strip()),
                 "/api/tags": lambda: (_owner_only(acct), pf.tag_counts(acct))[1],
                 # 只读：在请求线程里算，不占主循环（#335）；一个个对话取视图要反复读 state.json，快照里只读一遍
-                "/api/board": lambda: pf.shared.get(("board", acct), lambda: board_response(pf, acct)),
+                "/api/board": lambda: (lambda page: pf.shared.get(("board", acct, page), lambda: board_response(pf, acct, page)))(_wait_page(q)),
+                # 「等你处理」往下翻、展开一组时按编号取整行（#1112）
+                "/api/board/open": lambda: _snapshot(lambda: {"rows": board_mod.open_by_ids(
+                    pf, [x for x in (q.get("ids") or "").split(",") if x][:board_mod.WAIT_PAGE * 4], lambda cid: share.owner_map(pf).get(cid) == acct)}),
                 # 给应用的任务（#1028）：在干活的、等你处理的，含和 Agent 的对话
                 "/api/tasks": lambda: tasks_response(pf, acct, _int(q.get("limit"), 20, 0, 200), q.get("detail") == "1"),
                 "/api/board/day": lambda: _snapshot(lambda: board_mod.day(pf, q.get("d", ""), lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)),
@@ -6112,10 +6115,17 @@ def tasks_response(pf, acct, limit, detail=False):
         return board_mod.tasks(pf, keep, limit, pick=pick, detail=detail)
 
 
-def board_response(pf, acct):
+def _wait_page(q):
+    """/api/board 带 wait（排法）的是认分页的网页（#1112）：(排法, 显示法)；不带的（旧网页）照旧给全部整行。"""
+    if q.get("wait") not in board_mod.WAIT_ORDERS:
+        return None
+    return q["wait"], q.get("view") if q.get("view") in board_mod.WAIT_VIEWS else "agent"
+
+
+def board_response(pf, acct, page=None):
     """看板只通过 HTTP 返回。在 Shared 内完成编码，多个页面复用同一份字节。"""
     with registry.snapshot():
-        view = board_mod.stats(pf, lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct)
+        view = board_mod.stats(pf, lambda cid: share.owner_map(pf).get(cid) == acct, acct is None, acct, page)
     with perf.part("json"):
         return _json_response(view)
 

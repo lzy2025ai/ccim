@@ -261,7 +261,7 @@ def _counted(cid, m, keep):
     return not (m.get("project") or (m.get("schedule") and not listed(cid, m)) or keep and not keep(cid))
 
 
-def stats(pf, keep=None, everything=True, acct=None):
+def stats(pf, keep=None, everything=True, acct=None, page=None):
     """概览：近 26 周每天发了几条、每天完成了几个对话、本周对话轮数、本周完成几件、各 Agent 本周轮数 / Token 和最近活跃；
     今天聊了几个对话、几个 Agent；最近两周每天的 Token（主人看整台电脑的，访客只算自己的对话）；额度。"""
     now = datetime.date.today()
@@ -335,15 +335,16 @@ def stats(pf, keep=None, everything=True, acct=None):
             out["quotas"] = usage.quotas()      # 额度卡按底座切换（#1041）
             out["base_tokens"] = tokens.by_base(week0) if tokens.ready() else None
     with perf.part("open"):
-        out["open"] = open_rows(pf, chats, keep, summaries)
+        if page:
+            out.update(open_page(pf, chats, keep, summaries, *page))
+        else:
+            out["open"] = open_rows(pf, chats, keep, summaries)
     return out
 
 
-def open_rows(pf, chats, keep=None, summaries=None):
-    """任务面板「等你处理」要的（#390）：没标完成、没在干活、回答过的顶层对话，不管多久以前的都在，直到标完成。
-    定时任务刚回答过的不算（见 answered）。整体状态里只带了最近一部分对话，这一栏要的自己给。"""
-    rows = []
-    settings = pf.ViewSettings()
+def _open_each(pf, chats, keep=None, summaries=None):
+    """「等你处理」算哪些对话（#390）：没标完成、没在干活、回答过的顶层对话，不管多久以前的都在，直到标完成。
+    定时任务刚回答过的不算（见 answered）。逐个给 (编号, meta, 摘要)，open_rows 和 open_page 共用这一个口径。"""
     for cid, m in chats.items():
         if not _counted(cid, m, keep) or m.get("archived") or m.get("busy"):
             continue
@@ -354,7 +355,112 @@ def open_rows(pf, chats, keep=None, summaries=None):
             continue
         if not answered(m, s):
             continue
-        rows.append(pf.chat_view(cid, m=m, summ=s, settings=settings))
+        yield cid, m, s
+
+
+def open_rows(pf, chats, keep=None, summaries=None):
+    """任务面板「等你处理」的全部整行。整体状态里只带了最近一部分对话，这一栏要的自己给。
+    没带分页参数的网页（旧版本）照旧要这一份；新网页用 open_page。"""
+    settings = pf.ViewSettings()
+    return [pf.chat_view(cid, m=m, summ=s, settings=settings) for cid, m, s in _open_each(pf, chats, keep, summaries)]
+
+
+WAIT_SHOW = 3        # 同 web.html 的 WAIT_SHOW：按 Agent 分组时每组先露几条
+WAIT_PAGE = 30       # 同 web.html 的 WAIT_PAGE：「等你处理」先画几项（逐条是几条，按 Agent 是几行 / 几组）
+WAIT_ORDERS = ("new", "old")
+WAIT_VIEWS = ("agent", "flat")
+
+
+def _lite(cid, m, marks):
+    """「等你处理」里一个对话的轻量版（#1112）：网页判断算不算、排先后、按 Agent 分组要读的字段，和整行里的值一样。
+    只给没有下面 _whole 那些情况的对话，所以网页补上的默认值（不在干活、没有成员在干活、没有后台任务……）就是对的。"""
+    x = {"id": cid, "agent": m.get("agent"), "created": m.get("created"), "last_active": m.get("last_active"),
+         "attention": marks.get("attention"), "unread": bool(marks.get("unread"))}
+    if m.get("space_chat"):
+        x["space_chat"] = True
+    if m.get("schedule"):
+        x["schedule"], x["listed"] = m["schedule"], listed(cid, m)
+    return x
+
+
+def _whole(pf, cid, m, marks):
+    """这些总给整行（很少）：等批准、出错停下的总在最上面；群成员在干活或等额度、后台任务在跑、定时任务那一轮、等额度的，
+    网页要拿整行判断它进「正在干活」还是「等你处理」。"""
+    return (marks.get("attention") in ("ask", "err") or marks.get("crew") or marks.get("limited_crew") or marks.get("sched_turn")
+            or not marks.get("answered") or pf.channel.bg_of.get(cid) or isinstance(m.get("limit"), dict))
+
+
+def wait_sort(items, order):
+    """和网页 renderBoard 里「等你处理」的排法一样：等批准、出错停下的在最上面；最近回答（new）红点的在前、再按最后回答从新到旧，
+    开得最久（old）按开对话的时间从早到晚。items 是 _lite 那样的字典；相同的保持原来的先后（网页的 sort 也是稳定的）。"""
+    old = order == "old"
+
+    def rank(c):
+        a = c.get("attention")
+        return 0 if a == "ask" else 1 if a == "err" else 2 if not old and (a or c.get("unread")) else 3
+    if old:
+        out = sorted(items, key=lambda c: c.get("created") or c.get("last_active") or "")
+    else:
+        out = sorted(items, key=lambda c: c.get("last_active") or "", reverse=True)
+    return sorted(out, key=rank)
+
+
+def wait_first(items, order, view, grouped, page=WAIT_PAGE, show=WAIT_SHOW):
+    """网页第一屏会画出来的那些对话的编号（和 web.html 的 waitItems / itemRows 同一个分法）：
+    逐条是前 page 条；按 Agent 是前 page 项，同一个 Agent 两条以上收成一组、露前 show 条。grouped(agent)：这个 Agent 还在。"""
+    ws = wait_sort(items, order)
+    if view == "flat":
+        return {c["id"] for c in ws[:page]}
+    out, groups = [], {}
+    for c in ws:
+        k = "" if c.get("attention") in ("ask", "err") or not c.get("agent") or not grouped(c["agent"]) else c["agent"]
+        if not k:
+            out.append([c])
+        elif k in groups:
+            groups[k].append(c)
+        else:
+            groups[k] = [c]
+            out.append(groups[k])
+    return {c["id"] for g in out[:page] for c in g[:show]}
+
+
+def open_page(pf, chats, keep=None, summaries=None, order="new", view="agent"):
+    """「等你处理」分页（#1112）：以前每次把几百上千个对话都生成整行（chat_view 贵：认 issue、翻译设置、底座设置……），
+    网页每组却只露几条。现在 open_lite 给全部在等你的对话的轻量版（按 open_rows 的先后），网页照旧自己判断、排序、分组、数条数，
+    数字和以前一样；open 只给这个排法、显示法第一屏要画的，加上总给整行的（_whole）。往下翻、展开一组时网页按编号取（/api/board/open）。"""
+    from . import agents
+    settings = pf.ViewSettings()
+    lite, whole, aside, picked = [], set(), set(), []
+    for cid, m, s in _open_each(pf, chats, keep, summaries):
+        marks = pf._board_marks(cid, m, s)
+        lite.append(_lite(cid, m, marks))
+        picked.append((cid, m, s))
+        if _whole(pf, cid, m, marks):
+            whole.add(cid)
+            if marks.get("attention") not in ("ask", "err") and (marks.get("crew") or marks.get("sched_turn") or pf.channel.bg_of.get(cid)):
+                aside.add(cid)             # 网页算它在干活（working / bgRun / schedTurn），不占「等你处理」的位置
+    known = {}
+
+    def grouped(aid):
+        if aid not in known:
+            known[aid] = bool(agents.get(aid))
+        return known[aid]
+    first = wait_first([x for x in lite if x["id"] not in aside], order, view, grouped)
+    want = whole | first
+    return {"open": [pf.chat_view(cid, m=m, summ=s, settings=settings) for cid, m, s in picked if cid in want],
+            "open_lite": lite}
+
+
+def open_by_ids(pf, ids, keep=None):
+    """网页往下翻、展开一组时按编号取整行（#1112）。已经不在等你的（标了完成、在干活）也照样给，网页拿新的这行重新判断；
+    没有的、不给看的不给。"""
+    chats, settings = pf.chats_view(), pf.ViewSettings()
+    rows = []
+    for cid in dict.fromkeys(ids):
+        m = chats.get(cid)
+        if m is None or not _counted(cid, m, keep):
+            continue
+        rows.append(pf.chat_view(cid, m=m, settings=settings))
     return rows
 
 

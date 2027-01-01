@@ -128,7 +128,7 @@ const assert = require("node:assert/strict");
 const S = {me: "m"}, MORE = {known: {}}, calls = [], current = {view: "board"};
 let draws = 0; const renderBoard = () => draws++;
 function remember(rows, mid){ return (rows || []).map(c => MORE.known[c.id] = {...c, machine: c.machine || mid}); }
-const api = async (path, body, mid) => {
+let api = async (path, body, mid) => {
   const ids = decodeURIComponent(path.split("ids=")[1]).split(",");
   calls.push([mid, ids.length]);
   return {rows: ids.filter(id => id !== "gone").map(id => ({id, title: "整行 " + id}))};
@@ -146,6 +146,13 @@ let boardStats = {open: [{id: "full", title: "已有"}, ...Array.from({length: 7
   assert.equal(draws, 1);                                                  // 取到了就重画（等得不耐烦先画了占位的，也会换上）
   assert.equal(await fillLite(boardStats.open), false);                  // 都是整行了
   assert.equal(draws, 1);
+  boardStats.open.push(lite("x", "down"));
+  const n = calls.length, real = api;
+  api = async () => { calls.push(["down"]); throw new Error("没连上"); };
+  assert.equal(await fillLite(boardStats.open), false);
+  assert.equal(await fillLite(boardStats.open), false);                  // 没连上的电脑 30 秒内不再问
+  assert.equal(calls.length, n + 1);
+  api = real;
 })().catch(e => { console.error(e); process.exit(1); });
 """)
 

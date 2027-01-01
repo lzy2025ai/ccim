@@ -12832,9 +12832,10 @@ function liteKeep(c, l, mid){          // 上次的整行还能用：同一台�
     && !!c.unread === !!l.unread && !!c.space_chat === !!l.space_chat && !c.archived && !c.busy && c.answered !== false && !c.sched_turn && !c.limit
     && !(c.crew || []).length && !(c.bg || []).length && !(c.limited_crew || []).length ? c : null;
 }
-const LITE = {busy: new Set(), need: []};   // busy：正在取整行的对话；need：这次画「等你处理」时碰到的轻量版
+const LITE = {busy: new Set(), need: [], fail: new Map()};   // busy：正在取整行的对话；need：这次画「等你处理」时碰到的轻量版；fail：电脑 → 上次没取到的时刻
 async function fillLite(list){          // 要画出来的轻量版按电脑分批取整行，换进 boardStats.open，任务面板开着就重画。有换上的返回 true
-  const want = [...new Map(list.filter(c => c && c.lite && !LITE.busy.has(c.id)).map(c => [c.id, c])).values()];
+  // 那台电脑刚才没连上的，30 秒内不再问：有 Agent 在干活时每几秒就重画一次
+  const want = [...new Map(list.filter(c => c && c.lite && !LITE.busy.has(c.id) && !(Date.now() - (LITE.fail.get(c.machine || S.me) || 0) < 30000)).map(c => [c.id, c])).values()];
   if (!want.length || !boardStats) return false;
   want.forEach(c => LITE.busy.add(c.id));
   const by = new Map();
@@ -12843,7 +12844,8 @@ async function fillLite(list){          // 要画出来的轻量版按电脑分�
   try {
     await Promise.all([...by].flatMap(([mid, ids]) => Array.from({length: Math.ceil(ids.length / 60)}, (_, i) => ids.slice(i * 60, i * 60 + 60)).map(async part => {
       const r = await api(`/api/board/open?ids=${encodeURIComponent(part.join(","))}`, undefined, mid).catch(() => null);
-      if (!r || !Array.isArray(r.rows) || !boardStats?.open) return;
+      if (!r || !Array.isArray(r.rows)) return void LITE.fail.set(mid, Date.now());
+      if (!boardStats?.open) return;
       const rows = new Map(remember(r.rows, mid).map(c => [c.id, c])), asked = new Set(part);
       // 没给回来的是已经删掉、不给看的：拿掉；给回来的可能已经标完成、在干活，交给 isOpen 重新判断
       boardStats.open = boardStats.open.flatMap(c => c.lite && (c.machine || S.me) === mid && asked.has(c.id) ? (rows.has(c.id) ? [rows.get(c.id)] : []) : [c]);

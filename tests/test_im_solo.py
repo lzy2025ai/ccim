@@ -44,11 +44,35 @@ class SoloTests(unittest.TestCase):
         self.assertIn("open_chat", note)
         self.assertNotIn("came_from", pf.meta(a))               # 带过就清掉
 
+    def test_forward(self):
+        """转发（#1147）：出处记在那条消息上，交给员工时说明这是转来的；发到群里没 @ 谁只记下。"""
+        import asyncio
+        P, pf = self.P, self.pf
+        self.assertIsNone(P.fwd_of(None))
+        self.assertIsNone(P.fwd_of({"where": "", "who": ""}))
+        self.assertEqual(P.fwd_of({"where": "群聊「搞钱群」" + "x" * 100, "who": "成员"})["where"], ("群聊「搞钱群」" + "x" * 100)[:60])
+        a = pf.new_chat(agent=self.mate, space={})
+        g = pf.new_chat(agent=self.boss, space={"name": "搞钱群", "members": [self.mate], "icon": 0})
+        seen = []
+
+        async def fake(cid, text, *args, **kw):
+            seen.append((cid, kw.get("mark"), kw.get("hidden") or "", kw.get("hush")))
+        with patch.object(pf, "send", fake), patch.object(pf, "bg", lambda c: asyncio.run(c)):
+            P.send(pf, a, "> 原话\n\n你看看", [], typed=True, fwd={"where": "群聊「搞钱群」", "who": "群主"})
+            P.send(pf, g, "> 原话", [], typed=True, fwd={"where": "和成员的单聊", "who": "我"})
+        self.assertEqual(seen[0][1], {"fwd": {"where": "群聊「搞钱群」", "who": "群主"}})
+        self.assertIn("转发", seen[0][2])
+        self.assertIn("群聊「搞钱群」", seen[0][2])
+        self.assertFalse(seen[0][3])
+        self.assertTrue(seen[1][3])                              # 群里没 @ 谁：只记下
+
     def test_web_hooks(self):
         self.assertIn('imSolo(${q(r.agent)},${i})', HTML)
         self.assertIn('imSolo(${q(detail.agent)},${i})', HTML)
         self.assertIn("!img && canFork(i, r, src)", HTML)
         self.assertIn("!img && canForkMention(r)", HTML)
+        self.assertIn('onclick="imForward(${i})"', HTML)
+        self.assertIn("fwdFrom(r) + who.filter", HTML)
 
 
 if __name__ == "__main__":

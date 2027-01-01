@@ -2411,7 +2411,7 @@ class Platform:
             shown = [{"name": f["name"], "size": f.get("size"), "path": os.path.realpath(f["key"])} for f in files]
             self.channel._emit(cid, self.channel.logs.append(cid, {"type": "user", "id": mid, "text": text, "files": shown,
                                                                    "quiet": True, **({"person": person} if person else {}),
-                                                                   **({"at_people": list(at)} if at else {})}))
+                                                                   **({"at_people": list(at)} if at else {}), **(mark or {})}))
             people.ping(self, cid, at)
             chats = self.chats()
             if cid in chats:
@@ -5410,7 +5410,7 @@ def _handler(pf):
                 "/api/appconn/bye": lambda: (_owner_only(acct), pf.live.bye(b("app"), b("client")))[1],
                 "/api/appconn/result": lambda: (_owner_only(acct), pf.live.result(b("call"), b("ok"), b("result") if b("ok") else (b("error") or "出错了")))[1],
                 "/api/chat/send": lambda: send(pf, b("id"), b("text") or "", b("files") or [], b("ctx"), b("refs"), acct,
-                                               bool(b("call")), b("at") or [], b("from_chat"), typed=bool(b("typed"))),
+                                               bool(b("call")), b("at") or [], b("from_chat"), typed=bool(b("typed")), fwd=b("fwd")),
                 "/api/helper": lambda: {"id": pf.run(pf.helper_chat(b("kind"), bool(b("fresh")), acct))},
                 "/api/desk/reassign": lambda: {"card": pf.run(desk_mod.reassign(pf, b("desk") or "", b("card") or "",
                                                                                 b("agent") or None, b("chat") or None))},
@@ -5855,8 +5855,16 @@ def space_group(m):
     return bool(m.get("space_chat") and (m.get("members") or m.get("space_icon") is not None) and not m.get("mention_of"))
 
 
+def fwd_of(fwd):
+    """个人空间里转发来的消息（#1147）：出处（哪个群或单聊、谁说的），显示在气泡上，也告诉员工。不是转发返回 None。"""
+    if not isinstance(fwd, dict):
+        return None
+    where, who = str(fwd.get("where") or "").strip()[:60], str(fwd.get("who") or "").strip()[:40]
+    return {"where": where, "who": who} if where or who else None
+
+
 def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None, hidden=None, mark=None,
-         typed=False):
+         typed=False, fwd=None):
     if from_chat:                             # 别的对话里的 Agent 发来的（#586）：署名显示，不当成用户说的
         if not isinstance(from_chat, str):
             raise Problem("from_chat 要写对话编号。")
@@ -5876,6 +5884,12 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     m = pf.meta(cid)
     if m.get("mention_of") and not m.get("side_at"):   # 群成员的会话只属于群聊（#873）：私聊它就分叉出独立对话，网页跳过去
         cid = pf.call(pf.split_sub, cid)
+    f = fwd_of(fwd)
+    if f:                                     # 转发来的（#1147）：引用部分是转发的原文，后面是用户的留言
+        mark = {**(mark or {}), "fwd": f}
+        src = "、".join(x for x in (f["where"], f"{f['who']}说的" if f["who"] else "") if x)
+        note = f"（上面引用的是用户转发给你的一条消息，出自{src}；引用后面如果还有话，是用户的留言。）"
+        hidden = f"{hidden}\n\n{note}" if hidden else note
     # typed：网页上用户自己在输入框里发的。定时任务、上线卡片等也走这里，它们不受个人空间群「没 @ 不回」的约束
     hush = typed and space_group(m)
     pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at,

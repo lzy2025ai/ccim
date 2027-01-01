@@ -242,6 +242,7 @@ class Logs:
         os.makedirs(folder, exist_ok=True)
         self.lock = threading.Lock()
         self.watch = []                       # 记录改了通知谁，传对话编号（给应用的任务索引，#1040）
+        self.namer = None                     # 按编号查 Agent 的名字，查不到是 None（#1135）
 
     def _changed(self, *chats):
         for fn in self.watch:
@@ -250,8 +251,21 @@ class Logs:
     def _f(self, chat):
         return os.path.join(self.folder, re.sub(r"[^\w-]", "_", chat) + ".jsonl")
 
+    def _named(self, rec):
+        """记下提到的 Agent 当时叫什么（#1135）：它以后删掉了，对话里还能写出原来的名字。"""
+        if not self.namer:
+            return rec
+        if rec.get("type") in ("mention", "work", "report") and rec.get("agent"):
+            name = self.namer(rec["agent"])
+            return dict(rec, agent_name=name) if name else rec
+        if rec.get("type") == "user":
+            ids = [*(rec.get("to") or []), *(rec.get("at_out") or []), *([rec["by"]] if rec.get("by") else [])]
+            names = {i: n for i in ids if isinstance(i, str) and (n := self.namer(i))}
+            return dict(rec, names=names) if names else rec
+        return rec
+
     def append(self, chat, rec):
-        rec = dict(rec, at=rec.get("at") or time.time())
+        rec = self._named(dict(rec, at=rec.get("at") or time.time()))
         with self.lock, open(self._f(chat), "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         self._changed(chat)
@@ -1325,6 +1339,7 @@ class Platform:
         self.schedules.start()                # 到点就跑的定时任务
         from .peers import Peers
         self.peers = Peers(self)
+        channel.logs.namer = self.mentions.known_name
         self.peers.start()
         try:                                  # 项目复制成群聊（只做一次）
             from . import groups

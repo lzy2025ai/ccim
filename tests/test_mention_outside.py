@@ -163,7 +163,7 @@ assert.deepEqual(threadOrder([log[0],log[4],log[1]],0).order,[0,1,2]);   // 没�
 
     def test_names_in_sentence_become_chips(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
-        code = (html[html.index("function userBubble("):html.index("function recHtml(r, i, src")]
+        code = (html[html.index("const atName = "):html.index("function recHtml(r, i, src")]
                 + html[html.index("function userText("):html.index("let chatCtx = null;")])
         script = r"""
 const assert = require("node:assert/strict");
@@ -181,6 +181,7 @@ assert.equal(b("@同名 和 @同名",{to:["d1","d2"]}),"[d1] 和 [d2]");
 assert.equal(b("> 问 @Opus\n\n你看",{to:["o"]}),'[o] <div class="bq">问 @Opus</div>你看');     // 引用里的原样
 assert.equal(b("@群主 你和 @Opus 都说",{to:["o"],call:true}),"[boss] 你和 [o] 都说");
 assert.equal(b("<i>",{}),"&lt;i>");
+assert.equal(b("你让 @甲 看看",{at_out:["gone"],names:{gone:"甲"}}),"你让 [gone?] 看看");          // 删掉了的：按记着的名字认（#1135）
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
 

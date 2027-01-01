@@ -190,15 +190,19 @@ class Mentions:
                     return x
         return None
 
-    def _agent_name(self, aid):
+    def known_name(self, aid):
+        """Agent 的名字，别的电脑上的也算；已经删掉的、不认识的是 None。"""
         a = agents.get(aid)
         if a:
             return a["name"]
-        for s in self.pf.peers.cache.values():
+        for s in list(self.pf.peers.cache.values()):
             for x in s.get("agents") or []:
                 if x.get("id") == aid:
                     return x.get("name")
-        return "另一个 Agent"
+        return None
+
+    def _agent_name(self, aid):
+        return self.known_name(aid) or "另一个 Agent"
 
     def _who(self, cid, by):
         """消息是谁发的：by 是 Agent 编号，ASSISTANT 是没选 Agent 的对话里的助手（ask_agent 工具，#179），没有就是用户。"""

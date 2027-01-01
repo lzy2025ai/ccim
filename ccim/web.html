@@ -2303,6 +2303,7 @@ html.ws-dark .ship-card .sh-over .sh-h,html.pk-dark .ship-card .sh-over .sh-h{co
 .reason.ship{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok);font-weight:600}
 .work-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);text-decoration:none;color:var(--ink)}
 .work-card:hover{border-color:var(--qing)}
+.nm-wait{display:inline-block;width:4.5em;height:.8em;border-radius:4px;background:currentColor;opacity:.16;vertical-align:-.05em}   /* 名字还没到：占位（#1135） */
 .rep-from{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);text-decoration:none;min-width:0;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rep-from:hover{color:var(--qing)}
 .msg.report .answer{border-left:3px solid var(--line-strong);padding-left:12px}
@@ -3275,6 +3276,8 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 /* 点了不在群里的 Agent（#957）：只描边、发灰，和收得到的分开 */
 .box .at-editor .at.out{background:none!important;box-shadow:inset 0 0 0 1px var(--line-strong)!important;color:var(--muted)!important;font-weight:500}
 .msg .bubble .at.out{background:none!important;box-shadow:inset 0 0 0 1px currentColor;opacity:.72}
+.msg.me .bubble .at.out{color:inherit}   /* 没有底色，字跟着气泡走：深色下、应用里气泡是浅的（#1135） */
+:root.embed-app:not(.pk-dark):is([data-style="native"],[data-style="minimal"]) .msg.me .bubble .at{color:inherit;background:color-mix(in srgb,currentColor 10%,transparent)}
 .at.out .seal{filter:grayscale(1);opacity:.75}
 /* 句中只提到、不交给它的（#1064）：不加底色，字淡一些；点标签切换 */
 .box .at-editor .at.ref{background:none!important;box-shadow:none!important;color:var(--muted)!important;font-weight:500}
@@ -6401,9 +6404,9 @@ function modelName(m){
   return hit[1] + (v ? ` ${v[1]}${v[2] ? "." + v[2] : ""}` : "") + one;
 }
 function seal(a, size = "", dot = true){
-  const txt = a ? (a.seal || "新") : "临";
+  const txt = a ? (a.wait && !a.name ? "" : a.seal || "新") : "临";
   const chars = [...txt].slice(0, 2);
-  const c = a ? (COLORS[a.color] || COLORS.qing) : "#8A8F87";
+  const c = a && !a.off ? (COLORS[a.color] || COLORS.qing) : "#8A8F87";
   const avatar = a && AVATARS.some(([id]) => id === a.avatar) ? a.avatar : null;
   const cls = ["seal", size, chars.length === 1 ? "one" : "vert", avatar ? "picture" : ""].join(" ");
   const d = a && dot ? `<i class="dot ${a.busy ? "busy" : (a.channels || []).some(c => c.state === "online") || !(a.channels || []).length ? "on" : ""}"></i>` : "";
@@ -7214,6 +7217,16 @@ function searchRows(){
 }
 const projAgents = () => S.agents.filter(a => !a.mate);   // 个人空间里的 AI 员工（#900）不在「AI 员工」页里；@、拉人、定时照常能选到它
 const agentOf = id => S.agents.find(a => a.id === id) || ((detail && detail.people_view || {}).agents || []).find(a => a.id === id);   // 被拉进别人的群（#419）：群里的 Agent 不在自己的列表里
+// 对话里提到的 Agent（#1135）：名单还没到齐时查不到不等于删了，先用记录里记着的名字，没记就留空位（agName），名单到了会重画
+const agentsReady = () => !!S.me && !STALE;
+function agentFor(id, name){
+  const a = agentOf(id); if (a) return a;
+  const x = {id, name: name || "", seal: [...(name || "?")][0], off: true};
+  if (!agentsReady()) return {...x, wait: true};
+  if (name && (S.guest || notCreator())) return x;   // 别人的 Agent 本来就不在自己的名单里
+  return {...x, name: name ? name + "（已删除）" : "已删除的 Agent", base: "claude"};
+}
+const agName = a => a.wait && !a.name ? `<i class="nm-wait" role="img" aria-label="名字加载中"></i>` : esc(a.name);
 const multi = () => (S.machines || []).length > 1;
 const machineOf = id => (S.machines || []).find(m => m.id === id);
 const sharedM = id => !!(machineOf(id) || {}).shared;     // 别人共享给我的电脑（#154）：只能用自己的那块
@@ -9380,13 +9393,14 @@ function answerHtml(r,i,src,header=fromRow()){
   return `${header}${flowHtml(r.steps, r.said, {final: r.text, zh: r.trRaw ? null : r.tr && r.tr.said || r.said_zh})}${r.text ? `<div class="answer ${r.state === "error" ? "state-err" : ""}">${trMd(r.text, trZh(r), trWaiting(r))}</div>${trNote(r, src === "log")}${swapNote(r)}${changesHtml(r)}${msgActs(src, i, r)}${forkMarks(r)}` : (r.state === "stopped" ? `<div class="muted">已停下。</div>` : "") + changesHtml(r)}`;
 }
 // 用户消息的收件人和正文（#957）：句子里写了 @ 谁，就在原处画成标签；正文里没有的（只写在句首、默认带上的）才放在开头
+const atName = (r, id) => agentOf(id)?.name || (r.names || {})[id];
 function userBubble(r){
   if (r.free) return peopleChips(r.at_people) + userText(r.text);   // 自由讨论（#1102）：发给了大家，但没 @ 谁
   const main = r.at_main || r.call && !r.call_auto && (r.to || r.multi);
   const who = [...(main ? [{name: mainRecipient().name, html: atChip(detail.agent || "__main__")}] : []),
-    ...(r.to ? r.to.map(id => ({name: agentOf(id)?.name, html: atChip(id)})) : r.multi ?   // 只发给临时 Agent 的也写上发给了谁；各位的回答还没到时用发出时选的（#1036）
+    ...(r.to ? r.to.map(id => ({name: atName(r, id), html: atChip(id, null, null, false, atName(r, id))})) : r.multi ?   // 只发给临时 Agent 的也写上发给了谁；各位的回答还没到时用发出时选的（#1036）
       ((mm => mm.length ? mm : r.mm || [])(mmRows(r.id).map(({t}) => t))).map(t => ({name: mmName(t), html: atChip(t.agent || "", null, {target: t})})) : []),
-    ...(r.at_out || []).map(id => ({name: agentOf(id)?.name, html: atChip(id, null, null, true)}))];   // 点了不在群里的
+    ...(r.at_out || []).map(id => ({name: atName(r, id), html: atChip(id, null, null, true, atName(r, id))}))];   // 点了不在群里的
   const body = userText(r.text, atInText(who));
   return who.filter(w => !w.used).map(w => w.html + " ").join("") + peopleChips(r.at_people) + body;
 }
@@ -9410,8 +9424,8 @@ function atInText(who){
 function recHtml(r, i, src = "log"){
   if (r.type === "user" && r.by){           // 对话里的助手自己 @ 的人；assistant：没选 Agent 的对话里的（#179）
     const tt = r.by_target && !r.by_target.agent ? r.by_target : null;   // 多模型群里临时 Agent 转给别的成员（#1064）
-    const a = tt || r.by === "assistant" ? null : agentOf(r.by) || {name: r.by_name || "已删除的 Agent", base: "claude"};
-    return `<div class="msg">${tt ? `<div class="from-row">${mmAvatar(tt)}<b>${esc(mmName(tt))}</b></div>` : a ? `<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b></div>` : fromRow()}
+    const a = tt || r.by === "assistant" ? null : agentFor(r.by, r.by_name || (r.names || {})[r.by]);
+    return `<div class="msg">${tt ? `<div class="from-row">${mmAvatar(tt)}<b>${esc(mmName(tt))}</b></div>` : a ? `<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${agName(a)}</b></div>` : fromRow()}
       <div class="bubble">${userBubble(r)}</div>${timeActs(r)}</div>${src !== "log" ? "" : r.multi ? mmGroup(r.id) : mentionGroup(r.id)}`;
   }
   if (r.type === "user" && PV() && !r.from_chat && !r.sched){   // 多人群聊（#419）：别人说的放左边、写上名字
@@ -10005,13 +10019,13 @@ function groupPanel(c){
   if (EMBED_TODO || !showGroup || !ms.length && hs.length < 2 && !(pv && pv.people.length) || c.readonly || c.invite) { $("#main").classList.remove("with-panel"); return ""; }
   setTimeout(() => { if ($("#main .gpanel")) $("#main").classList.add("with-panel"); });
   const home = ctxMachine || S.me;
-  const row = (aid, main) => { const x = agentOf(aid) || {name: "已删除的 Agent", base: "claude"};
+  const row = (aid, main) => { const x = agentFor(aid);
     // 各成员在这个群里用的模型、思考深度（#855）：点开改，只管这个群
     const cfg = main ? c : (c.member_cfg || {})[aid], who = main ? "" : aid;
     const pick = cfg && !noModel(cfg.base) && !notCreator()
       ? `<span class="gm-cfg" title="${esc(BASE[x.base || "claude"] || "")}">${baseLogo(x.base || "claude")}<button onclick="memPick(event,${q(who)},'model')">${esc(modelName(cfg.model))}${ICON.down}</button><i></i><button onclick="memPick(event,${q(who)},'effort')">${esc(effName(cfg.effort))}${ICON.down}</button></span>` : "";
     const st = x.busy ? `<span class="dlive"><i></i>干活中</span>` : memRing(main ? c.ctx : (c.member_ctx || {})[aid]);   // 干活时上下文还在变，只显示干活中
-    return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span> ${main ? `<span class="owner">群主</span>` : whereTag(aid, home, true)}${st ? `<span class="gm-st">${st}</span>` : ""}</span>
+    return `<div class="gmem">${seal(x, "", false)}<span class="t"><span class="title"><span class="nm" title="${esc(x.name)}">${agName(x)}</span> ${main ? `<span class="owner">群主</span>` : whereTag(aid, home, true)}${st ? `<span class="gm-st">${st}</span>` : ""}</span>
       <span class="sub">${pick || baseName(x.base || "claude")}</span></span>
       ${main || notCreator() ? "" : `<button class="link danger-link" onclick="removeMember(${q(aid)})">移出</button>`}</div>`; };
   const boss = !notCreator();
@@ -10099,7 +10113,7 @@ function headMach(c, a){
 // 群聊按成员筛选（#990）：选一位只看它答过的那几轮（提问 + 它的回答），记在对话编号上，重新载入同一个对话不丢
 let threadWho = {chat: "", who: ""};
 const whoOf = () => detail && (detail.members || []).length && threadWho.chat === detail.id ? threadWho.who : "";
-function whoAgent(id){ return id === mainRecipient().id ? mainRecipient() : agentOf(id) || {id, name: "已删除的 Agent", base: "claude"}; }
+function whoAgent(id){ return id === mainRecipient().id ? mainRecipient() : agentFor(id); }
 function whoAv(id){ return id === mainRecipient().id && !detail.agent ? chatIcon(detail, "sm") : seal(whoAgent(id), "sm", false); }
 function whoBtn(){
   const w = whoOf();
@@ -11559,9 +11573,9 @@ function fpScope(r, html){   // 被 @ 的 Agent 回答里的路径按它自己�
   return r.chat ? `<div style="display:contents" data-fpchat="${esc(r.chat)}" data-fpmid="${esc(r.machine || "")}">${html}</div>` : html;
 }
 function mentionOne(r, i){
-  const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"}, live = liveOfMention(r);
+  const a = agentFor(r.agent, r.agent_name), live = liveOfMention(r);
   const files = r.state === "queued" ? "" : workFiles(r.files, r.files_chat || r.chat);   // 派出去的活做完了，它回来汇报时附上的
-  return `<i class="anc" data-run="${esc(r.id)}"></i>${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${esc(a.name)}</b>${baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
+  return `<i class="anc" data-run="${esc(r.id)}"></i>${chapPill(r, i)}<div class="from-row">${avHov(a, seal(a, "sm", false))}<b>${agName(a)}</b>${a.wait ? "" : baseTag(a.base || "claude", a.machine, false)}${r.machine && r.machine !== (ctxMachine || S.me) ? whereTag(r.agent, ctxMachine || S.me) : ""}${stateLabel(r, live)}</div>
       ${r.work_branch?`<div class="mm-hint">独立工作区 · ${esc(r.work_branch)}</div>`:""}${fpScope(r, replyBody(r, live))}${files ? `<div class="work-out">${files}</div>` : ""}${subOutHtml(i)}${mentionActs(i, r, live)}${forkMarks(r)}`;
 }
 // 临时对话多选（#855）。有 sub 是接着那一份问；新选的回答者只收到本次问题。
@@ -13741,12 +13755,12 @@ function drawDeskSide(){
 function deskSideHtml(){
   const p = DESK.panel; if (!p) return "";
   const row = (r,k) => {
-    const a = agentOf(r.agent) || {name:"已删除的 Agent",base:"claude"};
+    const a = agentFor(r.agent, r.agent_name);
     const time = k === "working" ? deskDur(r.start) : r.done_at ? deskHM(r.done_at) : "";
     const action = r.action === "approve" ? "去审批" : r.action === "review" ? "去验收" : "查看";
     return `<a class="dk-row" data-chat="${esc(r.chat)}" href="#/chats/${encodeURIComponent(r.chat)}" title="${esc(r.title)}" onclick="deskVisit(event,${q(r.chat)},${q(r.title)},${q(r.agent)})">
       ${seal(a,"sm",false)}<span class="t"><b>${esc(r.title)}</b>
-      <span class="ln"><span>${esc(a.name)}</span> · <span>${esc(r.line)}</span></span></span>
+      <span class="ln"><span>${agName(a)}</span> · <span>${esc(r.line)}</span></span></span>
       ${k === "waiting" ? `<span class="dk-action">${action}${ICON.chev}</span>` :
         `<span class="tm" ${k === "working" ? `data-start="${esc(r.start)}"` : ""}>${time}</span>`}</a>`;
   };
@@ -13809,11 +13823,11 @@ function deskCardSwap(el, r){
   }
 }
 function deskCard(r){
-  const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"};
+  const a = agentFor(r.agent, r.agent_name);
   const sp = (detail.sub_progress || {})[r.chat], step = sp && (sp.steps || []).slice(-1)[0];
   const st = (r.state === "working" ? `<span class="spin"></span>` : r.state === "done" ? ICON.check : "")
     + `<span class="sx">${esc({working: step || "在处理", done: "做完了", error: "出错停下了", stopped: "停下了", lost: "没做完（ccim 重启过）", moved: "已改派"}[r.state] || "")}</span>`;
-  const head = `${seal(a,"xs",false)}<b>${esc(a.name)}</b><span class="dk-tag">${r.desk === "new" ? "新对话" : "接着做"}</span>`;
+  const head = `${seal(a,"xs",false)}<b>${agName(a)}</b><span class="dk-tag">${r.desk === "new" ? "新对话" : "接着做"}</span>`;
   const href = `#/chats/${encodeURIComponent(r.chat)}`;
   const visit = EMBED_DESK && EMBED_IN ? `onclick="parent.deskVisit(event,${q(r.chat)},${q(r.title)},${q(r.agent)})"` : "";
   const open = `<a class="btn sm" href="${href}" ${visit}>查看对话</a>`;
@@ -18002,12 +18016,12 @@ async function saveGlobal(){
 
 // ================= @ 标记、回答卡片、卡住提醒（对话、群聊共用） =================
 // @ 某个 Agent 的标记：头像 + 名字（#361）；x 是去掉它的 onclick
-function atChip(id, x, inline, out){   // out：不在群里，对方收不到（#957）
+function atChip(id, x, inline, out, was){   // out：不在群里，对方收不到（#957）；was：记录里记着的名字
   const main = id==="__main__";
   const a = main ? mainRecipient() : agentOf(id);
   const del = x ? `<button aria-label="去掉" onclick="${x}">${ICON.x}</button>` : "";
   const temp=inline?.target && !inline.target.agent ? inline.target : null;
-  if (!a && !temp) return `<span class="at">@${esc(id ? "已删除的 Agent" : "")}${del}</span>`;
+  if (!a && !temp) return `<span class="at">@${id ? agName(agentFor(id, was)) : ""}${del}</span>`;
   const name=esc(temp ? mmName(temp) : a.name);
   return `<span class="at av${out ? " out" : ""}"${out ? ' title="不在对话里，对方收不到"' : ""}>${main ? chatIcon(detail,"sm") : temp ? mmAvatar(temp) : seal(a, "sm", false)}${inline ? `<span class="at-label">${name}</span>` : name}${del}</span>`;
 }
@@ -19320,27 +19334,27 @@ function sideEmpty(){   // 嵌在侧边栏里、还没说过话（#638）：不�
 }
 // 新开对话去做的进度卡片：侧边对话（#290）、群聊（#359）、主对话派的任务（#586）共用
 function workCard(r, cls, mid){
-  const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"};
+  const a = agentFor(r.agent, r.agent_name);
   const st = r.stuck && r.state === "working" ? `<span class="held">卡住了：${esc(r.stuck)}</span>` : (r.task ? {working: `<span class="spin"></span>进行中`, done: "已交付", error: `<span class="bad">出错了</span>`, stopped: "停下了", lost: "没做完（ccim 重启过）"}
     : {working: `<span class="spin"></span>在「${esc(r.title)}」里处理中`, done: `在「${esc(r.title)}」里做完了`,
        error: "出错了", stopped: "停下了", lost: "没做完（ccim 重启过）"})[r.state] || "";
   return `<div class="${cls}"><a class="work-card" href="#/chats/${encodeURIComponent(r.chat)}" onclick="ctxMachine=${q(mid)}">
-      ${seal(a, "sm", false)}<span class="t"><b>${esc(a.name)} · ${esc(r.title)}</b><span>${st}</span></span>${ICON.chev}</a></div>`;
+      ${seal(a, "sm", false)}<span class="t"><b>${agName(a)} · ${esc(r.title)}</b><span>${st}</span></span>${ICON.chev}</a></div>`;
 }
 // 任务交回、别的对话里的 Agent 发来的（#586）：署名、按 Markdown 显示，点「来自任务」过去
 function reportHtml(r){
   if (r.task && r.work) return taskNote(r);
-  const a = agentOf(r.agent) || {name: r.agent ? "已删除的 Agent" : "临时对话", base: "claude"};
+  const a = r.agent ? agentFor(r.agent, r.agent_name) : {name: "临时对话", base: "claude"};
   const c = chatById(r.chat), title = (c && c.title) || r.title || "";
   const st = {error: "出错了", stopped: "停下了", lost: "没做完"}[r.state] || "";
   const fs = r.files && r.files.length ? `<div class="work-out">${workFiles(r.files, r.files_chat || r.chat)}</div>` : "";
-  return `<div class="msg report"><div class="from-row">${r.agent ? avHov(a, seal(a, "sm", false)) : ""}<b>${esc(a.name)}</b>
+  return `<div class="msg report"><div class="from-row">${r.agent ? avHov(a, seal(a, "sm", false)) : ""}<b>${agName(a)}</b>
       <a class="rep-from" href="#/chats/${encodeURIComponent(r.chat)}">${r.task ? "来自任务：" : "来自对话："}${esc(title)}${ICON.chev}</a>${st ? `<span class="tag bad">${st}</span>` : ""}</div>
     <div class="answer">${md(r.text || "")}</div>${fs}${timeActs(r)}</div>`;
 }
 // 任务交回、卡住了（#960）：对方的原话不在群里铺开，只留一行，点了进任务对话看全文；做出来的文件照常附上。群主接着在下面说
 function taskNote(r){
-  const a = agentOf(r.agent) || {name: "已删除的 Agent", base: "claude"}, mid = r.machine || ctxMachine || S.me;
+  const a = agentFor(r.agent, r.agent_name), mid = r.machine || ctxMachine || S.me;
   const card = r.state === "stuck" && detail.log.find(x => x.type === "work" && x.id === r.work);
   const over = card && !(card.state === "working" && card.stuck);   // 后来处理掉了
   const st = r.state === "stuck" ? (over ? "卡住过，已经接着做了" : `<span class="held">卡住了：${esc(r.stuck || "")}</span>`)
@@ -19351,7 +19365,7 @@ function taskNote(r){
   const near = from >= 0 && !detail.log.slice(from + 1, at).some(x => ["user", "report", "mention", "work"].includes(x.type));
   if (near && !fs) return "";
   return `<div class="msg task-note">${near ? "" : `<a href="#/chats/${encodeURIComponent(r.chat)}" onclick="ctxMachine=${q(mid)}">${seal(a, "sm", false)}
-    <b>${esc(a.name)}</b><span class="tt">${esc(r.title || "任务")}</span><span class="ts">${st}</span>${ICON.chev}</a>`}${fs}</div>`;
+    <b>${agName(a)}</b><span class="tt">${esc(r.title || "任务")}</span><span class="ts">${st}</span>${ICON.chev}</a>`}${fs}</div>`;
 }
 function workFiles(fs, chat, mid){
   return (fs || []).map(f => { const src = fileUrl(chat, f.path, mid);
@@ -19654,11 +19668,19 @@ function appOpening(m){                    // 应用发出去了、对话还在�
   $("#main").innerHTML = `<div class="app-wait said"><div class="thread"><div class="msg me"><div><div class="bubble">${esc(text || files)}</div></div></div></div><div class="composer"><div class="box" id="box"></div></div>${OPEN_AGAIN}</div>`;
 }
 async function appInfo(){                 // 底座列表、专用 Agent（和自己画界面的应用同一个接口 /api/appagent）
-  try { APP.info = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app)); } catch { APP.info = APP.info || null; }
+  try {
+    const d = await api0("/api/appagent?app=" + encodeURIComponent(appCfg().app), undefined, undefined, undefined, 15000);
+    if (!Array.isArray(d.agents)) throw new Error("没取完整");
+    APP.info = d;
+  } catch { APP.info = APP.info || null; }
   return APP.info;
 }
 // 页面打开时就去取，和整体状态同时取（#1093）。知道要打开哪个对话的不等它，到了再补上「用谁」和空对话那一块
 function appInfoLate(){
+  if (!APP.info && !S.me) {               // 名单没取到、整体状态也还没到（#1135）：隔一会儿再取，越隔越久
+    clearTimeout(APP.infoT);
+    APP.infoT = setTimeout(() => { if (!APP.info && !S.me) appInfo().then(appInfoLate); }, Math.min(15000, 1000 * 2 ** (APP.infoN = (APP.infoN || 0) + 1)));
+  }
   if (!booted || !detail) return;
   if (!S.me && APP.info) { S.agents = APP.info.agents || S.agents; S.models = APP.info.models; drawThread(); drawComposerState(); }   // 整体状态还没到：先用这份里的名字、头像、模型
   appBarDraw(); appWhoDraw(detail);

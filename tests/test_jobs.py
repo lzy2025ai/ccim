@@ -295,7 +295,7 @@ class WebTests(unittest.TestCase):
             r"^function workCard\(.*?^\}", r"^function reportHtml\(.*?^\}", r"^function taskNote\(.*?^\}"))
         js = r"""
 const assert=require("node:assert/strict");
-const agentOf=()=>({name:"开发",base:"claude"}), seal=()=>"", esc=s=>String(s), q=JSON.stringify, ICON={chev:""}, S={me:"m"}, ctxMachine="m";
+const agentFor=()=>({name:"开发",base:"claude"}), agName=a=>a.name, seal=()=>"", esc=s=>String(s), q=JSON.stringify, ICON={chev:""}, S={me:"m"}, ctxMachine="m";
 const md=s=>s, workFiles=(f,c,m)=>`FILES ${c} ${m}`, chatById=()=>null, avHov=()=>"", timeActs=()=>"";
 const work={type:"work",id:"k",chat:"w-t",title:"选框架",state:"working",task:true,stuck:"等你批准"};
 const detail={log:[work]};

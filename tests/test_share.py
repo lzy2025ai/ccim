@@ -214,7 +214,9 @@ class ShareTests(unittest.TestCase):
 
     def test_desk_after_restart(self):
         # 平台重启后、桌面助理重新登记前，先当它还开着；一直没登记才算关了（#1048）
-        from ccim import platform as pm
+        from ccim import platform as pm, skills
+        hooks = list(skills.ON_CHANGE)
+        self.addCleanup(lambda: skills.ON_CHANGE.__setitem__(slice(None), hooks))   # 下面多建的平台不留在全局回调里
         self.pf.live.register(pm.DESK_APP, "桌面助理", "c1", [])
         again = pm.Platform(self.pf.home, self.pf.entry)
         self.assertTrue(again.desk_on())

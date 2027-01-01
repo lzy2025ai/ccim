@@ -96,7 +96,9 @@ const assert = require("node:assert/strict");
 const el = {hidden: true, textContent: "", title: ""};
 let i, mm = [], chatRcpt = [];
 const $ = s => s === "#at-to" ? el : i, syncAt = () => {}, saveDraft = () => {}, readAtEditor = () => {};
-const agentOf = id => ({name: id.toUpperCase()}), mmName = t => t.model, mmCurrent = () => mm, mainRecipient = () => ({name: "群主"});
+const agentOf = id => ({name: id === "own" ? "群主" : id.toUpperCase()}), mmName = t => t.model, mmCurrent = () => mm, mainRecipient = () => ({id: "own", name: "群主"});
+let outs = [];
+const atOut = id => outs.includes(id);
 const box = (value, tags) => { i = {value, atTags: tags.map(([id, pos]) => ({id, pos, label: "@" + id}))}; };
 box("@a 不看 @b 的回复", [["a", 0], ["b", 6]]);
 drawAtTo(i);
@@ -120,6 +122,26 @@ box("@a @b @c 比一下", [["a", 0], ["b", 3], ["c", 6]]);
 drawAtTo(i);
 assert.equal(el.textContent, "交给 A、B 等 3 位");
 assert.equal(el.title, "交给 A、B、C");
+// 不在群里的收不到：写群主，不写它
+outs = ["x", "y"];
+box("@x 看下", [["x", 0]]);
+drawAtTo(i);
+assert.deepEqual([el.hidden, el.textContent, el.title], [false, "交给 群主", "交给 群主"]);
+box("@x @y 看下", [["x", 0], ["y", 3]]);
+drawAtTo(i);
+assert.equal(el.textContent, "交给 群主");
+// 同时 @ 了群成员：成员和群主都收到
+box("@x @a 看下", [["x", 0], ["a", 3]]);
+drawAtTo(i);
+assert.equal(el.textContent, "交给 A、群主");
+// 同时 @ 了群主：只写一次
+box("@own @x 看下", [["own", 0], ["x", 5]]);
+drawAtTo(i);
+assert.equal(el.textContent, "交给 群主");
+// 句中只提到不在群里的：只交给句首那位
+box("@a 参考 @x 的", [["a", 0], ["x", 6]]);
+drawAtTo(i);
+assert.equal(el.textContent, "交给 A");
 // 没有 @ 时不显示
 box("普通的话", []);
 drawAtTo(i);

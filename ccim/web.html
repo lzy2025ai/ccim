@@ -11397,9 +11397,11 @@ function drawAtTo(i){
   const tags=i?.atTags||[];
   let names=[];
   if (tags.length){
-    const to=atLead(i);
-    names=to.length ? [...new Map(to.map(t=>[t.id,t.target ? mmName(t.target) : t.id==="__main__" ? mainRecipient().name : agentOf(t.id)?.name || t.label.slice(1)])).values()]
-      : mmCurrent().length ? mmCurrent().map(mmName) : chatRcpt.length ? chatRcpt.map(id=>agentOf(id)?.name).filter(Boolean) : [mainRecipient().name];
+    const to=atLead(i), main=mainRecipient();
+    const out=t=>!t.target && t.id!=="__main__" && atOut(t.id);   // 不在群里的收不到，这条交给群主（#957）
+    names=to.length ? [...new Map([...to.filter(t=>!out(t)).map(t=>[t.id==="__main__" ? main.id : t.id,t.target ? mmName(t.target) : t.id==="__main__" ? main.name : agentOf(t.id)?.name || t.label.slice(1)]),
+        ...(to.some(out) ? [[main.id,main.name]] : [])]).values()]
+      : mmCurrent().length ? mmCurrent().map(mmName) : chatRcpt.length ? chatRcpt.map(id=>agentOf(id)?.name).filter(Boolean) : [main.name];
   }
   el.hidden=!names.length;
   el.textContent=names.length ? "交给 "+(names.length>2 ? names.slice(0,2).join("、")+" 等 "+names.length+" 位" : names.join("、")) : "";

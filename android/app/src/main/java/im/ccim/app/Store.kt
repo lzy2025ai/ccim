@@ -37,6 +37,8 @@ object Store {
     val offline = MutableStateFlow<String?>(null)
     val open = MutableStateFlow<ChatDetail?>(null)
     val toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** 开着几个底部面板：面板是单独一层，盖住页面上的轻提示，开着时轻提示改在面板里显示。 */
+    val sheets = MutableStateFlow(0)
 
     fun init(ctx: Context) {
         dir = File(ctx.filesDir, "cache").apply { mkdirs() }

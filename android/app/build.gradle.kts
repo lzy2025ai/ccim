@@ -28,7 +28,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // 精简代码和资源：安装包从 9 MB 左右降下来，下载、升级都快
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 自己用：release 也用调试签名，装到手机上不用另配证书
             signingConfig = signingConfigs.getByName("debug")
         }

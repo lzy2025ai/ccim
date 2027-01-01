@@ -30,6 +30,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import im.ccim.app.Api
 import im.ccim.app.LiveService
 import im.ccim.app.Prefs
 import im.ccim.app.Store
+import im.ccim.app.Toasts
 import im.ccim.app.baseName
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
@@ -65,10 +67,14 @@ fun Sheet(onDismiss: () -> Unit, scroll: Boolean = true, content: @Composable Co
         containerColor = C.paper, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(40.dp, 4.5.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFC9C4BA))) },
     ) {
-        // scroll 为 false：内容自己管滚动（比如顶上要固定住的列表），面板占大半屏
-        Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier.fillMaxHeight(0.88f))
-            .dotted().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
+        DisposableEffect(Unit) { Store.sheets.value++; onDispose { Store.sheets.value-- } }
+        Box {
+            // scroll 为 false：内容自己管滚动（比如顶上要固定住的列表），面板占大半屏
+            Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier.fillMaxHeight(0.88f))
+                .dotted().padding(start = 16.dp, end = 16.dp, bottom = 24.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(13.dp), content = content)
+            Toasts(Modifier.align(Alignment.BottomCenter), inSheet = true)
+        }
     }
 }
 

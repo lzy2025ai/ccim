@@ -72,6 +72,8 @@ object Api {
     }
     /** 推送流：服务器每 15 秒发一次保活，45 秒没动静就当断了重连。 */
     val stream: OkHttpClient by lazy { http.newBuilder().readTimeout(45, TimeUnit.SECONDS).build() }
+    /** 小请求（查更新）：整次 15 秒没完就算失败，不让用户干等。 */
+    private val quick: OkHttpClient by lazy { http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build() }
 
     fun init(ctx: Context) {
         cacheRoot = ctx.cacheDir
@@ -117,8 +119,8 @@ object Api {
         return this
     }
 
-    suspend fun get(path: String, query: Map<String, String?> = emptyMap(), machine: String? = null): JsonObject =
-        call(Request.Builder().url(url(path, query)).common(machine).get().build())
+    suspend fun get(path: String, query: Map<String, String?> = emptyMap(), machine: String? = null, quick: Boolean = false): JsonObject =
+        call(Request.Builder().url(url(path, query)).common(machine).get().build(), client = if (quick) this.quick else http)
 
     suspend fun post(path: String, body: JsonObject = JsonObject(emptyMap()), machine: String? = null): JsonObject =
         call(Request.Builder().url(url(path)).common(machine)
@@ -140,12 +142,12 @@ object Api {
     fun download(chat: String, path: String, machine: String? = null): okhttp3.Response =
         http.newCall(Request.Builder().url(fileUrl(chat, path, machine)).common(machine).build()).execute()
 
-    private suspend fun call(req: Request, retried: Boolean = false): JsonObject = withContext(Dispatchers.IO) {
-        http.newCall(req).execute().use { r ->
+    private suspend fun call(req: Request, retried: Boolean = false, client: OkHttpClient = http): JsonObject = withContext(Dispatchers.IO) {
+        client.newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
             val data = runCatching { JSON.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
             if (r.code == 401 && !req.url.encodedPath.startsWith("/auth/") && !retried && resume()) {
-                return@withContext call(req, true)
+                return@withContext call(req, true, client)
             }
             if (!r.isSuccessful) {
                 if (r.code == 401 && !req.url.encodedPath.startsWith("/auth/")) {

@@ -44,6 +44,7 @@ object Updater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private var waitingPermission = false
+    private var tell = false          // 用户点了「检查更新」，查完要告诉结果
     private val prefs get() = App.ctx.getSharedPreferences("update", Context.MODE_PRIVATE)
     private val dir get() = File(App.ctx.cacheDir, "files/update")
 
@@ -57,10 +58,12 @@ object Updater {
 
     /** 账号面板里点「检查更新」。 */
     fun check(manual: Boolean = true) {
-        if (job?.isActive == true) return
+        if (manual) { tell = true; if (latest.value == null) phase.value = Phase.Checking }
+        if (job?.isActive == true) return    // 自动检查还没回来：等它回来，结果照样告诉用户
         job = scope.launch {
-            if (manual) phase.value = Phase.Checking
-            val r = runCatching { Api.get(LATEST) }
+            val r = runCatching { Api.get(LATEST, quick = true) }
+            val manual = tell
+            tell = false
             r.onSuccess { o ->
                 prefs.edit().putLong("checked", System.currentTimeMillis()).apply()
                 val code = o.d("versionCode")?.toInt() ?: 0
@@ -74,7 +77,11 @@ object Updater {
                 if (manual && latest.value == null) Store.toast.tryEmit("已是最新版本")
             }.onFailure { e ->
                 phase.value = Phase.Idle
-                if (manual) Store.toast.tryEmit(if (e is ApiError && e.status == 404) "现在查不了更新" else e.message ?: "没查到，稍后再试")
+                if (manual) Store.toast.tryEmit(when {
+                    e is ApiError && e.status == 404 -> "现在查不了更新"
+                    e is ApiError -> e.message ?: "没查到，稍后再试"
+                    else -> "连不上服务器，稍后再试"
+                })
             }
         }
     }

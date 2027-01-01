@@ -213,6 +213,26 @@ class KeepTests(KeepCase):
         self.assertEqual(self.rows(new)[0]["steps"][0], "收到补充：顺便看看")
         self.assertEqual(sum("下一件" in r["text"] for r in self.rows(new)), 1)
 
+    async def test_stop_after_restart(self):
+        """接上之后照样能停；停的那一刻正好重启，也当成已停止，不当出错。"""
+        pf = self.platform()
+        await pf.send("c-1", self.script(["bash", "echo"], ["wait", self.f("a")], ["done", "好了"]))
+        await self.until(lambda: self.chat(pf).kept_on)
+        new, _ = await self.restart(pf)
+        await self.until(lambda: len(self.steps(new)) == 1)
+        self.assertTrue(await self.chat(new).stop())
+        await self.until(lambda: not self.chat(new).busy)
+        self.assertEqual([(r["text"], r["state"]) for r in self.rows(new)], [("已停止。", "stopped")])
+
+        await new.send("c-1", self.script(["wait", self.f("a")], ["done", "好了"]))
+        await self.until(lambda: self.chat(new).kept_on)
+        self.chat(new).link.note("stop")
+        again, _ = await self.restart(new)
+        await self.until(lambda: self.chat(again).stopping)
+        await self.chat(again).client.interrupt()
+        await self.until(lambda: not self.chat(again).busy)
+        self.assertEqual([r["state"] for r in self.rows(again)], ["stopped", "stopped"])
+
     async def test_background_task(self):
         """一轮答完了、还有后台任务在跑：重启不停掉它，网页上还看得到。"""
         pf = self.platform()

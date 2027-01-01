@@ -2,6 +2,7 @@
 import json, os, sys, threading, time, uuid
 
 waits, lock = {}, threading.Lock()
+halt = threading.Event()                      # 平台叫停了
 SID = "11111111-2222-4333-8444-555555555555"
 
 
@@ -38,8 +39,12 @@ def run(text):
     for i, s in enumerate(steps):
         op, tid = s[0], f"t-{uuid.uuid4().hex[:8]}"
         if op == "wait":
-            while not os.path.exists(s[1]):
+            while not os.path.exists(s[1]) and not halt.is_set():
                 time.sleep(0.02)
+            if halt.is_set():
+                halt.clear()
+                return out({"type": "result", "subtype": "error_during_execution", "duration_ms": 1, "duration_api_ms": 1, "is_error": True,
+                            "num_turns": 1, "session_id": SID, "uuid": str(uuid.uuid4())})
         elif op == "touch":
             open(s[1], "w").close()
         elif op == "say":
@@ -105,6 +110,8 @@ for line in sys.stdin:
             threading.Thread(target=hello, args=(m["request_id"],), daemon=True).start()
         else:
             out({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": {}}})
+            if m["request"]["subtype"] == "interrupt":
+                halt.set()
     elif m["type"] == "user":
         queue.append(m["message"]["content"])
         ready.set()

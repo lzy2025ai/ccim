@@ -36,7 +36,9 @@ exec 9>deploy.lock
 flock -w 300 9 || { echo "另一次部署还没完"; exit 3; }
 
 rm -rf src.new && mkdir src.new
-timeout 180 head -c 50000000 | tar -x -C src.new || { echo "上传没传完"; rm -rf src.new; exit 5; }
+# 读上传的限时要比发起方（Actions 里每次 ssh 的 timeout）长，让发起方的限时说了算：到服务器的线路慢，传一次包常常要三到六分钟。
+# 这里只兜底连接卡死、发起方又没断开的情况，不让它一直占着锁。
+timeout 660 head -c 50000000 | tar -x -C src.new || { echo "上传没传完"; rm -rf src.new; exit 5; }
 [ -f src.new/pyproject.toml ] && [ -f src.new/ccim/hubserver.py ] || { echo "包不对"; rm -rf src.new; exit 4; }
 
 rm -rf src.prev

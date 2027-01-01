@@ -5552,15 +5552,22 @@ def _handler(pf):
             os.makedirs(d, exist_ok=True)
             key = os.path.join(d, uuid.uuid4().hex[:10] + "-" + name)
             left = n
-            with open(key, "wb") as f:
-                while left > 0:
-                    chunk = self.rfile.read(min(left, 1 << 20))
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    left -= len(chunk)
+            try:
+                with open(key, "wb") as f:
+                    while left > 0:
+                        try:
+                            chunk = self.rfile.read(min(left, 1 << 20))
+                        except (ConnectionError, TimeoutError):   # 传到一半断了、停住太久（#1130）
+                            break
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        left -= len(chunk)
+            finally:
+                if left > 0:                  # 没传完的不留在磁盘上，这个连接也不再用
+                    self.close_connection = True
+                    os.remove(key)
             if left > 0:
-                os.remove(key)
                 raise Problem("文件没传完，再试一次。")
             out = {"key": key, "name": name, "size": n}
             view = viewable_copy(key, name)

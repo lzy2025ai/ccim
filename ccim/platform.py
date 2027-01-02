@@ -31,6 +31,7 @@ from . import turnsnap
 from . import multichat
 from . import remote as remote_mod
 from . import diary as diary_mod
+from . import call as call_mod
 from . import desk as desk_mod
 from . import jobs
 from . import appcard, appconn
@@ -131,7 +132,7 @@ SYNC_NOW = ("/api/skills/sync_now", "/api/kb/sync_now")
 # Agent 要做这些走它自己的工具（send_to_chat、ask_agent、run_on_machine 等），那里有范围限制、用户看得到
 # 接入的应用带着登记时拿到的凭据（X-CCIM-App）来的按应用处理，不查（#724）；登记、断开应用也在这里，Agent 不能自己登记一个应用来拿凭据
 USER_ONLY = ("/api/chat/", "/api/agent/", "/api/remote/", "/api/peer/", "/api/desk/",
-             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket", "/api/diary/dir",
+             "/api/schedule/reply", "/api/schedule/bring", "/api/helper", "/api/pocket", "/api/diary/dir", "/api/call/",
              "/api/appconn/connect", "/api/appconn/disconnect")
 AGENT_OK = {"/api/chat/seen", "/api/chat/rewind_preview"}   # 网页上很频繁、又不改对话内容的：不查（查一次要零点几秒）
 # 侧边对话（#196）：主对话干活时，在侧栏里另开一个对话问问题，不打断它
@@ -1269,6 +1270,7 @@ class Platform:
         self.ask_done = {}                    # 别的电脑上的群成员 ask_agent 找的人答完了：编号 → 结果（#593）
         self.background = set()
         self.works = set()                    # 派出去、还在做的（work 卡片的 id，#290）
+        self.calls = {}                       # 正在打的电话：总台对话编号 → call.Call（#1139）
         self.job_runs = {}                    # 这台在做的任务（jobs.py）：任务编号 → {chat, task, start, wait, state, text}
         self.born = time.time()
         self.inbox = {}                       # 交回主对话、还没轮到处理的结果（#586）：对话 → [(记录, 交给 Agent 的话, 层数)]
@@ -5086,6 +5088,8 @@ class Platform:
         pass
 
     async def shutdown(self):
+        for c in list(self.calls.values()):   # 正在打的电话先挂断，语音服务按时长计费
+            await c.end("restart")
         if getattr(self, "peers", None):
             self.peers.stop()
         self.quitting = True
@@ -5526,6 +5530,11 @@ def _handler(pf):
                                                                                 b("agent") or None, b("chat") or None))},
                 "/api/pocket": lambda: {"id": pf.call(pf.pocket_chat, acct, bool(b("fresh")), b("base"))},
                 "/api/pocket/settings": lambda: set_pocket(body),
+                "/api/call/start": lambda: (_owner_only(acct), call_api(pf, call_mod.start(pf, b("sdp")), 45))[1],   # 和总台语音通话（#1139）
+                "/api/call/ping": lambda: (_owner_only(acct), call_api(pf, call_mod.ping(pf, b("id"), bool(b("on")))))[1],
+                "/api/call/say": lambda: (_owner_only(acct), call_api(pf, call_mod.say(pf, b("id"), b("text"))))[1],
+                "/api/call/end": lambda: (_owner_only(acct), call_api(pf, call_mod.end(pf, b("id"))))[1],
+                "/api/call/settings": lambda: (_owner_only(acct), call_settings(body or {}))[1],
                 "/api/chat/side": lambda: side_new(pf, b("id"), bool(b("fresh")), acct),
                 "/api/chat/sides": lambda: sides_of(pf, b("id"), bool(b("detail")), acct),
                 "/api/chat/side/close": lambda: pf.run(pf.side_close(b("id"), b("closed") is not False)),
@@ -6583,6 +6592,21 @@ def pocket_settings():
     """右下角助理的设置（#294）：只有开不开。以前存过的默认底座、模型、思考深度不再用（#1013）。"""
     g = registry.global_config().get("pocket") or {}
     return {**POCKET, **{k: g[k] for k in POCKET if k in g}}
+
+
+def call_api(pf, coro, timeout=30):
+    try:
+        return pf.run(coro, timeout)
+    except call_mod.Problem as e:
+        raise Problem(str(e))
+
+
+def call_settings(body):
+    """语音通话的设置（#1139）：空的就是只看。"""
+    try:
+        return call_mod.save(body) if body else call_mod.public()
+    except call_mod.Problem as e:
+        raise Problem(str(e))
 
 
 def set_pocket(body):

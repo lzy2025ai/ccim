@@ -108,7 +108,7 @@ class BoardPageTests(PlatformCase):
                 mixed = [whole.get(x["id"]) or x for x in lite]
                 proc = subprocess.run(["node", "-"], input=judge_js() + r"""
 const agentOf = id => id ? {name: id} : null;
-let waitOrder = %s, waitView = %s, BSEL = null, boardReply = null; const BGRP = {open: new Map(), fold: new Set()};
+let waitOrder = %s, waitView = %s, BSEL = null, boardReply = null; const BGRP = {open: new Map()};
 const full = %s, mixed = %s;
 const wait = cs => boardWait(cs.filter(c => onBoard(c) && !c.archived));
 const shape = cs => waitItems(wait(cs)).map(g => g.c ? [g.c.id] : [g.k, g.list.length]);

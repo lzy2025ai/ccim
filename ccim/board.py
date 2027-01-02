@@ -433,7 +433,7 @@ def open_rows(pf, chats, keep=None, summaries=None):
     return [pf.chat_view(cid, m=m, summ=s, settings=settings) for cid, m, s in _open_each(pf, chats, keep, summaries)]
 
 
-WAIT_SHOW = 3        # 同 web.html 的 WAIT_SHOW：按 Agent 分组时每组先露几条
+WAIT_SHOW = 1        # 同 web.html 的 WAIT_SHOW：按 Agent 显示时一叠先露几件
 WAIT_PAGE = 30       # 同 web.html 的 WAIT_PAGE：「等你处理」先画几项（逐条是几条，按 Agent 是几行 / 几组）
 WAIT_ORDERS = ("new", "old")
 WAIT_VIEWS = ("agent", "flat")
@@ -479,7 +479,7 @@ def wait_sort(items, order):
 
 def wait_first(items, order, view, grouped, page=WAIT_PAGE, show=WAIT_SHOW):
     """网页第一屏会画出来的那些对话的编号（和 web.html 的 waitItems / itemRows 同一个分法）。solo：带着子任务的自己一张卡片，不进 Agent 的组。
-    逐条是前 page 条；按 Agent 是前 page 项，同一个 Agent 两条以上收成一组、露前 show 条。grouped(agent)：这个 Agent 还在。"""
+    逐条是前 page 条；按 Agent 是前 page 项，同一个 Agent 两条以上叠成一叠、露前 show 件。grouped(agent)：这个 Agent 还在。"""
     ws = wait_sort(items, order)
     if view == "flat":
         return {c["id"] for c in ws[:page]}

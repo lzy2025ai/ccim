@@ -55,7 +55,7 @@ class BoardPaintTests(unittest.TestCase):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
         self.assertIn("if (!boardPaint(page, quick || fromStats)) return;", html)
         self.assertIn('<a data-k="${esc(c.id)}" class="brow ', html)           # 条目带着标识，和 waitBlocks 记的对得上
-        self.assertIn('<div data-k="g:${esc(g.k)}" class="bgrp ', html)
+        self.assertIn('<div data-k="g:${esc(g.k)}" class="bstk ', html)
         i = html.index("function domSync(")
         return html[i:html.index("async function renderBoard(", i)]
 
@@ -77,7 +77,7 @@ class BoardPaintTests(unittest.TestCase):
         run = subprocess.run(["node", "-e", r"""
 const REASON = {}, boardReply = null, BSEL = null, ICON = {}, q = JSON.stringify, esc = s => s;
 const agentOf = id => ({name: id}), iconOf = () => "", boardHref = c => "#/" + c.id, shipOf = () => null, when = () => "16:23";
-const openAge = () => "开了 4 小时", runFor = () => [5, "分钟"], busyNow = c => c.busy, activeNow = c => c.busy, crewIds = () => [], bgRun = () => null;
+const waitView = "flat", openAge = () => "开了 4 小时", runFor = () => [5, "分钟"], busyNow = c => c.busy, activeNow = c => c.busy, crewIds = () => [], bgRun = () => null;
 """ + row + r"""
 const assert = require("node:assert/strict"), c = {id: "a", title: "标题", brief: "汇报", agent: "x", rounds: 18};
 const text = h => h.replace(/<[^>]*>/g, "");

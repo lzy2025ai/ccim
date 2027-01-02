@@ -24,7 +24,7 @@ def judge_js():
              r"^const quotaPending = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$", r"^const openAt = .*?;$")]
     return ("\n".join(defs) + "\n" + block("function boardWait(", "async function renderBoard(")
             + block("function waitItems(", "function waitHtml(")
-            + "\nconst WAIT_SHOW = 3, WAIT_PAGE = " + re.search(r"const WAIT_PAGE = (\d+);", HTML).group(1) + ";\n")
+            + "\n" + "\n".join(re.search(r"^const " + k + r" = \d+;", HTML, re.M).group(0) for k in ("WAIT_SHOW", "STACK_PAGE", "WAIT_PAGE")) + "\n")
 
 
 def run(js):
@@ -93,14 +93,15 @@ assert.deepEqual(openOf(null, "x", prev), []);
 """)
 
     def test_pages_and_group_expand(self):
-        """逐条先画 30 条、「还有 N 条」；按 Agent 每组露 3 条，点「还有 N 条」再露一页；组头整组勾选、全部标完成算组里全部对话。"""
+        """逐条先画 30 条、「还有 N 条」；按 Agent 一叠只露最上面一件（#1188），点「还有 N 件」一次多露 10 件，
+        收起回到一件；收着的有没看过的才带红点；整叠选中、全部标完成算里面全部对话。"""
         self.check(judge_js() + block("function waitHtml(", "const WMORE =") + block("function waitGroup(", "function openBoardReply(") + r"""
 const assert = require("node:assert/strict");
 const agentOf = id => id ? {name: id} : null, esc = s => String(s), q = s => JSON.stringify(s), seal = () => "", when = s => s, ICON = {down: "", check: ""};
 let waitView = "flat", waitOrder = "new", BSEL = null, boardReply = null, WAITN = WAIT_PAGE, WAITI = [], shown = [];
-const BGRP = {open: new Map(), ids: {}, fold: new Set()};
+const BGRP = {open: new Map(), ids: {}, moving: false}, document = {querySelectorAll: () => []};
 const waitBlocks = (items, render, keyOf) => items.map(render).join("");
-const boardRow = c => { shown.push(c.id); return `<a data-k="${c.id}">`; }, cardHtml = boardRow;
+const boardRow = (c, kind, kid, fam, pill = "") => { shown.push(c.id); return `<a data-k="${c.id}">${pill}</a>`; }, cardHtml = boardRow;
 let shows = 0; const boardShow = () => { shows++; }, renderBoard = () => {};
 const T = i => "2026-01-01 00:" + String(99 - i).padStart(2, "0") + ":00";
 const wait = Array.from({length: 100}, (_, i) => ({id: "w" + i, agent: i < 60 ? "x" : null, last_active: T(i), created: T(i), answered: true, lite: i > 5}));
@@ -111,14 +112,21 @@ WAITN = 1000; waitHtml(wait); assert.equal(waitMore(), "");
 waitView = "agent"; WAITN = WAIT_PAGE; shown = [];
 const html = waitHtml(wait);
 assert.equal(WAITI.length, 41);                                 // 一组（60 条）+ 40 条没有 Agent 的
-assert.deepEqual(shown.slice(0, 3), ["w0", "w1", "w2"]); assert.equal(shown.length, 3 + 29);
-assert.ok(html.includes("还有 57 条") && html.includes("60 条"));
+assert.equal(shown[0], "w0"); assert.equal(shown.length, 1 + 29);
+assert.ok(html.includes("还有 59 件") && html.includes('aria-expanded="false"') && !html.includes("udot") && !html.includes("全部标为已完成"));
 assert.equal(waitMore(), `<button class="bgmore wmore" onclick="moreWait()">还有 11 条</button>`);
-openGroup("x"); assert.equal(BGRP.open.get("x"), 33); assert.equal(shows, 1);
-shown = []; assert.ok(waitHtml(wait).includes("还有 27 条")); assert.equal(shown.filter(id => +id.slice(1) < 60).length, 33);
-BSEL = new Set(); pickGroup("x"); assert.equal(BSEL.size, 60);  // 整组勾选：组里全部，不只露出来的
-pickGroup("x"); assert.equal(BSEL.size, 0); BSEL = null;
-BGRP.fold.add("x"); shown = []; waitHtml(wait); assert.equal(shown.filter(id => +id.slice(1) < 60).length, 0);
+const inX = () => { shown = []; const h = waitHtml(wait); return [shown.filter(id => +id.slice(1) < 60).length, h]; };
+openGroup("x"); assert.equal(BGRP.open.get("x"), 11); assert.equal(shows, 1);
+let [n, h] = inX(); assert.equal(n, 11); assert.ok(h.includes("还有 49 件") && h.includes("全部标为已完成") && h.includes('aria-expanded="true"'));
+openGroup("x"); assert.equal(inX()[0], 21);
+wait[40].unread = true; BGRP.open.clear(); [n, h] = inX(); assert.equal(n, 1); assert.ok(h.includes("udot"));   // 收着的里面有没看过的
+wait[40].unread = false; wait[0].unread = true; assert.ok(!inX()[1].includes("udot")); wait[0].unread = false;   // 露着的那件自己有红点，不算
+const ev = {preventDefault(){ this.p = 1; }, stopPropagation(){ this.s = 1; }};
+stackToggle(ev, "x"); assert.ok(ev.p && ev.s && BGRP.open.has("x"));   // 按钮在卡片的链接里，不能顺带打开对话
+stackToggle(ev, "x"); assert.ok(!BGRP.open.has("x"));
+BSEL = new Set(); pickGroup("x"); assert.equal(BSEL.size, 60);  // 整叠选中：里面全部，不只露出来的
+openGroup("x"); assert.ok(inX()[1].includes("取消选中这 60 件"));
+pickGroup("x"); assert.equal(BSEL.size, 0); assert.ok(inX()[1].includes("选中这 60 件")); BSEL = null;
 """)
 
     def test_fill_lite_by_machine(self):

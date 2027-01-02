@@ -1,7 +1,6 @@
 """自动压缩（#686）：到多少压缩用 Claude Code 自带的设置；长对话空闲断开之前先压缩。Claude 是 fake_claude.py，不联网。"""
 import asyncio
 import os
-import types
 import unittest
 from unittest.mock import patch
 
@@ -10,21 +9,16 @@ from tests.test_keep_turns import KeepCase
 
 
 class WindowTests(unittest.TestCase):
-    def env(self, conf, meta=None, environ=None):
-        c = types.SimpleNamespace(chat_id="w-1", b=types.SimpleNamespace(store=types.SimpleNamespace(read=lambda: {"w-1": meta or {}})))
-        c._compact_ok = lambda: session.Chat._compact_ok(c)
+    def env(self, conf, environ=None):
         with patch.object(registry, "global_config", lambda: conf), patch.dict(os.environ, environ or {}):
-            return session.Chat.compact_env(c).get(session.COMPACT_VAR)
+            return session.Chat.compact_env(None).get(session.COMPACT_VAR)
 
     def test_window(self):
-        self.assertEqual(self.env({}), "400000")            # 默认和 Claude Code 新版本一样
+        self.assertIsNone(self.env({}))                     # 默认跟着 Claude Code 自己的
+        self.assertIsNone(self.env({"ctx_auto": "auto"}))
         self.assertEqual(self.env({"ctx_auto": "20"}), "200000")
         self.assertEqual(self.env({"ctx_auto": "off"}), "1000000")
-        self.assertIsNone(self.env({}, environ={session.COMPACT_VAR: "300000"}))   # 电脑上自己设过的不盖
-
-    def test_apps_opt_in(self):
-        self.assertIsNone(self.env({}, {"app": {"id": "x"}}))
-        self.assertEqual(self.env({}, {"app": {"id": "x", "features": ["auto_compact"]}}), "400000")
+        self.assertIsNone(self.env({"ctx_auto": "20"}, {session.COMPACT_VAR: "300000"}))   # 电脑上自己设过的不盖
 
     def test_settings(self):
         got = {}
@@ -71,6 +65,13 @@ class IdleTests(KeepCase):
         await pf.send("c-1", "接着聊")
         await self.until(lambda: len(self.rows(pf)) == 2)
         self.assertIn("接着聊", self.rows(pf)[1]["text"])
+        await pf.shutdown()
+
+    async def test_app_chat_too(self):
+        """应用开的对话也压。"""
+        pf, c = await self.idle(app={"id": "x", "name": "X"})
+        await self.gone(c)
+        self.assertEqual(len(self.rows(pf, "note")), 1)
         await pf.shutdown()
 
     async def test_left_alone(self):

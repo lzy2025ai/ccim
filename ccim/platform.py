@@ -6685,11 +6685,11 @@ def set_ctx_tip(v):
     return {"ctx_tip": v}
 
 
-CTX_AUTOS = ("20", "30", "40", "60", "off")
+CTX_AUTOS = ("auto", "20", "30", "60", "off")
 
 
 def set_ctx_auto(v):
-    """上下文到多少万 token 自动压缩（#686），off = 快满时才压。会话下次连上时生效。"""
+    """上下文到多少万 token 自动压缩（#686），auto = 跟着 Claude Code 自己的，off = 快满时才压。会话下次连上时生效。"""
     if v not in CTX_AUTOS:
         raise Problem("没有这个选项。")
     registry.set_global(ctx_auto=v)

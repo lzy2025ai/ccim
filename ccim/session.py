@@ -976,16 +976,12 @@ class Chat:
         if self.queue.empty():
             await self._context()
 
-    def _compact_ok(self):
-        """这个对话要不要 ccim 定的压缩设置：应用开的对话，应用要了才管。"""
-        return appconn.wants(self.b.store.read(), self.chat_id, "auto_compact")
-
     def compact_env(self):
-        """上下文到多少自动压缩（#686）：用 Claude Code 自带的设置。默认 40 万，和它 2.1.334 起的默认一样（之前的版本快到 100 万才压）；
+        """上下文到多少自动压缩（#686）：默认跟着 Claude Code 自己的（2.1.334 起多数模型是 40 万）；用户在设置里选了才传它自带的那个变量，
         off 是快满时才压。电脑上自己设过这个环境变量的，听用户的。"""
-        if COMPACT_VAR in os.environ or not self._compact_ok():
+        v = registry.global_config().get("ctx_auto") or "auto"
+        if v == "auto" or COMPACT_VAR in os.environ:
             return {}
-        v = registry.global_config().get("ctx_auto") or "40"
         return {COMPACT_VAR: "1000000" if v == "off" else str(int(v) * 10000)}
 
     async def _idle_compact(self):
@@ -994,7 +990,7 @@ class Chat:
         tell, saved = getattr(self.b.channel, "compacted", None), self.b.saved(self.chat_id)
         used = (saved.get("ctx") or {}).get("used") or 0
         if (not tell or not self.client or used < CTX_LONG or self.tasks or saved.get("archived") or saved.get("schedule") or saved.get("limit")
-                or registry.global_config().get("ctx_idle") == "off" or not self._compact_ok()):
+                or registry.global_config().get("ctx_idle") == "off"):
             return
         log.info("[%s] 空闲了，压缩上下文（%d token）", self.chat_id[-6:], used)
         done = halted = False

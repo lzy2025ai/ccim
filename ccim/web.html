@@ -19449,15 +19449,16 @@ async function seenQFlush(){
   if (sent) loadState(true);
 }
 function feedToTop(){ const box = $("#feed"); if (box) box.scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
-// 上次没跑成的提醒可以关掉；按任务 + 出错时间记，同一个任务之后又出错会重新出现（#689）
+// 上次没跑成的提醒可以关掉；按任务 + 出错时间记，同一个任务之后又出错会重新出现（#689）。
+// 记在任务所在的电脑上，换设备也不再提醒；这台浏览器里也留一份，那台离线、版本旧时照样不显示
 function feedFailKey(f){ return f.id + "@" + (f.at || 0); }
 function feedFailHidden(){ try { return JSON.parse(localStorage.getItem("ccim.feedFailHidden") || "[]"); } catch { return []; } }
 function feedFailing(){ const h = new Set(feedFailHidden()); return (FEED.failing || []).filter(f => !h.has(feedFailKey(f))); }
 function feedFailHide(k){
-  const live = new Set((FEED.failing || []).map(feedFailKey));   // 只留还在出错的，免得越攒越多
-  const h = feedFailHidden().filter(x => live.has(x)).concat(k);
+  const h = feedFailHidden().filter(x => x !== k).concat(k).slice(-200);   // 不按眼前的清：别的电脑、别的 Agent 的可能没取到
   try { localStorage.setItem("ccim.feedFailHidden", JSON.stringify(h)); } catch {}
   const f = (FEED.failing || []).find(x => feedFailKey(x) === k);
+  if (f) api0("/api/schedule/seen_upto", {items: [{id: f.id, at: f.at || 0, fail: true}]}, f.machine).catch(() => {});
   if (f) feedMarkSeen([feedFailSeen(f)]);   // 关掉了也算看过（#1146），不然角标一直挂着
   drawFeed();
 }

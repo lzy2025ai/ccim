@@ -147,6 +147,11 @@ def finished_at(s, runs):
     return pre["ok_at"] if not pre.get("fail") and (pre.get("ok_at") or 0) >= due else None
 
 
+def fail_muted(s, at):
+    """这次出错不用再提醒（#689）：任务已经停用，或者提醒被关掉了。只跑一次的跑完本来就是停用的，照旧提醒。"""
+    return (not s.get("on", True) and s.get("freq") != "once") or (at or 0) <= (s.get("fail_hidden") or 0)
+
+
 class Schedules:
     def __init__(self, pf):
         self.pf = pf
@@ -365,6 +370,8 @@ class Schedules:
         fail = ended[-1] if ended and ended[-1].get("state") == "error" else None
         if fail and fail.get("precheck") and (pre.get("fail") or 0) < PRE_ALERT:   # 预检恢复了：顶上不再提醒
             fail = None
+        if fail and fail_muted(s, pre.get("fail_at") if fail.get("precheck") else fail.get("done_at") or fail.get("at")):   # 停用了、关掉了（#689）
+            fail = None
         n, last = 0, 0
         for r in runs:
             at = r.get("done_at") or r.get("at") or 0
@@ -396,10 +403,13 @@ class Schedules:
             runs = [r for r in self.pf.channel.logs.read(self._log(sid)) if r.get("type") == "run"]
             ended = [r for r in runs if r.get("state") in ("done", "error", "quiet")]
             pre = s.get("pre") or {}
+            bad = None
             if self._prechecked(s) and (pre.get("fail") or 0) >= PRE_ALERT:   # 预检连续出错（#1060）：恢复了提醒就没了
-                failing.append({"id": sid, "name": s["name"], "at": pre.get("fail_at"), "precheck": pre.get("error")})
+                bad = {"id": sid, "name": s["name"], "at": pre.get("fail_at"), "precheck": pre.get("error")}
             elif ended and ended[-1]["state"] == "error" and not ended[-1].get("precheck"):
-                failing.append({"id": sid, "name": s["name"], "at": ended[-1].get("done_at") or ended[-1].get("at")})
+                bad = {"id": sid, "name": s["name"], "at": ended[-1].get("done_at") or ended[-1].get("at")}
+            if bad and not fail_muted(s, bad["at"]):
+                failing.append(bad)
             seen = s.get("seen_at") or 0
             day, mine = {}, []
             for r in runs:
@@ -567,12 +577,14 @@ class Schedules:
         return {"chat": run["chat"], "at": ans.get("at") if ans else None}
 
     def seen_upto(self, items, sids):
-        """滚到哪条算看过哪条：每个任务看过的时间推到那条动态的时间。"""
+        """滚到哪条算看过哪条：每个任务看过的时间推到那条动态的时间。
+        带 fail 的是关掉「上次没跑成」的提醒（#689）：记下是哪次出错，之后又出错才再提醒。"""
         data, mine = self.all(), set(sids)
         for it in items or []:
             sid, at = (it or {}).get("id"), (it or {}).get("at")
             if sid in data and sid in mine and isinstance(at, (int, float)):
-                data[sid]["seen_at"] = max(data[sid].get("seen_at") or 0, float(at))
+                for k in ("seen_at", "fail_hidden") if it.get("fail") else ("seen_at",):
+                    data[sid][k] = max(data[sid].get(k) or 0, float(at))
         self._write(data)
         for sid in {(it or {}).get("id") for it in items or []} & set(data):
             self._emit(sid)

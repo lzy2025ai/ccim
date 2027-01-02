@@ -688,12 +688,11 @@ class Chat:
         if says or brought or any(not p.job for p in self.waiting()):   # 没有编号的派活在等：由这一轮交结果
             out["limit"] = self._limit_left()
         if says and not brought:              # 又说了新的：断掉的、等过额度的那一轮不用再接；已经排上了的不算
-            saved, up = self.b.saved(self.chat_id), self.carrying()
-            if "hit" not in up and not (saved.get("hit") or {}).get("job"):
-                out["hit"] = None
-            if "own" not in up:
-                out["own"] = None
-        if not getattr(self.b.channel, "resumes", False):   # 飞书、微信没有人来补：留着的话很久以后会突然冒出来
+            saved = self.b.saved(self.chat_id)
+            for k in ("hit", "own"):
+                if saved.get(k) and not saved[k].get("job") and k not in self.carrying():
+                    out[k] = None
+        if not getattr(self.b.channel, "resumes", False) and self.b.saved(self.chat_id).get("unsent"):   # 飞书、微信没有人来补：留着的话很久以后会突然冒出来
             out["unsent"] = None
         return out
 

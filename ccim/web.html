@@ -1428,7 +1428,25 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .agent-popup .body .ask-item:has(details[open]) .cr-sub{display:none}
 .agent-top h2,.agent-brief,.ask-item,.agent-top .path{overflow-wrap:anywhere}
 .agent-brief{white-space:pre-wrap;line-height:1.8;color:var(--ink-2)}
-.agent-brief+.btn{margin-top:6px}
+.agent-meta{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--muted)}
+.agent-meta .tag.mach{max-width:min(260px,100%);margin:0}
+.agent-meta .path{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.agent-running{display:flex;align-items:center;gap:7px;margin-top:7px;font-size:12.5px;color:var(--ink-2)}
+.agent-running i{width:7px;height:7px;border-radius:50%;background:var(--huang);flex:none}
+.agent-running span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-summary .agent-brief{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}
+.agent-summary h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.agent-summary button,.agent-count{display:inline-flex;align-items:center;gap:4px;font:500 13px/1.5 var(--sans);color:var(--muted)}
+.agent-summary button[hidden]{display:none}
+.agent-summary button:hover,.agent-count:hover{color:var(--ink);text-decoration:underline}
+.agent-defaults{display:flex;flex-wrap:wrap;margin:0;border:1px solid var(--line);border-radius:12px;gap:1px;background:var(--line);overflow:hidden}
+.agent-defaults>div{flex:1 1 160px;min-width:0;padding:13px 16px;background:var(--panel)}
+.agent-defaults dt{font-size:12px;color:var(--muted);margin-bottom:4px}
+.agent-defaults dd,.agent-count{font-size:14px;color:var(--ink);margin:0;font-weight:500;overflow-wrap:anywhere}
+.agent-count svg{color:var(--muted)}
+.agent-enabled{display:grid;gap:10px;margin:0;list-style:none;padding:0}
+.agent-enabled li{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;overflow-wrap:anywhere}
+.agent-enabled small{color:var(--muted);font-size:12px}
 #seal-prev{display:inline-flex;position:relative;vertical-align:top;border-radius:14px}
 #seal-prev>i{position:absolute;right:-6px;bottom:-4px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--panel);border:2px solid var(--panel)}
 #seal-prev svg{width:15px;height:15px}
@@ -1463,7 +1481,7 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .ask-item .checkrow b{font-weight:650;font-size:15px}
 .ask-item .checkrow .cr-sub,.ask-item details{font-size:13px;line-height:1.6;color:var(--ink-2)}
 .ask-item details{margin:-2px 12px 6px 38px}
-.ask-item summary,#agent-skill-summary summary{cursor:pointer;color:var(--muted)}
+.ask-item summary{cursor:pointer;color:var(--muted)}
 .ask-item .checkrow[aria-checked=true] .cb{color:var(--panel)}
 .ask-empty{text-align:center;padding:42px 0}
 .agent-skills.dialog footer{border-top:1px solid var(--line);padding-top:14px}
@@ -1478,7 +1496,6 @@ html.ws-dark .temp-dialog footer .btn.primary{background:var(--ink);color:var(--
 .agent-form .agent-actions .danger{color:var(--bad)}
 .agent-form .agent-actions{padding-right:40px}
 .agent-form .agent-words button{font-size:13px}
-.agent-top .grow>.row{row-gap:4px}
 .agent-page:has(.agent-form){scroll-padding-bottom:70px}
 @media(min-width:761px){.agent-form{row-gap:14px}}
 @media(min-width:761px) and (max-height:800px){
@@ -7200,6 +7217,19 @@ function afterState(){
   }
   if (current.view === "agents" && current.id && current.id !== "new" && agentSide && agentSide.id === current.id) {
     const aid = current.id;                // 300 毫秒后可能已经跳到别的对话（#/chats/<对话>），要记下现在是哪个 Agent
+    const meta = $("#agent-meta");
+    if (meta && meta.dataset.id === aid) {
+      const a = agentOf(aid);
+      if (a) {
+        const html = agentMeta(a);
+        if (meta.lastMeta !== html) {
+          meta.innerHTML = meta.lastMeta = html;
+          const dot = $(".agent-top .seal .dot");
+          dot?.classList.toggle("busy", !!a.busy);
+          dot?.classList.toggle("on", !a.busy && (!a.channels?.length || a.channels.some(c => c.state === "online")));
+        }
+      }
+    }
     // 它的对话列表（含终端里的）单独拉。只在它的对话有变化、或上次拉过一分钟以上时拉（#584）：
     // 以前每次整体状态回来都拉，几个 Agent 在干活时推送不断，开着的页面一多后台就算不过来
     if (agentSig(aid) !== agentSide.sig || Date.now() - (agentSide.at || 0) > 60000) {
@@ -15371,7 +15401,16 @@ function agentSkills(a){
     return "读取中…";
   }
   const on = formSkills(a.id).filter(s => !(a.skills_off || []).includes(s.name));
-  return on.length ? `<details><summary>已启用 ${on.length} 项</summary>${esc(on.map(s => s.name).join("、"))}</details>` : "未启用";
+  if (!on.length) return "未启用";
+  const items = on.map(s => {
+    const title = formSkillLabels.get(s.name);
+    return `<li><span>${esc(title || s.name)}</span>${title ? `<small>${esc(s.name)}</small>` : ""}</li>`;
+  }).join("");
+  return `<button class="agent-count" onclick="readEnabled(this)">已启用 ${on.length} 项${ICON.chev}</button><template><ul class="agent-enabled">${items}</ul></template>`;
+}
+function readEnabled(source){
+  const box = agentPopup("已启用的平台 Skill", source.nextElementSibling.innerHTML, "", source);
+  box.querySelector("button").focus();
 }
 function skillRows(){
   if (!skillsCache) {
@@ -15919,6 +15958,25 @@ async function openAgentLatest(id){
     <button class="btn primary" onclick="startAgent(${q(id)})">${ICON.plus}开个新对话</button></div>`;
 }
 
+function agentMeta(a){
+  const doing = String(a.doing || "").trim();
+  const text = /^运行[：:]/.test(doing) ? "正在执行命令" : doing || "正在处理任务";
+  const path = a.dir ? `<span class="path" title="${esc(a.dir)}">${esc(tilde(a.dir, a.machine))}</span>` : "<span>使用独立工作区</span>";
+  const idle = '<span class="status on"><i></i>空闲</span>';
+  return `<div class="agent-meta">${a.busy ? "" : idle}${baseTag(a.base || "claude", a.machine)}${mtag(ownerOf(a.id))}${path}</div>
+    ${a.busy ? `<div class="agent-running" title="${esc(doing)}"><i></i><span>${esc(text)}</span></div>` : ""}`;
+}
+function agentDefaults(a){
+  const levels = {minimal:"极低",low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"};
+  const effort = a.effort ? (Object.hasOwn(levels,a.effort) ? levels[a.effort] : effName(a.effort)) : "跟随全局设置";
+  const chrome = (a.base || "claude") === "claude" && !sharedM(ownerOf(a.id));
+  return `<div class="sect"><h3>默认设置</h3><dl class="agent-defaults">
+    <div><dt>模型</dt><dd>${a.model ? esc(modelName(a.model)) : "跟随全局设置"}</dd></div>
+    <div><dt>思考深度</dt><dd title="${esc(a.effort || "")}">${esc(effort)}</dd></div>
+    ${chrome ? `<div><dt>Chrome 浏览器</dt><dd>${a.chrome ? "可以用" : "不用"}</dd></div>` : ""}
+    ${a.shared ? "" : `<div><dt>平台 Skill</dt><dd id="agent-skill-summary">${agentSkills(a)}</dd></div>`}
+  </dl></div>`;
+}
 async function renderAgent(id){
   const dest = current, side = await fetchAgentSide(id);
   if (!side || dest !== current) return;
@@ -15926,11 +15984,10 @@ async function renderAgent(id){
   if (!a) { $("#main").innerHTML = `<div class="empty"><h2>找不到这个 Agent</h2><p>${esc(side.error)}</p></div>`; return; }
   const editing = agentTab === "edit" && !a.shared;
   const draft = editing && agentTabDraft?.id === id ? {...a, ...agentTabDraft} : a;
-  const stat = a.busy ? `<span class="status busy"><i></i>${esc(a.doing || "干活中")}</span>` : `<span class="status on"><i></i>空闲</span>`;
   $("#main").innerHTML = `<div class="agent-page">
     <div class="agent-top">${editing ? avatarEdit(draft) : seal(a, "lg")}
       <div class="grow"><h2>${esc(a.name)}</h2>
-        <div class="row" style="margin-top:8px">${stat}${baseTag(a.base || "claude", a.machine)}${mtag(ownerOf(a.id))}${a.dir ? `<span class="path">${esc(tilde(a.dir))}</span>` : `<span class="muted" style="font-size:12px">没有工作目录，用自己的工作区</span>`}</div></div>
+        <div id="agent-meta" data-id="${esc(a.id)}">${agentMeta(a)}</div></div>
     </div>
     <div class="tabs" role="tablist">${(a.shared ? [["overview", "概览"], ["skills", "Skill"]] : [["overview", "概览"], ["edit", "设置"], ["skills", "Skill"]]).map(([k, n]) => `<button class="${agentTab === k ? "on" : ""}" onclick="switchAgentTab(${q(a.id)},'${k}')">${n}</button>`).join("")}</div>
     ${agentTab === "skills" ? `<div id="agent-sk"></div>` : editing ? `<div class="pane">${formHtml(draft)}</div>` : `<div class="pane">
@@ -15939,8 +15996,15 @@ async function renderAgent(id){
         <div class="channel"><span class="ci img"><img src="/icon-192.png?v=2" alt=""></span><div class="grow"><div>这个网页</div><div class="muted" style="font-size:12px">随时可以对话</div></div></div>
         ${a.shared ? "" : channelHtml(a, "feishu") + channelHtml(a, "weixin")}
       </div>
-      <div class="sect"><h3>默认设置</h3><dl class="kv"><dt>模型</dt><dd>${a.model ? esc(modelName(a.model)) : "跟随全局设置"}</dd><dt>思考深度</dt><dd>${esc(a.effort || "跟随全局设置")}</dd>${(a.base || "claude") === "claude" ? `${sharedM(ownerOf(a.id)) ? "" : `<dt>Chrome 浏览器</dt><dd>${a.chrome ? "可以用" : "不用"}</dd>`}` : ""}${a.shared ? "" : `<dt>平台 Skill</dt><dd id="agent-skill-summary">${agentSkills(a)}</dd>`}</dl></div>
+      ${agentDefaults(a)}
     </div>`}</div>`;
+  const brief = $(".agent-summary .agent-brief");
+  if (brief) {
+    const button = brief.parentElement.querySelector("button");
+    const fit = () => { button.hidden = brief.scrollHeight <= brief.clientHeight + 1 && !brief.hasAttribute("data-cut"); };
+    fit();
+    new ResizeObserver(fit).observe(brief);
+  }
   if (agentTab === "skills") drawAgentSkills(a);
   menuReady();
 }
@@ -16152,9 +16216,9 @@ function switchAgentTab(id, tab){
 function roleBrief(a){
   const text = (a.role || "").trim();
   if (!text) return "";
-  const long = [...text].length > 65 || text.split("\n").length > 2;
-  return `<div class="sect"><h3>角色说明</h3><div class="agent-brief">${esc(long ? [...text.replace(/\s+/g," ")].slice(0,64).join("") + "…" : text)}</div>
-    ${long ? `<button class="btn sm ghost" onclick="readAgentRole(this)">查看全文</button>` : ""}</div>`;
+  const chars = [...text.replace(/\s+/g, " ")], cut = chars.length > 320;
+  return `<div class="sect agent-summary"><h3>角色说明<button hidden onclick="readAgentRole(this)">查看全文${ICON.chev}</button></h3>
+    <div class="agent-brief"${cut ? " data-cut" : ""}>${esc(chars.slice(0,320).join(""))}${cut ? "…" : ""}</div></div>`;
 }
 function readAgentRole(source){
   const box = agentPopup("角色说明", '<div class="agent-brief"></div>', "", source);

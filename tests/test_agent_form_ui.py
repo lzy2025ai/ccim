@@ -13,6 +13,7 @@ class AgentFormTests(unittest.TestCase):
         cls.code = "const assert = require('node:assert/strict');\n" + "\n".join([
             html[html.index("const skForAgent ="):html.index("function skScopeMenu(")],
             html[html.index("function formSkills("):html.index("async function pickFormSkills(")],
+            html[html.index("function agentMeta("):html.index("async function renderAgent(")],
             html[html.index("let agentTabDraft ="):html.index("function readAgentRole(")],
         ])
 
@@ -35,14 +36,32 @@ assert.equal(formSkillGroup({name:"custom",desc:"整理视频"}),"内容与媒�
 assert.equal(formSkillGroup({name:"custom"}),"其他");
 """)
 
+    def test_agent_overview(self):
+        self.run_js("""
+const ICON = {chev:""}, esc = String, ownerOf = () => "m", baseTag = () => "Codex";
+const mtag = () => "Mac", tilde = String, sharedM = () => false, modelName = String;
+const skillsCache = [{name:"aib"}], effName = String;
+const a = {id:"a",base:"codex",busy:true,doing:"运行：node check",effort:"high"};
+assert.match(agentMeta(a), /CodexMac.*独立工作区/);
+assert.match(agentMeta(a), /title="运行：node check".*正在执行命令/);
+assert.doesNotMatch(agentMeta(a), /空闲/);
+assert.match(agentMeta({...a,busy:false}), /空闲/);
+assert.doesNotMatch(agentMeta({...a,busy:false}), /agent-running|node check/);
+assert.match(agentDefaults(a), /高.*已启用 1 项/s);
+assert.doesNotMatch(agentDefaults(a), /Chrome/);
+assert.match(agentDefaults({...a,base:"claude",effort:"custom"}), /custom.*Chrome/s);
+assert.doesNotMatch(agentDefaults({...a,shared:true}), /平台 Skill/);
+""")
+
     def test_role_and_tab_draft(self):
         self.run_js("""
-const esc = String, renderAgent = () => {};
+const ICON = {chev:""}, esc = String, renderAgent = () => {};
 let agentTab = "edit", agentSk = null;
 const fd = {id:"a",role:"长说明".repeat(250),name:"新名字",avatar:"01-navigator",skills_off:["example"]};
 const $ = () => agentTab === "edit";
 assert.equal(roleBrief({role:" "}), "");
-assert.doesNotMatch(roleBrief({role:"短说明"}), /查看全文/);
+assert.doesNotMatch(roleBrief({role:"短说明"}), /data-cut/);
+assert.match(roleBrief(fd), /data-cut/);
 assert.match(roleBrief(fd), /查看全文/);
 assert.ok(!roleBrief(fd).includes(fd.role));
 switchAgentTab("a","overview");

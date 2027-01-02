@@ -2844,7 +2844,7 @@ html:has(.app.ws-mode) :is(#pocket,#pocket-fab){display:none!important}   /* 工
 body.ws-dragging{cursor:col-resize;user-select:none}
 body.ws-dragging iframe{pointer-events:none}
 #main.ws.ws-nochat .ws-convo{display:none}
-#main.ws .toc,#main.ws #toc-btn{display:none!important}
+#main.ws .toc,#main.ws #toc-btn,#main.ws #toc-pill{display:none!important}
 #main.ws .chat-head>.grow~:not(.ws-backchat){display:none!important}   /* 工作区顶部只留「回到对话」（#1007） */
 #main.ws .msg,#main.ws .chap{padding:0 14px}
 #main.ws .composer{padding:0 12px;margin-bottom:12px}
@@ -3824,6 +3824,26 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .toc h3{display:flex;justify-content:space-between;gap:8px;font:800 13px/1.3 var(--sans);color:var(--ink);margin:0 10px 8px}
 .toc h3 small{font-weight:700;color:var(--faint);font-size:12px}
 .toc ol{border-left:0}
+.toc h3{align-items:center}
+.toc h3 small{margin-right:auto}
+.toc h3 .icon-btn{width:24px;height:24px;margin:-4px -2px -4px 0}
+#toc-btn[hidden],.toc-pill[hidden]{display:none}
+.toc-pill{position:absolute;right:12px;top:12px;z-index:5;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel);color:var(--ink);font-size:12.5px;font-weight:600}
+.toc-pill:hover{background:var(--sunk)}
+.toc-pill svg{width:15px;height:15px}
+/* ---- 侧边对话的动静（#1178）：顶部按钮、列表那一行的标记 ---- */
+.side-btn{position:relative;display:inline-flex;align-items:center;gap:7px}
+.side-btn svg{width:16px;height:16px;flex:none}
+.side-btn b{font-weight:600}
+.side-btn .udot{position:absolute;top:0;right:3px;margin:0;background:#ee9d13;box-shadow:0 0 0 2px var(--panel)}   /* 和列表里的新回答点一个颜色 */
+@media (max-width:760px){.side-btn .udot{top:3px;right:2px}}
+.side-btn .minispin{margin:0}
+.smk{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--muted);margin:0 2px 0 4px}
+.smk svg{width:14px;height:14px}
+.smk .udot{margin:0}
+.smk .minispin{width:10px;height:10px;border-width:2px;margin:0}
+.sask .t>svg{width:14px;height:14px;flex:none;color:var(--muted);margin-right:7px;vertical-align:-2px}
+.sd-tab .udot{margin-right:6px;background:#ee9d13}
 .toc li button{display:flex;align-items:center;gap:9px;padding:8px 10px;margin:0;border:0;border-radius:12px;font-size:13.5px;font-weight:600;color:#4a4740;line-height:1.35}
 .toc li button i{width:6px;height:6px;border-radius:50%;background:#CFCAC0;flex:none}
 .toc li button .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -9073,10 +9093,18 @@ function foldBtn(c, kids){
   return `<button class="kfold ${off ? "" : "open"}" aria-expanded="${!off}" aria-label="${off ? "展开" : "收起"}下面的 ${n} 个对话" title="${off ? "展开" : "收起"}" onclick="toggleKids(event,${q(c.id)})">${off ? `<span>${n}</span>` : ""}${ICON.chev}</button>`;
 }
 const taskTag = c => c.dispatched_from ? `<span class="tag task">任务</span>` : "";
+// 侧边对话的动静标在主对话那一行（#1178）：平时只有一个小标记，要批准的才在下面单独露出来
+function sideMark(c){
+  const x = c.sides; if (!x || !(x.new || x.busy)) return "";
+  const t = x.new ? "侧边对话有新回答" : "侧边对话在干活";
+  return `<span class="smk" role="img" aria-label="${t}" title="${t}">${ICON.side}${x.new ? `<i class="udot"></i>` : `<i class="minispin"></i>`}</span>`;
+}
+const sideAsks = c => ((c.sides || {}).ask || []).map(x => `<div class="node"><a class="item child sask" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" onclick="sideJump(event,${q(c.id)},${q(x.id)})"><span class="t">${ICON.side}<span class="title">${esc(x.title)}</span></span><span class="askpill">等你批准</span></a></div>`).join("");
 function nest(c, me, kids, child, inAgent, depth){
   const ks = FOLDED.has(c.id) ? [] : (kids[c.id] || []).sort((x, y) => (x.last_active < y.last_active ? 1 : -1));
-  if (child && depth >= 2) return `<div class="node">${me}</div>` + ks.map(k => chatItem(k, kids, true, inAgent, depth)).join("");
-  const tree = ks.length ? `<div class="kids">${ks.map(k => chatItem(k, kids, true, inAgent, depth + 1)).join("")}</div>` : "";
+  const asks = sideAsks(c);
+  if (child && depth >= 2) return `<div class="node">${me}</div>` + asks + ks.map(k => chatItem(k, kids, true, inAgent, depth)).join("");
+  const tree = ks.length || asks ? `<div class="kids">${asks}${ks.map(k => chatItem(k, kids, true, inAgent, depth + 1)).join("")}</div>` : "";
   return child ? `<div class="node">${me}${tree}</div>` : me + tree;
 }
 function whenTag(c){   // 已完成的对话最后一周显示还剩几天清理
@@ -9117,7 +9145,7 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
     const marks = markOf(c);
     const subOn = !child && c.brief && c.attention && !working(c);
     const me = `<a class="item child ag ${today} ${(agentSide && agentSide.on || current.sub) === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="${href}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})" ${c.brief ? `title="${esc(c.brief)}"` : ""}>${working(c) ? ANTS : ""}
-      <span class="t">${marks}<span class="title">${esc(c.title)}</span>${c.attention && c.attention !== "ask" ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? `<span class="minis">${seal(agentOf(c.agent) || {name: "?"}, "sm", false)}</span>` : ""}${spinMark(c)}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="--brief-indent:${Math.max(0, (marks.match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
+      <span class="t">${marks}<span class="title">${esc(c.title)}</span>${c.attention && c.attention !== "ask" ? `<span class="udot after"></span>` : ""}</span>${c.member ? `<span class="tag member">${c.group && c.group.side ? "侧边对话" : "成员"}</span>` : taskTag(c)}${c.task_of && c.agent ? `<span class="minis">${seal(agentOf(c.agent) || {name: "?"}, "sm", false)}</span>` : ""}${spinMark(c)}${(c.members || []).length ? `<span class="minis">${[c.agent, ...c.members].map(agentOf).filter(Boolean).slice(0, 4).map(x => seal(x, "sm", false)).join("")}</span>` : ""}${c.listed ? srcTag("定时") : c.review ? srcTag("复盘") : c.source && c.source !== "网页" && !c.member ? srcTag(c.source) : ""}${foldBtn(c, kids)}${sideMark(c)}${whenTag(c)}${moreBtn(c)}${subOn ? `<span class="isub" style="--brief-indent:${Math.max(0, (marks.match(/class="mk/g) || []).length * 18 - 15)}px"><span class="udot"></span>${esc(c.brief)}</span>` : ""}</a>`;
     return nest(c, me, kids, child, inAgent, depth);
   }
   // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
@@ -9129,9 +9157,9 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
     : c.limit ? `<span class="working">${esc(c.limit.text)}</span>` : `<span>${esc(c.brief || c.agent_name || "临时对话")}</span>`;
   const me = child
     ? `<a class="item child ${today} ${current.id === c.id ? "on" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">
-        <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
+        <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${sideMark(c)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
     : `<a class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
-        ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${whenTag(c)}</span>
+        ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${sideMark(c)}${whenTag(c)}</span>
           <span class="r2"><span class="sub">${showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
   return nest(c, me, kids, child, inAgent, depth);
 }
@@ -9366,7 +9394,7 @@ async function openChatNow(id, seq){
   if (fresh || rk !== rcptKey) { rcptKey = rk; toOff = null; chatRcpt = defaultRcpt(); }
   drawChat(); doJump(); markSeen(id); if(current.im) imList();
   if (current.view === "chats" || current.view === "agents") menuReady();
-  if (sideOk(detail)) sideIdle();
+  if (sideOk(detail)) { sideIdle(); sideWanted(); }
   if (EMBED_SIDE) {
     try { parent.sideShownAt?.(id); } catch {}
     if (pkSendOnOpen === id) { pkSendOnOpen = null; if ($("#input")?.value.trim() || quoteList().length) sendChat(); }
@@ -10021,17 +10049,21 @@ async function saveChapter(i, name){
   drawThread();
 }
 function tocWide(){ const m = $("#main"); return m && m.offsetWidth >= 980 && !m.classList.contains("with-panel"); }
+const tocPillFits = () => { const m = $("#main"); return !!m && m.offsetWidth >= 930 && !m.classList.contains("with-panel"); };   // 正文右边的空白放得下「章节 N」
 function drawToc(){
   const toc = $("#toc"), btn = $("#toc-btn"); if (!toc) return;
-  const cs = chapters();
-  if (btn) { btn.hidden = !cs.length; btn.classList.toggle("on", showToc && tocWide()); }
-  toc.hidden = !cs.length || !showToc || !tocWide();
+  // 对话区够宽：右上角的卡片，收起来是同一个位置的小按钮；放得下小按钮、放不下卡片时点它弹出列表；
+  // 再窄（手机、右边开着面板）按钮放顶部（#1178）
+  const cs = chapters(), free = !document.body.classList.contains("doc-open"), wide = free && tocWide(), fits = free && tocPillFits(), pill = $("#toc-pill");
+  if (btn) btn.hidden = !cs.length || fits;
+  if (pill) { pill.hidden = !cs.length || !fits || wide && showToc; pill.innerHTML = `${ICON.list}章节 ${cs.length}`; }
+  toc.hidden = !cs.length || !showToc || !wide;
   toc.closest(".ws-convo")?.classList.toggle("toc-on", !toc.hidden);
   if (toc.hidden) return;
   // 一行一章：左边名字，右边日期（#612）；几章名字开头一样（比如「加密行情日报 · 11-01」）时去掉相同的开头，只留有区别的部分
   const names = cs.map(([, n]) => String(n)), cut = names.length > 1 ? tocPrefix(names) : "";
   const md = at => { const d = new Date(at * 1000); return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")}`; };
-  toc.innerHTML = `<div class="tc"><h3><span>${cut ? esc(cut.replace(/[·—:：|｜\s]+$/, "")) : "章节"}</span><small>${cs.length}</small></h3><ol>${cs.map(([i, n]) => `<li><button data-i="${i}" onclick="jumpChapter(${i})" title="${esc(n)}"><i></i>${(() => { const nm = String(n).slice(cut.length) || String(n), d = detail.log[i].at ? md(detail.log[i].at) : "";
+  toc.innerHTML = `<div class="tc"><h3><span>${cut ? esc(cut.replace(/[·—:：|｜\s]+$/, "")) : "章节"}</span><small>${cs.length}</small><button class="icon-btn" aria-label="收起章节" title="收起" onclick="tocShow(false)">${ICON.x}</button></h3><ol>${cs.map(([i, n]) => `<li><button data-i="${i}" onclick="jumpChapter(${i})" title="${esc(n)}"><i></i>${(() => { const nm = String(n).slice(cut.length) || String(n), d = detail.log[i].at ? md(detail.log[i].at) : "";
       return `<span class="n">${esc(nm)}</span>${d && !nm.includes(d) ? `<span class="d">${d}</span>` : ""}`; })()}</button></li>`).join("")}</ol></div>`;
   tocSpy();
 }
@@ -10052,8 +10084,9 @@ function tocSpy(){
   if (on === null) { const f = t.querySelector(".chap"); on = f && f.id.slice(5); }
   toc.querySelectorAll("button[data-i]").forEach(b => b.classList.toggle("on", b.dataset.i === on));
 }
+function tocShow(on){ showToc = on; try { localStorage.setItem("ccim.toc", on ? "1" : "0"); } catch {} drawToc(); }
 function tocBtn(e){
-  if (tocWide()) { showToc = !showToc; try { localStorage.setItem("ccim.toc", showToc ? "1" : "0"); } catch {} drawToc(); return; }
+  if (tocWide() && !document.body.classList.contains("doc-open")) return tocShow(true);
   pop(e, `<div class="sec">章节</div>` + chapters().map(([i, n]) => `<button onclick="jumpChapter(${i})"><span class="mic">${ICON.flag}</span><span class="ml">${esc(n)}</span></button>`).join(""), true);
 }
 addEventListener("resize", () => { drawToc(); drawRuns(); });
@@ -10419,6 +10452,7 @@ async function revealDir(){
 }
 function drawChat(){
   const c = detail, a = c.agent ? agentOf(c.agent) : null;
+  queueMicrotask(drawSideBtn);            // 画完再补上按钮的说明、开没开着
   const host = (c.members || []).length > 0;   // 群聊：头部按成员筛选消息（#990）
   $(".app").classList.toggle("im-group", !!current.im && imGroup(c));   // 群里每条回答写上名字，单聊只留头像
   $("#main").innerHTML = `
@@ -10431,7 +10465,7 @@ function drawChat(){
       ${c.temp && !notCreator() ? `<button class="btn" onclick="saveAsAgent()">保存为 Agent</button>` : ""}
       ${groupHead(c)}
       <button class="icon-btn" id="toc-btn" hidden aria-label="章节" title="章节" onclick="tocBtn(event)">${ICON.list}</button>
-      ${sideOk(c) ? `<button class="icon-btn" aria-label="更多" title="更多" onclick="headMenu(event)">${ICON.more}</button>` : ""}
+      ${sideOk(c) ? `<button class="btn side-btn" id="side-btn" onclick="sideToggle()">${sideBtnHtml(c)}</button>` : ""}
     </div>`}
     ${extNotice(c)}
     ${schedBar(c)}
@@ -10441,7 +10475,7 @@ function drawChat(){
     <section class="ws-ed" id="ws-ed" aria-label="编辑区"></section>
     <div class="ws-convo">
     <div class="ws-cgrip" onpointerdown="wsGrip(event)" ondblclick="wsGripReset()" title="拖动调整宽度"></div>
-    <div class="chat-mid"><div class="thread" id="thread" onscroll="tocSpy();runScrolled()"></div><nav class="rl" id="runs" aria-label="任务" hidden></nav><aside class="toc" id="toc" hidden></aside></div>
+    <div class="chat-mid"><div class="thread" id="thread" onscroll="tocSpy();runScrolled()"></div><nav class="rl" id="runs" aria-label="任务" hidden></nav><button class="toc-pill" id="toc-pill" hidden title="展开章节" onclick="tocBtn(event)"></button><aside class="toc" id="toc" hidden></aside></div>
     <div class="composer">
       <div id="perm-strip"></div>
       <div id="ctx-tip"></div>
@@ -13173,7 +13207,7 @@ function lastAnsEl(){
 }
 const atEnd = t => !!t && t.scrollHeight - t.scrollTop - t.clientHeight < 24;
 function seenNow(id, whole){
-  if (!viewing(id) || !document.hasFocus()) return false;
+  if (!viewing(id) || !(document.hasFocus() || EMBED_SIDE && parent.document.hasFocus())) return false;
   const t = $("#thread");
   if (!atEnd(t)) return false;
   if (!whole) return true;
@@ -13228,6 +13262,7 @@ function waitOf(aid){ return waiting().filter(c => c.agent === aid).length; }
 function drawAttention(){
   feedBadgeSync();
   newAnsPill();                           // 列表刷新后这个对话没有新回答了，胶囊跟着收起
+  drawSideBtn();
   const cst = $("#chat-stats"); if (cst) { const h = chatStats(); if (cst.innerHTML !== h) cst.innerHTML = h; }
   const n = waiting().length, b = $("#nav-board-n");
   const work = busyChats();
@@ -19754,13 +19789,13 @@ function mdInline(s, assets = {}){
 let SIDE = null;   // {of（主对话）, mid（在哪台电脑）, tabs: [{id, title, busy}]（开着的）, closed（历史）, cur, src（嵌着的页面在哪个）, error, quote, old（那台电脑还不认多标签）}
 const sideMax = () => +((S.global || {}).side_tabs) || 3;
 const sideTitle = t => t.title || "新的侧边对话";
-async function openSide(quote){
+async function openSide(quote, want){
   useMark("act.side");
   const c = detail; if (!c) return;
   if (DOC && !DOC.ws) { await closeDoc(); if (DOC) return; }
   const fresh = !SIDE || SIDE.of !== c.id;
   if (fresh) {
-    SIDE = {of: c.id, mid: ctxMachine, tabs: null, closed: [], cur: null, t0: performance.now(), cold: !sideWin()};
+    SIDE = {of: c.id, mid: ctxMachine, tabs: null, closed: [], cur: want || null, t0: performance.now(), cold: !sideWin()};
     const pre = SIDE_PRE && SIDE_PRE.of === c.id && SIDE_PRE.mid === ctxMachine && Date.now() - SIDE_PRE.at < 120000 ? SIDE_PRE.r : null;
     if (pre) sideApply(SIDE, pre);   // 提前取好的列表：先照它显示，后台再取一次新的
   }
@@ -19770,14 +19805,43 @@ async function openSide(quote){
   if (fresh) await sideList();
   else { sideQuoteIn(); sideWin()?.pkFocus(); }
 }
-// 对话页右上角的「⋯」（#430）：重命名、置顶这些在对话列表那一行的「⋯」里已经有了，这里只放侧边对话
 const sideOk = c => !EMBED_APP && !!c && !notCreator() && !c.readonly && !c.side_at && !c.side_of && !String(c.id).startsWith("x:");   // 群成员的子对话也能开（#503）
-function headMenu(e){
-  sideWarm();
-  const on = SIDE && detail && SIDE.of === detail.id;
-  pop(e, menuHtml([["side", on ? "关掉侧边对话" : "侧边对话", on ? "closeSide()" : "openSide()"]]), true);
+// 对话页右上角的「侧边对话」（#1178）：开着几个；有在干活的转圈，有没看过的回答、等批准的一个小圆点。开着面板时点它收起
+const sidesOf = c => (c && ((chatById(c.id) || c).sides || null)) || {n: 0, busy: 0, new: 0, ask: []};
+function sideBtnHtml(c){
+  const on = SIDE && SIDE.of === c.id, x = sidesOf(c), n = on && SIDE.tabs ? SIDE.tabs.filter(t => t.title).length : x.n;
+  const mark = on ? "" : x.ask.length || x.new ? `<i class="udot"></i>` : x.busy ? `<i class="minispin"></i>` : "";
+  return `${ICON.side}<span class="t">侧边对话</span>${n ? `<b>${n}</b>` : ""}${mark}`;
+}
+function drawSideBtn(){
+  const b = $("#side-btn"); if (!b || !detail) return;
+  const h = sideBtnHtml(detail); if (b._h !== h) { b._h = h; b.innerHTML = h; }
+  const on = !!(SIDE && SIDE.of === detail.id), x = sidesOf(detail);
+  b.classList.toggle("on", on); b.setAttribute("aria-expanded", on);
+  const t = on ? "收起侧边对话" : "侧边对话" + (x.ask.length ? "，等你批准" : x.new ? "，有新回答" : x.busy ? "，在干活" : "");
+  b.title = t; b.setAttribute("aria-label", t);
+  const sig = detail.id + JSON.stringify(x);   // 侧边对话有了动静：提前取好的列表作废，空下来再取
+  if (sig !== sideSig) { if (sideSig.startsWith(detail.id) && !SIDE) { SIDE_PRE = null; sideIdle(); } sideSig = sig; }
+}
+let sideSig = "";
+function sideToggle(){ SIDE && detail && SIDE.of === detail.id ? closeSide() : openSide(); }
+// 列表里点了等批准的侧边对话（#1178）：打开主对话，再打开它
+let sideWant = null;
+function sideJump(e, of, id){
+  e.preventDefault(); e.stopPropagation();
+  sideWant = {of, id};
+  if (detail && detail.id === of && viewing(of)) return sideWanted();
+  const c = chatById(of) || {id: of};
+  location.hash = current.view === "agents" && c.agent === current.id ? `#/agents/${encodeURIComponent(c.agent)}/${encodeURIComponent(of)}` : `#/chats/${encodeURIComponent(of)}`;
+}
+function sideWanted(){
+  const w = sideWant; if (!w || !detail || detail.id !== w.of) return;
+  sideWant = null;
+  if (SIDE && SIDE.of === w.of) { (SIDE.tabs || []).some(t => t.id === w.id) ? sideTab(w.id) : (SIDE.cur = w.id, SIDE.want = w.id, sideList()); return; }
+  SIDE_PRE = null; openSide(null, w.id);
 }
 function closeSide(){
+  for (const t of SIDE && SIDE.tabs || []) if (t.id === SIDE.cur) t.state = null;
   if (SIDE && SIDE.tabs) SIDE_PRE = {of: SIDE.of, mid: SIDE.mid, r: {open: SIDE.tabs.filter(t => !t.temp), closed: SIDE.closed}, at: Date.now()};   // 再开时照它先画（#490）
   SIDE = null; drawSide();
 }
@@ -19788,7 +19852,7 @@ function sideApply(s, r){   // 这边刚建、列表里还没有的（还在建�
   const ids = new Set([...(r.open || []), ...(r.closed || [])].map(t => t.id));
   s.tabs = [...(r.open || []), ...(s.tabs || []).filter(t => (t.temp || t.mine) && !ids.has(t.id))]; s.closed = r.closed || []; s.error = null;
   if (r.detail) sideDetPut(r.detail, s.mid);
-  if (s.tabs.length && !s.tabs.some(t => t.id === s.cur)) s.cur = s.tabs[s.tabs.length - 1].id;
+  if (s.tabs.length && !s.tabs.some(t => t.id === s.cur)) s.cur = (s.tabs.find(t => t.id === r.cur) || s.tabs[s.tabs.length - 1]).id;
 }
 // 侧边对话的内容也先取好（#490）：嵌着的页面打开它时直接用（parent.sideDet），不再等一次请求；它有新动静（推送）就作废
 const SIDE_DET = {};   // 对话编号 → {d, mid, at}
@@ -19887,6 +19951,7 @@ function sideDraft(s){   // 还在建的侧边对话：照主对话先画一个�
 function sideTab(id){
   if (!SIDE || SIDE.cur === id) return;
   SIDE.cur = id; drawSide();
+  const t = SIDE.tabs.find(x => x.id === id); if (t && t.state === "new") { t.state = null; drawSideHead(); }
 }
 async function sideCloseTab(id, e){
   if (e) e.stopPropagation();
@@ -19942,6 +20007,7 @@ function sideForward(ev){ if (SIDE) try { sideWin()?.pkEvent(structuredClone(ev)
 function sideTabEvent(ev){   // 标签上的标题、在干活的圈
   const t = SIDE && (SIDE.tabs || []).find(x => x.id === ev.chat); if (!t) return false;
   if (ev.type === "progress") { const busy = ev.state === "working"; if (t.busy === busy) return true; t.busy = busy; }   // 进度每零点几秒一条：圈只在开始、结束时重画
+  else if (t.id !== SIDE.cur && (ev.type === "card" || ev.type === "answer" || ev.type === "mention" && ev.state && ev.state !== "queued")) t.state = "new";   // 别的标签有了回答（#1178）
   else if (ev.type === "user" && !t.title && ev.text) t.title = ev.text.replace(/^(?:>[^\n]*(?:\n|$))*/, "").trim().split(/\s+/).join(" ").slice(0, 30);
   else return true;
   drawSideHead();
@@ -19960,10 +20026,11 @@ function sideQuoteIn(){   // 选中主对话里的一段点「侧边对话」：
   w.addQuote(s.quote); s.quote = null; w.pkFocus();
 }
 function drawSideHead(){
+  drawSideBtn();
   const s = SIDE, h = $("#sd-head"); if (!s || !h) return;
   const tabs = s.tabs || [];
   h.innerHTML = `<div class="sd-tabs" role="tablist">${tabs.map(t => `<div class="sd-tab ${t.id === s.cur ? "on" : ""}" title="${esc(sideTitle(t))}">
-      <button role="tab" aria-selected="${t.id === s.cur}" onclick="sideTab(${q(t.id)})">${t.busy ? `<span class="spin"></span>` : ""}<span class="tt">${esc(sideTitle(t))}</span></button>
+      <button role="tab" aria-selected="${t.id === s.cur}" onclick="sideTab(${q(t.id)})">${t.busy ? `<span class="spin"></span>` : t.id !== s.cur && (t.state === "new" || t.state === "ask") ? `<i class="udot"></i>` : ""}<span class="tt">${esc(sideTitle(t))}</span></button>
       ${s.old || t.temp && !t.failed ? "" : `<button class="sd-x" aria-label="关掉" title="关掉" onclick="sideCloseTab(${q(t.id)},event)">${ICON.x}</button>`}</div>`).join("")}</div>
     ${s.old ? "" : `<button class="icon-btn" title="新的侧边对话" aria-label="新的侧边对话" onclick="sideNew()">${ICON.plus}</button>
     <button class="icon-btn" title="转为独立对话" aria-label="转为独立对话" ${(t => t && t.title && !t.temp && !t.busy)(tabs.find(t => t.id === s.cur)) ? "" : "disabled"} onclick="sideOut()">${ICON.grow}</button>
@@ -19987,12 +20054,13 @@ function drawSide(){
   document.body.classList.toggle("side-open", !!SIDE);
   if (!SIDE) {   // 收起只是藏起来，嵌着的页面留着
     if (el) { if (el.contains(document.activeElement)) document.activeElement.blur(); el.classList.add("off"); el.inert = true; }
-    if (!DOC) document.body.classList.remove("doc-open"); return;
+    if (!DOC) document.body.classList.remove("doc-open");
+    drawSideBtn(); drawToc(); return;
   }
   el = sidePane(); el.classList.remove("off"); el.inert = false;
   document.body.classList.add("doc-open");
   sideWidth();
-  drawSideHead();
+  drawSideHead(); drawToc();
   const s = SIDE, msg = $("#sd-msg"), temp = String(s.cur || "").startsWith("~");
   msg.innerHTML = s.error ? `<p class="muted">${esc(s.error)}</p>` : !s.cur ? `<div class="doc-loading">…</div>` : "";
   msg.hidden = !msg.innerHTML;
@@ -20244,7 +20312,7 @@ function pocketEvent(ev){
 window.pkS = () => S;                      // let 声明的不在 window 上：嵌着的页面靠它拿外面的整体状态
 let pkDraftSend = false, pkSendOnOpen = null;   // 侧边对话还在建时点了发送：建好就发（#490）
 if (EMBED_IN) {                             // 外层调这几个
-  window.pkEvent = ev => ev.type === "resync" ? (refreshSoon(), detail && reloadChat(true).catch(() => {})) : onEvent(ev);
+  window.pkEvent = ev => ev.type === "resync" ? (refreshSoon(), detail && reloadChat(true).then(() => { if (EMBED_SIDE && detail && document.visibilityState === "visible") markSeen(detail.id, true); }).catch(() => {})) : onEvent(ev);
   window.pkState = () => { S = parent.pkS(); afterState(); };
   window.pkGo = (id, mid, jump) => {      // jump：打开后滚到那一条（待办的原话，#606）
     if (detail && detail.draft) {         // 还在建的侧边对话建好了（#490）：输入框里的字、引用带过去，点过发送的接着发
@@ -21268,6 +21336,7 @@ function drawWsDoc(){                    // 工作区：文档画在中间的编
 }
 function drawDoc(){
   let el = $("#docpane");
+  setTimeout(drawToc);                    // 开关预览会改对话区的宽度，章节跟着换位置（#1178）
   if (DOC && DOC.ws) { el?.remove(); if (!SIDE) document.body.classList.remove("doc-open"); if (WS && $("#ws-ed")) drawWsDoc(); return; }
   if (!DOC){ el?.remove(); if (!SIDE) document.body.classList.remove("doc-open"); if (WS && wsEdShown() && $("#ws-ed")) drawWsEditor(); return; }
   if (!el){ el = document.createElement("aside"); el.id = "docpane"; el.className = "docpane"; el.setAttribute("aria-label", "文档"); document.body.append(el); }

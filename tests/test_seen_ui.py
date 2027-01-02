@@ -13,7 +13,7 @@ class SeenUITests(unittest.TestCase):
         code = html[i:html.index('addEventListener("focus"', i)]
         script = r"""
 const assert = require("node:assert/strict");
-let focus = true, viewingOk = true, EMBED_APP = false, features = [];
+let focus = true, viewingOk = true, EMBED_APP = false, EMBED_SIDE = false, features = [];
 const appHas = n => features.includes(n);
 let pill = null;
 const mid = {querySelector: () => pill, append: el => { pill = el; el.remove = () => { pill = null; }; }};

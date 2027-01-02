@@ -148,6 +148,18 @@ class RestartWaitTests(unittest.TestCase):
         self.note(wait=False)                 # 换上了
         self.assertIsNone(self.d.restart_wait())
 
+    def test_restart_cards_keep_hidden_and_pr_only(self):
+        devpanel._save_notes({"items": [
+            {"state": "ship", "wait": True, "issue": 7, "pr": 8, "title": "新需求", "hide": True,
+             "chat": {"id": "need"}, "at": time.time()},
+            {"state": "revert", "wait": True, "pr": 9, "title": "旧改动", "at": time.time()},
+            {"state": "review", "pr": 10, "title": "未合并", "at": time.time()}]})
+        w = self.d.restart_wait()
+        self.assertEqual(w["labels"], ["#7", "#9"])
+        self.assertEqual(w["items"], [
+            {"number": 7, "title": "新需求", "chat": "need", "revert": False},
+            {"number": 9, "title": "旧改动", "chat": None, "revert": True}])
+
     def test_stale_restart_not_shown(self):
         self.note(at=time.time() - devpanel.RESTART_SHOW - 5, hide=True)
         self.assertIsNone(self.d.restart_wait())

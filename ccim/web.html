@@ -1059,17 +1059,31 @@ body.doc-only .docpane{left:0;width:auto;border-left:0;box-shadow:none}
 .steps.open ol{display:block}
 .steps li{padding:2px 0}
 .steps.bg li .t{color:var(--faint)}
-/* 上线后等重启的等待条（#1079）：不定进度的细条，只在等的时候出现 */
-.rw{background:var(--sunk);border-radius:14px;margin:4px 0 14px;padding:11px 16px 12px;font-size:13.5px;color:var(--ink-2)}
-.rw-row{display:flex;align-items:center;gap:10px;min-width:0}
-.rw-t{font-weight:600;min-width:0}
-.rw-n{color:var(--faint);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.rw-row .btn{margin-left:auto;flex:none}
-.rw-bar{position:relative;height:3px;margin-top:10px;border-radius:2px;background:var(--line-strong);overflow:hidden}
-.rw-bar i{position:absolute;top:0;bottom:0;left:0;width:32%;border-radius:2px;background:var(--yellow);animation:rw-slide 1.6s ease-in-out infinite;will-change:transform}
-@keyframes rw-slide{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
-@media (prefers-reduced-motion:reduce){.rw-bar i{animation:none;width:100%;opacity:.6}}
-.rw.ok .rw-t{color:var(--ok)} .rw.ok svg{width:16px;height:16px;color:var(--ok);flex:none}
+/* 同批上线共用一个状态，每项直达桌面助理的需求（#1187） */
+.rw{border:1px solid var(--line-strong);border-radius:16px;margin:4px 0 14px;background:var(--panel);color:var(--ink);font-size:14px;overflow:hidden}
+.rw-head{display:flex;align-items:center;background:var(--sunk);padding-right:14px;gap:8px}
+.rw .rw-state,.rw .rw-link{display:flex;align-items:center;color:inherit;min-width:0;gap:10px;padding:12px 16px;text-decoration:none}
+.rw .rw-state{flex:1;padding-right:0;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted)}
+.rw-summary{display:flex;align-items:center;gap:3px 12px;flex-wrap:wrap;min-width:0}
+.rw-state b{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;white-space:nowrap}
+.rw-state i{width:9px;height:9px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 4px color-mix(in srgb,var(--yellow) 20%,transparent)}
+.rw.ok b,.rw.ok b svg{color:var(--ok)}
+.rw-head .btn{flex:none}
+.rw-list{max-height:226px;overflow:auto}
+.rw .rw-link{border-top:1px solid var(--line);font-weight:500}
+.rw-link .rw-id{font:500 13px var(--num);color:var(--muted);flex:none}
+.rw-link .rw-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-link svg{flex:none;color:var(--muted)}
+.rw-dest{display:flex;align-items:center;gap:5px;margin-left:auto;font-size:12px;white-space:nowrap}
+.rw-dest svg,.rw-state b svg{width:15px;height:15px;flex:none}
+.rw a:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+.rw a.rw-link:is(:hover,:focus-visible){background:var(--pop-hover)}
+.rw a.rw-state:is(:hover,:focus-visible) .rw-dest,.rw a.rw-link:hover svg{color:var(--ink)}
+@media (prefers-reduced-motion:no-preference){
+  .rw-state i{animation:rw-pulse 1.8s ease-in-out infinite}
+  @keyframes rw-pulse{50%{box-shadow:0 0 0 2px color-mix(in srgb,var(--yellow) 8%,transparent)}}
+}
+@media(max-width:580px){.rw-dest{display:none}.rw-summary>b+span{flex-basis:100%}}
 .answer.said{margin-bottom:12px}
 /* 中英翻译（#966）：对照时整段原文在上，小一号、浅一点，译好的中文隔一条线补在下面 */
 .tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
@@ -9824,30 +9838,58 @@ function bgHtml(){
     <ol>${b.map(x => `<li>${esc(x.desc || "后台任务")} <span class="t">· <span data-bg="${x.start || 0}">${bgAge(x.start)}</span>${BG_STEP[x.step] ? ` · 正在${BG_STEP[x.step]}` : ""}</span></li>`).join("")}</ol></div></div>`;
 }
 setInterval(() => { for (const el of document.querySelectorAll("[data-bg]")) el.textContent = bgAge(+el.dataset.bg); }, 30000);
-// 上线后等重启（#1079）：发起上线的对话、需求所在的对话最后贴一条等待条；好了变成「已生效」，几秒后收起
-const RW_DONE_MS = 6000, rwDone = new Map();   // 对话 → 「已生效」显示到什么时候
-let rwLast = new Set(), rwSig = "";
+// 等待结束后仍保留几秒可点的需求，方便直接查看已上线的卡片。
+const RW_DONE_MS = 6000, rwDone = new Map();
+let rwLast = null, rwSig = "";
 function rwNow(){ const mid = devMachine(); return mid && !EMBED ? (verOf(machineOf(mid)) || {}).restart_wait || null : null; }
+function rwItems(w, chat){
+  const items = new Map((w.items || []).map(x => [String(x.number), x]));
+  const rows = (w.labels || []).map(label => {
+    const m = /^(撤回 )?#([1-9]\d*)$/.exec(label);
+    if (!m) return {title:label};
+    const x = items.get(m[2]) || {};
+    return {number:m[2], title:(m[1] || x.revert ? "撤回 · " : "") + (x.title || "查看需求"), here:x.chat === chat};
+  });
+  return rows.sort((a,b) => Number(!!b.here) - Number(!!a.here));
+}
 function rwHtml(){
   if (EMBED || !detail) return "";
-  const w = rwNow(), mine = w && (w.chats || []).includes(detail.id), done = (rwDone.get(detail.id) || 0) > Date.now();
-  if (!mine && !done) return "";
-  const what = mine ? (w.labels || []).join("、") : "";
-  const text = !mine ? "已生效" : w.phase === "line" ? `已合并，等另外 ${w.more} 个上线完一起重启` : w.phase === "restart" ? "正在重启，网页会断开一会儿"
-    : w.left ? `已合并，等 ${w.left} 个对话做完这一轮再重启` : "已合并，马上重启";
-  const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
-  return `<div class="msg"><div class="rw${mine ? "" : " ok"}" role="status">
-    <div class="rw-row">${mine ? "" : ICON.check}<span class="rw-t">${esc(text)}</span>${what ? `<span class="rw-n">${esc(what)}</span>` : ""}${btn}</div>
-    ${mine ? `<div class="rw-bar" aria-hidden="true"><i></i></div>` : ""}</div></div>`;
-}
-function rwTick(){                        // 整体状态回来时：等的状态变了才重画消息区
-  if (!devMachine()) return;              // 开发机暂时连不上：不当成好了
-  const w = rwNow(), cur = new Set(w ? w.chats || [] : []);
-  for (const c of rwLast) if (!cur.has(c)) {
-    rwDone.set(c, Date.now() + RW_DONE_MS);
-    setTimeout(() => { rwDone.delete(c); if (detail && detail.id === c && $("#thread")) drawThread(); }, RW_DONE_MS + 50);
+  const now = rwNow(), mine = now && (now.chats || []).includes(detail.id), done = rwDone.get(detail.id);
+  const w = mine ? now : done && done.until > Date.now() && done.wait;
+  if (!w) return "";
+  const rows = rwItems(w, detail.id), desk = !TOUCH && /Mac/.test(navigator.platform);
+  const dest = desk ? "桌面助理" : "开发页";
+  function link(cls, x, body){
+    if (!x?.number) return `<div class="${cls}">${body}</div>`;
+    const href = desk ? "ccim-pocket://dev?number=" + x.number : "#/settings/dev";
+    const label = `在${dest}打开 #${x.number} ${x.title}`;
+    return `<a class="${cls}" href="${href}" aria-label="${esc(label)}" title="${esc(label)}">${body}</a>`;
   }
-  rwLast = cur;
+  const state = !mine ? "已生效" : w.phase === "restart" ? "正在重启" : "已合并";
+  const hint = !mine ? "" : w.phase === "line" ? `等另外 ${w.more} 个需求合并后一起重启` : w.phase === "restart" ? "网页将短暂断开"
+    : w.left ? `等 ${w.left} 个对话结束本轮后重启` : "即将重启";
+  const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
+  const status = `<b>${mine ? "<i></i>" : ICON.check}${state}</b><span>${esc(hint)}</span>`;
+  const target = !btn && rows[0]?.number ? `<span class="rw-dest">${ICON.branch}${dest}</span>` : "";
+  const list = rows.map(x => link("rw-link", x, `${x.number ? `<span class="rw-id">#${x.number}</span>` : ""}<span class="rw-name">${esc(x.title)}</span>${x.number ? ICON.chev : ""}`)).join("");
+  return `<div class="msg"><div class="rw${mine ? "" : " ok"}">
+    <div class="rw-head">${link("rw-state", rows[0], `<span role="status" class="rw-summary">${status}</span>${target}`)}${btn}</div>
+    <div class="rw-list">${list}</div></div></div>`;
+}
+function rwTick(){
+  if (!devMachine()) return;
+  const w = rwNow(), cur = new Set(w ? w.chats || [] : []);
+  for (const c of cur) rwDone.delete(c);
+  for (const c of rwLast?.chats || []) if (!cur.has(c)) {
+    const done = {until:Date.now() + RW_DONE_MS, wait:rwLast};
+    rwDone.set(c, done);
+    setTimeout(() => {
+      if (rwDone.get(c) !== done) return;
+      rwDone.delete(c);
+      if (detail && detail.id === c && $("#thread")) drawThread();
+    }, RW_DONE_MS + 50);
+  }
+  rwLast = w;
   const sig = JSON.stringify(w) + [...rwDone.keys()].join();
   if (sig !== rwSig) { rwSig = sig; if (detail && detail.log && $("#thread")) drawThread(); }
 }

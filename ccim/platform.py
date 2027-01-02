@@ -1790,19 +1790,23 @@ class Platform:
         return now if woke else None
 
     def _wake_one(self, cid):
-        from .session import Task
+        from .runtime import last_only
+        from .session import Task, said_by
         try:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:                       # Agent 删掉了
             c = None
         chats = self.chats()
-        chats[cid].pop("limit", None)
+        by = (chats[cid].pop("limit", None) or {}).get("by")
         self.store.write(chats)
         if not c or c.busy:                   # 已经有人接着在做了
             return False
+        if not people.still(self, cid, by):
+            self._say_again(cid, "额度刷新了，刚才没做完的事没有接着做。要继续的话，请再说一次。")
+            return False
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
-        task = Task(limits.RESUME)
+        task = said_by(Task(last_only(limits.RESUME, by)), by)
         task.free = self._nobody_waits(cid) and not getattr(c, "parked", None)
         c.submit(task)
         m = chats[cid]
@@ -1824,9 +1828,10 @@ class Platform:
         return not m.get("mention_of") and all(j.get("state") for j in (m.get("jobs_in") or {}).values())
 
     async def resume_cut(self, cid):
-        """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。"""
-        from .runtime import resume_text
-        from .session import Task
+        """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。
+        多人群聊里各按原来说话的人（#1186）；那个人不在群里了、分不清是谁说的，不接着做，请人再说一次。"""
+        from .runtime import last_only, resume_turns
+        from .session import Task, said_by
         if cid not in self.chats():
             return False
         try:
@@ -1835,18 +1840,32 @@ class Platform:
             return False
         if c.busy:
             return False
+        todo = resume_turns(self.chats().get(cid) or {})
+        go = [x for x in todo if people.still(self, cid, x[0])]
+        if len(go) < len(todo):
+            self._say_again(cid, "ccim 重启了，刚才没做完的事没有" + ("全部" if go else "") + "接着做。要继续的话，请再说一次。")
+        if not go:
+            self._bridge(cid).save(cid, unsent=None, turn_by=None)
+            return False
         log.info("[%s] 重启打断了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
-        task = Task(resume_text(self.chats().get(cid) or {}))
+        task = said_by(Task(last_only(go[0][1], go[0][0])), go[0][0])
         task.free = self._nobody_waits(cid)
         c.submit(task)
+        for by, text in go[1:]:               # 后面排着的别人的话：各开一轮
+            c.submit(said_by(text, by))
         self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）
         jobs.resumed(self, cid, task)         # 派来的任务：做完照样交回（#960）
         return True
 
+    def _say_again(self, cid, text):
+        log.info("[%s] 说话的人不在群里了，或者没记下是谁说的，不接着做", cid[-6:])
+        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": text}))
+
     async def adopt(self):
         """平台刚起来：把重启前留给托管进程的会话接回来（#1151）。返回接上了的对话。要在开始收消息之前做。"""
         from . import keep
+        from .session import said_by
         self.channel.platform = self
         taken, chats, cards = set(), self.chats(), []
         for card in await asyncio.to_thread(keep.found, self.home):
@@ -1862,10 +1881,14 @@ class Platform:
                 if (link.info.get("tries") or 0) >= keep.MAX_TRIES:
                     raise RuntimeError("接了几次都没做完")
                 chat = self._bridge(cid).chat(cid, "p2p")
+                ok = [x for x in link.queued if people.still(self, cid, x.get("by"))]   # 排着的话也要再核对一次（#1186）
+                if len(ok) < len(link.queued):
+                    link.keep(queue=ok)
+                    self._say_again(cid, "ccim 重启了，排着的话没有全部接着做。要继续的话，请再说一次。")
                 if not link.begun and not link.info.get("tasks"):
                     await link.close()        # 没有接得上的一轮，也没有后台任务：会话重新接，只把排着的消息接着做
                     for x in link.queued:
-                        chat.submit(x["text"], x.get("reply_to"))
+                        chat.submit(said_by(x["text"], x.get("by")), x.get("reply_to"))
                     return
             except Exception:
                 log.warning("[%s] 重启前的会话没接上", cid[-6:], exc_info=True)
@@ -2640,7 +2663,7 @@ class Platform:
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
                        files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q), raw=raw,
                        reply_in_group=bool(call and logged), came=came,
-                       speaker={"fence": people.fence_for(self, cid, who or people.OWNER)} if crowd else None)
+                       speaker={"fence": people.fence_for(self, cid, who or people.OWNER), "who": who or people.OWNER} if crowd else None)
         await b.on_message(inc)
 
     def diary(self, cid, text, files=()):

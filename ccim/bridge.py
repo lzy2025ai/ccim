@@ -231,7 +231,7 @@ class Bridge:
             prompt += ("\n\n" if prompt else "") + "用户发来了文件，已保存到：\n" + "\n".join(paths)
         if inc.speaker is not None:             # 多人群聊（#419）：这句按说话的人的权限跑
             from .session import Speaker
-            prompt = Speaker(prompt, inc.speaker.get("fence"))
+            prompt = Speaker(prompt, inc.speaker.get("fence"), inc.speaker.get("who"))
         if inc.speaker is None or inc.raw:
             prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self),   # 中英翻译（#966）
                                     getattr(chat, "agent", None), self.app_translate(addr))

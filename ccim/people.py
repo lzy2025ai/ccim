@@ -107,6 +107,18 @@ def fence_for(pf, cid, who):
     return FENCE + root(pf, cid)
 
 
+def still(pf, cid, by):
+    """另开一轮接着做之前再核对一次（#1186）：by 是那一轮开始时记下的（session.by_of）。说话的人还在群里、权限和那时一样才接着做。
+    两样都是 None 的不是谁说的（平台自己交给它的、没拉过人的对话），照旧。by 是 None：没记下来（升级前留下的），有别人说过话就分不清是谁的。"""
+    rid = root(pf, cid)
+    if by is None:
+        return len(humans(pf, rid)) < 2 and not any(r.get("person") for r in pf.channel.logs.read(rid))
+    fence, who = by.get("fence"), by.get("who") or (OWNER if by.get("fence") == "" else None)
+    if who is None:
+        return fence is None
+    return who in humans(pf, rid) and fence_for(pf, rid, who) == fence
+
+
 _vis = {"at": 0, "ver": None, "map": {}}
 
 

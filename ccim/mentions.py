@@ -511,7 +511,7 @@ class Mentions:
                     (back or f"[{(person or {}).get('name') or self._who(cid, by)}在对话里 @ 了你]{also}{AT_HINT if by else ''} {text}{att}")
                 if person:                    # 多人群聊（#419）：这一轮按 @ 它的人的权限跑
                     from .session import Speaker
-                    prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]))
+                    prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]), person["id"])
             workspace = self.pf.chats().get(sub) or {}
             branch = workspace.get("work_branch")
             tr = not by and self._tr_on(cid, aid, sub, bool(person))
@@ -641,7 +641,7 @@ class Mentions:
         from .session import Task
         task = translate.carry(Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt), prompt)   # 来晚了、Claude 没接着处理时会单独排一轮，到时候按它自己的回答记；还在 Word 里开着的文档（#515）
         if hasattr(prompt, "fence"):          # 多人群聊（#419）：权限不一样的不补进去（Chat.inject 会拒），照常排队
-            task.fence = prompt.fence
+            task.fence, task.who = prompt.fence, prompt.who
         task.depth = depth
         task.group = cid
         if not await c.inject(task):
@@ -1080,7 +1080,7 @@ class Mentions:
                                                                           **({"from_by": by} if by else {})}))
                 task = translate.carry(Task(self.pf.doc_word_note(sub) + prompt if isinstance(prompt, str) else prompt), prompt)   # 还在 Word 里开着的文档（#515）
                 if hasattr(prompt, "fence"):  # 多人群聊（#419）：按 @ 它的人的权限跑
-                    task.fence = prompt.fence
+                    task.fence, task.who = prompt.fence, prompt.who
                 task.depth = depth
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）

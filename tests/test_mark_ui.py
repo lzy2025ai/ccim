@@ -23,6 +23,7 @@ const assert = require("node:assert/strict");
 const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"}, inChats = c => !c.agent || !!c.via_chats;
 const detail = null, agentSide = null, boardStats = null, EMBED_IN = false, EMBED_APP = false;
 const renders = [], messages = [], reads = [], saves = [], timers = new Set();
+const beginChatMotion = () => noop;
 const renderList = () => renders.push(S.chats[0]?.archived), afterState = renderList;
 const drawAttention = noop, closePop = noop, toast = s => messages.push(s), snapSoon = noop, perfMark = noop;
 const api0 = () => new Promise(resolve => reads.push(resolve));
@@ -47,7 +48,7 @@ let S = {chats:[a,b,child]};
   assert.equal(b.pin,-8);
   assert.equal(timers.size,0);
   saves[0].resolve({archived:true,pin:null}); await first;
-  assert.equal(messages[0],"已标为完成");
+  assert.equal(messages.length,0); assert.ok(a.archived_at);
   reads.shift()({chats:[{id:"a",archived:false}]}); await old;
   assert.equal(S.chats[0],a);
   assert.equal(MORE.rows.a.archived,true);
@@ -111,6 +112,7 @@ const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"}, inChats
 const detail = null, agentSide = null, EMBED_IN = false, EMBED_APP = false;
 let boardStats = null, boardReply = null, BSEL = null, draws = 0;
 const messages = [], calls = [], timers = new Set();
+const beginChatMotion = () => noop;
 const renderList = () => { draws++; }, afterState = renderList, renderBoard = noop;
 const drawAttention = noop, closePop = noop, toast = s => messages.push(s), snapSoon = noop, perfMark = noop;
 const act = fn => fn(), withOpen = () => S.chats, listRows = () => S.chats;
@@ -135,7 +137,7 @@ const quiet = () => { assert.equal(timers.size, 0); assert.ok(!calls.some(c => c
   assert.equal(S.chats.find(c => c.id === "c").machine, "m");
   assert.deepEqual(S.machine_info.m.chat_more, {older:2, archived:1, next:"cur2"});
   assert.ok(!MORE.rows.a && MORE.known.a.archived);                  // 已完成页没翻开：算在计数里，按编号还找得到
-  assert.equal(messages.at(-1), "已标为完成");
+  assert.equal(messages.length, 0);
   quiet();
 
   // 已完成页翻开过：留在那一页里。取消完成：回到首页，挤出去的一条在更早的页翻开过时留在那一页。

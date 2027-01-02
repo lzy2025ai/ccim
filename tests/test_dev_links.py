@@ -5,7 +5,7 @@ import tempfile
 import types
 import unittest
 
-from ccim import devpanel
+from ccim import codex, devpanel
 
 REPO = "o/r"
 
@@ -78,6 +78,24 @@ class LinkTests(unittest.TestCase):
         self.assertIsNone(self.title("w-a", meta, since=20))
         self.say("w-a", 7, 30)
         self.assertEqual(self.title("w-a", meta, since=20), (7, 0))
+
+    def test_codex_command_records_issue(self):
+        """Codex 对话里建 issue、开 PR 也记下（#157）：新旧两种跑法的写法都认，只看、只贴的不记。"""
+        meta = {}
+        b = types.SimpleNamespace(saved=lambda c: meta, save=lambda c, **kw: meta.update(kw))
+        chat = codex.CodexChat.__new__(codex.CodexChat)
+        chat.b, chat.chat_id, chat.turn = b, "w-x", types.SimpleNamespace(steps=[])
+        url = f"https://github.com/{REPO}"
+        new = lambda cmd, out: codex._v1({"type": "commandExecution", "command": f"/bin/zsh -lc '{cmd}'", "aggregatedOutput": out})
+        chat._step(new("gh issue view 5", f"{url}/issues/5"), True)
+        chat._step(new("gh issue create --title a", None), False)
+        self.assertEqual(meta, {})
+        chat._step(new("gh issue create --title a", f"{url}/issues/7\n"), True)
+        self.assertEqual(self.title("w-x", meta), (7, 0))
+        chat._step({"type": "command_execution", "command": "gh pr create --body \"Closes #8\"",
+                    "aggregated_output": f"{url}/pull/9\n"}, True)
+        self.assertEqual([(x["kind"], x["n"]) for x in meta["issues"]], [("issue", 7), ("pr", 9), ("issue", 8)])
+        self.assertEqual(self.title("w-x", meta), (8, 1))
 
 
 if __name__ == "__main__":

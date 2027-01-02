@@ -416,7 +416,7 @@ def filter_state(pf, st, acct):
         g = guest(acct)
         st.pop("owner_name", None)            # 主人的名字不给访客
         st["global"] = {k: v for k, v in (st.get("global") or {}).items()     # 主人设的默认模型，只给它看（#154）
-                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "ctx_tip", "tags")}
+                        if k in ("model", "effort", "codex_model", "codex_effort", "archive_days", "ctx_tip", "ctx_auto", "ctx_idle", "tags")}
         from . import translate
         st["global"]["translate"] = translate.settings(acct)   # 中英翻译每人各开各的（#966），不跟着主人
         st["ccim"] = {k: v for k, v in (st.get("ccim") or {}).items() if k not in ("dev", "notices", "desk", "ships", "pr_states", "restart_wait")}   # 开发页、上线推送只给电脑主人

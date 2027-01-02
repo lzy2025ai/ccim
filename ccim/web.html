@@ -10569,11 +10569,12 @@ function drawCtxRing(c){
   el.setAttribute("aria-label", el.title);
   el.innerHTML = ringSvg(x);
 }
-// 上下文太长（#686）：输入框上方提示开新对话；隔了一阵再打开的，到一半就提示，另给个「压缩」。叉掉后记下当时的用量，再多 20 万才重新提示
+// 上下文太长（#686）：输入框上方提示压缩或开新对话；隔了一阵再打开的，20 万就提示。叉掉后记下当时的用量，再多 20 万才重新提示
 // 到多少提示在「设置 → 对话」里选（S.global.ctx_tip，单位万，off 不提示）
 const CTX_STALE_MS = 3600e3, CTX_AGAIN = 200000, CTX_TIP = "ccim.ctxTip.";
 const CTX_TIPS = [["20", "20 万"], ["40", "40 万"], ["60", "60 万"], ["80", "80 万"], ["off", "不提示"]];
-const ctxTipAt = () => (S.global || {}).ctx_tip || "40";
+const CTX_AUTOS = [["20", "20 万"], ["30", "30 万"], ["40", "40 万"], ["60", "60 万"], ["off", "快满时"]];
+const ctxTipAt = () => (S.global || {}).ctx_tip || "20";
 const wan = n => Math.round(n / 1e4) + " 万";
 function idleText(ts){
   const d = new Date((ts || "").replace(" ", "T")), ms = Date.now() - d;
@@ -10584,14 +10585,14 @@ function idleText(ts){
 function drawCtxTip(c){
   const el = $("#ctx-tip"); if (!el) return;
   const x = c.ctx, used = x && x.used || 0;
-  const at = ctxTipAt(), CTX_BIG = +at * 1e4, CTX_STALE = CTX_BIG / 2;
+  const at = ctxTipAt(), CTX_BIG = +at * 1e4, CTX_STALE = Math.min(CTX_BIG, 200000);
   const off = at === "off" || !x || c.readonly || c.busy || EMBED || (c.members || []).length || c.invite;
   const idle = off ? "" : idleText(c.last_active);
   const stale = idle && used >= CTX_STALE, big = used >= CTX_BIG;
   const shut = +localStorage.getItem(CTX_TIP + c.id) || 0;
   if (off || !stale && !big || shut && used < shut + CTX_AGAIN) { el.innerHTML = ""; return; }
-  el.innerHTML = `<span class="t">${stale ? `${idle}没聊了，` : ""}上下文已有 ${wan(used)} token，换件事建议开个新对话</span>
-    ${stale && c.base === "claude" ? `<button class="btn" onclick="ctxCompact()">压缩</button>` : ""}
+  el.innerHTML = `<span class="t">${stale ? `${idle}没聊了，` : ""}上下文已有 ${wan(used)} token，${c.base === "claude" ? "接着聊可以先压缩，" : ""}换件事建议开个新对话</span>
+    ${c.base === "claude" ? `<button class="btn" onclick="ctxCompact()">压缩</button>` : ""}
     <button class="btn" onclick="ctxFresh()">开新对话</button>
     <button class="icon-btn" aria-label="不再提示" title="不再提示" onclick="ctxTipShut()">${ICON.x}</button>`;
 }
@@ -17525,7 +17526,7 @@ function stChart(rows){
 }
 function stRow(r){
   const parts = ST_PARTS.filter(([k]) => r[k] >= 1000).map(([k, t]) => `${t} ${stMs(r[k])}`).join("，");
-  const tags = [ST_END[r.st], ST_KIND[r.kind], r.cold ? "" : "接着聊", r.retry ? `连不上，重试了 ${r.retry} 次` : "", r.ctx >= 200000 ? `上下文 ${Math.round(r.ctx / 10000)} 万` : "", r.load > 1 ? `电脑忙（每核 ${+r.load.toFixed(1)} 个任务）` : "", r.w > 1 ? `同时 ${r.w} 个在干活` : ""].filter(Boolean);
+  const tags = [ST_END[r.st], ST_KIND[r.kind], r.cold ? "" : "接着聊", r.retry ? `连不上，重试了 ${r.retry} 次` : "", r.compact ? "先压缩了上下文" : "", r.ctx >= 200000 ? `上下文 ${Math.round(r.ctx / 10000)} 万` : "", r.load > 1 ? `电脑忙（每核 ${+r.load.toFixed(1)} 个任务）` : "", r.w > 1 ? `同时 ${r.w} 个在干活` : ""].filter(Boolean);
   const name = r.title || "已删除的对话";
   return `<div class="tn-r"><b>${stMs(r.ms)}</b><div class="b"><div class="t">${r.open ? `<a href="#/chats/${encodeURIComponent(r.open)}">${esc(name)}</a>` : `<span class="muted">${esc(name)}</span>`}</div>
     ${parts ? `<div class="s">${esc(parts)}</div>` : ""}<div class="s">${[perfAt(r.at), r.agent_name, BASE[r.base] || r.base, ...tags].filter(Boolean).map(esc).join(" · ")}</div></div></div>`;
@@ -18375,14 +18376,18 @@ function renderChatSettings(){
   const opts = [["7", "7 天"], ["30", "30 天"], ["90", "90 天"], ["never", "不清理"]];
   const dyOn = (ro ? shared : S.global || {}).diary_cards !== "off";
   const dyStyle = (ro ? shared : S.global || {}).diary_style || "";
-  const tipAt = (ro ? shared : S.global || {}).ctx_tip || "40";
+  const ctxG = ro ? shared : S.global || {}, tipAt = ctxG.ctx_tip || "20", autoAt = ctxG.ctx_auto || "40", idleOn = ctxG.ctx_idle !== "off";
   $("#main").innerHTML = `<div class="agent-page set-page"><div class="agent-top"><div class="grow"><h2>对话</h2></div></div>
     <div class="pane"><div class="sect"><h3>已完成的对话</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">标为已完成后，多久没有新消息就清理<div class="muted" style="font-size:12.5px">任务面板里的完成统计会保留</div></div>
         <div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setArchiveDays('${v}')"`}>${l}</button>`).join("")}</div></div>
-    </div>${ro ? "" : tagSettings()}<div class="sect"><h3>上下文提醒</h3>
-      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">上下文到多少 token 时提示开新对话<div class="muted" style="font-size:12.5px">隔了一小时以上再打开的对话，到一半就提示</div></div>
+    </div>${ro ? "" : tagSettings()}<div class="sect"><h3>上下文</h3>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">到多少 token 时提醒</div>
         <div class="seg" role="radiogroup">${CTX_TIPS.map(([v, l]) => `<button role="radio" aria-checked="${tipAt === v}" class="${tipAt === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setCtxTip('${v}')"`}>${l}</button>`).join("")}</div></div>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">到多少 token 自动压缩<div class="muted" style="font-size:12.5px">前面的内容总结成摘要，Claude Code 对话适用</div></div>
+        <div class="seg" role="radiogroup">${CTX_AUTOS.map(([v, l]) => `<button role="radio" aria-checked="${autoAt === v}" class="${autoAt === v ? "on" : ""}" ${ro ? "disabled" : `onclick="setCtxAuto({value:'${v}'})"`}>${l}</button>`).join("")}</div></div>
+      <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px"><div style="flex:1;min-width:220px">半小时没聊的长对话先压缩好<div class="muted" style="font-size:12.5px">超过 20 万 token 的对话，回来接着聊更快</div></div>
+        ${setSw(idleOn, `setCtxAuto({on:${!idleOn}})`, ro, "半小时没聊的长对话先压缩好")}</div>
     </div>${trSettings((ro ? shared : S.global || {}).translate)}<div class="sect"><h3>日记</h3>
       <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px">聊天里显示日记<div class="muted" style="font-size:12.5px">在对话里发 <span class="kbd">/diary 内容</span> 记一笔</div></div>
         ${setSw(dyOn, `setDiaryCards(${!dyOn})`, ro, "聊天里显示日记")}</div>
@@ -18576,6 +18581,13 @@ async function setCtxTip(v){   // 上下文提醒（#686）：每台电脑各存
   let fail = 0;
   for (const mid of targets) { try { await api("/api/ctx_tip", {value: v}, mid); } catch { fail++; } }
   toast(fail ? "有电脑没连上，那台下次再改" : "已保存");
+  await loadState(); renderChatSettings();
+}
+async function setCtxAuto(v){   // 自动压缩（#686）：{value} 到多少压缩，{on} 空闲时先压缩
+  const targets = multi() ? (S.machines || []).filter(m => m.online && !m.shared).map(m => m.id) : [S.me];
+  let fail = 0;
+  for (const mid of targets) { try { await api("on" in v ? "/api/ctx_idle" : "/api/ctx_auto", v, mid); } catch { fail++; } }
+  toast(fail ? "有电脑没连上，那台下次再改" : "on" in v ? v.on ? "已打开" : "已关闭" : "已保存");
   await loadState(); renderChatSettings();
 }
 async function setArchiveDays(v){

@@ -35,6 +35,15 @@ def mcp(method, params=None, n=None):
 def run(text):
     out({"type": "system", "subtype": "init", "session_id": SID, "model": "fake", "skills": [], "slash_commands": [], "uuid": str(uuid.uuid4())})
     msg("user", text)
+    if text == "/compact":                    # 压缩（#686）：目录里有 slow 就一直压不完，等着被打断
+        while os.path.exists("slow") and not halt.is_set():
+            time.sleep(0.02)
+        if not halt.is_set():
+            out({"type": "system", "subtype": "compact_boundary", "session_id": SID, "uuid": str(uuid.uuid4()),
+                 "compact_metadata": {"trigger": "manual", "pre_tokens": 300000}})
+        halt.clear()
+        return out({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1, "is_error": False, "num_turns": 1,
+                    "session_id": SID, "result": "", "uuid": str(uuid.uuid4())})
     steps = json.loads(text.split("脚本：", 1)[1]) if "脚本：" in text else [["done", "收到：" + text]]
     for i, s in enumerate(steps):
         op, tid = s[0], f"t-{uuid.uuid4().hex[:8]}"
@@ -69,6 +78,8 @@ def run(text):
             msg("assistant", [{"type": "text", "text": "工具说：" + got[0]["text"]}])
         elif op == "bg":
             out({"type": "system", "subtype": "task_started", "task_id": "bg1", "description": s[1], "uuid": "u", "session_id": SID})
+        elif op == "squeeze":
+            out({"type": "system", "subtype": "status", "status": "compacting", "session_id": SID, "uuid": "u"})
         elif op == "done":
             msg("assistant", [{"type": "text", "text": s[1]}])
             out({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1, "is_error": False, "num_turns": 1,

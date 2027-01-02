@@ -10591,7 +10591,7 @@ function drawCtxTip(c){
   const stale = idle && used >= CTX_STALE, big = used >= CTX_BIG;
   const shut = +localStorage.getItem(CTX_TIP + c.id) || 0;
   if (off || !stale && !big || shut && used < shut + CTX_AGAIN) { el.innerHTML = ""; return; }
-  el.innerHTML = `<span class="t">${stale ? `${idle}没聊了，` : ""}上下文已有 ${wan(used)} token，${c.base === "claude" ? "接着聊可以先压缩，" : ""}换件事建议开个新对话</span>
+  el.innerHTML = `<span class="t">${stale ? `${idle}没聊了，` : ""}上下文已有 ${wan(used)} token，换件事建议开个新对话</span>
     ${c.base === "claude" ? `<button class="btn" onclick="ctxCompact()">压缩</button>` : ""}
     <button class="btn" onclick="ctxFresh()">开新对话</button>
     <button class="icon-btn" aria-label="不再提示" title="不再提示" onclick="ctxTipShut()">${ICON.x}</button>`;

@@ -408,8 +408,9 @@ class ReviewTests(KeepCase):
 
     async def test_queue_between_turns(self):
         """上一轮刚收尾、下一条还没交过去时断了：排着的照样做。"""
-        pf = await self.begin(["done", "好了"])
-        await self.until(lambda: not self.chat(pf).busy)
+        pf = self.platform()
+        await pf.send("c-1", self.script(["done", "好了"]))
+        await self.until(lambda: self.rows(pf) and not self.chat(pf).busy)
         self.chat(pf).link.keep(queue=[{"text": "第二件", "reply_to": None}])
         await asyncio.sleep(0.1)
         pf, taken = await self.restart(pf, crash=True)

@@ -69,7 +69,7 @@ class FarWorkTests(unittest.TestCase):
         cid, title = self.pf.call(self.pf.work, self.sub, "并行把三张截图做出来", "做截图")
         m = self.pf.meta(cid)
         self.assertEqual((m["agent"], m["dispatched_from"], m["dispatched_machine"]), (self.member, "w-on-air", "air"))
-        self.assertEqual(self.pf.chat_view(cid)["dispatched_from"], {"id": "w-on-air", "title": "Air 上的群", "machine": "air"})
+        self.assertEqual(self.pf.chat_view(cid)["dispatched_from"], {"id": "w-on-air", "title": "Air 上的群", "agent": m["dispatched_by"], "machine": "air"})
         self.wait_for(lambda: self.told)
         path, mid, p = self.told[0]
         self.assertEqual((path, mid, p["chat"], p["sub"], p["agent"]), ("/api/peer/work", "air", "w-on-air", self.sub, self.member))

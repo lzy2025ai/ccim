@@ -1478,6 +1478,8 @@ class Platform:
         marks = {"attention": None if (crew or stale) and att != "ask" else att, "unread": board_mod.unread(m, summ),
                  "ask": board_mod.ask_preview(summ.get("last_user")), "last_by": summ.get("last_by"), "crew": crew,
                  "rounds": rounds, "answered": not stale and board_mod.answered(m, summ), "sched_turn": sched}
+        if m.get("dispatched_from") and summ.get("direct"):
+            marks["talked"] = True             # 派出来的任务，最近一轮是你自己进去说的（#1167）：它的新回复照常提醒
         if paused:
             marks["limited_crew"] = [{"agent": x["agent"], "until": x["limit"].get("until"),
                                       "text": limits.text(x["limit"].get("until") or 0)} for x in paused]
@@ -3629,10 +3631,7 @@ class Platform:
                 "split_from": {"id": m["split_from"], "title": (self.chats().get(m["split_from"]) or {}).get("title")
                                or m.get("split_title") or "群聊", **({"machine": m["split_machine"]} if m.get("split_machine") else {})}
                 if m.get("split_from") else None,
-                "dispatched_from": {"id": m["dispatched_from"], "title": (self.chats().get(m["dispatched_from"]) or {}).get("title")
-                                    or m.get("dispatched_title") or "另一个对话",
-                                    **({"machine": m["dispatched_machine"]} if m.get("dispatched_machine") else {})}
-                if m.get("dispatched_from") else None,
+                "dispatched_from": self.dispatched_from(m),
                 **(self._space_fields(cid, m, summ) if m.get("space_chat") else {}),
                 "members": [a for a in m.get("members") or [] if a != m.get("agent")], "note": m.get("note") or "",
                 # project：老的项目留下的对话（编号 p- 开头；项目已经拿掉，#935），不进各个列表，这里只标来源
@@ -3653,6 +3652,17 @@ class Platform:
                 "last_active": m.get("last_active"), "created": m.get("created"), "ctx": m.get("ctx"),
                 "member_ctx": self.mentions.member_ctx(cid, m), **self._effective(m, m, settings=settings),
                 "perm_ok": not (share.chat_owner(self, cid) or m.get("helper"))}
+
+    def dispatched_from(self, m):
+        """派出这个任务的那个对话：编号、标题、是哪个 Agent 派的。对话已经删掉的带 gone，没标完成、任务面板会列的带 on。"""
+        of = m.get("dispatched_from")
+        if not of:
+            return None
+        src = self.chats().get(of)
+        far = {"machine": m["dispatched_machine"]} if m.get("dispatched_machine") else {}
+        return {"id": of, "title": (src or {}).get("title") or m.get("dispatched_title") or "另一个对话",
+                "agent": m.get("dispatched_by") or (src or {}).get("agent"), **far,
+                **({"gone": True} if not src and not far else {"on": True} if src and not src.get("archived") and not src.get("space_chat") else {})}
 
     def _group_of(self, m):
         """群成员的子对话在哪个群里（#409）：网页标「成员」/「侧边对话」，点「在群聊里 @ 的」跳过去。"""
@@ -4106,7 +4116,7 @@ class Platform:
         chats = self.chats()
         if cid not in chats:
             raise Problem("找不到这个对话。")
-        was = bool(chats[cid].get("archived"))
+        was, tasks = bool(chats[cid].get("archived")), []
         for k, v in changes.items():
             if v in (None, False, ""):
                 chats[cid].pop(k, None)
@@ -4120,13 +4130,42 @@ class Platform:
                             m.pop(k, None)
                         else:
                             m[k] = changes[k]
+            chats[cid].pop("archived_with", None)
+            if bool(changes["archived"]) != was:
+                tasks = self._mark_tasks(chats, cid, changes["archived_at"])
         self.store.write(chats)
         # 保存之后再取快照，完成记录和响应复用同一份最新的对话。
         with registry.snapshot():
             row = self.chat_view(cid)
             if "archived" in changes and bool(changes["archived"]) != was:
                 self._done_mark(cid, bool(changes["archived"]), changes.get("archived_at"), row)
+                for c in tasks:
+                    self._done_mark(c, bool(changes["archived"]), changes.get("archived_at"))
             return row
+
+    def _mark_tasks(self, chats, cid, at):
+        """主对话标为已完成：它派出去、已经停下来的任务一起标（#1167）；在干活的、在等批准或额度的、置顶的不动。
+        取消完成：那次一起标的一起取消。返回改了哪些对话。at：标的时间，取消时是 None。"""
+        if not at:
+            out = [c for c, m in chats.items() if m.get("archived") and m.get("archived_with") == cid]
+            for c in out:
+                for k in ("archived", "archived_at", "archived_with"):
+                    chats[c].pop(k, None)
+            return out
+        running = {r["chat"] for r in self.job_runs.values() if not r.get("state")}
+        out, todo = [], [cid]
+        while todo:
+            of = todo.pop()
+            for c, m in chats.items():
+                if m.get("dispatched_from") != of or m.get("archived") or m.get("pin") is not None or m.get("account") != chats[cid].get("account"):
+                    continue
+                if m.get("busy") or m.get("limit") or c in running or self.channel.bg_of.get(c) or self.mentions.crew(c, m) \
+                        or board_mod.summary(self.channel.logs, c).get("pending"):
+                    continue
+                m.update(archived=True, archived_at=at, archived_with=cid)
+                out.append(c)
+                todo.append(c)
+        return out
 
     def set_chapter(self, cid, key, name):
         """章节（#25）：key 是消息的「类型:时间」，name 为空就取消。"""

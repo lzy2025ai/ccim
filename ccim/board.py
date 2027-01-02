@@ -439,7 +439,7 @@ WAIT_ORDERS = ("new", "old")
 WAIT_VIEWS = ("agent", "flat")
 
 
-def _lite(cid, m, marks):
+def _lite(pf, cid, m, marks):
     """「等你处理」里一个对话的轻量版（#1112）：网页判断算不算、排先后、按 Agent 分组要读的字段，和整行里的值一样。
     只给没有下面 _whole 那些情况的对话，所以网页补上的默认值（不在干活、没有成员在干活、没有后台任务……）就是对的。"""
     x = {"id": cid, "agent": m.get("agent"), "created": m.get("created"), "last_active": m.get("last_active"),
@@ -448,6 +448,10 @@ def _lite(cid, m, marks):
         x["space_chat"] = True
     if m.get("schedule"):
         x["schedule"], x["listed"] = m["schedule"], listed(cid, m)
+    if m.get("dispatched_from"):           # 派出来的任务（#1167）：网页据它收进派出它的那个对话的卡片
+        x["dispatched_from"] = pf.dispatched_from(m)
+        if marks.get("talked"):
+            x["talked"] = True
     return x
 
 
@@ -463,7 +467,7 @@ def wait_sort(items, order):
     开得最久（old）按开对话的时间从早到晚。items 是 _lite 那样的字典；相同的保持原来的先后（网页的 sort 也是稳定的）。"""
     old = order == "old"
 
-    def rank(c):
+    def rank(c):                           # 带着子任务的那一行，attention 已经把子任务的算进来了（_families）
         a = c.get("attention")
         return 0 if a == "ask" else 1 if a == "err" else 2 if not old and (a or c.get("unread")) else 3
     if old:
@@ -474,14 +478,14 @@ def wait_sort(items, order):
 
 
 def wait_first(items, order, view, grouped, page=WAIT_PAGE, show=WAIT_SHOW):
-    """网页第一屏会画出来的那些对话的编号（和 web.html 的 waitItems / itemRows 同一个分法）：
+    """网页第一屏会画出来的那些对话的编号（和 web.html 的 waitItems / itemRows 同一个分法）。solo：带着子任务的自己一张卡片，不进 Agent 的组。
     逐条是前 page 条；按 Agent 是前 page 项，同一个 Agent 两条以上收成一组、露前 show 条。grouped(agent)：这个 Agent 还在。"""
     ws = wait_sort(items, order)
     if view == "flat":
         return {c["id"] for c in ws[:page]}
     out, groups = [], {}
     for c in ws:
-        k = "" if c.get("attention") in ("ask", "err") or not c.get("agent") or not grouped(c["agent"]) else c["agent"]
+        k = "" if c.get("solo") or c.get("attention") in ("ask", "err") or not c.get("agent") or not grouped(c["agent"]) else c["agent"]
         if not k:
             out.append([c])
         elif k in groups:
@@ -492,31 +496,75 @@ def wait_first(items, order, view, grouped, page=WAIT_PAGE, show=WAIT_SHOW):
     return {c["id"] for g in out[:page] for c in g[:show]}
 
 
+def _families(pf, chats, rows, busy, keep):
+    """派出来的任务收进派出它的那个对话的卡片（#1167），和 web.html 的 boardSplit 同一个分法。
+    rows：在等你处理的（编号 → _lite）；busy：其中网页算在干活的。返回 (「等你处理」要排的那些行, 要给整行的编号)。"""
+    links = {cid: m["dispatched_from"] for cid, m in chats.items() if m.get("dispatched_from") and not m.get("archived")}
+    on, busy = set(rows), set(busy)
+    for cid in (set(links) | set(links.values())) - on:       # 正在干活的不在 rows 里，和它有关的补上
+        m = chats.get(cid)
+        if m and not m.get("archived") and not (m.get("space_chat") and m.get("agent")) and _counted(cid, m, keep) \
+                and (m.get("busy") or isinstance(m.get("limit"), dict) or pf.channel.bg_of.get(cid)) and top_level(m, cid):
+            on.add(cid)
+            busy.add(cid)
+    kids = {}
+    for cid in on & set(links):
+        r, seen = cid, {cid}
+        while links.get(r) in on and links[r] not in seen:
+            r = links[r]
+            seen.add(r)
+        if links.get(r) in seen:                              # 互相派的，绕回来了：各算各的
+            continue
+        if r != cid:
+            kids.setdefault(r, []).append(cid)
+    inside = {k for ks in kids.values() for k in ks}
+    out, whole = [], set()
+    for cid, x in rows.items():
+        if cid in inside:
+            if x.get("talked") and (x.get("attention") or x.get("unread")):
+                whole.add(cid)                                # 不用点开就露出来的
+            continue
+        ks = kids.get(cid)
+        if not ks:
+            if cid not in busy:
+                out.append(x)
+            continue
+        whole.add(cid)
+        atts = [x.get("attention")] + [(rows.get(k) or {}).get("attention") for k in ks]
+        if "ask" not in atts and (cid in busy or any(k in busy for k in ks)):
+            continue                                          # 在「正在干活」那一栏
+        loud = any(k in whole or (rows.get(k) or {}).get("talked") and (rows[k].get("attention") or rows[k].get("unread")) for k in ks)
+        out.append({**x, "solo": True, "attention": "ask" if "ask" in atts else "err" if "err" in atts else x.get("attention") or ("done" if loud else None)})
+    return out, whole
+
+
 def open_page(pf, chats, keep=None, summaries=None, order="new", view="agent"):
     """「等你处理」分页（#1112）：以前每次把几百上千个对话都生成整行（chat_view 贵：认 issue、翻译设置、底座设置……），
     网页每组却只露几条。现在 open_lite 给全部在等你的对话的轻量版（按 open_rows 的先后），网页照旧自己判断、排序、分组、数条数，
     数字和以前一样；open 只给这个排法、显示法第一屏要画的，加上总给整行的（_whole）。往下翻、展开一组时网页按编号取（/api/board/open）。"""
     from . import agents
     settings = pf.ViewSettings()
-    lite, whole, aside, picked = [], set(), set(), []
+    lite, whole, aside, busy, picked = [], set(), set(), set(), []
     for cid, m, s in _open_each(pf, chats, keep, summaries):
         marks = pf._board_marks(cid, m, s)
-        lite.append(_lite(cid, m, marks))
+        lite.append(_lite(pf, cid, m, marks))
         picked.append((cid, m, s))
         if m.get("space_chat") and m.get("agent"):
             aside.add(cid)                 # 个人空间的聊天网页不列（onBoard 的 inSpace，#1085），也不占位置
         if _whole(pf, cid, m, marks):
             whole.add(cid)
             if marks.get("attention") not in ("ask", "err") and (marks.get("crew") or marks.get("sched_turn") or pf.channel.bg_of.get(cid)):
-                aside.add(cid)             # 网页算它在干活（working / bgRun / schedTurn），不占「等你处理」的位置
+                # 网页算它在干活（working / bgRun），不占「等你处理」的位置；定时任务那一轮两栏都不列
+                (aside if marks.get("sched_turn") else busy).add(cid)
     known = {}
 
     def grouped(aid):
         if aid not in known:
             known[aid] = bool(agents.get(aid))
         return known[aid]
-    first = wait_first([x for x in lite if x["id"] not in aside], order, view, grouped)
-    want = whole | first
+    rows, cards = _families(pf, chats, {x["id"]: x for x in lite if x["id"] not in aside}, busy - aside, keep)
+    first = wait_first(rows, order, view, grouped)
+    want = whole | cards | first
     return {"open": [pf.chat_view(cid, m=m, summ=s, settings=settings) for cid, m, s in picked if cid in want],
             "open_lite": lite}
 

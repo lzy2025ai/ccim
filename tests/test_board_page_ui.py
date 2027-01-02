@@ -100,7 +100,7 @@ const agentOf = id => id ? {name: id} : null, esc = s => String(s), q = s => JSO
 let waitView = "flat", waitOrder = "new", BSEL = null, boardReply = null, WAITN = WAIT_PAGE, WAITI = [], shown = [];
 const BGRP = {open: new Map(), ids: {}, fold: new Set()};
 const waitBlocks = (items, render, keyOf) => items.map(render).join("");
-const boardRow = c => { shown.push(c.id); return `<a data-k="${c.id}">`; };
+const boardRow = c => { shown.push(c.id); return `<a data-k="${c.id}">`; }, cardHtml = boardRow;
 let shows = 0; const boardShow = () => { shows++; }, renderBoard = () => {};
 const T = i => "2026-01-01 00:" + String(99 - i).padStart(2, "0") + ":00";
 const wait = Array.from({length: 100}, (_, i) => ({id: "w" + i, agent: i < 60 ? "x" : null, last_active: T(i), created: T(i), answered: true, lite: i > 5}));
@@ -165,7 +165,7 @@ let boardStats = {open: [{id: "l", machine: "far", lite: true}, {id: "f", machin
 const withOpen = () => boardStats.open, machineOfChat = c => c.lite ? "wrong" : c.machine;
 const api = async (path, body, mid) => { calls.push([body.id, mid]); return {}; };
 const toast = () => {}, drawAttention = () => {}, renderBoard = () => {}, renderList = () => {}, syncHead = async mid => calls.push(["head", mid]);
-const syncLists = false, stateReq = null, refreshSoon = () => {};
+const syncLists = false, stateReq = null, refreshSoon = () => {}, FAM = new Map();
 finishOpen(["l", "f"]).then(() => {
   assert.deepEqual(calls.slice(0, 2), [["l", "far"], ["f", "m"]]);
   assert.deepEqual(calls.slice(2).map(x => x[1]).sort(), ["far", "m"]);

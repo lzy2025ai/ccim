@@ -118,7 +118,7 @@ const machineOfChat = c => c.machine, rowOf = id => S.chats.find(c => c.id === i
 const send = (path, body, machine) => new Promise((resolve, reject) => calls.push({path, body, machine, resolve, reject}));
 const api = send, api0 = send;
 const setTimeout = fn => {timers.add(fn); return fn}, clearTimeout = fn => timers.delete(fn);
-const MORE = {rows:{}, known:{}, next:{}, archLoaded:false};
+const MORE = {rows:{}, known:{}, next:{}, archLoaded:false}, FAM = new Map();
 let STALE = null, refreshTimer = null;
 const row = (id, extra) => ({id, machine:"m", title:id, ...extra});
 let S = {me:"m", chats:[row("a"), row("b"), row("p", {pin:-5}), row("q", {pin:-3}), {id:"far", machine:"n"}],

@@ -477,7 +477,8 @@ class WebChannel(Channel):
         群里 @ 它的那条按它取步骤（Mentions._run）。不走 send_text：那里要比文件、拍快照，退出时等不起。"""
         self.progress_of.pop(chat_id, None)
         self.done_steps.pop(chat_id, None)
-        rec = {"type": "answer", "text": CUT_TEXT, "steps": snap.get("steps") or [], "state": "lost", "elapsed": snap.get("elapsed")}
+        rec = {"type": "answer", "text": CUT_TEXT, "steps": snap.get("steps") or [], "state": "lost", "elapsed": snap.get("elapsed"),
+               **self._job(chat_id)}
         for k in ("said", "said_zh", "prompt"):
             if snap.get(k):
                 rec[k] = snap[k]
@@ -601,6 +602,7 @@ class WebChannel(Channel):
                         r["new"] = f["status"] == "A"
             if changed:
                 rec["changed"] = changed
+            rec.update(self._job(chat_id))
         else:
             rec = {"type": "note", "text": markdown or ""}
             group = self._note_group(chat_id)
@@ -823,11 +825,18 @@ class WebChannel(Channel):
         t = c.current[0] if c and c.current else None
         return of if getattr(t, "group", None) else None
 
+    def _job(self, chat_id):
+        """正在做的是按编号等结果的活（派来的任务、群里 @ 的）：回答、文件都记上它的编号，交结果时按编号取（#1169）。"""
+        c = self.platform.mentions._chat(chat_id) if getattr(self, "platform", None) else None
+        job = getattr(c.current[0], "job", None) if c and c.current else None
+        return {"job": job} if job else {}
+
     def _post(self, chat_id, rec):
         """Agent 发的文件、应用、聊天记录：记在它自己的对话里；群里 @ 它的那一轮，群聊里也记一份（#357、#409），
         记下是哪个子对话发的，网页里跟着它的回答排（#380）。"""
+        job = self._job(chat_id)
         chat_id = self.shown_in(chat_id)
-        self._emit(chat_id, self.logs.append(chat_id, dict(rec)))
+        self._emit(chat_id, self.logs.append(chat_id, dict(rec, **job)))
         of = self.group_turn(chat_id)
         if of:
             self._emit(of, self.logs.append(of, dict(rec, sub=chat_id)))
@@ -1278,8 +1287,8 @@ class Platform:
         self.peer_runs = {}                   # 编号 → (子对话, 开始时刻)：问结果时带上这期间打开的应用（#337）
         self.ask_done = {}                    # 别的电脑上的群成员 ask_agent 找的人答完了：编号 → 结果（#593）
         self.background = set()
+        self.owed = owed.Book(self)           # 还欠着结果的活（#1169）：派来的任务、群里 @ 的
         self.works = set()                    # 派出去、还在做的（work 卡片的 id，#290）
-        self.job_runs = {}                    # 这台在做的任务（jobs.py）：任务编号 → {chat, task, start, wait, state, text}
         self.born = time.time()
         self.inbox = {}                       # 交回主对话、还没轮到处理的结果（#586）：对话 → [(记录, 交给 Agent 的话, 层数)]
         self.held = {}                        # 交回来但没自动处理的（来回太多层）：对话 → [交给 Agent 的话]，用户下次开口时带上
@@ -1762,6 +1771,8 @@ class Platform:
                 drop.append(cid)
             elif not m.get("busy"):
                 waiting.append((cid, lim))
+        for cid in drop:                      # 不等了：停着的都给个结果，不能一直显示在做
+            owed.book(self).give_up(cid, owed.SHUT if chats[cid].get("archived") else owed.LATE)
         if drop:
             chats = self.chats()
             for cid in drop:
@@ -1774,22 +1785,28 @@ class Platform:
         return now if woke else None
 
     def _wake_one(self, cid):
-        from .session import Task
         try:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:                       # Agent 删掉了
             c = None
+        if c and c.busy:                      # 正在做别的，做完再说
+            return False
+        b = owed.book(self)
+        if not c:
+            b.give_up(cid, owed.GONE, every=True)
         chats = self.chats()
         lim = chats[cid].pop("limit", None) or {}
         self.store.write(chats)
-        if not c or c.busy:                   # 已经有人接着在做了
+        if not c:
             return False
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
-        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
-        if lim.get("own") or not any(p.job for p in getattr(c, "parked", None) or []):
-            self._go_on(cid, c, limits.RESUME, own=lim.get("own") is not False)
-        if getattr(c, "parked", None):
-            c.again(limits.RESUME)            # 停在额度上的派活：一件一轮，各自交回
+        own = lim.get("own")
+        if own is None:                       # 升级前停下的
+            own = not chats[cid].get("mention_of") and not owed.opened(chats[cid])
+            if chats[cid].get("mention_of"):
+                self.mentions.lose_old(cid)
+        if not b.resume(cid, c, limits.RESUME, own=own, note="额度刷新了，接着做刚才没做完的事"):
+            return False
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
                 g = self.mentions.where[rid][0]
@@ -1811,56 +1828,11 @@ class Platform:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:
             return False
-        if c.busy and not self._left(cid) or self.chats()[cid].get("limit"):   # limit：停在额度上，刷新后自己会接着做
-            return False
-        log.info("[%s] 重启打断了，接着做", cid[-6:])
-        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
-        self._go_on(cid, c)
-        return True
-
-    def resume_left(self, cid):
-        """没记到「被打断」名单里的对话：欠着结果的活，能接着做的接着做，不能的记成没做完（#1169）。"""
-        try:
-            c = self._bridge(cid).chat(cid, "p2p")
-        except Problem:                       # Agent 删掉了
-            c = None
-        jobs.give_up(self, cid, every=not c)
-        self.mentions.give_up(cid, every=not c)
-        if c:
-            self._go_on(cid, c, own=False)
-
-    def _left(self, cid):
-        """这个对话里欠着结果、还没人接着做的活：[(记录, 怎么把接着做的那一轮交给它)]（见 owed.py）。"""
-        m = self.chats().get(cid) or {}
-        return (self.mentions.left(cid) if m.get("mention_of") else []) + (jobs.left(self, cid) if m.get("jobs_in") else [])
-
-    def _go_on(self, cid, c, head=None, own=True):
-        """接着做这个对话里没做完的（#1169）：被打断的那件、停在额度上的、排着还没轮到的，各开一轮，按编号交回各自的结果。
-        head：为什么停的，不写就是重启。own：被打断的不是派来的活（用户自己说的那一轮）时，也接着做。"""
-        from .runtime import RESUME, resume_text
-        from .session import Task
-        m, todo = self.chats().get(cid) or {}, self._left(cid)
-        unsent = {} if head else m.get("unsent") or {}
-        later = unsent.get("later") or []
-        if own and not c.busy and not (todo and owed.doing(todo[0][0])):
-            task = Task(head or resume_text(m))
-            task.free = self._nobody_waits(cid) and not getattr(c, "parked", None)
-            c.submit(task)
-            later = []
-        for e, bind in todo:
-            what = e.get("prompt") or ""
-            if not owed.doing(e) and not e.get("paused"):
-                task = Task(what)             # 还没轮到过：原话就是
-            elif what and unsent.get("now") == what:
-                task = Task(resume_text({"unsent": {"now": what}}))   # 刚轮到、还没交给 Agent 就重启了
-            else:                             # 群里的带着一大段之前的内容，Agent 已经看过，只说是哪句；有权限限制的拿不准交没交过去，带全
-                task = Task(owed.again(head or RESUME, what if "fence" in e else e.get("text") or what, e.get("more") or ()))
-            task.brief = e.get("text") or what
-            bind(task)
-            c.submit(task)
-            if later and owed.doing(e):       # 被打断的那件后面，用户自己排着的话：单独一轮，不混进它的结果
-                c.submit(resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
-                later = []
+        b = owed.book(self)
+        done = b.resume(cid, c, own=b.was_cut(cid), note="ccim 重启好了，接着做刚才没做完的事")
+        if done:
+            log.info("[%s] 重启打断了，接着做", cid[-6:])
+        return done
 
     async def adopt(self):
         """平台刚起来：把重启前留给托管进程的会话接回来（#1151）。返回接上了的对话。要在开始收消息之前做。"""
@@ -3545,7 +3517,10 @@ class Platform:
                     hit = bool(await c.stop()) or hit
         b = self._bridge(cid)
         c = b.chats.get(cid)
-        return bool(c and await c.stop()) or hit
+        hit = bool(c and await c.stop()) or hit
+        for sub in [cid, *self.mentions.member_subs(cid)]:   # 重启前没做完、还没人接着做的，也不做了（#1169）
+            hit = owed.book(self).stop(sub) or hit
+        return hit
 
     async def action(self, cid, mid, value):
         cid = self.channel.card_owner(cid, mid)
@@ -4295,7 +4270,7 @@ class Platform:
                 for k in ("archived", "archived_at", "archived_with"):
                     chats[c].pop(k, None)
             return out
-        running = {r["chat"] for r in self.job_runs.values() if not r.get("state")}
+        running = {c.claim.cid for c in owed.book(self).live.values()}
         out, todo = [], [cid]
         while todo:
             of = todo.pop()
@@ -5767,7 +5742,7 @@ def _handler(pf):
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/job": lambda: owner_peer(self.headers, lambda: pf.call(jobs.begin_far, pf, body)),
                 "/api/peer/job_state": lambda: owner_peer(self.headers, lambda: pf.call(
-                    jobs.state, pf, str(b("id") or ""), str(b("chat") or ""))),
+                    jobs.state, pf, str(b("id") or ""), str(b("chat") or ""), True)),
                 "/api/peer/card": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.card_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/reply": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.reply_far,

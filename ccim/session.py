@@ -154,11 +154,19 @@ class Task(str):
         return o
 
     job = None                                # 有人按编号等结果的活（#1169）：派来的任务、群里 @ 的，是它的编号
+    claim = None                              # 它的记录（owed.Claim），做到哪一步、怎么结束的当场记下
     brief = None                              # 接着做时用来说清是哪一件的话，不写就是原话
 
-    def finish(self, state, answer=""):
-        if not self.future.done():
-            self.future.set_result((state, answer or ""))
+    def finish(self, state, answer="", cut=False):
+        """cut：不是谁让停的，平台要退出了。"""
+        if self.future.done():
+            return
+        if self.claim:
+            try:
+                self.claim.end(state, answer, cut)
+            except Exception:
+                log.exception("%s 的结果没记下来", self.job)
+        self.future.set_result((state, answer or ""))
 
     def follow(self, text):
         """还是这件活，换一段话再开一轮：结果交给同一个人，编号、权限都不变。"""
@@ -168,7 +176,7 @@ class Task(str):
 
     def again(self, head):
         """停在半路，接着做的那一轮。"""
-        t = self.follow(owed.again(head, str(self) if self.brief is None else self.brief))
+        t = self.follow(owed.again(head, str(self) if self.brief is None else self.brief, self.claim and self.claim.entry().get("more") or ()))
         t.brief = str(self) if self.brief is None else self.brief
         return t
 
@@ -289,6 +297,10 @@ class Turn:
         self.result_id = None                 # 最近一条「一轮结束」的编号
         self.closing = False                  # 已经读到结果，正在收尾、发回答
 
+    def given(self):
+        """话交给 Agent 没有（#644、#1169）：记了交过去的时刻，或者已经有动静了。"""
+        return bool(self.sent or self.steps or self.said or self.text or self.live)
+
     def wrote(self, tool_id, name, inp):
         """编辑工具开始写一个文件：记下来，网页的工作区实时显示。"""
         if name not in FILE_TOOLS or not isinstance(inp, dict):
@@ -343,6 +355,9 @@ class Chat:
     taking = None                             # 正在接手、还没接好的连接
     kept_on = False                           # 正在做的这一轮平台重启也不会断：重启不用等它
     left_to_keeper = False                    # 平台要退出，已经把会话留给托管进程
+    leaving = False                           # 平台要退出了
+    cut_now = False                           # 平台退出时把正在做的这一轮停在半路（不是用户停的，也还没有结果）
+    revive = False                            # worker 不是正常退出的：后面还排着的换一个 worker 接着做
     swapped = None                            # 整个会话换了模型：{"want", "by"}，断开重连后按设置的模型重来
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
@@ -376,7 +391,7 @@ class Chat:
         self.skipping = False                 # 正在结束卡住的一步（打断后接着做）
         self.outcome = None                   # 这一轮的结果 (状态, 回答)，交给 ccim ask 派的任务
         self.limited = False                  # 这一轮因为额度用完停下了，在等刷新后接着做（#563）
-        self.parked = []                      # 额度用完时还没做完的派活（Task）：接着做完的那一轮再交结果
+        self.parked = []                      # 额度用完时还没做完的派活（Task）：有编号的刷新后各自接着做，没有的由接着做完的那一轮交结果
         self.tasks = {}                       # 正在跑的任务（子 agent、后台命令）：task_id → 说明、开始时刻、最近一步（#271）
         self.detached = set()                 # 其中工具调用已经返回、转到后台的那些 tool_use_id
         self.told = ""                        # 上一条回答的结尾：译用户的下一句时用来看懂「这个」指什么（#966）
@@ -491,7 +506,7 @@ class Chat:
         """停掉正在做的这一轮，马上处理这条；排着队的其他消息保留。"""
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
         self._push_front((prompt, reply_to, react))
-        await self._interrupt()
+        await self._halt()
 
     def _push_front(self, item):
         self.queue.put_nowait(item)
@@ -502,10 +517,15 @@ class Chat:
 
     async def stop(self, quitting=False):
         """quitting：进程要退出了（重启）。在等额度刷新的记录留着，重启后照样到点唤醒。"""
-        self.unpark("stopped", keep=quitting)
         if quitting:
-            self._cut()
-            self._note_unsent()
+            self.leaving = True
+            self.cut_now = bool(self.current) and self.outcome is None and not self._user_stop()
+            if self.cut_now and self.turn and self.turn.given():
+                self._tell("sent")
+            if not self._user_stop():
+                self._cut()
+            self._note_unsent(self._user_stop())
+        self.unpark("stopped", keep=quitting)
         kept = []
         while not self.queue.empty():
             item = self.queue.get_nowait()
@@ -514,12 +534,62 @@ class Chat:
                 kept.append(item)                                         # 照常执行。清掉的话用户以为做了其实没做，退回还会一直等不到结果
                 continue
             if isinstance(prompt, Task):
-                prompt.finish("stopped")
+                prompt.finish("stopped", cut=quitting)
             asyncio.create_task(self._unreact(react))
         for item in kept:
             self.queue.put_nowait(item)
         self._note_queue()
+        return await (self._interrupt() if quitting else self._halt())
+
+    async def stop_one(self, mine):
+        """只停 mine 认得的那一件（群里停掉一条，#1169）：排着的拿掉，停在额度上的不等了，正在做的才打断。返回有没有找到。"""
+        at = next((i for i, item in enumerate(self.queue._queue) if mine(item[0])), None)
+        held = next((p for p in self.parked if mine(p)), None)
+        if at is not None:
+            prompt = self.queue._queue[at][0]
+            del self.queue._queue[at]
+            prompt.finish("stopped")
+        elif held is not None:
+            self.parked = [p for p in self.parked if p is not held]
+            held.finish("stopped")
+            self.b.save(self.chat_id, limit=self._limit_left())
+        elif self.current and mine(self.current[0]):
+            await self._halt()
+        else:
+            return False
+        return True
+
+    def _user_stop(self):
+        return self.stopping and not self.skipping
+
+    async def _halt(self):
+        """用户要停掉正在做的这一轮。当场记下来：这时平台退出了，重启后也不再接着做（#1169）。"""
+        cur = (self.current or (None,))[0]
+        if (cur is not None or self.turn) and not self.skipping:
+            self._tell("stop")
+            if not getattr(cur, "job", None):
+                self.b.save(self.chat_id, now=None, hit=None)
+        if cur is not None and not self.turn:     # 轮到它了、还在准备：_turn 看到就不开始了
+            self.stopping = True
+            return True
         return await self._interrupt()
+
+    def _tell(self, what, *args):
+        """正在做的是按编号记着的活：告诉它的记录做到哪一步了。"""
+        cur = (self.current or (None,))[0]
+        claim = getattr(cur, "claim", None)
+        if claim:
+            try:
+                getattr(claim, what)(*args)
+            except Exception:
+                log.exception("[%s] %s 没记下来（%s）", self.chat_id[-6:], cur.job, what)
+
+    def claimed(self):
+        """正在做的这一轮刚按编号记上（会话自己开的、补充来晚了单独成一轮的）。"""
+        self.b.save(self.chat_id, **self._now())
+        self._tell("turn", self.current[0])
+        if self.turn and self.turn.given():
+            self._tell("sent")
 
     def _cut(self):
         """进程要退出时还在做的这一轮（#1053）：已有的步骤、中途说的话交给渠道记下来，重启后接着做时看得到做到哪了。
@@ -533,45 +603,36 @@ class Chat:
         except Exception:
             log.exception("[%s] 被打断的这一轮没记下来", self.chat_id[-6:])
 
-    def _note_unsent(self):
+    def _note_unsent(self, stopped=False):
         """进程要退出时还没交给 Agent 的话（#644）：这一轮刚开头、消息还没发过去的，和排在后面的。会话记录里没有它们，
         不记下来，重启后只说一句「接着做」，它不知道要做什么。按别人的权限说的（fence）不记：重启后那一轮不按他的权限跑。"""
-        t, cur = self.turn, (self.current or (None,))[0]
+        cur = (self.current or (None,))[0]
         fresh = (isinstance(cur, str) and not isinstance(cur, Kept) and not getattr(cur, "fence", None)
-                 and bool(t) and not (t.sent or t.steps or t.said or t.text or t.live))
+                 and not getattr(cur, "job", None) and not (self.turn and self.turn.given()) and not stopped)
         later = [str(p) for p, *_ in self.queue._queue
                  if isinstance(p, str) and not isinstance(p, (Task, Kept)) and not getattr(p, "fence", None)]
         if fresh or later:
             self.b.save(self.chat_id, unsent={"now": str(cur) if fresh else None, "later": later})
 
     def unpark(self, state, answer="", keep=False):
-        """不再等额度刷新了（停下、人自己接着做完）：在等的派活交结果，不再自动唤醒（#563）。"""
+        """停在额度上的派活都不等了（停下、没有编号的由接着做完的那一轮）交结果，不再自动唤醒（#563）。keep：平台要退出，重启后接着等。"""
         for p in self.parked:
-            p.finish(state, answer)
+            p.finish(state, answer, cut=keep)
         self.parked = []
         if state == "stopped" and not keep and self.b.saved(self.chat_id).get("limit"):
             self.b.save(self.chat_id, limit=None)
 
     def again(self, head):
-        """停在额度上的派活各开一轮接着做，各自交各自的结果（#1169）。返回有没有这样的。"""
-        todo = [p for p in self.parked if p.job]
+        """额度刷新了：停下的派活各开一轮接着做，各自交各自的结果（#1169）。"""
+        todo = [p for p in self.parked if p.job and not p.future.done()]
         self.parked = [p for p in self.parked if not p.job]
         for p in todo:
             self.submit(p.again(head))
-        return bool(todo)
 
-    def _parked_done(self, prompt):
-        """这一轮做完了，之前停在额度上的派活怎么算（#563、#1169）：人自己接着聊的，算替最早停下的那件做完了；
-        这一轮是另一件派来的活，就和它们无关。还没着落的各开一轮接着做。"""
-        state, answer = self.outcome or ("stopped", "")
-        mine = [p for p in self.parked if p.job]
-        if mine and not getattr(prompt, "job", None) and state != "stopped":
-            mine.pop(0).finish(state, answer)
-        for p in self.parked:
-            if not p.job:
-                p.finish(state, answer)
-        self.parked = mine
-        self.again(limits.RESUME)
+    def _limit_left(self):
+        """用户自己那一轮不用等额度了：还有派活停着就接着等，没有就清掉。"""
+        lim = self.b.saved(self.chat_id).get("limit")
+        return dict(lim, own=False) if isinstance(lim, dict) and any(p.job for p in self.parked) else None
 
     # ----- 平台重启时接着干（#1151） -----
 
@@ -706,7 +767,7 @@ class Chat:
         self.unpark("stopped", keep=True)
         for p in items:
             if isinstance(p, Task):
-                p.finish("stopped")
+                p.finish("stopped", cut=True)
         if self.worker:
             self.worker.cancel()
         log.info("[%s] 平台要重启，会话留给托管进程", self.chat_id[-6:])
@@ -748,6 +809,7 @@ class Chat:
         except Exception:
             log.warning("打断失败，直接断开", exc_info=True)
             if self.worker:
+                self.revive = True
                 self.worker.cancel()
         return True
 
@@ -942,6 +1004,10 @@ class Chat:
                     if not prompt.begun:
                         continue
                 going = kept or prompt is AWAKE   # 已经在跑的一轮：会话不能重新接
+                self.stopping = kept and self.stopping    # 还没接上时用户就点了停止：接上后马上停
+                self.skipping = self.limited = self.cut_now = False
+                self.outcome = None
+                self.current = (prompt, reply_to)         # 从这里起就能停（#1169）：下面可能要等几秒
                 if not going and self._eff(getattr(prompt, "fence", None)) != self._guest():
                     log.info("[%s] 换了说话的人，按他的权限重新接上", self.chat_id[-6:])
                     await self._disconnect()     # 多人群聊（#419）：这一轮按说话的人的权限跑
@@ -958,9 +1024,6 @@ class Chat:
                 if not going and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
                     self.english = en
                     await self._disconnect()
-                self.stopping = kept and self.stopping    # 还没接上时用户就点了停止：接上后马上停
-                self.skipping = self.limited = False
-                self.outcome = None
                 if getattr(prompt, "on_start", None):   # 交回主对话的结果（#586）：轮到它时才把这期间到的几件拼成一轮
                     try:
                         nxt = prompt.on_start()
@@ -969,6 +1032,7 @@ class Chat:
                         nxt = None
                     if nxt is None:
                         prompt.finish("stopped")
+                        self.current = None
                         await self._unreact(react)
                         continue
                     prompt = nxt
@@ -980,11 +1044,7 @@ class Chat:
                     except Exception:
                         log.exception("[%s] 认领自己开的一轮出错", self.chat_id[-6:])
                 self.current = (adopted or prompt, reply_to)
-                if getattr(self.current[0], "on_turn", None):   # 轮到这件活了：按编号记下来，重启后知道断的是哪一件（#1169）
-                    try:
-                        self.current[0].on_turn(self.current[0])
-                    except Exception:
-                        log.exception("[%s] 没记下轮到了哪件活", self.chat_id[-6:])
+                self._tell("turn", self.current[0])
                 self.b.caffeinate.acquire()
                 try:
                     await self._turn(prompt, reply_to)
@@ -999,17 +1059,29 @@ class Chat:
                         await self._safe_text(f"出错了：{short(str(e) or type(e).__name__, 300)}", reply_to)
                 finally:
                     if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
-                        prompt.finish(*(self.outcome or ("stopped", "")))
+                        prompt.finish(*(self.outcome or ("stopped", "")), cut=self.cut_now)
                     if adopted is not None and not getattr(adopted, "carried", False):
-                        adopted.finish(*(self.outcome or ("stopped", "")))
-                    if self.parked and not self.limited:    # 额度用完前派来的活：这一轮接着做完了，结果交过去
-                        self._parked_done(prompt)
+                        adopted.finish(*(self.outcome or ("stopped", "")), cut=self.cut_now)
+                    if self.parked and not self.limited and not getattr(prompt, "job", None):
+                        # 额度用完前派来的、没有编号的活：这一轮接着做完了，结果交过去。有编号的刷新后自己接着做（#1169）
+                        for p in [p for p in self.parked if not p.job]:
+                            p.finish(*(self.outcome or ("stopped", "")), cut=self.leaving)
+                        self.parked = [p for p in self.parked if p.job]
                     self.turn = self.current = None
                     self.b.caffeinate.release()
                     await self._unreact(react)
                 await self._after_turn()
+        except Exception as e:
+            log.exception("[%s] 会话出错退出了", self.chat_id[-6:])
+            self.revive = True
+            cur, self.turn, self.current = (self.current or (None,))[0], None, None
+            if isinstance(cur, Task):
+                cur.finish("error", str(e) or type(e).__name__)
         finally:
             await self._disconnect()
+            if self.revive and not self.leaving and not self.queue.empty():   # 后面还排着的不能跟着挂住（#1169）
+                self.worker = asyncio.create_task(self._work())
+            self.revive = False
 
     async def _after_turn(self):
         """这一轮完全收尾之后（#939）：取上下文占用。这时已经不算忙、派来的活结果也交回去了，
@@ -1278,10 +1350,11 @@ class Chat:
         own = prompt is AWAKE
         self.kept_on = bool(kept) and all(self._plain(i[0]) for i in self.queue._queue)
         if kept:                              # 接手的（#1151）：还是原来那一轮，开始时间不变
-            self.b.save(self.chat_id, busy=True, kept=self.kept_on, asked=kept.get("asked"), since=kept.get("since") or registry.now(), steps=[])
+            self.b.save(self.chat_id, busy=True, kept=self.kept_on, asked=kept.get("asked"), since=kept.get("since") or registry.now(), steps=[],
+                        **self._now())
         else:
-            self.b.save(self.chat_id, busy=True, asked=None if own else short(str(prompt), 80), since=registry.now(), steps=[],
-                        **({} if own else {"limit": None}))   # 有人接着聊了：不用再等额度刷新后唤醒（#563）
+            self.b.save(self.chat_id, busy=True, asked=None if own else short(str(prompt), 80), since=registry.now(), steps=[], **self._now(),
+                        **({} if own or getattr(prompt, "job", None) else {"limit": self._limit_left()}))   # 有人接着聊了：他那一轮不用再等额度刷新后唤醒（#563）
             if self.b.saved(self.chat_id).get("unsent"):      # 上次重启时没交过去的话：已经带在这一轮里了（#644）
                 self.b.save(self.chat_id, unsent=None)
         if not own and not kept and not self.b.saved(self.chat_id).get("title"):
@@ -1299,7 +1372,11 @@ class Chat:
             else:
                 await self._snap_begin(begin)
         try:
-            await self._turn_inner(prompt, reply_to)
+            if self.stopping and not own and not kept:   # 还在准备的时候用户就停了（#1169）
+                self.outcome = ("stopped", "")
+                await self._safe_text("已停止。", reply_to)
+            else:
+                await self._turn_inner(prompt, reply_to)
         finally:
             if not own and not kept:
                 self._note_start(self.turn)
@@ -1309,7 +1386,8 @@ class Chat:
             pub.cancel()
             seen and seen.cancel()
             if not self.left_to_keeper:       # 留给托管进程的还在做：状态留着，新的平台据此知道该接谁（#1151）
-                self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[], **({"kept": False} if self.link or self.kept_on else {}))
+                self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[], **({"kept": False} if self.link or self.kept_on else {}),
+                            **({} if self.cut_now else {"now": None}))   # 停在半路的留着：重启后知道断在哪一轮
             self.kept_on = False
             try:
                 if not self.left_to_keeper:   # 这一轮还没完：临时放开、收紧的权限都留着
@@ -1321,6 +1399,11 @@ class Chat:
                 idle(self.chat_id)
             for fn in (self.turn.on_end if self.turn else []):
                 fn()
+
+    def _now(self):
+        """正在跑的是哪一轮（#1169）：派来的活记编号，用户自己说的编号是空的。用户又开口了，上次重启断掉的那一轮就不用再接着做。"""
+        job = getattr((self.current or (None,))[0], "job", None)
+        return {"now": {"job": job}, **({} if job else {"hit": None})}
 
     async def _snap_begin(self, begin):
         t0 = time.monotonic()
@@ -1348,6 +1431,8 @@ class Chat:
         while True:
             await asyncio.sleep(0.2)
             t = self.turn
+            if t and t.given():
+                self._tell("sent")
             if t and (t.said or t.text or t.live or t.steps):
                 return self._note_start(t)
 
@@ -1413,6 +1498,7 @@ class Chat:
                 if not own and not kept:
                     await self.client.query(text)
                 t.sent = time.monotonic()
+                self._tell("sent")
                 if self.link and not kept:
                     self._begin_note(t, own, reply_to)
                     self._note_queue()        # 这条已经交过去了，不再算排着的
@@ -1649,7 +1735,8 @@ class Chat:
                 self.limited = True
                 prompt = (self.current or (None,))[0]
                 # own：停下的这一轮不是派来的活，刷新后它自己也要接着做（#1169）
-                self.b.save(self.chat_id, limit={"until": until, "at": time.time(), "own": not getattr(prompt, "job", None)})
+                was = self.b.saved(self.chat_id).get("limit") or {}
+                self.b.save(self.chat_id, limit={"until": until, "at": time.time(), "own": bool(was.get("own")) or not getattr(prompt, "job", None)})
                 if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
                     prompt.carried = True     # 派来的活不先报出错，等接着做完再交结果
                     self.parked.append(prompt)
@@ -1657,12 +1744,13 @@ class Chat:
                 # 等刷新时群里照样看得到。刷新后接着做又撞上的，在等的派活也再写一次
                 snap, told = self._snap(t, "error"), set()
                 for p in ([prompt] if isinstance(prompt, Task) else []) + self.parked:
-                    if id(p) in told or not getattr(p, "on_limit", None):
+                    hit = p.claim.limit if p.claim else getattr(p, "on_limit", None)
+                    if id(p) in told or not hit:
                         continue
                     told.add(id(p))
                     try:
                         # 这一轮是另一件活的，做过的步骤不算在早先停下的那几件头上
-                        p.on_limit(until, snap if p is prompt or not getattr(prompt, "job", None) else None)
+                        hit(until, snap if p is prompt or not p.job else None)
                     except Exception:
                         log.exception("[%s] 额度用完的提示没交到群里", self.chat_id[-6:])
             log.info("[%s] 额度用完，%s", self.chat_id[-6:], error)

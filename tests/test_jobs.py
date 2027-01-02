@@ -11,7 +11,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from ccim import groups, jobs, people, session
+from ccim import groups, jobs, owed, people, session
 from ccim.mentions import Mentions
 from ccim.platform import Logs, Platform, Problem
 
@@ -34,7 +34,7 @@ def platform(home, chats, me="pro"):
     pf.chats = pf.chats_view = lambda: pf.meta_
     pf.meta = lambda cid: pf.meta_.get(cid) or {}
     pf.store = SimpleNamespace(write=lambda c: None)
-    pf.background, pf.works, pf.inbox, pf.held, pf.job_runs, pf.born = set(), set(), {}, {}, {}, 0
+    pf.background, pf.works, pf.inbox, pf.held, pf.born = set(), set(), {}, {}, 0
 
     def bridge(cid):
         c = pf.objs.setdefault(cid, FakeChat())
@@ -116,8 +116,8 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
         cid = card["chat"]
         self.assertIn(cid, text)
         self.assertEqual((card["agent"], card["state"], groups.known(self.pf.meta_["w-g"])), ("dev", "working", ["mem"]))
-        self.pf.channel.logs.append(cid, {"type": "answer", "text": "用 Vue"})
-        self.pf.channel.logs.append(cid, {"type": "file", "name": "a.png", "path": "/tmp/a.png"})
+        self.pf.channel.logs.append(cid, {"type": "answer", "text": "用 Vue", "job": card["id"]})
+        self.pf.channel.logs.append(cid, {"type": "file", "name": "a.png", "path": "/tmp/a.png", "job": card["id"]})
         self.pf.objs[cid].queue[0].finish("ok", "用 Vue")
         await asyncio.sleep(.1)
         self.assertEqual(self.rows("work")[0]["state"], "done")
@@ -196,7 +196,7 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.1)
         self.assertIn(card["id"], new.works)                                    # 还没人接着做，先等着
         again = session.Task("接着做")
-        jobs.resumed(new, card["chat"], again)
+        jobs.resumed(new, card["chat"], again, card["id"])
         again.finish("ok", "跑完了")
         await asyncio.sleep(.15)
         self.assertEqual(self.rows("work")[0]["state"], "done")
@@ -204,7 +204,7 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_restart_nobody_resumes(self):
         await self.call("start_work", {"agent": "开发", "text": "跑长任务"})
-        self.pf.job_runs.clear()
+        owed.book(self.pf).live.clear()
         await asyncio.sleep(.15)
         self.assertEqual(self.rows("work")[0]["state"], "lost")
         self.assertIn("没做完", self.pf.objs["w-g"].queue[0].on_start())

@@ -650,7 +650,7 @@ class Mentions:
         if c.turn and c.turn.steps:           # 进度里写用户的原话，不写拼上去的之前的内容
             c.turn.steps[-1] = "收到补充：" + short(text, 40)
         self.joined.setdefault(rid, []).append((mid, aid, task, text))
-        owed.edit(self.pf, sub, "ats", rid, lambda e: e.setdefault("more", []).append(text))
+        owed.book(self.pf).edit(sub, "ats", rid, lambda e: e.update(more=[*(e.get("more") or []), text[:2000]][-10:]))
         chats = self.pf.chats()
         if sub in chats:
             chats[sub]["seen_upto"] = upto
@@ -678,6 +678,7 @@ class Mentions:
             self.running.add(rid)
             self.where[rid] = (cid, aid, sub)
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(extra, type="mention", id=rid, state="queued")))
+            self._note(cid, rid, sub, task, extra=extra)
             t = asyncio.create_task(self._run(cid, rid, sub, None, None, "", extra=extra, task=task))
         elif m.get("remote_project") and m.get("mention_machine"):
             self._far_turn(sub, task)
@@ -805,85 +806,71 @@ class Mentions:
         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(rec, type="card", sub=sub, machine=mid)))
         return {}
 
+    def _note(self, cid, rid, sub, task, text="", depth=0, extra=None, new=True):
+        """群里这一条由 task 这一轮来答：按编号记下（new），认领。已经有人在答、已经有结果的返回 False。"""
+        b = owed.book(self.pf)
+        if new:
+            b.put(sub, "ats", rid, owed.record(task, text=text, depth=depth, fence=getattr(task, "fence", None), **({"extra": extra} if extra else {})))
+
+        def on_turn(t, waited):
+            self.tasks[rid] = (sub, t)        # 接着做的可能换了一段话
+            if waited and cid in self.pf.chats():   # 之前写着几点继续
+                self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": rid, "limit": None}))
+        self.tasks[rid] = (sub, task)
+        if b.claim(sub, "ats", rid, task, on_turn=on_turn, on_limit=lambda until, snap=None: self._limited(cid, rid, until, snap)):
+            return True
+        self.tasks.pop(rid, None)
+        return False
+
     def resumed(self, sub, task, rid):
-        """群成员的对话被重启打断（或者重启后等到额度刷新），task 是接着做的那一轮（#825、#1169）：
-        群里 rid 那条改回干活中，等这一轮的结果。"""
+        """task 是群里 rid 那条接着做的那一轮（#825、#1169）：群里那条改回干活中，等这一轮的结果。已经有人在答、已经有结果的返回 False。"""
         cid = (self.pf.chats().get(sub) or {}).get("mention_of")
-        e = owed.get(self.pf, sub, "ats", rid) or {}
-        task.job = rid
+        if cid not in self.pf.chats():
+            return False
+        e = owed.book(self.pf).get(sub, "ats", rid) or {}
         task.group = cid                      # 这一轮发的东西群里也记（#409）
         task.depth = e.get("depth") or 0
-        if "fence" in e:                      # 多人群聊（#419）：还按当时 @ 它的人的权限跑
-            task.fence = e["fence"]
+        task.fence = e["fence"]               # 多人群聊（#419）：还按当时的权限跑
+        if not self._note(cid, rid, sub, task, new=False):
+            return False
         self.running.add(rid)
         self.where[rid] = (cid, self.pf.chats()[sub].get("agent"), sub)
-        if not e.get("paused"):               # 停在额度上的照旧写着几点继续，轮到它再清
+        if e.get("stage") != owed.QUOTA:      # 停在额度上的照旧写着几点继续，轮到它再清
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": rid, "state": "queued",
                                                                          "text": "", "done_at": None, "limit": None}))
         t = asyncio.create_task(self._run(cid, rid, sub, None, None, e.get("text") or "", extra=e.get("extra"), task=task))
         self.pf.background.add(t)
         t.add_done_callback(self.pf.background.discard)
+        return True
 
-    def left(self, sub):
-        """群成员的这个对话里，重启前群里 @ 它、还没答完的：[(记录, 怎么把接着做的那一轮交给它)]，顺序见 owed.left。"""
-        m = self.pf.chats().get(sub) or {}
-        if m.get("mention_of") not in self.pf.chats():
-            return []
-        todo = owed.left(self.pf, sub, "ats", self.running) if "ats" in m else self._left_old(sub, m["mention_of"])
-        return [(e, lambda task, rid=rid: self.resumed(sub, task, rid)) for rid, e in todo]
-
-    def _left_old(self, sub, cid):
-        """升级前留下的，没按编号记：从群里的记录找。上一条答完之后、重启时还没完的几条里，最早的那条当作被打断的，后面的照原话去做。"""
-        from . import board
-        if board.summary(self.pf.channel.logs, sub).get("direct"):   # 断的是用户在它对话里直接说的那一轮
-            return []
-        rows, tail = self.pf.channel.logs.read(cid), []
-        for r in reversed(rows):
-            if r.get("type") == "mention" and r.get("chat") == sub:
-                if r.get("state") not in ("queued", "stopped", "lost"):
-                    break
-                tail.insert(0, r)
-        tail = [r for r in tail if r["id"] not in self.running]
-        now = time.time()
-        hot = [r for r in tail if r["state"] == "queued" or r["state"] == "lost" and now - (r.get("done_at") or 0) < 900]
-        said = {r.get("id"): r.get("text") or "" for r in rows if r.get("type") == "user"}
-        out = []
-        for r in hot or tail[-1:]:
-            text = said.get(r.get("msg"), "")
-            if out and not text:
-                continue
-            out.append((r["id"], {"start": r.get("at"), "prompt": f"[用户在对话里 @ 了你] {text}" if text else "", "text": text,
-                                  "turns": [] if out else [[r.get("at") or 0, None]]}))
-        return out
-
-    def give_up(self, sub, every=False):
-        """重启前没答完、没人接着做的：群里记成没做完。every：还能接着做的也算（Agent 删掉了）。"""
+    def ended(self, sub):
+        """这个成员在群里已经有结果的那些条：编号 → 状态。"""
         cid = (self.pf.chats().get(sub) or {}).get("mention_of")
-        for rid, e in owed.left(self.pf, sub, "ats", self.running):
-            if every or not owed.can_go_on(e):
-                owed.drop(self.pf, sub, "ats", rid)
-                if cid in self.pf.chats():
-                    self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": rid, "state": "lost",
-                                                                                 "done_at": time.time(), "limit": None}))
+        return {r["id"]: r["state"] for r in self.pf.channel.logs.read(cid or "") if r.get("type") == "mention" and r.get("chat") == sub
+                and r.get("state") in ("done", "error", "stopped")}
 
-    def _watch(self, cid, rid, sub, task):
-        """按编号记着这条：轮到它、停在额度上。返回记着「什么时候轮到它」的那份，没轮到过是 None。"""
-        mark = {"went": None}
+    def settle(self, sub, rid):
+        """这条已经有结果、没人在等它那一轮了：写到群里那条上，不用再记着。"""
+        b = owed.book(self.pf)
+        e, cid = b.get(sub, "ats", rid) or {}, (self.pf.chats().get(sub) or {}).get("mention_of")
+        if e.get("state") and cid in self.pf.chats() and rid not in self.ended(sub):
+            rows = [r for r in self.pf.channel.logs.read(sub) if r.get("type") == "answer" and r.get("job") == rid]
+            last = rows[-1] if rows else {}
+            text = e.get("out") or (last.get("text") if e["state"] == "done" else "") or ""
+            self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {
+                "type": "mention", "id": rid, "state": e["state"], "text": "" if text == owed.LOST else text, "done_at": e.get("done_at"), "limit": None,
+                **({"steps": last["steps"]} if last.get("steps") else {}), **(e.get("extra") or {})}))
+        b.drop(sub, "ats", rid)
 
-        def on_turn(t):
-            self.tasks[rid] = (sub, t)        # 接着做的可能换了一段话
-            mark["went"] = time.time()
-            was = (owed.get(self.pf, sub, "ats", rid) or {}).get("paused")
-            owed.edit(self.pf, sub, "ats", rid, owed.began)
-            if was and cid in self.pf.chats():
-                self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": rid, "limit": None}))
-
-        def on_limit(until, snap=None):
-            owed.edit(self.pf, sub, "ats", rid, owed.paused)
-            self._limited(cid, rid, until, snap)
-        task.job, task.on_turn, task.on_limit = rid, on_turn, on_limit
-        self.tasks[rid] = (sub, task)
-        return mark
+    def lose_old(self, sub):
+        """升级前留下的、没按编号记的：不知道当时按谁的权限跑，都记成没做完，不自动做。"""
+        cid = (self.pf.chats().get(sub) or {}).get("mention_of")
+        if cid not in self.pf.chats():
+            return
+        for r in self.pf.channel.logs.read(cid):
+            if r.get("type") == "mention" and r.get("chat") == sub and r.get("state") == "queued" and r["id"] not in self.running:
+                self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "mention", "id": r["id"], "state": "lost",
+                                                                             "done_at": time.time(), "limit": None}))
 
     def _unjoin(self, cid, rid, sub):
         """那一轮做完了：补充进去、却被单独排成一轮的，改成自己的一条回答。"""
@@ -902,6 +889,10 @@ class Mentions:
             self.where[rid2] = (cid, aid, sub)
             self.pf.channel._emit(cid, log.append(cid, {"type": "mention", "id": rid2, "msg": mid, "agent": aid,
                                                         "chat": sub, "state": "queued"}))
+            if not task.future.done():
+                self._note(cid, rid2, sub, task, text=text, depth=getattr(task, "depth", 0))
+                if c.current and c.current[0] is task:
+                    c.claimed()
             t = asyncio.create_task(self._run(cid, rid2, sub, None, None, text, task=task))
             self.pf.background.add(t)
             t.add_done_callback(self.pf.background.discard)
@@ -1127,16 +1118,8 @@ class Mentions:
         """task：已经交给它的（补充进去后被单独排成一轮的，#304；重启后接着做的，#825），只等结果。
         files：群里这句话带的附件，它的对话里也显示（#825）。"""
         from .session import Task
-        start, last, over = time.time(), None, False
+        start, last, over, owing = time.time(), None, False, owed.book(self.pf)
         upd = {"type": "mention", "id": rid, **(extra or {})}
-
-        def note(task):
-            """这一条欠着结果：重启后照这份接着做。重启后接着做的已经记着了。"""
-            if not owed.get(self.pf, sub, "ats", rid):
-                owed.put(self.pf, sub, "ats", rid, {"start": start, "prompt": str(task), "text": text, "depth": depth, "turns": [],
-                                                    **({"fence": task.fence} if hasattr(task, "fence") else {}),
-                                                    **({"extra": extra} if extra else {})})
-            return self._watch(cid, rid, sub, task)
         try:
             if task is None:
                 chats = self.pf.chats()
@@ -1155,24 +1138,20 @@ class Mentions:
                 task.depth = depth
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）
-                mark = note(task)
+                self._note(cid, rid, sub, task, text=text, depth=depth, extra=extra)
                 chat.submit(task)
-            else:
-                mark = note(task)
-                c = self._chat(sub)
-                if c and c.current and c.current[0] is task:   # 已经轮到它了：会话自己开的一轮、补充后单独排的
-                    task.on_turn(task)
+            elif not task.claim:              # 已经交给它的：在这里等结果
+                self.tasks[rid] = (sub, task)
             state, answer = await task.future
             state = {"ok": "done"}.get(state, state)
-            over = state != "done" and owed.leaving(self.pf)   # 平台要重启：不算做完，重启后接着做
+            over = "state" not in (owing.get(sub, "ats", rid) or {"state": None})   # 平台把它停在半路：不算有结果，重启后接着做
             if not over:
                 await self._round_end(cid, rid)
             # 没做完的也按这一轮的回答记录取步骤（#1053）：被重启打断时记下的那条（WebChannel.cut）标着 lost，
             # 群里写「没做完（ccim 重启过）」并留着步骤，接着做完时 _before 把前后两段接起来
-            # 只认轮到它之后的：排着的时候前一条的回答、步骤不是它的。一直没轮到就没有
-            went = mark["went"] or (start if state == "done" else None)
+            # 只认记着它编号的：排着的时候前一条的、用户直接说的那一轮的都不算；接着做的只取这一次的，之前的在 _before
             last = next((r for r in reversed(self.pf.channel.logs.read(sub))
-                         if r.get("type") == "answer" and went and r.get("at", 0) >= went), {})
+                         if r.get("type") == "answer" and r.get("job") == rid and r.get("at", 0) >= start), {})
             if over or state == "stopped" and last.get("state") == "lost":
                 state = "lost"
             meta = self.pf.chats().get(sub) or {}
@@ -1195,11 +1174,10 @@ class Mentions:
             self.running.discard(rid)
             self.tasks.pop(rid, None)
         if over:                              # 停在半路的先记下做到哪了；还没轮到的、停在额度上的，群里那条不动
-            if mark["went"] and not (owed.get(self.pf, sub, "ats", rid) or {}).get("paused") and cid in self.pf.chats():
+            if last and cid in self.pf.chats():
                 self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, upd))
-            owed.edit(self.pf, sub, "ats", rid, owed.cut)
             return
-        owed.drop(self.pf, sub, "ats", rid)
+        owing.drop(sub, "ats", rid)
         zh = self._read_zh(cid, upd, sub, last)
         self._settle(cid, upd)
         if zh:
@@ -1308,27 +1286,14 @@ class Mentions:
                 pass
             return True
         sub, task = hit
-        if not task:
-            return False
-        for b in self.pf.bridges.values():
-            c = b.chats.get(sub)
-            if not c:
-                continue
-            mine = lambda p: p is task or getattr(p, "job", None) == rid   # 接着做的那一轮换了一段话，按编号认
-            at = next((i for i, item in enumerate(c.queue._queue) if mine(item[0])), None)
-            held = [p for p in getattr(c, "parked", None) or [] if mine(p)]
-            if at is not None:
-                del c.queue._queue[at]
-                task.finish("stopped")
-            elif held:                        # 停在额度上：不等了。正在做的是别的，不能去打断它
-                c.parked = [p for p in c.parked if not mine(p)]
-                task.finish("stopped")
-                if not c.parked and not c.turn and not (c.b.saved(sub).get("limit") or {}).get("own"):
-                    c.b.save(sub, limit=None)
-            elif c.turn:
-                await c._interrupt()
-            return True
-        return False
+        b = owed.book(self.pf)
+        if not task:                          # 重启前的，还没人接着做
+            sub = next((c for c, m in self.pf.chats().items() if rid in (m.get("ats") or {})), None)
+            return bool(sub) and b.stop(sub, rid)
+        c = self._chat(sub)
+        if not c or not await c.stop_one(lambda p: p is task or getattr(p, "job", None) == rid):
+            task.finish("stopped")            # 哪儿都没有：没人会做它了
+        return True
 
     async def stop_all(self, cid):
         hit = False

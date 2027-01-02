@@ -3,7 +3,7 @@
 派出的一方（主对话在的电脑）：卡片（type=work，带 task）、每件一个 follow 盯着，做完 hand_back 交回主对话，卡住了也告诉它。
 还没交回的记在主对话 meta 的 jobs（任务 → 任务对话、在哪台电脑、第几层），重启后 recover 接着盯。
 做的一方（Agent 在的电脑，可能是同一台）：任务对话 meta 的 jobs_in（任务 → 一条记录，里面有什么见 owed.py），begin 开始、state 查进度和结果。
-重启后按任务编号接着做（left / resumed，由 Platform.resume_cut 叫）：被打断的是哪件就接哪件，排着的照原话去做。
+重启后按任务编号接着做，规则在 owed.py；这里的 resumed 是派来的任务接着做时要补上的东西。
 两边在同一台时直接调，不在同一台时走 /api/peer/job、/api/peer/job_state。
 """
 import asyncio
@@ -23,9 +23,6 @@ FAR_POLL = 3
 SOON = 8                                      # 卡住这么久才告诉群主：用户正看着、马上点了的不用说
 GAP = 60                                      # 同一件任务两次「卡住了」至少隔这么久，免得一串批准刷屏
 GRACE = 180                                   # 重启后这么久还没人接着做，才算没做完（被打断的对话是一个个唤醒的）
-SWEEP = GRACE - 30                            # 重启后这么久还没人接着做的，自己找出来：能接着做的接着做，不能的记成没做完
-KEEP_IN = 10                                  # 任务对话里留最近几件的记录（没做完的都留着）
-LOST = "ccim 重启过，这件没做完。"
 HOW = {"done": "做完了", "error": "出错了", "stopped": "被停下了"}
 STUCK = ("[派出去的任务卡住了，用户不一定看得到那张任务卡片，你在这里告诉他一声：哪个任务、卡在哪、要他做什么（点任务卡片进去处理）。"
          "一两句话就够；你不能替用户批准，这一轮也不用派新的、不用做别的。]\n\n")
@@ -184,9 +181,9 @@ async def follow(pf, src, card, depth):
                     told.add(s["key"])
                     last = t
                     _tell_stuck(pf, src, card, s, depth, lambda k=s["key"]: (now_stuck or {}).get("key") == k)
-            run = None if card.get("machine") else pf.job_runs.get(wid)
-            if run:
-                await asyncio.wait({run["wait"]}, timeout=POLL)
+            task = None if card.get("machine") else owed.book(pf).live.get(wid)
+            if task:
+                await asyncio.wait({task.future}, timeout=POLL)
             else:
                 await asyncio.sleep(FAR_POLL if card.get("machine") else POLL)
         now_stuck = None
@@ -227,6 +224,8 @@ def _finish(pf, src, card, st, depth, was=""):
     rec = {"type": "report", "chat": card["chat"], "agent": card["agent"], "title": card["title"], "task": True, "state": how,
            "work": card["id"], "text": text[:20000], **({"machine": card["machine"]} if card.get("machine") else {}),
            **({"files": files, "files_chat": card["chat"]} if files else {})}
+    if not card.get("machine"):
+        owed.book(pf).got(card["chat"], "jobs_in", card["id"])
     att = "".join(f"\n- {f['name']}（{f['path']}）" for f in files)
     pf.hand_back(src, rec, f"【任务「{card['title']}」（{_name(pf, card['agent'])}）{HOW.get(how, '没做完')}】那边最后的回答"
                  + ("和发出的文件" if files else "") + "：\n\n" + (text[:8000] or "（没有回答）")
@@ -243,40 +242,7 @@ def recover(pf):
                     "state": "working", "task": True, **({"machine": j["machine"]} if j.get("machine") else {})}
             pf.works.add(wid)
             _spawn(pf, follow(pf, src, card, int(j.get("depth") or 1)))
-    for cid, m in list(pf.chats().items()):   # 停在额度上的派活：放回去等着，和没重启过一样
-        if isinstance(m.get("limit"), dict):
-            _park(pf, cid)
-    _spawn(pf, _sweep(pf))
-
-
-def _park(pf, cid):
-    from .session import Task
-    todo = [x for x in left(pf, cid) + pf.mentions.left(cid) if x[0].get("paused")]
-    if not todo:
-        return
-    try:
-        c = pf._bridge(cid).chat(cid, "p2p")
-    except Exception:                         # Agent 删掉了
-        return
-    for e, bind in todo:
-        p = Task(e["prompt"])
-        bind(p)
-        p.carried = True
-        c.parked.append(p)
-
-
-async def _sweep(pf):
-    """重启时没记到「被打断」名单里的对话（直接停掉的、正好两轮之间的），里面欠着结果的活也要有着落。"""
-    await asyncio.sleep(SWEEP)
-    if getattr(pf, "quitting", False):
-        return
-    for cid, m in list(pf.chats().items()):
-        if m.get("limit") or not (m.get("jobs_in") or m.get("ats")):
-            continue
-        try:
-            pf.resume_left(cid)
-        except Exception:
-            log.exception("[%s] 重启前没做完的没能接着做", cid[-6:])
+    owed.book(pf).start()
 
 
 # ---------- 做的一方 ----------
@@ -294,11 +260,8 @@ def begin(pf, wid, aid, title, text, head, depth, of, by, again=None, account=No
         cid = pf.new_chat(agent=aid, title=title, account=account, parent=parent)
         chats = pf.chats()
         chats[cid].update(extra or {}, dispatched_from=of, dispatched_by=by)   # 谁派的（#888）
-    jobs = dict(chats[cid].get("jobs_in") or {})
-    jobs[wid] = {"start": time.time(), "prompt": head + text, "depth": depth, "turns": []}
-    for w in [w for w, j in jobs.items() if j.get("state")][:max(0, len(jobs) - KEEP_IN)]:
-        del jobs[w]                           # 太多了从最早做完的删起，没做完的留着
-    chats[cid]["jobs_in"] = jobs
+    chats[cid].setdefault("jobs_in", {})[wid] = owed.record(head + text, depth=depth)
+    owed.trim(chats[cid]["jobs_in"])
     chats[cid]["last_active"] = registry.now()
     chats[cid].pop("archived", None)          # 标为已完成的，又交代了就接着做
     pf.store.write(chats)
@@ -306,7 +269,7 @@ def begin(pf, wid, aid, title, text, head, depth, of, by, again=None, account=No
                                                        "files": [], "from_chat": of, "dispatch": True}))
     task = Task(head + text)
     task.depth = depth
-    _watch(pf, wid, cid, task)
+    owed.book(pf).claim(cid, "jobs_in", wid, task)
     pf._bridge(cid).chat(cid, "p2p").submit(task)
     return cid
 
@@ -332,91 +295,34 @@ def begin_far(pf, b):
     return {"chat": cid}
 
 
-def _watch(pf, wid, cid, task):
-    """等这件做完，记下结果。轮到它、停在额度上、平台要退出，都按编号记下来，重启后靠这个接着做。"""
-    edit = lambda fn: owed.edit(pf, cid, "jobs_in", wid, fn)
-    run = pf.job_runs[wid] = {"chat": cid, "task": task}
-    task.job = wid
-    task.on_turn = lambda t: edit(owed.began)
-    task.on_limit = lambda until, snap=None: edit(owed.paused)
-
-    async def wait():
-        try:
-            how, answer = await task.future
-        except Exception as e:
-            how, answer = "error", str(e)
-        how = {"ok": "done"}.get(how, how)
-        if how != "done" and owed.leaving(pf):
-            edit(owed.cut)
-            return
-        run["text"] = answer or ""
-        edit(lambda j: owed.done(j, how))
-        chats = pf.chats()
-        if how == "done" and cid in chats:    # 结果由群主告诉用户，任务对话不再另外提醒一次
-            chats[cid]["seen_at"] = time.time()
-            pf.store.write(chats)
-        run["state"] = how
-    run["wait"] = asyncio.ensure_future(wait())
-    pf.background.add(run["wait"])
-    run["wait"].add_done_callback(pf.background.discard)
+def resumed(pf, cid, task, wid):
+    """task 是任务 wid 接着做的那一轮：结果还按它的编号记。已经有人在做、已经有结果的返回 False。"""
+    b = owed.book(pf)
+    task.depth = (b.get(cid, "jobs_in", wid) or {}).get("depth") or 1
+    return b.claim(cid, "jobs_in", wid, task)
 
 
-def resumed(pf, cid, task, wid=None):
-    """任务对话被重启打断（或者重启后等到额度刷新），task 是接着做的那一轮：把任务 wid 的结果交给它。不写就是被打断的那件。"""
-    if wid is None:
-        todo = owed.left(pf, cid, "jobs_in", pf.job_runs)
-        if not todo:
-            return
-        wid = todo[0][0]
-    j = owed.get(pf, cid, "jobs_in", wid) or {}
-    task.depth = j.get("depth") or 1
-    _watch(pf, wid, cid, task)
-
-
-def left(pf, cid):
-    """这个任务对话里重启前没做完的：[(记录, 怎么把接着做的那一轮交给它)]，顺序见 owed.left。"""
-    m, out = pf.chats().get(cid) or {}, []
-    todo = owed.left(pf, cid, "jobs_in", pf.job_runs)
-    old = [w for w, j in todo if "turns" not in j]
-    for wid, j in todo:
-        if wid in old:                        # 升级前留下的：没记原话，也没记做到哪件了。先交代的那件当作被打断的，后面的去记录里找原话
-            src = pf.chats().get(m.get("dispatched_from"))
-            if src and not m.get("dispatched_machine") and wid not in (src.get("jobs") or {}):
-                continue                      # 那边已经不等它了
-            said = next((r.get("text") for r in pf.channel.logs.read(cid)
-                         if r.get("type") == "user" and r.get("dispatch") and r.get("at", 0) >= (j.get("start") or 0)), None)
-            j = dict(j, prompt=said or "", **({"turns": [[j.get("start") or 0, None]]} if wid == old[0] else {}))
-        out.append((j, lambda task, wid=wid: resumed(pf, cid, task, wid)))
-    return out
-
-
-def give_up(pf, cid, every=False):
-    """重启前没做完、没人接着做的：记成没做完。every：还能接着做的也算（Agent 删掉了）。"""
-    for wid, j in owed.left(pf, cid, "jobs_in", pf.job_runs):
-        if every or not owed.can_go_on(j):
-            owed.edit(pf, cid, "jobs_in", wid, lambda j: owed.done(j, "lost"))
-
-
-def state(pf, wid, cid):
-    """任务做到哪了：{done, state, text, files} 或 {done: False, stuck}。在主循环里调。"""
-    m = pf.chats().get(cid)
+def state(pf, wid, cid, far=False):
+    """任务做到哪了：{done, state, text, files} 或 {done: False, stuck}。far：别的电脑来取的，取到结果就算交回了。在主循环里调。"""
+    b, m = owed.book(pf), pf.chats().get(cid)
     j = ((m or {}).get("jobs_in") or {}).get(wid)
     if not j:
         return {"done": True, "state": "lost", "text": "那个任务对话已经删掉了。" if not m else ""}
-    run = pf.job_runs.get(wid)
     if not j.get("state"):
-        if run or m.get("limit") or m.get("busy") or time.time() - getattr(pf, "born", 0) <= GRACE:
+        if wid in b.live or m.get("limit") or m.get("busy") or time.time() - getattr(pf, "born", 0) <= GRACE:
             return {"done": False, "stuck": stuck(pf, cid)}
-        j = owed.edit(pf, cid, "jobs_in", wid, lambda j: owed.done(j, "lost"))
-    if j["state"] == "lost":
-        return {"done": True, "state": "lost", "text": LOST}
-    end = j.get("done_at") or time.time()
-    # 只认做它的那几段，前后别的任务的不算；老记录没有分段，按交过来到做完的时间算
-    mine = (lambda at: owed.within(j, at)) if j.get("turns") or "turns" in j and j["state"] != "done" else lambda at: j["start"] <= at <= end + 5
-    rows = [r for r in pf.channel.logs.read(cid) if mine(r.get("at", 0))]
+        j = b.close(cid, "jobs_in", wid, "stopped" if j.get("stop") else "lost", None if j.get("stop") else owed.LOST)
+    rows = pf.channel.logs.read(cid)
+    if "v" in j:                              # 只认记着它编号的
+        rows = [r for r in rows if r.get("job") == wid]
+    else:                                     # 升级前就做完的，没记编号
+        rows = [r for r in rows if "job" not in r and j["start"] <= r.get("at", 0) <= (j.get("done_at") or 0) + 5]
     last = next((r for r in reversed(rows) if r.get("type") == "answer"), {})
     files = [{"name": r["name"], "path": r["path"], "size": r.get("size")} for r in rows if r.get("type") == "file"][-10:]
-    return {"done": True, "state": j["state"], "text": (run or {}).get("text") or last.get("text") or "", "files": files}
+    text = b.out.get(wid) or j.get("out") or last.get("text") or ""
+    if far:
+        b.got(cid, "jobs_in", wid)
+    return {"done": True, "state": j["state"], "text": text, "files": files}
 
 
 def stuck(pf, cid):

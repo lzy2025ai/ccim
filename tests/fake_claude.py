@@ -87,6 +87,9 @@ def run(text):
         elif op == "limit" and not os.path.exists(s[1]):   # 额度用完，那个文件有了就算刷新了
             return out({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1, "is_error": True, "num_turns": 1,
                         "session_id": SID, "result": "You've hit your 5-hour limit · resets 1:20am", "uuid": str(uuid.uuid4())})
+        elif op == "fail":
+            return out({"type": "result", "subtype": "error_during_execution", "duration_ms": 1, "duration_api_ms": 1, "is_error": True,
+                        "num_turns": 1, "session_id": SID, "result": s[1], "uuid": str(uuid.uuid4())})
         elif op == "exit":
             os._exit(s[1])
 

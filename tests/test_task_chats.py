@@ -44,7 +44,7 @@ class TaskChatTests(unittest.IsolatedAsyncioTestCase):
         pf.chats = lambda: self.meta
         pf.meta = lambda cid: self.meta.get(cid) or {}
         pf.store = SimpleNamespace(write=lambda chats: None)
-        pf.background, pf.works, pf.inbox, pf.held, pf.job_runs, pf.bridges = set(), set(), {}, {}, {}, {}
+        pf.background, pf.works, pf.inbox, pf.held, pf.bridges = set(), set(), {}, {}, {}
         self.reported = []
         pf.mentions = SimpleNamespace(report=lambda *a: self.reported.append(a))
         pf._stall = lambda cid: None

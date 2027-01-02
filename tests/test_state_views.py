@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, Mock
@@ -150,12 +151,13 @@ class Summaries(unittest.TestCase):
         chats = {"c": {"title": "A"}}
         s = schedules.Schedules(SimpleNamespace(channel=SimpleNamespace(logs=self.logs), chats=lambda: chats))
         s.all = lambda: {k: {"target": {"kind": "chat", "id": "c"}} for k in ("a", "b")}
+        t0 = time.time() - 60
         for key in ("a", "b"):
-            self.logs.append(s._log(key), dict(type="run", id=key+":1", state="done", chat="c", at=5, answer="private"))
+            self.logs.append(s._log(key), dict(type="run", id=key+":1", state="done", chat="c", at=t0, text="结果", answer="private"))
         self.assertEqual([r["unseen"] for r in s.summary()], [1, 1])
         self.assertNotIn("answer", s._summary_runs("a")[0])
         with patch.object(self.logs, "read", wraps=self.logs.read) as read:
-            chats["c"].update(title="B", seen_at=6)
+            chats["c"].update(title="B", seen_at=t0 + 1)
             self.assertFalse(any(r["unseen"] for r in s.summary()))
             read.assert_not_called()
             self.logs.append(s._log("b"), dict(type="run", id="b:2", state="working"))

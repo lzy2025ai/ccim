@@ -1932,6 +1932,7 @@ html.embed #box .bar #chip-base .blogo{width:14px;height:14px;margin:0}
 .fpost .fnote{color:var(--faint);font-size:12px;margin-top:6px}
 .fpost .ffoot{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--faint)}
 .fpost .ffoot time{flex:1}
+.fpost .ffoot time:has(+ .tag.mach){flex:none}.fpost .ffoot .tag.mach{margin-right:auto;min-width:0}   /* 别的电脑的动态：时间旁边标电脑（#1146） */
 .fpost .ffoot .btn{padding:3px 10px;font-size:12px;min-height:0;color:var(--ink-2)}
 .fpost .frep{margin-top:10px;background:var(--sunk);border-radius:6px;padding:8px 12px;font-size:13px}
 .fpost .frep .fr{overflow-wrap:anywhere}.fpost .frep .fr + .fr{margin-top:6px}
@@ -6988,7 +6989,8 @@ async function fetchState(quiet){
   try { deskWin()?.pkState(); deskWin("desk-task")?.pkState(); } catch {}
 }
 function afterState(){
-  S._split = true;                       // 这份整体状态处理过了：嵌着的页面刚启动时据此直接用外面的（#484）
+  S._split = true;
+  seenQApply(); if (!EMBED && Date.now() - seenQAt > 30000) seenQFlush();   // 动态里看过、还没发给那台电脑的（#1146）                       // 这份整体状态处理过了：嵌着的页面刚启动时据此直接用外面的（#484）
   if(!EMBED && imPortrait.owner!==imAvatarOwner()) {
     if ($("#my-form") || $("#im-profile")) closeDialog();
     imLoadPhoto(); if(current.im) myTheme(); meSet({}); imReset(); imLoad();
@@ -18365,7 +18367,7 @@ function schedStats(rows){                // 定时列表顶上的大数字（#6
 let FEED_AG = null;                    // 对话页右边只看这个 Agent 的动态（#589）
 let FEED_TASK = null, FEED_UNDER = null; // 一个任务的全部历史（#1032）：盖在动态上面，关掉后接回下面那份
 let FEED = null;                       // {posts, failing, open:Set(rid 展开全文), ask:{rid: {i 回复第几条}}, wait:Set(chat 等回答), top 最上面那条}
-const feedUnseen = () => (S.schedules || []).filter(x => !x.machine || x.machine === S.me).reduce((n, x) => n + (+x.unseen || 0), 0);
+const feedUnseen = () => (S.schedules || []).reduce((n, x) => n + (+x.unseen || 0), 0);   // 和侧栏「定时」一样数所有电脑的（#1146）
 const feedPage = () => FEED_TASK ? !!$("#tfeed") : FEED_AG ? !!$("#afeed") : current.view === "schedules" && (!current.id || current.id === "feed") || current.view === "board" && current.id === "feed";   // 定时页、任务面板（#532）、对话页右边的（#589）
 const feedOn = () => feedPage() && !!$("#feed") && (!!FEED_TASK || (current.view === "board") === !!$(".feed-bhead"));   // 画着的是这一页的动态
 function feedSplit(text){                // 第一行当标题，后面的当正文
@@ -18440,17 +18442,49 @@ async function renderScheduleFeed(){
   }
   const req = ++feedRead, box = $("#feed");
   const here = () => req === feedRead && feedOn() && box === $("#feed");
-  let d; try { d = await api("/api/schedule/feed" + (FEED_TASK ? "?task=" + encodeURIComponent(FEED_TASK) : FEED_AG ? "?agent=" + encodeURIComponent(FEED_AG) : "")); } catch (e) { if (here()) $("#feed .feed-in").innerHTML = `<div class="feed-head"><h2>动态</h2></div><p class="muted" style="padding:0 22px">${esc(e.message)}</p>`; return; }
-  if (!here()) return;
-  FEED = {open: new Set(), openRep: new Set(), ask: {}, at: {}, wait: new Set(), waitAt: {}, draft: {}, sent: new Set(), starOnly: false, ...(FEED || {}), posts: d.posts || [], failing: d.failing || []};
-  if (!live || !FEED.fresh) FEED.fresh = new Set();   // 这次进来时没看过的：这次一直排在上面，下次进来才算看过（#1032）
+  const fail = e => { if (here()) $("#feed .feed-in").innerHTML = `<div class="feed-head"><h2>动态</h2></div><p class="muted" style="padding:0 22px">${esc(e.message)}</p>`; };
+  let first = true;
+  const put = (posts, failing) => { feedPut(posts, failing, live, first); first = false; };
+  const one = FEED_TASK || FEED_AG;
+  if (one) {                               // 一个任务、一个 Agent 的：只在它那台电脑上
+    const m = ownerOf(one) || S.me;
+    let d; try { d = feedTag(await api("/api/schedule/feed" + (FEED_TASK ? "?task=" : "?agent=") + encodeURIComponent(one), undefined, m), m); } catch (e) { fail(e); return; }
+    if (here()) put(d.posts, d.failing);
+    return;
+  }
+  // 动态（#1146）：每台有定时任务的电脑各取一份，先到先画；取不到的（离线、太慢）先用这次打开网页后上次取到的
+  const ms = feedMachines();
+  for (const m of Object.keys(FEED_BY)) if (multi() && m !== S.me && !machineOf(m)) delete FEED_BY[m];   // 拿掉的电脑
+  let err = null;
+  await Promise.all(ms.map(async m => {
+    const t0 = Date.now() / 1000;
+    try { FEED_BY[m] = feedTag(await api0("/api/schedule/feed", undefined, m, false, m === S.me ? 0 : FEED_WAIT), m); FEED_GOT[m] = t0; }
+    catch (e) { err = err || e; if (!FEED_BY[m]) return; }
+    if (here()) put(...feedMerged());
+  }));
+  if (!here() || !first) return;
+  if (Object.keys(FEED_BY).length) put(...feedMerged()); else fail(err || new Error("出错了，再试一次。"));
+}
+const FEED_BY = {}, FEED_GOT = {}, FEED_WAIT = 15000;   // 各台电脑上次取到的动态、是什么时候取的（#1146）
+function feedMachines(){                  // 有定时任务的电脑（本机总要问：没有任务时显示空的提示）
+  const ms = chatMachines().map(m => m.id).filter(id => id === S.me || (S.schedules || []).some(x => x.machine === id));
+  return ms.length ? ms : [S.me];
+}
+const feedTag = (d, m) => ({posts: (d.posts || []).map(p => ({...p, machine: m})), failing: (d.failing || []).map(f => ({...f, machine: m}))});
+function feedMerged(){
+  const parts = Object.values(FEED_BY);
+  return [parts.flatMap(x => x.posts).sort((a, b) => b.at - a.at), parts.flatMap(x => x.failing).sort((a, b) => (b.at || 0) - (a.at || 0))];
+}
+function feedPut(posts, failing, live, first){   // first：这次取的第一份，之后几台电脑陆续到的按眼前那条对齐
+  FEED = {open: new Set(), openRep: new Set(), ask: {}, at: {}, wait: new Set(), waitAt: {}, draft: {}, sent: new Set(), starOnly: false, ...(FEED || {}), posts, failing};
+  if (first && (!live || !FEED.fresh)) FEED.fresh = new Set();   // 这次进来时没看过的：这次一直排在上面，下次进来才算看过（#1032）
   FEED.posts.forEach(p => { if (p.new && p.latest) FEED.fresh.add(p.rid); });
   FEED.wait.forEach(c => {             // 回复有了回答（那条动态下最后一句是 Agent 的），或等太久了：不再转圈
     const last = (FEED.posts.find(p => p.chat === c && (p.replies || []).length) || {replies: []}).replies.slice(-1)[0];
     if (last && last.who === "agent" || Date.now() - (FEED.waitAt[c] || 0) > 600000) FEED.wait.delete(c);
   });
-  drawFeed(live || FEED_AG || FEED_TASK ? null : feedPos());
-  if (!FEED_AG && !FEED_TASK) menuReady();
+  drawFeed(first && !live && !FEED_AG && !FEED_TASK ? feedPos() : null);
+  if (first && !FEED_AG && !FEED_TASK) menuReady();
 }
 // 浏览位置（#520）：记着看到哪条、离那条的顶多远，和当时最上面那条（之后来的算「新动态」）
 function feedPos(){ try { return JSON.parse(localStorage.getItem("ccim.feedPos") || "null"); } catch { return null; } }
@@ -18526,18 +18560,67 @@ function feedScroll(now){                 // 滚动：记位置；到了最上�
 }
 function feedSeen(){
   const box = $("#feed"); if (!box || !FEED || !feedOn()) return;
-  if (box.scrollTop < 40 && !FEED.starOnly && !FEED_AG && !FEED_TASK && feedUnseen()) {        // 在最上面：都看到了（包括上次没跑成的）
-    (S.schedules || []).forEach(x => { if (!x.machine || x.machine === S.me) x.unseen = 0; });
-    drawAttention(); renderList(); FEED.quiet = Date.now(); api("/api/schedule/seen_all", {}).catch(() => {}); return;
-  }
+  // 在最上面：显示出来的新动态和顶上「上次没跑成」的提醒都算看过；往下翻：滚过的算看过。
+  // 只记显示出来的（#1146）：还没取到的电脑上的结果不能跟着清掉
+  const top = box.scrollTop < 40 && !FEED.starOnly && !FEED_AG && !FEED_TASK;
   const b = box.getBoundingClientRect(), items = [];
   box.querySelectorAll(".fpost.new").forEach(el => {
     const r = el.getBoundingClientRect(), rid = el.dataset.rid;
-    if (r.top < b.bottom && r.top > b.top - r.height && !FEED.sent.has(rid)) {
-      const p = FEED.posts.find(x => x.rid === rid); if (p) { FEED.sent.add(rid); items.push({id: p.sid, at: p.at}); }
+    if ((top || r.top < b.bottom && r.top > b.top - r.height) && !FEED.sent.has(rid)) {
+      const p = FEED.posts.find(x => x.rid === rid); if (p) { FEED.sent.add(rid); items.push({id: p.sid, at: p.at, machine: p.machine}); }
     }
   });
-  if (items.length) { FEED.quiet = Date.now(); api("/api/schedule/seen_upto", {items}).then(() => loadState()).catch(() => {}); }
+  if (top) {
+    feedFailing().forEach(f => { const k = "fail:" + feedFailKey(f); if (!FEED.sent.has(k)) { FEED.sent.add(k); items.push(feedFailSeen(f)); } });
+    // 取到过动态的电脑：取的时候已经有的结果都在上面了（旧版本的电脑、超出条数的也一样），一起记成看过
+    for (const x of S.schedules || []) {
+      const m = x.machine || S.me, got = FEED_GOT[m], k = `all:${m}|${x.id}@${x.unseen_at}`;
+      if (x.unseen && got && (x.unseen_at || 0) <= got && !FEED.sent.has(k)) { FEED.sent.add(k); items.push({id: x.id, at: x.unseen_at, machine: x.machine}); }
+    }
+  }
+  if (items.length) { FEED.quiet = Date.now(); feedMarkSeen(items); }
+}
+// 「上次没跑成」算看过：记到那个任务最近一次没看的结果（出错在最后，之前没看的也都显示在动态里）
+function feedFailSeen(f){ const x = (S.schedules || []).find(y => y.id === f.id && (y.machine || S.me) === (f.machine || S.me)) || {}; return {id: f.id, at: Math.max(f.at || 0, x.unseen_at || 0), machine: f.machine}; }
+// 记成看过（#1146）：先记在本机（角标马上扣掉），再发给各自那台电脑；离线、没发成的留着，那台连上后补发
+const SEENQ = "ccim.feedSeenQ", SEENQ_DAYS = 45;
+function seenQ(){ try { return JSON.parse(localStorage.getItem(SEENQ) || "{}") || {}; } catch { return {}; } }
+function seenQPut(q){ try { Object.keys(q).length ? localStorage.setItem(SEENQ, JSON.stringify(q)) : localStorage.removeItem(SEENQ); } catch {} }
+const seenQKey = (m, id) => (m || S.me || "-") + "|" + id;
+function feedMarkSeen(items){
+  const q = seenQ();
+  for (const it of items) if (it.at) { const k = seenQKey(it.machine, it.id); q[k] = Math.max(q[k] || 0, it.at); }
+  seenQPut(q); seenQApply(); drawAttention(); renderList();
+  seenQFlush();
+}
+function seenQApply(){                    // 整体状态里还是旧的（那台离线、还没发过去）：看过的不算
+  const q = seenQ(); if (!Object.keys(q).length) return;
+  for (const x of S.schedules || []) { const at = q[seenQKey(x.machine, x.id)]; if (at && x.unseen && (x.unseen_at || 0) <= at) x.unseen = 0; }
+}
+let seenQBusy = false, seenQAt = 0;
+async function seenQFlush(){
+  if (seenQBusy) return;
+  const q = seenQ(), by = {}, old = Date.now() / 1000 - SEENQ_DAYS * 86400;
+  let gone = false;
+  for (const [k, at] of Object.entries(q)) {
+    const i = k.indexOf("|"), m = k.slice(0, i);
+    if (at < old || multi() && m !== "-" && !machineOf(m)) { delete q[k]; gone = true; continue; }   // 太旧的、拿掉的电脑
+    if ((machineOf(m) || {}).online === false) continue;
+    (by[m] = by[m] || []).push({id: k.slice(i + 1), at});
+  }
+  if (gone) seenQPut(q);
+  if (!Object.keys(by).length) return;
+  seenQBusy = true; seenQAt = Date.now();
+  let sent = false;
+  try {
+    await Promise.all(Object.entries(by).map(async ([m, items]) => {
+      try { await api0("/api/schedule/seen_upto", {items}, m === "-" ? undefined : m); } catch { return; }
+      const cur = seenQ();
+      for (const it of items) if ((cur[m + "|" + it.id] || 0) <= it.at) delete cur[m + "|" + it.id];
+      seenQPut(cur); sent = true;
+    }));
+  } finally { seenQBusy = false; }
+  if (sent) loadState(true);
 }
 function feedToTop(){ const box = $("#feed"); if (box) box.scrollTo({top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
 // 上次没跑成的提醒可以关掉；按任务 + 出错时间记，同一个任务之后又出错会重新出现（#689）
@@ -18548,6 +18631,8 @@ function feedFailHide(k){
   const live = new Set((FEED.failing || []).map(feedFailKey));   // 只留还在出错的，免得越攒越多
   const h = feedFailHidden().filter(x => live.has(x)).concat(k);
   try { localStorage.setItem("ccim.feedFailHidden", JSON.stringify(h)); } catch {}
+  const f = (FEED.failing || []).find(x => feedFailKey(x) === k);
+  if (f) feedMarkSeen([feedFailSeen(f)]);   // 关掉了也算看过（#1146），不然角标一直挂着
   drawFeed();
 }
 function feedTab(star){                  // 全部 / 收藏：收藏从头看，回到全部接着上次的位置
@@ -18566,7 +18651,7 @@ const feedWho = p => { const a = p.agent && agentOf(p.agent); return p.kind === 
 function feedPost(p, first){
   const who = feedWho(p), q = JSON.stringify(p.rid).replace(/"/g, "&quot;"), qs = JSON.stringify(p.sid).replace(/"/g, "&quot;");
   const {title, rest} = feedSplit(p.text), open = FEED.open.has(p.rid), long = rest.length > 160 || rest.split("\n").length > 5;
-  const pics = (p.images || []).map(x => fileUrl(p.chat, x.path));
+  const pics = (p.images || []).map(x => fileUrl(p.chat, x.path, p.machine || ctxMachine));
   const reps = p.replies || [], ask = FEED.ask[p.rid], wait = p.chat && FEED.wait.has(p.chat);
   const quoted = ask && ask.i != null ? reps[ask.i] : null;
   // 点头像、任务名看这个任务的全部历史（#1032）；任务历史里左边换成日期
@@ -18578,7 +18663,7 @@ function feedPost(p, first){
     ${rest ? `<div class="ftext md answer ${long && !open ? "clamp" : ""}">${md(rest)}</div>${long ? `<button class="fmore" onclick="feedToggle(${q})">${open ? "收起" : "全文"}</button>` : ""}` : ""}
     ${pics.length ? `<div class="fpics ${pics.length === 1 ? "one" : ""}">${pics.map(u => `<img src="${u}" alt="" loading="lazy" onclick="showImage(this.src)">`).join("")}</div>` : ""}
     ${p.count > 1 ? `<div class="fnote">这天有 ${p.count} 次结果，这是最近一次</div>` : ""}
-    <div class="ffoot"><time>${esc(FEED_TASK ? feedHm(p.at) : feedWhen(p.at))}</time>
+    <div class="ffoot"><time>${esc(FEED_TASK ? feedHm(p.at) : feedWhen(p.at))}</time>${mtag(p.machine)}
       ${p.hidden ? `<span class="fhid">已隐藏</span><button class="btn" onclick="feedUnhide(${q})">恢复显示</button>` : `${p.chat ? `<button class="btn" onclick="feedAsk(${q})">回复</button>` : ""}
       <button class="btn ${p.star ? "starred" : ""}" aria-pressed="${!!p.star}" onclick="feedStar(${q})">${p.star ? "已收藏" : "收藏"}</button>
       <button class="btn fmenu" aria-label="更多" title="更多" onclick="feedMenu(event,${q})">${ICON.more}</button>`}</div>
@@ -18626,23 +18711,23 @@ async function feedHide(rid){
   useMark("feed.hide");
   if (FEED_TASK) return feedHideMark(p, true);
   FEED.posts.splice(i, 1); drawFeed();
-  try { await api("/api/schedule/hide", {id: p.sid, run: rid}); }
+  try { await api("/api/schedule/hide", {id: p.sid, run: rid}, p.machine); }
   catch (e) { FEED.posts.splice(i, 0, p); drawFeed(); toast(e.message); return; }
   feedSoon();                               // 这个任务更早的一条顶上来（#1032）
   wsToast("这条不再显示", async () => {
-    try { await api("/api/schedule/hide", {id: p.sid, run: rid, on: false}); } catch (e) { toast(e.message); return; }
+    try { await api("/api/schedule/hide", {id: p.sid, run: rid, on: false}, p.machine); } catch (e) { toast(e.message); return; }
     feedSoon();
   });
 }
 async function feedHideMark(p, on){       // 任务历史里藏起来的还留在原处，标「已隐藏」，能恢复（#1032）
   p.hidden = on; drawFeed();
-  try { await api("/api/schedule/hide", {id: p.sid, run: p.rid, on}); }
+  try { await api("/api/schedule/hide", {id: p.sid, run: p.rid, on}, p.machine); }
   catch (e) { p.hidden = !on; drawFeed(); toast(e.message); return; }
   if (on) wsToast("这条不再显示", () => feedHideMark(p, false)); else toast("已恢复显示");
 }
 function feedUnhide(rid){ const p = FEED.posts.find(x => x.rid === rid); if (p) { useMark("feed.unhide"); feedHideMark(p, false); } }
-function feedAtList(p){                   // 能 @ 的：这台电脑上的 Agent，发这条的排最前
-  const mine = S.agents.filter(a => !a.machine || a.machine === S.me);
+function feedAtList(p){                   // 能 @ 的：这条动态所在那台电脑上的 Agent，发这条的排最前
+  const m = p.machine || S.me, mine = S.agents.filter(a => (a.machine || S.me) === m);
   return [...mine.filter(a => a.id === p.agent), ...mine.filter(a => a.id !== p.agent)];
 }
 function feedAtPick(e, rid){
@@ -18690,14 +18775,14 @@ async function feedStar(rid){
   useMark("feed.star");
   const p = FEED.posts.find(x => x.rid === rid); if (!p) return;
   p.star = !p.star; drawFeed();
-  try { await api("/api/schedule/star", {id: p.sid, run: rid, on: p.star}); toast(p.star ? "已收藏" : "已取消收藏"); }
+  try { await api("/api/schedule/star", {id: p.sid, run: rid, on: p.star}, p.machine); toast(p.star ? "已收藏" : "已取消收藏"); }
   catch (e) { p.star = !p.star; drawFeed(); toast(e.message); }
 }
 async function feedGoChat(rid){           // 去对话里接着聊：这条动态下的问答带进对话
   useMark("feed.go_chat");
   const p = FEED.posts.find(x => x.rid === rid); if (!p) return;
   feedSavePos();
-  try { const r = await api("/api/schedule/bring", {id: p.sid, run: rid}); location.hash = `#/chats/${encodeURIComponent(r.chat)}`; }
+  try { const r = await api("/api/schedule/bring", {id: p.sid, run: rid}, p.machine); location.hash = `#/chats/${encodeURIComponent(r.chat)}`; }
   catch (e) { toast(e.message); }
 }
 function feedGrow(t, rid, e){
@@ -18715,14 +18800,14 @@ async function feedSend(rid){
   if (to.length) useMark("feed.at");
   drawFeed();
   useMark("feed.reply");
-  try { await api("/api/schedule/reply", {id: p.sid, run: rid, text, quote, to}); }
+  try { await api("/api/schedule/reply", {id: p.sid, run: rid, text, quote, to}, p.machine); }
   catch (e) { toast(e.message); p.replies = before; FEED.wait.delete(p.chat); FEED.draft[rid] = text; FEED.ask[rid] = ask; FEED.at[rid] = to; drawFeed(); }
 }
 let feedTimer = 0;
 // Agent 的档案页（#989，原来对话页的「动态」#589）：#/agents/<id>/profile，入口在 Agent 卡片的「⋯」里，内容区整页显示动态、成果、记忆、工作区。
 // 动态还是「定时」页那一套 drawFeed（FEED_AG 不为空时画在 #afeed-body，页面根节点沿用 #afeed 让 feedPage() 认得）；另外三栏画在 #prof-body，数据现取。
 const agentScheds = aid => (S.schedules || []).filter(x => { const t = x.target || {};
-  return (!x.machine || x.machine === S.me) && (t.kind === "agent" ? t.id === aid : t.kind === "group" && (t.agents || []).length ? t.agents[0] === aid : t.kind === "chat" ? (x.target_chat || {}).agent === aid : false); });
+  return (x.machine || S.me) === (ownerOf(aid) || S.me) && (t.kind === "agent" ? t.id === aid : t.kind === "group" && (t.agents || []).length ? t.agents[0] === aid : t.kind === "chat" ? (x.target_chat || {}).agent === aid : false); });
 let PROF = null;
 const PROF_TABS = [["feed", "动态"], ["out", "成果"], ["mem", "记忆"], ["ws", "工作区"]];
 const MEM_TYPE = {user: "关于你", feedback: "要求", project: "项目", reference: "参考"};

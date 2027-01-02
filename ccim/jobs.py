@@ -219,13 +219,13 @@ def _finish(pf, src, card, st, depth, was=""):
     jobs.pop(card["id"], None)
     if not jobs:
         chats[src].pop("jobs", None)
+    if not card.get("machine"):
+        owed.book(pf).got(card["chat"], card["id"], chats)
     pf.store.write(chats)
     pf.channel._emit(src, pf.channel.logs.append(src, dict(card, state=how, stuck=None, done_at=time.time())))
     rec = {"type": "report", "chat": card["chat"], "agent": card["agent"], "title": card["title"], "task": True, "state": how,
            "work": card["id"], "text": text[:20000], **({"machine": card["machine"]} if card.get("machine") else {}),
            **({"files": files, "files_chat": card["chat"]} if files else {})}
-    if not card.get("machine"):
-        owed.book(pf).got(card["chat"], "jobs_in", card["id"])
     att = "".join(f"\n- {f['name']}（{f['path']}）" for f in files)
     pf.hand_back(src, rec, f"【任务「{card['title']}」（{_name(pf, card['agent'])}）{HOW.get(how, '没做完')}】那边最后的回答"
                  + ("和发出的文件" if files else "") + "：\n\n" + (text[:8000] or "（没有回答）")
@@ -321,7 +321,7 @@ def state(pf, wid, cid, far=False):
     files = [{"name": r["name"], "path": r["path"], "size": r.get("size")} for r in rows if r.get("type") == "file"][-10:]
     text = b.out.get(wid) or j.get("out") or last.get("text") or ""
     if far:
-        b.got(cid, "jobs_in", wid)
+        b.got(cid, wid)
     return {"done": True, "state": j["state"], "text": text, "files": files}
 
 

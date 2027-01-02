@@ -90,9 +90,10 @@ class Claim:
     def turn(self, task):
         """轮到它了（task 是这一轮，接着做的可能换了一段话）。还没交给 Agent。"""
         self.book.live[self.wid] = task
-        was = self.entry().get("stage")
-        if was == QUOTA:                      # 停下之前交过去过
-            self._edit(lambda e: e.update(stage=SENT))
+        e = self.entry()
+        was = e.get("stage")
+        if was == QUOTA or e.get("cut"):      # 停在额度上的，停下之前交过去过。上次是怎么断的不用再记：这次突然没了，不能还当成正常退出
+            self._edit(lambda e: (e.update(stage=SENT if was == QUOTA else was), e.pop("cut", None)))
         if self.on_turn:
             self.on_turn(task, was == QUOTA)
 
@@ -141,9 +142,11 @@ class Book:
         view = getattr(self.pf, "chats_view", None) or self.pf.chats
         return ((view().get(cid) or {}).get(key) or {}).get(wid)
 
-    def put(self, cid, key, wid, e):
+    def put(self, cid, key, wid, e, **meta):
+        """记下新的一件。meta 是对话上要一起改的，省一次写。"""
         chats = self.pf.chats()
         if cid in chats:
+            chats[cid].update(meta)
             es = chats[cid].setdefault(key, {})
             es[wid] = e
             trim(es)
@@ -175,11 +178,15 @@ class Book:
             del chats[cid][key][wid]
             self.pf.store.write(chats)
 
-    def got(self, cid, key, wid):
-        """结果交回去了。"""
+    def got(self, cid, wid, chats=None):
+        """任务的结果交回去了。chats：调用的人正要写的那份，一起写。"""
         self.out.pop(wid, None)
-        if (self.get(cid, key, wid) or {}).get("state"):
-            self.edit(cid, key, wid, lambda e: e.update(got=True))
+        mine = self.pf.chats() if chats is None else chats
+        e = ((mine.get(cid) or {}).get("jobs_in") or {}).get(wid) or {}
+        if e.get("state") and not e.get("got"):
+            e["got"] = True
+            if chats is None:
+                self.pf.store.write(mine)
 
     # ----- 平台在不在退出 -----
 
@@ -224,19 +231,20 @@ class Book:
         return sorted(out, key=lambda x: (x[1] != hit, x[2]["stage"] == WAIT, x[2].get("start") or 0))
 
     def _migrate(self, cid, m):
-        """升级前留下的派活记录只有开始时间：去对话记录里把原话对上，存下来。对不上的不接着做。先交代的那件当作断在半路的。"""
+        """升级前留下的派活记录只有开始时间：去对话记录里把原话对上，存下来。先交代的那件当作断在半路的。
+        对不上的、派它的对话已经不等了的（别的电脑派来的看不到还等不等，也算）不接着做。"""
         es, first = m.get("jobs_in") or {}, True
         rows = [r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user" and r.get("dispatch")]
         starts = sorted(e.get("start") or 0 for e in es.values())
-        new = {}
+        new, waits = {}, (self.pf.chats().get(m.get("dispatched_from")) or {}).get("jobs") or {}
         for w, e in sorted(es.items(), key=lambda x: x[1].get("start") or 0):
             if e.get("state") or "stage" in e or w in self.live:
                 continue
             at = e.get("start") or 0
             end = next((x for x in starts if x > at), float("inf"))
             said = [r.get("text") for r in rows if at <= r.get("at", 0) < end]
-            if at and len(said) == 1 and said[0]:
-                new[w] = {"v": 1, "prompt": said[0], "stage": (QUOTA if m.get("limit") else SENT) if first else WAIT, "cut": True}
+            if at and len(said) == 1 and said[0] and w in waits:
+                new[w] = {"v": 1, "prompt": said[0], "stage": (QUOTA if m.get("limit") else SENT) if first else WAIT}
             first = False
         chats = self.pf.chats()
         for w, e in (chats[cid].get("jobs_in") or {}).items():
@@ -330,12 +338,14 @@ class Book:
         if "hit" not in m and "now" not in m:    # 上个进程是老版本，没记断在哪一轮
             if m.get("mention_of"):              # 群成员的：分不清是谁说的那一轮，不自动做
                 self.pf.mentions.lose_old(cid)
-                return False
-            return not any(True for _ in opened(m))
+            m["hit"] = None if m.get("mention_of") or opened(m) else {"job": None, "sure": True}
+            self.pf.store.write(chats)
         hit = m.get("hit")
         if hit and not hit.get("sure"):
             hit["sure"] = True                # 又赶上重启、这一轮还没开始的，下次照样接着做
             self.pf.store.write(chats)
+        if (m.get("unsent") or {}).get("now"):   # 刚从队列里取出来、还没开始就停了
+            return True
         return bool(hit) and not hit.get("job")
 
     def resume(self, cid, c, head=None, own=False, note=None):

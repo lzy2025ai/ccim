@@ -245,6 +245,20 @@ class RestartTests(JobsCase):
             await self.until(lambda: len(self.answers(pf)) == 2)
             self.assertEqual(sorted(self.answers(pf)), sorted([(a, "lost", owed.LOST, []), self.ok(b, "B")]))
 
+    async def test_no_endless_retry(self):
+        """正常重启后接着做的 A，这次做到一半平台突然没了：不再自动做，免得没完没了。"""
+        pf = self.platform()
+        cid, a, b = await self.two(pf)
+        pf = await self.reboot(pf)
+        await self.on("A")
+        with patch.object(owed, "SWEEP", 0):
+            pf = await self.reboot(pf, crash=True, listed=False)
+            await self.on("B")
+        self.touch("go-B")
+        await self.until(lambda: len(self.answers(pf)) == 2)
+        self.assertEqual(sorted(self.answers(pf)), sorted([(a, "lost", owed.LOST, []), self.ok(b, "B")]))
+        self.assertFalse(self.ran("A"))
+
     async def test_sweep_then_wake(self):
         """补扫先到、正常唤醒后到，唤醒又来两次：都只做一遍，不多开一轮没有编号的。"""
         pf = self.platform()
@@ -376,6 +390,35 @@ class NotSentTests(JobsCase):
         self.touch("go-A")
         await self.back(pf, self.ok(a, "A"))
 
+    async def test_taken_from_the_queue(self):
+        """刚从队列里取出来、会话还在重新接的时候：停得住，重启也不丢原话。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.script(["done", "好了"]))
+        await self.back(pf, (a, "done", "好了", []))
+        gate, real = asyncio.Event(), session.Chat._disconnect
+
+        async def slow(c):
+            await gate.wait()
+            await real(c)
+        with patch.object(session.Chat, "_disconnect", slow):
+            self.chat(pf, cid).reconnect = True
+            _, b = self.give(pf, self.job("B"), cid)
+            await self.until(lambda: self.chat(pf, cid).current)
+            self.assertFalse(self.chat(pf, cid).busy)
+            self.assertTrue(await pf.stop_chat(cid))
+            gate.set()
+            await self.until(lambda: len(self.answers(pf)) == 2)
+            self.assertEqual(self.answers(pf)[1][:2], (b, "stopped"))
+            gate.clear()
+            self.chat(pf, cid).reconnect = True
+            await pf.send(cid, self.job("U"))
+            await self.until(lambda: self.chat(pf, cid).current)
+            await self.down(pf)
+            gate.set()
+        pf = await self.up()
+        await self.on("U")
+        self.assertFalse(self.ran("B"))
+
     async def test_users_words_too(self):
         """用户自己说的也一样：卡在开工前就重启，原话带给它（#644）。"""
         pf = self.platform()
@@ -400,6 +443,17 @@ class StopTests(JobsCase):
         cid, a, b = await self.two(pf)
         await pf.stop_chat(cid)               # 不等它停下来
         pf = await self.reboot(pf)
+        await self.until(lambda: len(self.answers(pf)) == 2)
+        await self.quiet()
+        self.assertEqual(sorted(x[:2] for x in self.answers(pf)), sorted([(a, "stopped"), (b, "stopped")]))
+        self.assertFalse(self.ran("A") or self.ran("B"))
+
+    async def test_then_platform_gone(self):
+        """点了停止，还没停下来平台就突然没了：停止当场就记下了，照样不再做。"""
+        pf = self.platform()
+        cid, a, b = await self.two(pf)
+        await pf.stop_chat(cid)
+        pf = await self.reboot(pf, crash=True)
         await self.until(lambda: len(self.answers(pf)) == 2)
         await self.quiet()
         self.assertEqual(sorted(x[:2] for x in self.answers(pf)), sorted([(a, "stopped"), (b, "stopped")]))
@@ -609,7 +663,7 @@ class RecordTests(JobsCase):
             self.touch("go-B")
             await self.until(lambda: not owed.opened(pf.meta(cid)))
             for w in ids[:6]:
-                pf.owed.got(cid, "jobs_in", w)
+                pf.owed.got(cid, w)
             _, c = self.give(pf, self.script(["done", "C"]), cid)
             self.assertEqual(list(pf.meta(cid)["jobs_in"]), [*ids[6:], c])
 
@@ -637,6 +691,21 @@ class RecordTests(JobsCase):
         pf = await self.reboot(pf, crash=True, edit=self.old(cid))
         await self.on("A")
         await self.finish(pf, a, b)
+
+    async def test_old_record_nobody_waits(self):
+        """派它的对话早就不等了的老记录：补扫时结掉，不翻出来重做。"""
+        pf = self.platform()
+        cid, a, b = await self.two(pf)
+
+        def edit(st):
+            self.old(cid)(st)
+            st["w-g"].pop("jobs")
+        with patch.object(owed, "SWEEP", 0):
+            pf = await self.reboot(pf, crash=True, listed=False, edit=edit)
+            await self.until(lambda: not owed.opened(pf.meta(cid)))
+        await self.quiet()
+        self.assertEqual({j["state"] for j in pf.meta(cid)["jobs_in"].values()}, {"lost"})
+        self.assertFalse(self.ran("A") or self.ran("B"))
 
     async def test_old_record_then_quota_then_restart(self):
         """升级前的记录接着做时又停在额度上，再重启、再刷新：不出错，接得上。"""
@@ -669,6 +738,22 @@ class RecordTests(JobsCase):
         self.touch("go-B")
         await self.until(lambda: len(self.answers(pf)) == 2)
         self.assertEqual(sorted(self.answers(pf)), sorted([(a, "lost", owed.LOST, []), self.ok(b, "B")]))
+
+    async def test_old_record_nothing_matches(self):
+        """一件都对不上：都记成没做完，再唤醒也不另开一轮没有编号的。"""
+        pf = self.platform()
+        cid, a, b = await self.two(pf)
+
+        def edit(st):
+            self.old(cid)(st)
+            for j in st[cid]["jobs_in"].values():
+                j["start"] += 100
+        pf = await self.reboot(pf, crash=True, edit=edit)
+        self.assertFalse(await pf.resume_cut(cid))
+        await self.until(lambda: len(self.answers(pf)) == 2)
+        await self.quiet()
+        self.assertEqual(sorted(self.answers(pf)), sorted([(a, "lost", owed.LOST, []), (b, "lost", owed.LOST, [])]))
+        self.assertFalse(self.ran("A") or self.ran("B") or self.chat(pf, cid).current)
 
     async def test_one_bad_record(self):
         """一条坏记录只结掉它自己，别的照样接着做。"""

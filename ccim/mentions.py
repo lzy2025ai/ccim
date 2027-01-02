@@ -806,11 +806,11 @@ class Mentions:
         self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, dict(rec, type="card", sub=sub, machine=mid)))
         return {}
 
-    def _note(self, cid, rid, sub, task, text="", depth=0, extra=None, new=True):
-        """群里这一条由 task 这一轮来答：按编号记下（new），认领。已经有人在答、已经有结果的返回 False。"""
+    def _note(self, cid, rid, sub, task, text="", depth=0, extra=None, new=True, **meta):
+        """群里这一条由 task 这一轮来答：按编号记下（new），认领。已经有人在答、已经有结果的返回 False。meta 一起写进子对话。"""
         b = owed.book(self.pf)
         if new:
-            b.put(sub, "ats", rid, owed.record(task, text=text, depth=depth, fence=getattr(task, "fence", None), **({"extra": extra} if extra else {})))
+            b.put(sub, "ats", rid, owed.record(task, text=text, depth=depth, fence=getattr(task, "fence", None), **({"extra": extra} if extra else {})), **meta)
 
         def on_turn(t, waited):
             self.tasks[rid] = (sub, t)        # 接着做的可能换了一段话
@@ -1122,10 +1122,6 @@ class Mentions:
         upd = {"type": "mention", "id": rid, **(extra or {})}
         try:
             if task is None:
-                chats = self.pf.chats()
-                if sub in chats:
-                    chats[sub]["seen_upto"] = upto
-                    self.pf.store.write(chats)
                 b = self.pf._bridge(sub)
                 chat = b.chat(sub, "p2p")
                 await self.sync_perm(cid, sub)    # 按群聊当前的权限跑（#855）
@@ -1138,7 +1134,7 @@ class Mentions:
                 task.depth = depth
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）
-                self._note(cid, rid, sub, task, text=text, depth=depth, extra=extra)
+                self._note(cid, rid, sub, task, text=text, depth=depth, extra=extra, seen_upto=upto)
                 chat.submit(task)
             elif not task.claim:              # 已经交给它的：在这里等结果
                 self.tasks[rid] = (sub, task)
@@ -1177,11 +1173,11 @@ class Mentions:
             if last and cid in self.pf.chats():
                 self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, upd))
             return
-        owing.drop(sub, "ats", rid)
         zh = self._read_zh(cid, upd, sub, last)
         self._settle(cid, upd)
         if zh:
             self.pf.channel._read_zh(cid, upd)
+        owing.drop(sub, "ats", rid)           # 写到群里了才不用再记着
         self._unjoin(cid, rid, sub)
 
     async def _run_remote(self, cid, rid, sub, prompt, mid, aid, title, text, depth=0, side=False, token=None, extra=None):

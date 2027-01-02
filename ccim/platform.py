@@ -828,7 +828,7 @@ class WebChannel(Channel):
     def _job(self, chat_id):
         """正在做的是按编号等结果的活（派来的任务、群里 @ 的）：回答、文件都记上它的编号，交结果时按编号取（#1169）。"""
         c = self.platform.mentions._chat(chat_id) if getattr(self, "platform", None) else None
-        job = getattr(c.current[0], "job", None) if c and c.current else None
+        job = getattr((getattr(c, "current", None) or (None,))[0], "job", None)
         return {"job": job} if job else {}
 
     def _post(self, chat_id, rec):

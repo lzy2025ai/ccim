@@ -355,6 +355,7 @@ class Chat:
     taking = None                             # 正在接手、还没接好的连接
     kept_on = False                           # 正在做的这一轮平台重启也不会断：重启不用等它
     left_to_keeper = False                    # 平台要退出，已经把会话留给托管进程
+    current = None                            # 正在做的这一轮：(消息, reply_to)
     leaving = False                           # 平台要退出了
     cut_now = False                           # 平台退出时把正在做的这一轮停在半路（不是用户停的，也还没有结果）
     revive = False                            # worker 不是正常退出的：后面还排着的换一个 worker 接着做
@@ -1428,10 +1429,12 @@ class Chat:
 
     async def _see_first(self):
         """Claude 以外的底座没有统一的「第一条输出」：看到说了话、有了步骤就算开始回应（#1164）。"""
+        told = False
         while True:
             await asyncio.sleep(0.2)
             t = self.turn
-            if t and t.given():
+            if t and not told and t.given():
+                told = True
                 self._tell("sent")
             if t and (t.said or t.text or t.live or t.steps):
                 return self._note_start(t)

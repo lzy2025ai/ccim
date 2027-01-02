@@ -35,7 +35,7 @@ class MemberForkTest(unittest.IsolatedAsyncioTestCase):
             chat.b.save(chat.chat_id, **{key: sid})
             chat.session_id = sid
             text = f"答{test.n}"
-            test.log.append(chat.chat_id, {"type": "answer", "text": text, "state": "done",
+            test.log.append(chat.chat_id, {"type": "answer", "text": text, "state": "done", "job": getattr(task, "job", None),
                                            "fork": {"sid": sid, **({"at": f"p{test.n}"} if key == "session_id" else {})}})
             if hasattr(task, "finish"):
                 task.finish("ok", text)

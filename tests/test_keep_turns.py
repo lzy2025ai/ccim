@@ -353,7 +353,8 @@ class ReviewTests(KeepCase):
         for _ in range(keep.MAX_TRIES):
             pf, taken = await self.restart(pf, crash=True)
             self.assertEqual(taken, {"c-1"})
-            await self.until(lambda: self.chat(pf).link and self.chat(pf).client)
+            # 客户端连上后，等接手完成、记过重试次数，再模拟下一次崩溃。
+            await self.until(lambda: self.chat(pf).link and self.chat(pf).client and self.chat(pf).link.opened.is_set())
         pf, taken = await self.restart(pf, crash=True)
         self.assertEqual(taken, set())
         await self.until(lambda: not keep.found(self.h))

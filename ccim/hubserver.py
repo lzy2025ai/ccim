@@ -783,7 +783,7 @@ def _page(body, script):
 
 
 def _handler(hub):
-    from .peers import Offline
+    from .peers import Offline, Slow
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "ccim-hub"
@@ -1093,11 +1093,13 @@ def _handler(hub):
                 hs.update(hub.peers.guest_headers(self.acct, mid))
             try:
                 status, ctype, data = hub.peers.forward(mid, self.command, self.path, body, hs)
-            except Offline:
+            except Offline as e:
                 path = urlparse(self.path).path
                 if self.command == "POST" and path in ("/api/chat/send", "/api/chat/mention") and "X-Account" not in hs:
                     hub.peers.queue_out(mid, "POST", self.path, body)
                     return self._send(200, {"queued": True, "machine": name})
+                if isinstance(e, Slow):
+                    return self._send(504, {"error": f"「{name}」有点忙，稍后再试。", "slow": True})
                 return self._send(503, {"error": f"「{name}」现在离线，等它连上再试。"})
             except Exception as e:
                 log.exception("转交出错")

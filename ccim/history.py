@@ -4,10 +4,12 @@ Claude Code：~/.claude/projects/<目录>/<session_id>.jsonl（用户说的话�
 Codex：~/.codex/sessions/年/月/日/rollout-…-<thread_id>.jsonl，读 event_msg 里 item_completed 的
 UserMessage / AgentMessage / CommandExecution；用户消息开头 ccim 加的说明要去掉。
 """
-import calendar, glob, json, os, re, threading, time
+import calendar, glob, hashlib, json, logging, os, re, threading, time, uuid
 
 from . import handoff, registry, translate
 from .progress import describe_tool
+
+log = logging.getLogger("ccim.history")
 
 NOTE_END = "有问题直接在回复里问。\n\n"     # 老对话里说明的最后一句，用户的话从它后面开始
 NOTE_DONE = "（ccim 的说明到这里，下面是用户的消息）\n\n"   # 现在的说明都以它结尾（codex.CodexChat._opening）
@@ -63,18 +65,72 @@ def claude(session_id, cwd=None, limit=200):
 
 _UUIDS = {}                                  # 对话记录 → [读到哪, 消息编号（按顺序）, 编号集合]，只读新增的部分
 _LOCK = threading.Lock()
+_SAVED = {}                                  # 对话记录 → 存到硬盘的那份读到哪
+SAVE_STEP = 1 << 20                          # 又读了这么多才重存一次：正在聊的对话一直在长
+_TAIL = 64                                   # 存的时候记下读到的地方前面这几个字节，对不上就是文件被改写过
+_PARENTS = {}                                # (目录, 哪些对话) → (什么时候算的, 结果)
+PARENTS_TTL = 60
 
 
 def _uuids(path):
     with _LOCK:
-        return _read_uuids(path)
+        c = _read_uuids(path)
+        if c[0] - _SAVED.get(path, 0) >= SAVE_STEP:
+            _save_uuids(path, c)
+        return c
+
+
+def _uuid_file(path):
+    return os.path.join(registry.HOME, "cache", "uuids", hashlib.sha1(path.encode()).hexdigest()[:20])
+
+
+def _tail(path, end):
+    with open(path, "rb") as f:
+        f.seek(max(0, end - _TAIL))
+        return f.read(min(_TAIL, end)).hex()
+
+
+def _load_uuids(path):
+    """上次存的（#1195）：平台重启后不用把一个多 GB 的对话记录从头读一遍。对不上、读不了返回 None，重新读。"""
+    try:
+        with open(_uuid_file(path), "rb") as f:
+            head, body = json.loads(f.readline()), f.read()
+        end = head["end"]
+        if head["path"] != path or len(body) != head["n"] * 16 or os.path.getsize(path) < end or _tail(path, end) != head["tail"]:
+            return None
+        ids = [str(uuid.UUID(bytes=body[i:i + 16])) for i in range(0, len(body), 16)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    _SAVED[path] = end
+    return [end, ids, set(ids)]
+
+
+def _save_uuids(path, c):
+    _SAVED[path] = c[0]                       # 存不了也记上，不每次都试
+    try:
+        ids = [uuid.UUID(u) for u in c[1]]
+        if any(str(x) != u for x, u in zip(ids, c[1])):   # 不是标准写法的，存了还原不回来
+            return
+        body = b"".join(x.bytes for x in ids)
+        head = {"path": path, "end": c[0], "n": len(c[1]), "tail": _tail(path, c[0])}
+        f = _uuid_file(path)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        tmp = f"{f}.{os.getpid()}.tmp"
+        with open(tmp, "wb") as out:
+            out.write(json.dumps(head, ensure_ascii=False).encode() + b"\n" + body)
+        os.replace(tmp, f)
+    except (OSError, ValueError, AttributeError):
+        log.debug("消息编号没存上", exc_info=True)
 
 
 def _read_uuids(path):
     c = _UUIDS.get(path)
     size = os.path.getsize(path)
-    if not c or size < c[0]:
+    if not c:
+        c = _UUIDS[path] = _load_uuids(path) or [0, [], set()]
+    if size < c[0]:
         c = _UUIDS[path] = [0, [], set()]
+        _SAVED.pop(path, None)
     if size > c[0]:
         with open(path, "rb") as f:
             f.seek(c[0])
@@ -96,6 +152,20 @@ def _read_uuids(path):
 
 
 def fork_parents(session_ids, cwd=None):
+    """同一批对话的结果用一分钟（#1195）：分叉在新对话一出现时就定了，新对话进来键就变，会重算。"""
+    key = (registry.HOME, cwd, frozenset(session_ids))
+    hit = _PARENTS.get(key)
+    if hit and time.time() - hit[0] < PARENTS_TTL:
+        return dict(hit[1])
+    out = _fork_parents(session_ids, cwd)
+    now = time.time()
+    for k in [k for k, v in list(_PARENTS.items()) if now - v[0] >= PARENTS_TTL]:
+        _PARENTS.pop(k, None)
+    _PARENTS[key] = (now, out)
+    return dict(out)
+
+
+def _fork_parents(session_ids, cwd=None):
     """终端里分叉出来的 Claude Code 对话是从哪个分出来的：分叉会把之前的消息原样（编号不变）复制到新对话，
     所以开头的消息在别的对话里也有的就是分叉。从共用得最多的那个分出来；一样多时算最早的那个（原来的）。"""
     info = {}

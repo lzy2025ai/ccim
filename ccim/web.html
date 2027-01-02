@@ -15890,6 +15890,18 @@ function agentSig(id){
 }
 // 路由、侧栏和对话详情可能同时要同一个 Agent。只复用在途请求，新状态到来后另取。
 let agentRead = null;
+// 那台电脑在线，只是忙、或者中间的服务器刚重启（#1195）：隔一会儿再取，不把它说成离线。真离线的马上报
+const STEADY_WAITS = [1000, 2000, 3000, 4000, 5000];
+async function steadyRead(read, owner, wanted){
+  for (let i = 0; ; i++) {
+    try { return await read(); }
+    catch (e) {
+      if (![502, 503, 504].includes(e.status) || i >= STEADY_WAITS.length || machineOf(owner() || S.me)?.online === false) throw e;
+      await new Promise(r => setTimeout(r, STEADY_WAITS[i]));
+      if (!wanted()) throw e;
+    }
+  }
+}
 function fetchAgentSide(id, quiet){
   if (current.view !== "agents" || current.id !== id) return;
   const sig = agentSig(id), at = Date.now();
@@ -15897,8 +15909,9 @@ function fetchAgentSide(id, quiet){
   const req = {id, sig, version: markVersion};
   if (agentRead?.id === id) agentRead.next = req;   // 等待打开页面的调用也要拿到新版
   agentRead = req;
-  req.promise = readChatRows(() => (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`))
-    .then(a => ({id, a, chats: a.chats || [], sig, at}), e => ({id, error: e.message, chats: [], lost: !e.status}))
+  req.promise = readChatRows(() => steadyRead(() => (quiet ? api0 : api)(`/api/agent?id=${encodeURIComponent(id)}`),
+      () => ownerOf(id), () => agentRead === req && current.view === "agents" && current.id === id))
+    .then(a => ({id, a, chats: a.chats || [], sig, at}), e => ({id, error: e.message, chats: [], lost: !e.status || e.status === 504}))
     .then(side => {
       if (current.view !== "agents" || current.id !== id) return;
       if (agentRead !== req) return req.next?.promise;
@@ -15948,7 +15961,7 @@ function renderAgentSide(){
       ${a.shared ? "" : `<button class="icon-btn" aria-label="更多操作" title="更多操作" onclick="agentMenu(event,${q(id)})">${ICON.more}</button>`}</div>
     <button class="side-new" onclick="startAgent(${q(id)})">${ICON.plus}和它开个新对话</button>
     <div class="scroll">${agentSide.error ? `<p class="muted" style="padding:10px">${esc(agentSide.error)}</p>` : rows.length ? chatSections(rows, id)
-      : `<p class="muted" style="padding:10px">还没有对话。</p>`}</div>`;
+      : agentSide.a ? `<p class="muted" style="padding:10px">还没有对话。</p>` : `<div class="doc-loading">…</div>`}</div>`;
   showAgentOn();
 }
 function showAgentOn(){   // 换了打开的对话：列表滚到它（推送重画时不动）

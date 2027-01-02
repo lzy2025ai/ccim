@@ -291,6 +291,7 @@ class _ViewPf:
 
     def __init__(self, pf):
         self.pf = pf
+        self.chats_view, self.ViewSettings = pf.chats, lambda: None
 
     def chats(self):
         return self.pf.chats()
@@ -298,7 +299,7 @@ class _ViewPf:
     def _blank_app(self, t):
         return self.pf._blank_app(t)
 
-    def chat_view(self, cid):
+    def chat_view(self, cid, settings=None):
         m = self.pf.chats()[cid]
         return {"id": cid, "title": m.get("title"), "agent": m.get("agent"),
                 "dispatched_from": {"id": m["dispatched_from"]} if m.get("dispatched_from") else None,

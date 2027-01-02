@@ -118,6 +118,7 @@ class Summaries(unittest.TestCase):
         other.write_bytes(path.read_bytes().replace(b"one", b"two"))
         os.utime(other, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns))
         os.replace(other, path)
+        logs._changed("w-a")                  # 记录只由 Logs 改写，改完都会通知（#1195）
         with patch.object(logs, "read", wraps=logs.read) as read:
             self.assertEqual(board.summary(logs, "w-a")["last_user"], "two")
             self.assertEqual(board.summary(logs, "w-b")["last_user"], "one")

@@ -19,13 +19,18 @@ const $=()=>null, setTimeout=f=>{finish=f}, devMachine=()=>1, machineOf=()=>1, v
 """ + js + r"""
 rwTick();
 const links=()=>[...rwHtml().matchAll(/ccim-pocket:\/\/dev\?number=(\d+)/g)].map(m=>m[1]);
-assert.deepEqual(links(),["43","43","41"]);
+assert.deepEqual(links(),["43","41"]);
 assert.deepEqual(rwItems({labels:["撤回 #17"]},"here")[0].number,"17");
 assert.ok(!rwItems({labels:["#7&x=1"]},"here")[0].number);
 assert.doesNotMatch(rwHtml(),/立即重启/);
+assert.match(rwHtml(),/同批 \+1/);
+const batch=w;
+w={...batch,labels:["#43"]};
+assert.deepEqual(links(),["43"]); assert.doesNotMatch(rwHtml(),/同批/);
+w=batch;
 w={...w,phase:"queue",left:2}; rwTick();
 assert.match(rwHtml(),/立即重启/);
 TOUCH=true; assert.deepEqual(links(),[]); assert.ok(rwHtml().includes("#/settings/dev")); TOUCH=false;
-w=null; rwTick(); assert.match(rwHtml(),/已生效/); assert.deepEqual(links(),["43","43","41"]);
+w=null; rwTick(); assert.match(rwHtml(),/已生效/); assert.deepEqual(links(),["43","41"]);
 finish(); assert.equal(rwHtml(),"");
 """], check=True, timeout=10)

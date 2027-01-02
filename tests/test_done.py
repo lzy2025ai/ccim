@@ -141,6 +141,40 @@ class DoneTests(unittest.TestCase):
         mat = board.material(self.pf, d, d)
         self.assertIn("完成：修登录（写代码的），对话已清理，打不开", mat)
 
+    def test_expiry_check_keeps_loop_free(self):
+        """别处的对话到期检查（#1159）：不读全部终端对话，查的时候主循环照常响应，期间改的标记不被盖掉。"""
+        old = time.time() - 40 * 86400
+        folder = os.path.join(os.environ["HOME"], ".claude", "projects", "-p")
+        os.makedirs(folder)
+        for sid, at in (("t-old", old), ("t-used", time.time())):      # 一个早就没动静，一个标完成后又聊过
+            p = os.path.join(folder, sid + ".jsonl")
+            open(p, "w").close()
+            os.utime(p, (at, at))
+        ids = ["x:t-old", "x:t-used", "x:t-back"]
+        registry.write_state(self.pf.home, marks={c: {"archived": True, "archived_at": old} for c in ids})
+        self.pf._done_write({c: {"at": old, "title": c} for c in ids})
+        asked, inside, go = [], threading.Event(), threading.Event()
+
+        def external(*a, **k):
+            asked.append(k.get("terminal", False))
+            inside.set()
+            go.wait(10)
+            return []
+        self.pf.external_chats = external
+        job = asyncio.run_coroutine_threadsafe(self.pf.cleanup_archived(), self.pf.loop)
+        self.assertTrue(inside.wait(10))
+        self.assertEqual(asyncio.run_coroutine_threadsafe(asyncio.sleep(0, "ok"), self.pf.loop).result(5), "ok")
+        marks = registry.read_state(self.pf.home)["marks"]
+        marks["x:t-back"] = {"title": "又要用"}                          # 查的时候用户取消了完成
+        registry.write_state(self.pf.home, marks=marks)
+        go.set()
+        job.result(10)
+        marks = registry.read_state(self.pf.home)["marks"]
+        self.assertTrue(marks["x:t-old"].get("hidden"))
+        self.assertFalse(marks["x:t-used"].get("hidden"))
+        self.assertEqual(marks["x:t-back"], {"title": "又要用"})
+        self.assertEqual(asked, [False])
+
     def test_old_archived_and_external(self):
         # 以前归档的（没有完成记录）：当已完成，时间用 archived_at；清理时补进记录
         a = self.seed("老对话")

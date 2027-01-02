@@ -1854,7 +1854,13 @@ class Platform:
                 if mk.get("archived") and not mk.get("archived_at"):
                     mk["archived_at"] = now
             registry.write_state(self.home, marks=marks)
-        self._done_backfill()                 # 先把完成记录记全，清理掉的对话统计和复盘里还在（#369）
+        recs, rows = self._done_read(), {}
+        if any(mk.get("archived") and cid not in recs for cid, mk in marks.items()):   # 读终端对话要很久：放线程里，别占着主循环（#1159）
+            try:
+                rows = {r["id"]: r for r in await asyncio.to_thread(self.external_chats, terminal=True)}
+            except Exception:
+                log.warning("补完成记录时读别处的对话出错", exc_info=True)
+        self._done_backfill(rows)             # 先把完成记录记全，清理掉的对话统计和复盘里还在（#369）
         days = archive_days()
         if not days:
             return
@@ -1867,15 +1873,30 @@ class Platform:
                     log.warning("到期的对话这次没删成：%s", cid, exc_info=True)
         due = [cid for cid, mk in marks.items() if mk.get("archived") and not mk.get("hidden")]
         if due:
-            rows = {r["id"]: r for r in self.external_chats(terminal=True)}
+            active = await asyncio.to_thread(self._ext_active, due)
+            marks = registry.read_state(self.home).get("marks") or {}   # 查的时候用户可能改了标记：拿新的改，不盖回去
             changed = False
             for cid in due:
-                at = delete_at({**marks[cid], "last_active": (rows.get(cid) or {}).get("last_active")}, days)
+                at = delete_at({**(marks.get(cid) or {}), "last_active": active.get(cid)}, days)
                 if at and at <= now:
                     marks[cid]["hidden"] = True
                     changed = True
             if changed:
                 registry.write_state(self.home, marks=marks)
+
+    def _ext_active(self, cids):
+        """这几个别处的对话最近什么时候活跃：{编号: 时间}。只看要查的这几个，不把所有终端对话读一遍——
+        对话多的电脑上那要一分多钟（#1159）。终端、桌面端的看会话文件的修改时间。"""
+        from . import handoff
+        out = {r["id"]: r.get("last_active") for r in self.external_chats() if r["id"] in cids}
+        for cid in cids:
+            p = None if out.get(cid) else handoff.transcript_path(cid[2:])
+            if p:
+                try:
+                    out[cid] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(p)))
+                except OSError:
+                    pass
+        return out
 
     # ----- 完成记录（#369）：标为已完成时记一条，取消就删；对话被清理掉后还留着 -----
 
@@ -1921,8 +1942,8 @@ class Platform:
             return
         self._done_write(recs)
 
-    def _done_backfill(self):
-        """以前就标了（那时叫归档）、还没进完成记录的，按标的时间补上。"""
+    def _done_backfill(self, rows):
+        """以前就标了（那时叫归档）、还没进完成记录的，按标的时间补上。rows：别处的对话，编号 → 那一行。"""
         recs = self._done_read()
         chats = self.chats()
         marks = registry.read_state(self.home).get("marks") or {}
@@ -1932,13 +1953,8 @@ class Platform:
             return
         for cid in miss:
             recs[cid] = self._done_entry(cid, chats[cid]["archived_at"])
-        if xmiss:
-            try:
-                rows = {r["id"]: r for r in self.external_chats(terminal=True)}
-            except Exception:
-                rows = {}
-            for cid in xmiss:
-                recs[cid] = self._done_entry(cid, marks[cid]["archived_at"], rows.get(cid) or {})
+        for cid in xmiss:
+            recs[cid] = self._done_entry(cid, marks[cid]["archived_at"], rows.get(cid) or {})
         self._done_write(recs)
 
     def _stars_to_pins(self):

@@ -5107,7 +5107,7 @@ class Platform:
         self.quitting = True
         if not registry.read_state(self.home).get("quit"):   # 重启：正在干活的对话留给托管进程（#1151）；关停就照旧停下
             await asyncio.gather(*(c.detach() for b in self.bridges.values() for c in b.chats.values()
-                                   if getattr(c, "link", None) or getattr(c, "taking", None)))
+                                   if getattr(c, "link", None) or getattr(c, "taking", None) or c.starting()))
         for b in list(self.bridges.values()):
             await b.shutdown()
 

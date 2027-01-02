@@ -376,7 +376,7 @@ def stop(path):
     if not r:
         return was_always
     os.kill(r[0], signal.SIGTERM)
-    for _ in range(40):
+    for _ in range(200):                      # 正在启动的会话要等它把话交过去（session.START_WAIT），没退完就起新的会两个一起跑
         if not _is_ccim(r[0]):
             break
         time.sleep(0.1)

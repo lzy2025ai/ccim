@@ -26,6 +26,7 @@ RESET = object()
 ATTACH = object()
 REWIND = object()
 END = object()                # 收件箱里：和 Claude 的连接断了
+START_WAIT = 10               # 平台要退出时，正在启动的会话最多等几秒（#644）；加上后面的收尾不能超过 launchd 强杀的 20 秒
 AWAKE = object()              # 没人问，Claude 自己开了一轮（比如后台任务做完了）
 MAX_BUFFER = 64 * 1024 * 1024   # SDK 默认单条消息 1 MB，Claude 读图片、大文件时会超，放宽到 64 MB
 STRAY_WAIT = 30           # 收到一个什么都没说的「一轮结束」（比如接上对话时补的后台任务通知那一轮）后，再等多久用户这一轮的结果
@@ -513,7 +514,7 @@ class Chat:
                  and bool(t) and not (t.sent or t.steps or t.said or t.text or t.live))
         later = [str(p) for p, *_ in self.queue._queue
                  if isinstance(p, str) and not isinstance(p, (Task, Kept)) and not getattr(p, "fence", None)]
-        if fresh or t and later:
+        if fresh or later:
             self.b.save(self.chat_id, unsent={"now": str(cur) if fresh else None, "later": later})
 
     def unpark(self, state, answer="", keep=False):
@@ -622,8 +623,21 @@ class Chat:
     async def _no_hook(self, data, tool_use_id, ctx):
         return {}
 
+    def starting(self):
+        """有话正要交给 Claude（会话还在启动、消息还没发过去），交过去之后重启就不会断（#644）。"""
+        if self.stopping or self.taking or not self._keeps():
+            return False
+        if self.turn:
+            cur = (self.current or (None,))[0]
+            return not self.turn.sent and isinstance(cur, str) and not isinstance(cur, Kept) and self._plain(cur)
+        return bool(not self.link and self.worker and not self.worker.done()
+                    and any(isinstance(i[0], str) and self._plain(i[0]) for i in self.queue._queue))
+
     async def detach(self):
         """平台要退出了：能留的留给托管进程，返回 True；不能留的返回 False，照旧停下。"""
+        end = time.monotonic() + START_WAIT
+        while self.starting() and time.monotonic() < end:
+            await asyncio.sleep(0.05)
         link = self.link or self.taking
         if not link:
             return False

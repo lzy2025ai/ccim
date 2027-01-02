@@ -178,7 +178,8 @@ class LineTests(unittest.TestCase):
         self.live = True                      # 重启好了，跑的代码包含这次合并
         self.d._live_tick()
         self.d._live_tick()
-        self.assertEqual(self.posts, [("/p", "a", "已上线 #101。")])
+        self.assertEqual([x[:3] for x in self.posts], [("/p", "a", "已上线 #101 需求1")])
+        self.assertEqual([x["tag"] for x in self.posts[0][3]["items"]], ["#101"])
         self.assertTrue(all(x["live"] for x in self.d.line_view()))
 
     def test_update_refused_while_shipping(self):

@@ -570,7 +570,11 @@ class WebChannel(Channel):
             log.warning("这一轮结束后拍快照没成", exc_info=True)
             return None
 
-    async def send_text(self, chat_id, markdown, reply_to=None, uid=None):
+    async def send_live(self, chat_id, text, live):
+        """上线完成的说明（#1208）：多带一份内容，网页画成折叠卡片。"""
+        await self.send_text(chat_id, text, live=live)
+
+    async def send_text(self, chat_id, markdown, reply_to=None, uid=None, live=None):
         done = self.done_steps.pop(chat_id, None)
         if done and schedules_quiet(markdown):     # 定时任务这次没什么要说的（#122）：不记、不提醒
             return
@@ -618,7 +622,7 @@ class WebChannel(Channel):
             if changed:
                 rec["changed"] = changed
         else:
-            rec = {"type": "note", "text": markdown or ""}
+            rec = {"type": "note", "text": markdown or "", **({"live": live} if live else {})}
             group = self._note_group(chat_id)
             if group:                         # 群成员这一轮之外的通知（#869）：用户在群里叫它做的事，结果也在群里说
                 self._emit(group, self.logs.append(group, dict(rec, sub=chat_id)))

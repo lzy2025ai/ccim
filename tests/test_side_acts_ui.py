@@ -20,7 +20,7 @@ const assert = require("node:assert/strict");
 const EMBED_SIDE = {str(side).lower()}, EMBED_APP = false;
 const ICON = new Proxy({{}}, {{get: () => "<svg></svg>"}});
 const q = s => JSON.stringify(s), msgTime = () => "", trBtn = () => "", msgMoreBtn = () => "";
-const kbEnabled = () => false, notCreator = () => false, canFork = () => true, canForkMention = () => true;
+const kbEnabled = () => false, notCreator = () => false, joinedGuest = () => false, canFork = () => true, canForkMention = () => true;
 const chapKey = () => "k", ctxMachine = null, S = {{me: "m"}};
 const current = {{}}, spaceGroup = () => false, EMBED = false;
 const detail = {{id: "w-1", chapters: {{}}, log: [], busy: false}};

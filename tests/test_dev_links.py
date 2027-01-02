@@ -60,6 +60,25 @@ class LinkTests(unittest.TestCase):
         chats = {"w-a": {"issues": [did(7, 1, "pr"), dict(did(8, 1), repo="x/y")]}}
         self.assertEqual(self.links(chats), {})
 
+    def title(self, cid, meta, since=0):
+        logs = types.SimpleNamespace(_f=lambda c: os.path.join(self.dir, c))
+        pf = types.SimpleNamespace(channel=types.SimpleNamespace(logs=logs), titles=types.SimpleNamespace(get=lambda r, n: f"需求{n}"))
+        r = devpanel.issue_of(pf, cid, meta, since=since)
+        return r and (r["n"], r["more"])
+
+    def test_title_ignores_issue_only_mentioned(self):
+        """任务面板的标题（#157）：只是贴过别的对话在做的需求，标题不跟着变。"""
+        self.say("w-a", 7, 20)
+        self.assertIsNone(self.title("w-a", {}))
+        self.assertEqual(self.title("w-a", {"issues": [did(8, 10)]}), (8, 0))
+
+    def test_title_mention_keeps_own_issue_current(self):
+        """自己在做的需求，后来几轮又贴了它的链接：还算最近在做。"""
+        meta = {"issues": [did(7, 10)]}
+        self.assertIsNone(self.title("w-a", meta, since=20))
+        self.say("w-a", 7, 30)
+        self.assertEqual(self.title("w-a", meta, since=20), (7, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

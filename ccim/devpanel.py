@@ -197,8 +197,10 @@ class Titles:
 
 
 def issue_of(pf, cid, meta, since=0):
-    """任务面板上这个对话的标题用哪个 issue：最近两轮里提到的、最近的那个，还有几个。"""
-    rs = refs(getattr(pf.channel, "logs", None), cid, meta)
+    """任务面板上这个对话的标题用哪个 issue：最近两轮里提到的、最近的那个，还有几个。
+    只算这个对话记下过的（Agent 在这里建、重开、开 PR 的）；回答里贴链接只用来更新时间，只是提到别的对话在做的需求不算。"""
+    made = refs(None, cid, meta)
+    rs = made and {k: at for k, at in refs(getattr(pf.channel, "logs", None), cid, meta).items() if k in made}
     if not rs:
         return None
     (repo, n), at = max(rs.items(), key=lambda kv: kv[1])

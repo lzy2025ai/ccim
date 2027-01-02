@@ -43,7 +43,7 @@ log = logging.getLogger("ccim.platform")
 PORT = 8977
 SKILL_SYNC_EVERY = 300                        # 秒：平台 Skill 定时对一次清单的间隔，平时靠改动时的通知（#1047）
 CHAT_PAGE = 50                                # 整体状态里带最近多少条对话，更早的每页多少条（#268）
-OWNER = "web"
+OWNER = people.OWNER                          # 和群聊里认人用的是同一个编号（#1186）
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web.html")
 STATIC = {"/manifest.webmanifest": "application/manifest+json", "/apple-touch-icon.png": "image/png",
           "/icon-192.png": "image/png", "/icon-512.png": "image/png",
@@ -2278,7 +2278,7 @@ class Platform:
         """members：直接进群的其他 Agent；via="chats"：从「对话」里发起的（#1124），和 Agent 的也留在「对话」列表。"""
         cid = "w-" + uuid.uuid4().hex[:10]
         rec = {"type": "p2p", "created": registry.now(), "last_active": registry.now()}
-        account = account or (self.chats().get(parent) or {}).get("account") if parent else account
+        account = account or (share.chat_owner(self, parent) if parent else None)
         if account:                           # 共享电脑上访客开的对话（#154）
             rec["account"] = account
         # 个人空间只认在该入口主动发起的会话。建群先校验所有成员，再一次写入。
@@ -2366,6 +2366,9 @@ class Platform:
         m = self.meta(cid)
         if not m.get("mention_of"):
             return cid
+        who = people.ACTOR.get()
+        if who and people.role(self, cid, who) == "member":
+            raise Problem("这是群里的会话，不能单独聊。回到群里 @ 它就行。")
         prev = self.private_of(cid)
         if prev:                              # 私聊过了（#873 第二轮）：接着那个对话，不再分叉
             return self._catch_up(cid, prev)
@@ -2381,7 +2384,8 @@ class Platform:
         if solo and not sid:
             raise Problem("它还没有回答，没法单独聊。")
         of = m["mention_of"]
-        new = self.new_chat(temp=dict(m["temp"])) if solo else self.new_chat(agent=m["agent"])
+        acct = share.chat_owner(self, cid)    # 聊出来的还是建群的人的
+        new = self.new_chat(temp=dict(m["temp"]), account=acct) if solo else self.new_chat(agent=m["agent"], account=acct)
         chats = self.chats()
         rec, old = chats[new], chats[cid]
         if solo:
@@ -2546,6 +2550,8 @@ class Platform:
         if self.quitting:
             raise Problem("ccim 正在重启，过几秒再试。")
         m = self.meta(cid)
+        who = who or people.ACTOR.get()
+        sp = people.speaker(self, cid, who)   # 子对话、侧边对话也跟着主对话算（#1186）
         crowd = not m.get("mention_of") and not m.get("side_of") and cid in people.visible_map(self)
         person = people.label(self, cid, who or people.OWNER) if crowd else None
         if (crowd and people.quiet(self, cid) or hush) and not call and not logged:
@@ -2658,12 +2664,14 @@ class Platform:
                 text = kb_dir_note(kdirs).strip() + "\n\n" + text
             if crowd and text and len(people.humans(self, cid)) >= 2:   # 多人群聊：说明群里有谁、这句是谁说的，带上没 @ 它时大家说的
                 text = people.note(self, cid) + people.backlog(self, cid) + f"【{(person or {}).get('name') or people.name_of(who or people.OWNER)}】{text}"
+            elif text and sp and not crowd and len(people.humans(self, cid)) >= 2:   # 侧边对话这些：说清这句是谁说的
+                text = f"【{people.name_of(who) if who else '群里的人'}】{text}"
             elif text and space_group(m):          # 个人空间的群（#1097）：没 @ 群主时说的话，下次 @ 它时一起带上
                 text = people.backlog(self, cid) + text
-        inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
+        inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=who or ("" if sp else people.creator(self, cid)), vouched=True, message_id=mid, text=text,
                        files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q), raw=raw,
                        reply_in_group=bool(call and logged), came=came,
-                       speaker={"fence": people.fence_for(self, cid, who or people.OWNER), "who": who or people.OWNER} if crowd else None)
+                       speaker=sp)
         await b.on_message(inc)
 
     def diary(self, cid, text, files=()):
@@ -3532,7 +3540,27 @@ class Platform:
     async def skip_step(self, cid):
         """结束卡住的那一步，接着做（#109）。"""
         c = self._bridge(cid).chats.get(cid)
+        self._only_his(cid, c)
         return bool(c and await c.skip())
+
+    def _only_his(self, cid, c, what="只能停下你自己叫它做的。"):
+        """被拉进群的人只管得到自己叫的那一轮（#1186）；主人、建群的人不限。返回要按谁算，None 是不限。"""
+        who = people.ACTOR.get()
+        if not who or people.role(self, cid, who) != "member":
+            return None
+        if c and c.turn and not people.his(c, who):
+            raise Problem(what)
+        return who
+
+    async def stop_mention(self, rid):
+        """停下群里 @ 成员的那一条。"""
+        sub, task = self.mentions.tasks.get(rid) or (None, None)
+        who, cid = people.ACTOR.get(), (self.mentions.where.get(rid) or (None,))[0]
+        if task and who and who != OWNER and (not cid or people.state_of(self, cid, who) not in ("creator", "in")):
+            raise Problem("找不到这个对话。")
+        if task and who and people.role(self, cid, who) == "member" and getattr(task, "who", None) != who:
+            raise Problem("只能停下你自己叫它做的。")
+        return await self.mentions.stop(rid)
 
     def _stall(self, cid):
         """这个对话（群聊连同里面被 @ 的成员）卡住的那一步：{step, secs, chat}。"""
@@ -3542,6 +3570,14 @@ class Platform:
         return max(hits, key=lambda x: x["secs"]) if hits else None
 
     async def stop_chat(self, cid):
+        who = people.ACTOR.get()
+        if who and people.role(self, cid, who) == "member":   # 只停他叫的（#1186）：自己这一轮、排着的、@ 成员的
+            c = self._bridge(cid).chats.get(cid)
+            hit = await self.mentions.stop_all(cid, who)
+            hit = bool(c and await c.stop_his(who)) or hit
+            if not hit and (c and c.turn or any(w[0] == cid and r in self.mentions.running for r, w in list(self.mentions.where.items()))):
+                raise Problem("只能停下你自己叫它做的。")
+            return hit
         hit = await self.mentions.stop_all(cid)
         for run in [k for k, x in self.chats().items() if x.get("shown_in") == cid]:   # 定时任务另开会话正在跑的（#632）
             for b in list(self.bridges.values()):
@@ -3555,7 +3591,8 @@ class Platform:
     async def action(self, cid, mid, value):
         cid = self.channel.card_owner(cid, mid)
         b = self._bridge(cid)
-        card, toast = await b.on_action(CardAction(chat_id=cid, message_id=mid, operator_id=OWNER, value=value or {}))
+        self._only_his(cid, b.chats.get(cid), "这一步要叫它做的人或建群的人来批。")
+        card, toast = await b.on_action(CardAction(chat_id=cid, message_id=mid, operator_id=people.ACTOR.get() or OWNER, value=value or {}, vouched=True))
         if card:
             await self.channel.update_card(mid, card)
         return {"toast": toast}
@@ -5369,6 +5406,7 @@ def _handler(pf):
             """共享电脑上访客的请求（#154）：不让做的回 403，返回访客的账号编号（主人返回 None）。"""
             acct = share.account_of(self.headers)
             skills_mod.SPACE.set(acct)            # 访客装、改的 Skill 在它自己那一份里（#154）
+            people.ACTOR.set(people.me(acct))     # 这个请求里开出来的每一轮都算他的（#1186）
             if not acct and path.startswith("/api/") and path != "/api/events":
                 try:                              # 主人被拉进访客的群聊（#419）：在那里也只能做群成员能做的
                     share.check_people(pf, None, method, path, q, body)
@@ -5786,7 +5824,7 @@ def _handler(pf):
                 "/api/chat/multi": lambda: pf.run(multichat.send(pf, body, acct)),
                 "/api/chat/mention": lambda: mention(pf, b("id"), b("text") or "", b("to") or [], b("files") or [], acct,
                                                      b("at") or [], free=bool(b("free"))),
-                "/api/chat/mention/stop": lambda: {"stopped": pf.run(pf.mentions.stop(b("rid") or ""))},
+                "/api/chat/mention/stop": lambda: {"stopped": pf.run(pf.stop_mention(b("rid") or ""))},
                 "/api/chat/secret": lambda: answer_secret(pf, b("id"), b("password"), b("run"), bool(self.headers.get("X-From-Peer"))),
                 "/api/peers/code": lambda: pf.peers.new_code(),
                 "/api/peers/remove": lambda: pf.peers.remove(b("id")),
@@ -6140,6 +6178,8 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
             raise Problem("from_chat 要写对话编号。")
         if files:
             raise Problem("带 from_chat 时只能发文字。")
+        if people.role(pf, cid, people.me(acct)) == "member":   # 这是给 Agent 用的，到了那边不算谁说的（#1186）
+            raise Problem("这个操作只有建群的人能做。")
         check_message(pf, text, [])
         pf.call(pf.message_from, from_chat, cid, text, acct)
         return {"ok": True, "chat": cid}
@@ -6256,8 +6296,9 @@ def mention(pf, cid, text, to, files, acct=None, at=(), free=False):
     m = pf.meta(cid)
     at = [a for a in at if isinstance(a, str)][:20]
     who = people.me(acct)
-    crowd = cid in people.visible_map(pf)
-    person = pf.call(people.label, pf, cid, who) if crowd else None
+    shared = people.visible_map(pf)
+    crowd = cid in shared
+    person = pf.call(people.label, pf, cid, who) if shared and people.root(pf, cid) in shared else None   # 侧边对话里 @ 也写上是谁
     from . import groups
     owner = m.get("agent") or (groups.MAIN if "temp" in m else None)
     main = bool(owner and owner in to)

@@ -10346,6 +10346,7 @@ async function toSplit(r, src){          // 在群成员的子对话里开口：
 // ---- 群里的真人（#419）：对话里除了 Agent 还能拉平台上的账号 ----
 const PV = () => (detail && detail.people_view) || null;
 const notCreator = () => !!detail && (detail.people_role === "in" || detail.people_role === "invited");
+const joinedGuest = () => notCreator() && !!S.guest;   // 被拉进来的访客（#1186）：不能单独聊成员，改设置、开新会话的命令用不了（people.MEMBER_COMMANDS）
 const humansIn = p => p ? [p.creator, ...(p.people || []).filter(x => x.state === "in")] : [];
 let chatPeople = [];   // 输入框里 @ 了群里哪些人
 function personAv(name){
@@ -11873,6 +11874,7 @@ const SLASH = [
   ["/cn2en", "开、关中英翻译", "底座（可选）", "", true],
   ["/review", "复盘：写下复盘哪段时间、看什么", "要求", "", true],   // 第五项：新对话页也能用（#364）
 ];
+const GUEST_SLASH = new Set(["/queue", "/todo", "/stop", "/skip", "/status"]);
 const SKILLS = {};   // 电脑|目录|Agent → {skills, builtin}（取一次，刷新网页再取）
 function slashCtx(){
   return detail ? {m: ownerOf(detail.id) || S.me, dir: detail.dir || "", agent: detail.agent || "", base: detail.base || "claude"}
@@ -11898,10 +11900,10 @@ function slashTyped(again){
   const old = document.querySelector(".pop.slash:not(.ref)");
   const w = m ? m[1].toLowerCase() : "", c = slashCtx();
   const rank = n => (n.startsWith(w) ? 0 : 1);
-  const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (k!==TEMP_CMD || mmAllowed()) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
+  const cmds = m ? SLASH.filter(([k, , , only, fresh]) => k.slice(1).includes(w) && (!joinedGuest() || GUEST_SLASH.has(k)) && (k!==TEMP_CMD || mmAllowed()) && (detail ? true : fresh) && (!only || only.split(" ").includes(c.base)))
     .sort((x, y) => rank(x[0].slice(1)) - rank(y[0].slice(1))) : [];
   const own = new Set(cmds.map(x => x[0]));
-  const cc = m && detail ? slashSkills("builtin").filter(x => x.name.includes(w) && !own.has("/" + x.name))
+  const cc = m && detail && !joinedGuest() ? slashSkills("builtin").filter(x => x.name.includes(w) && !own.has("/" + x.name))
     .sort((x, y) => rank(x.name) - rank(y.name)) : [];   // 新对话页不列：还没有会话可压缩、清空
   const sks = m ? slashSkills().filter(x => x.name.toLowerCase().includes(w) && !SLASH.some(c => c[0] === "/" + x.name))   // 和 ccim 的命令同名的 Skill 发出去也是 ccim 的命令
     .sort((x, y) => rank(x.name.toLowerCase()) - rank(y.name.toLowerCase())) : [];
@@ -11963,7 +11965,7 @@ function mentionActs(i, r, live){
   if (r.text && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (!EMBED && img && r.text) btns.push(`<button onclick="imForward(${i})" title="转发给别的员工或群">${ICON.fwd}转发</button>`);   // #1147
   if (!EMBED && img && r.text && agentOf(r.agent)) btns.push(`<button onclick="imSolo(${q(r.agent)},${i})" title="去和它私聊">${ICON.chat}单聊</button>`);
-  else if (r.chat && !img) btns.push(`<a href="#/chats/${encodeURIComponent(r.chat)}" style="text-decoration:none" onclick="ctxMachine=${q(r.machine || ctxMachine || S.me)}"><button title="打开它的对话接着聊">单独聊</button></a>`);
+  else if (r.chat && !img && !joinedGuest()) btns.push(`<a href="#/chats/${encodeURIComponent(r.chat)}" style="text-decoration:none" onclick="ctxMachine=${q(r.machine || ctxMachine || S.me)}"><button title="打开它的对话接着聊">单独聊</button></a>`);
   const more = r.text && detail && detail.id ? msgMoreBtn("log", i) : "";   // 「⋯」：转成待办（#542）
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.done_at || r.at)}</div>`;
 }
@@ -12298,7 +12300,7 @@ function mmGroup(mid){
     return `<section class="mm-col" data-run="${esc(original ? "main:" + r.at : r.id)}">
       ${chapPill(r,i)}<div class="from-row">${original && !t.agent ? baseLogo(t.base) : mmAvatar(t)}<b>${esc(mmName(t))}</b>${original?'<small>原回答</small>':""}${stateLabel(r,live)}</div>
       ${original ? replyBody(r,null)+changesHtml(r) : fpScope(r,replyBody(r,live))+subOutHtml(i)}
-      <div class="mm-acts">${control}${t.agent && r.multi && !original && r.chat ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${fork}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
+      <div class="mm-acts">${control}${t.agent && r.multi && !original && r.chat && !joinedGuest() ? `<a class="link" href="#/chats/${encodeURIComponent(r.chat)}">单独聊</a>` : ""}${fork}${original ? msgActs("log",i,r) : r.text ? `<button class="link" onclick="copyMsg(this,'log',${i})">复制</button><button class="link" onclick="quoteMsg(this,'log',${i})">引用</button>` : ""}${chap}</div>
       ${original ? "" : forkMarks(r)}
     </section>`;
   });

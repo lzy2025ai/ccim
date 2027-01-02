@@ -387,6 +387,7 @@ class Chat:
     def submit(self, prompt, reply_to=None, message_id=None, came=None):
         """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。
         came：用户发出来的时刻，算等了多久用（#1164），派的活记在 Task.came 上；都没有就是现在。"""
+        prompt = self._whose(prompt)
         self.came = self.came or {}
         self.came[id(prompt)] = None if self.turn or not self.queue.empty() else came or getattr(prompt, "came", None) or time.time()
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
@@ -403,12 +404,24 @@ class Chat:
         waiting = sum(1 for item in self.queue._queue if item[0] not in (RESET, ATTACH, REWIND))   # 内部信号不算排队
         return waiting - 1 + (1 if self.turn else 0)
 
+    def _whose(self, prompt):
+        """多人群聊里没写是谁说的，在这里补上（#1186，people.speaker）：不管从哪个入口来，都不会当成对话本来的权限跑。
+        平台自己、主人派的活（Task）照旧。"""
+        pf = getattr(self.b.channel, "platform", None)
+        if not pf or not isinstance(prompt, str) or hasattr(prompt, "fence"):
+            return prompt
+        from . import people
+        if isinstance(prompt, Task) and people.ACTOR.get() in (None, people.OWNER):
+            return prompt
+        return said_by(prompt, people.speaker(pf, self.chat_id))
+
     @property
     def busy(self):
         return self.turn is not None
 
     async def inject(self, prompt, reply_to=None):
         """把消息交给正在做的这一轮：Claude 下一步就会看到。这一轮没在跑就返回 False，由调用方照常排队。"""
+        prompt = self._whose(prompt)
         t = self.turn
         while t and not t.ready and t.wording and self.turn is t and not self.stopping:   # 第一句还在译：等它交过去再补充
             await asyncio.sleep(0.1)
@@ -520,6 +533,26 @@ class Chat:
             self.queue.put_nowait(item)
         self._note_queue()
         return await self._interrupt()
+
+    async def stop_his(self, who):
+        """只停这个人叫的（#1186）：他排着的不做了，正在做的是他的就打断，在等额度的是他的就不等了；别人的不动。"""
+        q = self.queue._queue
+        mine, rest = [x for x in q if getattr(x[0], "who", None) == who], [x for x in q if getattr(x[0], "who", None) != who]
+        hit = bool(mine)
+        if hit:
+            q.clear()
+            q.extend(rest)
+            self._note_queue()
+        for prompt, _, react in mine:
+            if isinstance(prompt, Task):
+                prompt.finish("stopped")
+            asyncio.create_task(self._unreact(react))
+        if self.turn:
+            return self.as_who == who and await self._interrupt() or hit
+        if ((self.b.saved(self.chat_id).get("limit") or {}).get("by") or {}).get("who") == who:
+            self.b.save(self.chat_id, limit=None)
+            hit = True
+        return hit
 
     def _cut(self):
         """进程要退出时还在做的这一轮（#1053）：已有的步骤、中途说的话交给渠道记下来，重启后接着做时看得到做到哪了。
@@ -877,6 +910,8 @@ class Chat:
     # ----- worker -----
 
     async def _work(self):
+        from . import people
+        people.ACTOR.set(None)                # 谁的消息把它叫起来的，不影响之后别人的那几轮（#1186）
         try:
             while True:
                 item = await self._next()
@@ -1840,7 +1875,7 @@ class Chat:
             r = await self._pre_bash(data, tool_use_id, ctx)
             if r:
                 return r
-        if not self.perm_ok():
+        if not self.perm_ok() or self.fenced():   # 主人放开的权限不管到别人叫的那一轮（#1186）
             return {}
         k = _tool_key(name, inp)
         if k in self.allow_once:
@@ -1853,7 +1888,7 @@ class Chat:
 
     async def _denied(self, data, tool_use_id, ctx):
         """auto 模式拦下了一步：弹卡片问用户。同意了就让 Claude 原样再调一次，_pre_tool 放行（#396）。"""
-        if not self.perm_ok():
+        if not self.perm_ok() or self.fenced():
             return {}
         name, inp = (data or {}).get("tool_name"), (data or {}).get("tool_input") or {}
         choice = await self.b.approvals.ask_denied(self.chat_id, name, inp)

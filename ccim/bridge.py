@@ -162,7 +162,7 @@ class Bridge:
                 log.info("主人已认领：%s", inc.sender_id)
                 await self.channel.send_text(inc.chat_id, "好了，以后我只听你的。直接发消息就能开始。")
             return
-        if not self.allowed(inc.sender_id, inc.chat_type):
+        if not inc.vouched and not self.allowed(inc.sender_id, inc.chat_type):
             log.info("忽略 %s 在 %s 的消息（不是主人）", inc.sender_id, inc.chat_type)
             return
         if inc.chat_type == "group" and not inc.mentioned_bot:
@@ -203,7 +203,7 @@ class Bridge:
         log.info("← [%s%s] %s%s", "私聊" if inc.chat_type == "p2p" else "群聊", "·话题" if inc.thread_id else "", text[:80],
                  f"（附件 {len(paths)} 个）" if paths else "")
 
-        if text and not paths and self.approvals.has_pending(addr):
+        if text and not paths and self.approvals.has_pending(addr) and self._may_answer(chat, inc):
             if await self.approvals.answer_by_text(addr, text):
                 return
         if text.startswith("/") and not queued:
@@ -254,6 +254,12 @@ class Bridge:
         react = asyncio.create_task(self.channel.add_reaction(inc.message_id))   # 表示收到了，这一轮做完去掉
         t.on_end.append(lambda: self._bg(chat._unreact(react)))
 
+    def _may_answer(self, chat, inc):
+        """网页的群里：别人叫的那一轮要批准的，被拉进来的人回一句「同意」不算（#1186）。"""
+        from . import people
+        pf = getattr(self.channel, "platform", None)
+        return not pf or people.role(pf, chat.chat_id, inc.sender_id) != "member" or people.his(chat, inc.sender_id)
+
     def _bg(self, coro):
         task = asyncio.create_task(coro)
         self.background.add(task)
@@ -266,7 +272,7 @@ class Bridge:
             return None, "这条已经处理过了"
         if v.get("ccim") != "approve":
             return None, None
-        if act.operator_id != self.owner():
+        if not act.vouched and act.operator_id != self.owner():
             return None, "只有机器人的主人能批准"
         card = self.approvals.resolve(v.get("id"), v.get("choice"))
         return (card, None) if card else (None, "这个请求已经处理过了")

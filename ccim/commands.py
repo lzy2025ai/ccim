@@ -124,6 +124,7 @@ NAMES = {"/help", "/new", "/clear", "/resume", "/restart", "/usage", "/stop", "/
 FAST_ON, FAST_OFF = ("开", "on", "打开", "极速"), ("关", "off", "关闭", "标准")
 TRANSLATE = {"/cn2en", "/中译英"}
 NAMES |= TRANSLATE
+HIS_ONLY = "只能停下你自己叫它做的。"
 
 
 def ours(text):
@@ -225,6 +226,22 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
                       else f"已记到 {r['date']} 的日记（{r['time']}）。")
         return True
 
+    pf = getattr(getattr(bridge, "channel", None), "platform", None)
+    if pf and ours(cmd):                      # 网页：能用哪些看说话的人（#1186），和接口一致（people.MEMBER_POST）
+        from . import people
+        member = people.role(pf, chat.chat_id, sender) == "member"
+        if member and cmd not in people.MEMBER_COMMANDS:
+            await say("这个命令只有建群的人能用。")
+            return True
+        if member and cmd != "/help" and cmd != "/status" and chat.turn and not people.his(chat, sender):
+            await say(HIS_ONLY)
+            return True
+        if cmd == "/resume" and bridge.entry.get("lent"):   # 别人共享来的 Agent：那个目录里的对话不是他的
+            await say("这个命令只有 Agent 的主人能用。")
+            return True
+        if member and cmd == "/stop":
+            await say("正在停下。" if await chat.stop_his(sender) else "现在没有在做的事。")
+            return True
     agent = getattr(chat, "agent", None)
     codex = agent in ("codex", "dsh") or agent in registry.ACP_BASES
     if cmd == "/resume" and codex or cmd == "/usage" and agent != "codex" and codex:

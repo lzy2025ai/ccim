@@ -407,7 +407,9 @@ class Mentions:
         from .platform import Problem
         if not to:
             raise Problem("找不到要 @ 的 Agent。")
-        if person and person["id"] != OWNER and any(home[a] != me for a in to):   # 访客的权限带不到别的电脑上（#419）
+        from . import people
+        sp = None if by else people.speaker(self.pf, cid, (person or {}).get("id"))   # 按谁的权限跑；by：Agent 自己 @ 的，是对话本来的
+        if sp and sp["who"] != OWNER and any(home[a] != me for a in to):   # 访客的权限带不到别的电脑上（#419）
             raise Problem("群里的访客只能 @ 这台电脑上的 Agent。")
         from . import commands
         if not by and commands.is_translate(text) and any(home[a] != me for a in to):
@@ -478,7 +480,7 @@ class Mentions:
             chats[cid]["ctx_upto"] = dict(_upto(chats[cid]), **{aid: user["at"] for aid in to})
             self.pf.store.write(chats)
         if not (by or side or q or files or head or call_main or logged) and len(to) == 1 and home[to[0]] == me and re.match(r"/\S", text):
-            rid = await self._command(cid, to[0], mid, text, view.get("dir"), title, person)
+            rid = await self._command(cid, to[0], mid, text, view.get("dir"), title, (person or {}).get("id") or people.ACTOR.get())
             if rid:                           # 斜杠命令（#794）：按这个成员自己的对话执行，结果回到群里
                 return {"id": mid, "rids": [rid]}
         main = self._main_ctx(cid, m, to) if side else {}
@@ -502,16 +504,12 @@ class Mentions:
                 prompt = main[aid] + (f"（侧边对话里之前的内容，每段开头写的是谁说的，都不是你；「对话原本的助手」也不是你；你自己说过的在你的记忆里）\n{ctx[aid]}\n\n"
                                       if ctx[aid] else "") + f"[用户在侧边对话里 @ 了你]{also} {text}{att}"
             else:
-                from . import people
                 if first[aid]:
                     multichat.member_used(self.pf, cid, aid)
                 prompt = first[aid] + groups.note_prefix(self.pf, cid, aid) + (people.note(self.pf, cid) if person else "") + \
                     (f"（下面是这个对话之前的内容，供参考。你是「{self._agent_name(aid)}」，每段开头写的是谁说的，都不是你；"
                      f"「对话原本的助手」是这个对话自己的会话，也不是你；你自己在这个对话里说过的在你的记忆里，没再列出来）\n{ctx[aid]}\n\n" if ctx[aid] else "") + \
                     (back or f"[{(person or {}).get('name') or self._who(cid, by)}在对话里 @ 了你]{also}{AT_HINT if by else ''} {text}{att}")
-                if person:                    # 多人群聊（#419）：这一轮按 @ 它的人的权限跑
-                    from .session import Speaker
-                    prompt = Speaker(prompt, people.fence_for(self.pf, cid, person["id"]), person["id"])
             workspace = self.pf.chats().get(sub) or {}
             branch = workspace.get("work_branch")
             tr = not by and self._tr_on(cid, aid, sub, bool(person))
@@ -520,6 +518,9 @@ class Mentions:
                     prompt = f"（已为你创建独立工作区，分支 {branch}。仅在当前副本中开发，保留改动，不合入原目录。）\n" + prompt
                 else:
                     prompt = f"（并行任务。只从 {workspace['work_root']} 读取原材料，产出写在当前独立目录。）\n" + prompt
+            if sp:                            # 多人群聊（#419）：这一轮按 @ 它的人的权限跑，侧边对话里也一样（#1186）
+                from .session import Speaker
+                prompt = Speaker(prompt, sp["fence"], sp["who"])
             if tr:
                 words = words or translate.Want(text.strip(), mid, cid, self._last_said(cid))
                 prompt = translate.said(prompt, text, app={"on": True}, same=words)
@@ -605,8 +606,9 @@ class Mentions:
             upd["said_zh"] = last["said_zh"]
         return True
 
-    async def _command(self, cid, aid, mid, text, cwd, title, person):
-        """@ 一个成员发的是它认识的斜杠命令：在它的对话上执行，回复记成这条 @ 的回答；不认识的返回 None，照常交给它。"""
+    async def _command(self, cid, aid, mid, text, cwd, title, who):
+        """@ 一个成员发的是它认识的斜杠命令：在它的对话上执行，回复记成这条 @ 的回答；不认识的返回 None，照常交给它。
+        who 是谁发的，能不能用看他（commands.handle）。"""
         from . import commands
         sub = self._ensure(cid, aid, cwd, title)
         b = self.pf._bridge(sub)
@@ -615,8 +617,7 @@ class Mentions:
 
         async def say(s):
             out.append(s)
-        sender = b.owner() if not person or person["id"] == OWNER else person["id"]
-        if not await commands.handle(b, chat, text.strip(), None, sender, say=say):
+        if not await commands.handle(b, chat, text.strip(), None, who, say=say):
             return None
         rid = f"{mid}:{aid}"
         self._settle(cid, {"type": "mention", "id": rid, "msg": mid, "agent": aid, "chat": sub, "state": "done",
@@ -1238,10 +1239,11 @@ class Mentions:
             return True
         return False
 
-    async def stop_all(self, cid):
+    async def stop_all(self, cid, who=None):
+        """who：只停这个人叫的。"""
         hit = False
         mine = lambda r: (self.tasks[r][1][1] if self.tasks[r][0] == "remote" else self.tasks[r][0]).startswith(f"m-{cid}-")
-        for rid in [r for r in list(self.tasks) if r.startswith("u-") and mine(r)]:
+        for rid in [r for r in list(self.tasks) if r.startswith("u-") and mine(r) and (not who or getattr(self.tasks[r][1], "who", None) == who)]:
             hit = await self.stop(rid) or hit
         return hit
 

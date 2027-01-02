@@ -209,6 +209,13 @@ def _mine_chat(pf, acct, cid):
             raise Denied("找不到这个对话。")
 
 
+def _own_chat(pf, acct, cid):
+    """自己的对话：被拉进去的群不算（#1186）。写在请求里层的对话编号 check_people 看不到，用这个。"""
+    _mine_chat(pf, acct, cid)
+    if not str(cid).startswith("x:") and chat_owner(pf, cid) != acct:
+        raise Denied("这个操作只有建群的人能做。")
+
+
 def procs_of(acct):
     """访客自己的 Agent 接的飞书、微信进程：{进程: Agent 的目录}。"""
     out = {}
@@ -278,7 +285,7 @@ def check(pf, acct, method, path, q, body):
         _mine_proc(acct, b.get("proc"))
     elif path == "/api/channel/disconnect":
         _mine_proc(acct, b.get("proc"), b.get("path") or "")
-    if path.startswith("/api/chat/") and path != "/api/chat/new":
+    if path.startswith("/api/chat/") and path not in ("/api/chat/new", "/api/chat/mention/stop"):   # 停 @ 的那条只带它的编号，在 stop_mention 里核对
         _mine_chat(pf, acct, b.get("id"))
     if path == "/api/chat/new":
         if b.get("agent"):
@@ -337,7 +344,7 @@ def check(pf, acct, method, path, q, body):
                 os.makedirs(f["dir"], exist_ok=True)      # 网页上默认填的「共享文件夹/名字」还没建
             f["chrome"] = False
             if f.get("from_chat"):
-                _mine_chat(pf, acct, f["from_chat"])
+                _own_chat(pf, acct, f["from_chat"])
             _base_ok(acct, base=f.get("base"))
             if not b.get("id"):
                 f["account"] = acct
@@ -351,7 +358,7 @@ def check(pf, acct, method, path, q, body):
             if t.get("kind") == "agent":
                 _usable_agent(acct, t.get("id"))
             elif t.get("kind") in ("chat", "group"):
-                _mine_chat(pf, acct, t.get("id"))
+                _own_chat(pf, acct, t.get("id"))
             else:
                 raise Denied("选一下交给哪个 Agent。")
             f["account"] = acct

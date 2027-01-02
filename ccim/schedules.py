@@ -525,7 +525,7 @@ class Schedules:
             self.pf.bg(self.pf.send(cid, text, mark=mark, who=who, call=True))
         else:                                 # @ 了别的 Agent（#537）：和对话里 @ 一样交给它们；同时 @ 了主 Agent 的它也答
             async def go():
-                out = await self.pf.mentions.send(cid, text, others, mark=mark)
+                out = await self.pf.mentions.send(cid, text, others, mark=mark, person=people.label(self.pf, cid, who) if who else None)
                 if main in to and out.get("id"):
                     await self.pf.send(cid, text, who=who, call=True, logged=out["id"])
             self.pf.bg(go())
@@ -758,6 +758,8 @@ class Schedules:
         upd = {"type": "run", "id": rid}
         prompt = f"[定时任务「{s['name']}」] {s['prompt']}" + extra + (QUIET_NOTE if s.get("quiet") else "")
         prompt += NOTE_PROMPT if s.get("dest") else FEED_NOTE
+        from . import people, share
+        people.ACTOR.set(share.of_schedule(self.pf, s) or people.OWNER)   # 到点跑的算建它的人的（#1186）
         try:
             if s["target"]["kind"] == "chat":
                 upd.update(await self._run_chat(s["target"]["id"], s, prompt, sid, chapter=_chaptered(s),
@@ -1076,6 +1078,6 @@ class Schedules:
             else:
                 await self.pf.send(f["target"]["id"], prompt)
             return {"chat": f["target"]["id"]}
-        cid = self.pf.new_chat(agent=f["target"]["id"], title=f"{f['name']}（试跑）")
+        cid = self.pf.new_chat(agent=f["target"]["id"], title=f"{f['name']}（试跑）", account=fields.get("account"))
         await self.pf.send(cid, prompt)
         return {"chat": cid}

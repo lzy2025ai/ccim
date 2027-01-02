@@ -105,7 +105,7 @@ assert.equal(mdPlain("2 * 3 = 6"), "2 * 3 = 6");
 
     def test_hooks(self):
         self.assertIn("free ? [mainId, ...detail.members] : chatRcpt", HTML)
-        self.assertIn('if (r.free) return peopleChips(r.at_people) + userText(r.text);', HTML)
+        self.assertIn('if (r.free) return fwdFrom(r) + peopleChips(r.at_people) + userText(r.text);', HTML)
         self.assertIn("!r.report && !r.pass && mentionUnder", HTML)
         self.assertIn('setFree(${!c.free_talk})', HTML)
 

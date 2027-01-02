@@ -4967,6 +4967,13 @@ html.ws-dark #box .send{color:var(--panel)}
 .im-badges button[aria-pressed=true]{outline:2px solid var(--ink)}
 .im-badges .im-faces{border-radius:9px;width:100%;height:auto;aspect-ratio:1}
 #im-agents{margin-top:10px;max-height:clamp(135px,32dvh,350px);overflow:auto}
+#im-agents h4{margin:8px 8px 2px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.fwd-prev{display:flex;flex-direction:column;gap:4px;background:var(--sunk);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.fwd-prev small{font-size:12.5px;color:var(--muted)}
+.fwd-prev span{font-size:14px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#fwd-note{margin-top:12px;width:100%;resize:none;font-size:15px;min-height:42px}
+.fwd-from{display:flex;align-items:center;gap:5px;font-size:12.5px;opacity:.72;margin-bottom:6px}
+.fwd-from svg{width:14px;height:14px;flex:none}
 #im-agents button{width:100%;display:flex;align-items:center;gap:10px;border-radius:12px;padding:10px 8px;text-align:left}
 #im-agents button:disabled{opacity:.55}
 #im-agents .seal{border-radius:10px;width:36px;height:36px}
@@ -6136,6 +6143,7 @@ const ICON = {
   dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   prof:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h3.5M14.5 13.5h3.5"/></svg>',
   x:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  fwd:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l6 6-6 6"/><path d="M20 11H10a6 6 0 0 0-6 6v2"/></svg>',
   chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   cols:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>',
   panel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
@@ -8403,13 +8411,85 @@ function imDirectory(group=false, draft={ids:[],name:"",icon:imContacts().filter
   draw();
   if(!narrow()) (name||find).focus();
 }
-async function imCreate(aid,space={},box=null){
+// 转发（#1147）：像微信一样把一条消息转给别的员工或群，可以多选，可以带一句留言。
+// 转过去是一条引用：气泡上写出处，员工知道这是转来的；发到群里没 @ 谁，照群里的规则只记下
+function imForward(i){
+  const g = detail, r = (g.log || [])[i] || {};
+  const text = mdPlain(plainOf(r)).trim(); if (!text) return;
+  const who = r.type === "user" ? "我" : r.type === "mention" ? agentOf(r.agent)?.name || "" : (agentOf(g.agent) || mainRecipient() || {}).name || "";
+  const where = imGroup(g) ? `群聊「${g.title || "群聊"}」` : `和${agentOf(g.agent)?.name || "员工"}的单聊`;
+  const here = imKey(g), picked = new Set();
+  const contacts = imContacts().filter(c => imKey(c.topics[0]) !== here);
+  const talked = new Set(contacts.filter(c => !c.group).map(c => c.topics[0].agent));
+  dialog("转发给", `<div id="im-picker">
+    <div class="fwd-prev"><small>${esc([where, who].filter(Boolean).join(" · "))}</small><span>${esc(text)}</span></div>
+    <input id="im-find" type="search" class="input" placeholder="搜索员工和群聊" aria-label="搜索员工和群聊">
+    <div id="im-agents"></div>
+    <textarea id="fwd-note" class="input" rows="1" placeholder="留言（可不填）" aria-label="留言"></textarea></div>`,
+    `<button class="btn" onclick="closeDialog()">取消</button><button class="btn primary" id="fwd-go" disabled>发送</button>`);
+  const find = $("#im-find"), box = $("#im-agents"), go = $("#fwd-go");
+  const row = (k, face, name, sub) => `<button data-k="${esc(k)}" aria-pressed="${picked.has(k)}">${face}<span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><i>${picked.has(k) ? ICON.check : ""}</i></button>`;
+  const draw = () => {
+    const term = find.value.trim().toLowerCase(), hit = n => (n || "").toLowerCase().includes(term);
+    const recent = contacts.filter(c => hit(c.name)).map(c => row(c.group ? "c:" + c.topics[0].id : "a:" + c.topics[0].agent,
+      imFaces(c.topics[0]), c.name, c.group ? "群聊" : ""));
+    const [mates, projs] = imBookGroups(term);
+    const rest = [...mates, ...projs].filter(a => !talked.has(a.id) && imKey({agent: a.id}) !== here)
+      .map(a => row("a:" + a.id, seal(a, "sm", false), a.name, a.mate ? a.post : ""));
+    box.innerHTML = (recent.length ? "<h4>最近聊天</h4>" + recent.join("") : "") + (rest.length ? "<h4>其他员工</h4>" + rest.join("") : "")
+      || `<p>${term ? "没有找到" : "还没有别的员工和群聊"}</p>`;
+    go.disabled = !picked.size;
+    go.textContent = picked.size > 1 ? `发送（${picked.size}）` : "发送";
+  };
+  find.oninput = draw;
+  box.onclick = e => {
+    const b = e.target.closest("button[data-k]"); if (!b) return;
+    const k = b.dataset.k; picked.has(k) ? picked.delete(k) : picked.add(k);
+    const top = box.scrollTop; draw(); box.scrollTop = top;
+  };
+  go.onclick = async () => {
+    go.disabled = true;
+    const note = $("#fwd-note").value.trim();
+    const body = text.split("\n").map(l => "> " + l).join("\n") + (note ? "\n\n" + note : "");
+    let ok = 0;
+    for (const k of picked) {
+      try {
+        let id, mid;
+        if (k.startsWith("c:")) { id = k.slice(2); mid = imRows().find(t => t.id === id)?.machine || ownerOf(id) || S.me; }
+        else {
+          const aid = k.slice(2), c = imTalkOf(aid);
+          mid = c ? c.machine || ownerOf(c.id) || S.me : ownerOf(aid) || S.me;
+          id = c ? c.id : (await api("/api/chat/new", {agent: aid, space: {}}, mid)).id;
+        }
+        await api("/api/chat/send", {id, text: body, files: [], typed: true, fwd: {where, who}}, mid);
+        ok++;
+      } catch (e) { toast(e.message); }
+    }
+    if (ok) { closeDialog(); toast(ok > 1 ? `已转发给 ${ok} 个聊天` : "已转发"); imLoad(); }
+    else go.disabled = false;
+  };
+  draw();
+  if (!narrow()) find.focus();
+}
+// 个人空间群聊里点「单聊」（#1147）：去和这位员工一直用的私聊，没有就新建；先记下是从哪个群、哪条回答过来的，
+// 下一句交给它时带上，私聊里看不到
+async function imSolo(aid, i){
+  const g = detail, r = (g.log || [])[i] || {}, a = agentOf(aid) || {};
+  const from = {chat: g.id, title: g.title || "群聊", who: a.name || "", text: mdPlain(plainOf(r)).replace(/\s+/g, " ").trim().slice(0, 200)};
+  const c = imTalkOf(aid);
+  if (!c) return imCreate(aid, {}, null, from);
+  try { await api("/api/chat/came_from", {id: c.id, ...from}, c.machine || ownerOf(c.id) || S.me); }
+  catch (e) { return toast(e.message); }
+  imOpen(c.id);
+}
+async function imCreate(aid,space={},box=null,from=null){
   if(IM.pending) return;
   const dest=current, mid=ownerOf(aid)||S.me;
   if(!IM.ready?.has(mid)) return toast("它所在的电脑现在不在线");
   IM.pending=true;
   try {
     const {id}=await api("/api/chat/new",{agent:aid,space},mid);
+    if(from) await api("/api/chat/came_from",{id,...from},mid);
     if(current!==dest) return;
     if(box?.isConnected) closeDialog();
     IM.query=""; IM.tab="all";
@@ -9307,7 +9387,10 @@ function msgActs(src, i, r){
   if (EMBED_SIDE && r.type === "answer" && r.text) btns.push(`<button onclick="quoteMain(this,${ref})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
   const more = r.type === "answer" && r.text && detail && detail.id ? msgMoreBtn(src, i) : "";   // 「⋯」：转成待办（#542）
   if (notCreator()) return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;   // 被拉进群的人（#419）：分叉、退回这些只有建群的人能做
-  if (!EMBED_APP && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
+  const img = current.im && spaceGroup(detail);   // 个人空间的群聊（#1147）：不分叉，从回答去找这位员工单聊
+  if (!EMBED && current.im && src === "log" && (r.type === "answer" || r.type === "user") && r.text) btns.push(`<button onclick="imForward(${i})" title="转发给别的员工或群">${ICON.fwd}转发</button>`);   // #1147
+  if (!EMBED && img && r.type === "answer" && detail.agent && src === "log") btns.push(`<button onclick="imSolo(${q(detail.agent)},${i})" title="去和它私聊">${ICON.chat}单聊</button>`);
+  if (!EMBED_APP && !img && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
   if (!EMBED_APP && !EMBED_SIDE && src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (src === "log" && r.type === "user" && !detail.busy && (detail.rewind || {})[i] && !detail.log.some(x => x.type === "mention" && x.state === "queued")) btns.push(`<button onclick="rewindAt(${i})" title="撤掉这条和之后的内容，原文放回输入框">${ICON.undo}退回到这里</button>`);
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;
@@ -9417,15 +9500,16 @@ function answerHtml(r,i,src,header=fromRow()){
 // 用户消息的收件人和正文（#957）：句子里写了 @ 谁，就在原处画成标签；正文里没有的（只写在句首、默认带上的）才放在开头
 const atName = (r, id) => agentOf(id)?.name || (r.names || {})[id];
 function userBubble(r){
-  if (r.free) return peopleChips(r.at_people) + userText(r.text);   // 自由讨论（#1102）：发给了大家，但没 @ 谁
+  if (r.free) return fwdFrom(r) + peopleChips(r.at_people) + userText(r.text);   // 自由讨论（#1102）：发给了大家，但没 @ 谁
   const main = r.at_main || r.call && !r.call_auto && (r.to || r.multi);
   const who = [...(main ? [{name: mainRecipient().name, html: atChip(detail.agent || "__main__")}] : []),
     ...(r.to ? r.to.map(id => ({name: atName(r, id), html: atChip(id, null, null, false, atName(r, id))})) : r.multi ?   // 只发给临时 Agent 的也写上发给了谁；各位的回答还没到时用发出时选的（#1036）
       ((mm => mm.length ? mm : r.mm || [])(mmRows(r.id).map(({t}) => t))).map(t => ({name: mmName(t), html: atChip(t.agent || "", null, {target: t})})) : []),
     ...(r.at_out || []).map(id => ({name: atName(r, id), html: atChip(id, null, null, true, atName(r, id))}))];   // 点了不在群里的
   const body = userText(r.text, atInText(who));
-  return who.filter(w => !w.used).map(w => w.html + " ").join("") + peopleChips(r.at_people) + body;
+  return fwdFrom(r) + who.filter(w => !w.used).map(w => w.html + " ").join("") + peopleChips(r.at_people) + body;
 }
+const fwdFrom = r => r.fwd ? `<div class="fwd-from">${ICON.fwd}转发自${esc([r.fwd.where, r.fwd.who].filter(Boolean).join(" · "))}</div>` : "";   // #1147
 // 把正文里的「@名字」换成标签，只认这条真的 @ 了的；名字有包含关系的先认长的，同名的几位按先后对上
 function atInText(who){
   const names = [...new Set([...who, ...S.agents].map(w => w.name).filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -11586,9 +11670,12 @@ function mentionActs(i, r, live){
   if (r.text) btns.push(`<button onclick="copyMsg(this,'log',${i})" title="复制">${ICON.copy}复制</button>`,
                         `<button onclick="quoteMsg(this,'log',${i})" title="引用到输入框">${ICON.quote}引用</button>`);
   if (r.text && EMBED_SIDE) btns.push(`<button onclick="quoteMain(this,'log',${i})" title="引用到主对话">${ICON.side}引用到主对话</button>`);
-  if (canForkMention(r)) btns.push(`<button onclick="mentionFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
+  const img = current.im && spaceGroup(detail);   // 个人空间的群聊（#1147）：不分叉，「单聊」去它的私聊
+  if (!img && canForkMention(r)) btns.push(`<button onclick="mentionFork(${q(r.id)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
   if (r.text && !EMBED_SIDE && !notCreator() && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
-  if (r.chat) btns.push(`<a href="#/chats/${encodeURIComponent(r.chat)}" style="text-decoration:none" onclick="ctxMachine=${q(r.machine || ctxMachine || S.me)}"><button title="打开它的对话接着聊">单独聊</button></a>`);
+  if (!EMBED && img && r.text) btns.push(`<button onclick="imForward(${i})" title="转发给别的员工或群">${ICON.fwd}转发</button>`);   // #1147
+  if (!EMBED && img && r.text && agentOf(r.agent)) btns.push(`<button onclick="imSolo(${q(r.agent)},${i})" title="去和它私聊">${ICON.chat}单聊</button>`);
+  else if (r.chat && !img) btns.push(`<a href="#/chats/${encodeURIComponent(r.chat)}" style="text-decoration:none" onclick="ctxMachine=${q(r.machine || ctxMachine || S.me)}"><button title="打开它的对话接着聊">单独聊</button></a>`);
   const more = r.text && detail && detail.id ? msgMoreBtn("log", i) : "";   // 「⋯」：转成待办（#542）
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.done_at || r.at)}</div>`;
 }

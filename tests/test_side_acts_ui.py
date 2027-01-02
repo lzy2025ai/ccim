@@ -22,6 +22,7 @@ const ICON = new Proxy({{}}, {{get: () => "<svg></svg>"}});
 const q = s => JSON.stringify(s), msgTime = () => "", trBtn = () => "", msgMoreBtn = () => "";
 const kbEnabled = () => false, notCreator = () => false, canFork = () => true, canForkMention = () => true;
 const chapKey = () => "k", ctxMachine = null, S = {{me: "m"}};
+const current = {{}}, spaceGroup = () => false, EMBED = false;
 const detail = {{id: "w-1", chapters: {{}}, log: [], busy: false}};
 const a = msgActs("log", 0, {{type: "answer", text: "好"}});
 const m = mentionActs(0, {{type: "mention", text: "好", chat: "w-2", state: "done"}}, null);

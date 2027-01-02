@@ -6231,13 +6231,10 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 .ct-scroll .item .sub,.ct-ghost .item .sub{font-size:13px}
 .ct-scroll .item:not(.stall) .iring .bring,.ct-scroll .item.new:not(.err) .udot{display:none}
 .ct-scroll .iring>.chaticon{box-shadow:none}
-.ct-scroll .gcard>.item:has(.ct-restore) .r1{padding-right:24px}
 .ct-status{font-weight:600;margin-right:7px;border-right:1px solid var(--line-strong);padding-right:7px;color:color-mix(in srgb,var(--ok) 85%,var(--ink))}
 .ct-status:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;vertical-align:2px;margin-right:5px}
 .ct-status.wait{color:var(--stuck-ink)}
-.ct-restore{display:inline-flex;align-items:center;gap:3px;justify-content:center;flex:none;font-size:13px;font-weight:600;height:44px;min-width:48px}
-.ct-restore svg,.ct-rule svg{width:15px;height:15px}
-.ct-scroll .item:has(.ct-restore)>.more{right:68px}
+.ct-rule svg{width:15px;height:15px}
 .ct-scroll .item .item-tags{overflow:hidden}
 .ct-scroll .item .tag.lb{flex:0 1 auto}
 .ct-rule,.ct-empty{color:var(--muted);font-size:13px;padding:10px 12px}
@@ -6256,7 +6253,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .ct-scroll .gcard>.item .title,.ct-ghost.gcard .item .title{font-size:16px}
   .ct-scroll .gcard>.item .sub,.ct-ghost.gcard .item .sub{font-size:13.5px}
   .ct-scroll .item:not(.child)>.more{height:44px;width:36px;right:1px;top:0}
-  .ct-scroll .item:has(.ct-restore)>.more{right:59px}
 }
 @container(max-width:310px){
   .ct-tabs{padding:3px}
@@ -6265,9 +6261,6 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .ct-dest svg{width:12px;left:2px}
   .ct-scroll .gcard{padding-inline:3px}
   .ct-scroll .gcard>.item{gap:6px;padding-inline:8px}
-  .ct-scroll .item:has(.ct-restore){padding-bottom:27px}
-  .ct-scroll .ct-restore{position:absolute;right:5px;bottom:0;font-size:12px;height:30px}
-  .ct-scroll .item:has(.ct-restore)>.more{right:5px}
   .ct-scroll .item .r1 .when{min-width:0;font-size:11px}
   .ct-rule{font-size:11.5px;padding-inline:6px}
 }
@@ -9398,13 +9391,12 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
   const bucket = chatBucket(c);
   const state = bucket === "work" && !c.stall ? "进行中" :
     bucket === "wait" && c.attention === "done" && !c.invite && !c.at_me ? "待确认" : "";
-  const restore = c.archived ? `<button class="ct-restore" onclick="event.preventDefault();event.stopPropagation();markChat(${q(c.id)},{archived:null})">${ICON.undo}恢复</button>` : "";
   const me = child
     ? `<a data-chat="${esc(c.id)}" class="item child ${today} ${current.id === c.id ? "on" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">
         <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${sideMark(c)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
     : `<a data-chat="${esc(c.id)}" class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
         ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${sideMark(c)}${whenTag(c)}</span>
-          <span class="r2"><span class="sub">${state ? `<span class="ct-status ${bucket}">${state}</span>` : !c.archived && showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${state && c.brief ? `<span>${esc(c.brief)}</span>` : sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${restore}${moreBtn(c)}</a>`;
+          <span class="r2"><span class="sub">${state ? `<span class="ct-status ${bucket}">${state}</span>` : !c.archived && showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${state && c.brief ? `<span>${esc(c.brief)}</span>` : sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
   return nest(c, me, kids, child, inAgent, depth);
 }
 // 对话状态筛选只数本列表里能点开的行。等批准时进程可能还在跑，优先列在待确认。

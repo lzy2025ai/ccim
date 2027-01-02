@@ -155,7 +155,6 @@ footer{gap:12px;margin:24px 4px 0;font-family:inherit}
 .tabs button[aria-pressed=true]::before{background:var(--panel);box-shadow:0 1px 4px #453d3020}
 .tabs button span{line-height:36px}
 .action{min-width:44px;font-size:19px;line-height:1;padding:0;color:var(--quiet)}
-.action[data-restore]{font-size:13px;color:var(--ink)}
 .row{padding-block:12px}
 .row .desc{margin-top:3px}
 .row:hover .desc,.row:focus-within .desc,.row:hover .time,.row:focus-within .time{color:var(--quiet)}
@@ -360,7 +359,7 @@ footer{gap:12px;margin:24px 4px 0;font-family:inherit}
 </main>
 <div id="shade" hidden></div>
 <div id="menu" role="dialog" aria-label="对话操作" hidden>
-  <button id="finish"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>标为已完成</button>
+  <button id="finish"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>标为已完成</span></button>
   <button id="cancel">取消</button>
 </div>
 <script>
@@ -377,7 +376,7 @@ const animate=(el,frames,duration,delay=0)=>{
     el.animate(frames,{duration,delay,easing:'cubic-bezier(.23,.78,.25,1)',fill:'backwards'});
 };
 const modes={
-  chats:['对话','按组查找','搜索对话','从行尾「⋯」标为已完成，再到「已完成」恢复。'],
+  chats:['对话','按组查找','搜索对话','从行尾「⋯」标为已完成，再到「已完成」从「⋯」菜单取消已完成。'],
   messages:['消息','连续浏览','搜索消息','搜索框圆角 10～11，页签用下划线。消息按时间连续排列。'],
   agents:['AI 员工','比较对象','搜索员工或专长','搜索框圆角 12，桌面卡片圆角 18。手机改为单列，保留身份与状态。']
 };
@@ -438,6 +437,8 @@ function hideMenu(focus=true){
   anchor=null;
 }
 function showMenu(button){
+  $('#finish span').textContent=view==='done'?'取消已完成':'标为已完成';
+  $('#finish svg').innerHTML=view==='done'?'<path d="M9 4 3 10l6 6M3 10h11a5 5 0 0 1 0 10h-4"/>':'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>';
   anchor=button;button.setAttribute('aria-expanded','true');
   const rect=button.getBoundingClientRect();
   menu.hidden=false;
@@ -448,7 +449,7 @@ function showMenu(button){
   $('#finish').focus({preventScroll:true});
 }
 $('#cancel').onclick=()=>hideMenu();
-$('#finish').onclick=()=>{const row=anchor.closest('.row');hideMenu(false);complete(row,false)};
+$('#finish').onclick=()=>{const row=anchor.closest('.row');hideMenu(false);complete(row,view==='done')};
 document.addEventListener('pointerdown',e=>{if(anchor&&!menu.contains(e.target)&&!anchor.contains(e.target))hideMenu()});
 menu.onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();hideMenu()}
@@ -477,12 +478,11 @@ function render(){
   const rows=$('#rows');
   rows.innerHTML=ids.filter(matches).map(i=>{
     const [state,title,brief,time,icon]=entries[i];
-    const action=view==='done'?'恢复':'更多操作';
     const status=view==='done'||state==='idle'?'':'<span class="status '+state+'">'+(state==='wait'?'待确认':'进行中')+'</span>';
     return `<div class="row" data-id="${i}">
       <div class="avatar ${state}"><svg aria-hidden="true" viewBox="0 0 24 24">${icon}</svg></div>
       <div class="text"><div class="meta"><b>${title}</b><span class="time">${time}</span></div><div class="desc">${status}${brief}</div></div>
-      <button class="action" aria-label="${action}「${title}」" ${view==='done'?'data-restore':'aria-haspopup="dialog" aria-expanded="false"'}>${view==='done'?'恢复':'⋯'}</button></div>`;
+      <button class="action" aria-label="更多操作「${title}」" aria-haspopup="dialog" aria-expanded="false">⋯</button></div>`;
   }).join('')||empty();
 }
 function choose(k){
@@ -498,7 +498,6 @@ $('#rows').onclick=e=>{
   }
   const button=e.target.closest('.action');
   if(!button)return;
-  if(view==='done')return complete(button.closest('.row'),true);
   if(button===anchor)hideMenu();else showMenu(button);
 };
 function complete(row,restore){

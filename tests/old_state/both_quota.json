@@ -1,0 +1,110 @@
+{
+ "cut": [],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 22:46:15",
+   "last_active": "2027-01-02 22:46:17",
+   "busy": true,
+   "asked": "[派出去的任务交回了结果。能自己判断的直接接着做（验收、合并、派下一件……），需要用户拍板的在回答里问清楚，然后停下来等用户回复。那边的原话用户在这里看不到，…",
+   "since": "2027-01-02 22:46:17",
+   "steps": [],
+   "limit": null
+  },
+  "w-b059ddf518": {
+   "type": "p2p",
+   "created": "2027-01-02 22:46:15",
+   "last_active": "2027-01-02 22:46:17",
+   "agent": "$DEV",
+   "title": "任务",
+   "dispatched_from": "w-g",
+   "dispatched_by": "$BOSS",
+   "jobs_in": {
+    "k-329aee0afa": {
+     "start": 1798901175.427246,
+     "state": "stopped",
+     "done_at": 1798901177.8645482
+    }
+   },
+   "busy": false,
+   "asked": null,
+   "since": null,
+   "steps": [],
+   "limit": {
+    "until": 1798910400.0,
+    "at": 1798901177.767222
+   },
+   "live": false,
+   "session_id": "11111111-2222-4333-8444-555555555555"
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "work",
+    "id": "k-329aee0afa",
+    "chat": "w-b059ddf518",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "stopped",
+    "task": true,
+    "at": 1798901175.433386,
+    "stuck": null,
+    "done_at": 1798901177.8701608
+   },
+   {
+    "type": "report",
+    "chat": "w-b059ddf518",
+    "agent": "$DEV",
+    "title": "任务",
+    "task": true,
+    "state": "stopped",
+    "work": "k-329aee0afa",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "id": "t-45a9535a6e",
+    "at": 1798901177.874423
+   }
+  ],
+  "w-b059ddf518": [
+   {
+    "type": "user",
+    "id": "u-130e4fb5c3",
+    "text": "脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798901175.428137
+   },
+   {
+    "type": "answer",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "steps": [],
+    "state": "error",
+    "elapsed": 2.1,
+    "prompt": "d2f20fa6-237a-460c-bb5f-df69695c5034",
+    "at": 1798901177.6341991
+   },
+   {
+    "type": "user",
+    "id": "u-b77ee934b0",
+    "text": "脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "at": 1798901177.6576798
+   },
+   {
+    "type": "answer",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "steps": [],
+    "state": "error",
+    "elapsed": 0.1,
+    "prompt": "cfe6d7df-2d64-47f7-a3ee-71e0deaffc35",
+    "at": 1798901177.840101
+   }
+  ]
+ }
+}

@@ -127,6 +127,36 @@ class Make(KeepCase):
         await self.until(lambda: os.path.exists(self.f("on")))
         await self.down("user_running")
 
+    async def hit(self, cid, text):
+        """用户在 cid 里直接说一句，停在额度上。"""
+        await self.pf.send(cid, text)
+        await self.until(lambda: self.pf.meta(cid).get("limit") and not self.pf.meta(cid).get("busy"))
+
+    async def test_user_quota(self):
+        """派来的一件做完了，用户在任务对话里直接说的一句停在额度上，正常退出。"""
+        pf = self.begin()
+        cid = self.give("整理资料")
+        await self.until(lambda: not pf.meta("w-g").get("jobs"))
+        await self.until(lambda: not pf.meta(cid).get("busy") and not pf.meta("w-g").get("busy"))
+        await self.hit(cid, QUOTA)
+        await self.down("user_quota")
+
+    async def test_both_quota(self):
+        """派来的一件停在额度上，用户在任务对话里直接说的一句也停在额度上，正常退出。"""
+        self.begin()
+        cid = self.give(QUOTA)
+        await self.until(lambda: self.chat_of(cid).parked and not self.chat_of(cid).turn)
+        was = self.pf.meta(cid)["limit"]["at"]
+        await self.pf.send(cid, QUOTA)
+        await self.until(lambda: ((self.pf.meta(cid).get("limit") or {}).get("at") or 0) > was and not self.pf.meta(cid).get("busy"))
+        await self.down("both_quota")
+
+    async def test_plain_quota(self):
+        """普通对话里用户说的一句停在额度上，正常退出。"""
+        self.begin()
+        await self.hit("w-g", QUOTA)
+        await self.down("plain_quota")
+
     async def test_member(self):
         """群成员的子对话：@ 它的一条在做，用户在子对话里直接说的一句排着，正常退出。"""
         pf = self.begin()

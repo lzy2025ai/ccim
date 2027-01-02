@@ -1827,6 +1827,8 @@ class Platform:
         head = limits.SWITCHED if switched else limits.RESUME
         if own:
             chats[cid]["own"] = {"head": head}
+            if "now" not in chats[cid]:       # 老版本留下的对话：停在额度上，不是断在半路。记明白，下次重启不再按没记过的去猜
+                chats[cid].setdefault("hit", None)
         self.store.write(chats)
         if not b.resume(cid, c, head, note=f"{why}，接着做刚才没做完的事"):
             return False

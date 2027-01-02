@@ -71,6 +71,14 @@ def opened(m):
     return [(k, w, e) for k in KEYS for w, e in (m.get(k) or {}).items() if isinstance(e, dict) and not e.get("state")]
 
 
+def _spoke(logs, start):
+    """从 start 那件派来之前最近一次正常答完算起，用户有没有在这里直接说过话（/model 这类命令不算）。"""
+    from . import commands
+    since = max((r.get("at") or 0 for r in logs if r.get("type") == "answer" and r.get("state") == "done" and (r.get("at") or 0) < start), default=0)
+    return any(r.get("type") == "user" and not r.get("dispatch") and (r.get("at") or 0) > since
+               and (commands.is_translate(r.get("text")) or not commands.ours(r.get("text"))) for r in logs)
+
+
 def own_cut(m):
     """上个进程断在用户自己说的那一轮、确定要接着做。断在派来的、群里 @ 的那件上的不算：那件按编号接，不另开一轮。"""
     hit = m.get("hit") or {}
@@ -305,7 +313,10 @@ class Book:
         if not todo and not un and not lim:
             return False
         at = sorted(es, key=lambda w: es[w].get("start") or 0)
-        rows = [r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user" and r.get("dispatch")]
+        logs = self.pf.channel.logs.read(cid)
+        # 停在额度上的是谁：在那之前派来的都有了结果，就是用户自己说的那一轮
+        jobs = [es[w].get("start") or 0 for w in at if lim and not (es[w].get("state") and (es[w].get("done_at") or 0) < (lim.get("at") or 0))]
+        rows = [r for r in logs if r.get("type") == "user" and r.get("dispatch")]
         said = {}
         for w, after in zip(at, [*at[1:], None]):
             end = es[after].get("start") or 0 if after else float("inf")
@@ -335,8 +346,11 @@ class Book:
             first = False
         if fresh and not es[fresh].get("state"):
             m["hit"] = {"job": fresh, "sure": True}
-        if lim:                               # 停在额度上的是派来的活
+        if lim and not jobs:
+            m["limit"] = dict(lim, own=True)
+        elif lim:                             # 有派来的停在额度上；用户那时候也说过话的，分不清他的做完没有，请他重新发
             m["limit"] = dict(lim, own=False) if opened(m) else None
+            lost = lost or _spoke(logs, jobs[0])
         return lost
 
     def _resay(self, cid):

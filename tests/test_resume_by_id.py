@@ -1330,7 +1330,7 @@ class OldStateTests(JobsCase):
             for r in rows:
                 pf.channel.logs.append(cid, r)
         registry.write_state(self.h, chats=d["chats"], restart_cut={"at": registry.now(), "chats": d["cut"]})
-        cid = next(c for c in d["chats"] if c != "w-g")
+        cid = next((c for c in d["chats"] if c != "w-g"), "w-g")
         es = d["chats"][cid].get("jobs_in") or {}
         return cid, *sorted(es, key=lambda w: es[w]["start"])
 
@@ -1388,6 +1388,92 @@ class OldStateTests(JobsCase):
         await self.quiet()
         self.assertEqual(got, [])
         self.assertFalse(pf.meta(cid).get("limit"))
+
+    async def test_user_waiting_after_the_job_is_done(self):
+        """派来的早做完了，停在额度上的是用户自己说的：接着等，到点接着做一次。"""
+        cid, a = self.load("user_quota")
+        got = self.spy()
+        with patch.object(owed, "SWEEP", .5):
+            pf = await self.up()
+            await self.quiet()
+            self.assertEqual(got, [])
+            self.assertTrue(pf.meta(cid)["limit"]["own"])
+            pf = await self.reboot(pf)        # 还在等的时候又重启
+            self.assertTrue(pf.meta(cid)["limit"]["own"])
+            self.touch("fresh")
+            self.assertTrue(pf._wake_one(cid))
+            await self.until(lambda: got)
+            await self.quiet()
+            await self.still(pf, cid, got, [None])
+        self.assertIn("额度", got[0][2])
+        self.assertEqual(pf.meta(cid)["jobs_in"][a]["state"], "done")
+        self.assertEqual(self.notes(pf, cid), [])
+
+    async def test_user_and_job_both_waiting(self):
+        """派来的和用户自己说的都停在额度上、派来的已经显示停止：不自动接，请用户重新发，只说一次。"""
+        pf, cid, (a,), got = await self.run_old("both_quota")
+        self.touch("fresh")
+        pf._wake_one(cid)
+        await self.quiet()
+        self.assertEqual(got, [])
+        self.assertEqual(pf.meta(cid)["jobs_in"][a]["state"], "stopped")
+        self.assertEqual(self.notes(pf, cid), [owed.RESAY])
+
+    async def test_who_spoke(self):
+        """派来的停在额度上时，用户早就聊完的、只发过命令的不算；那时候说的、派来之前说了还没答完的都算。"""
+        self.platform()
+        said = lambda at, text="看看这个", **kw: {"type": "user", "text": text, "at": at, **kw}
+        done = lambda at, state="done": {"type": "answer", "state": state, "at": at}
+        job = said(10, dispatch=True, from_chat="w-g")
+        for want, logs in ((False, [job, done(12, "error")]),
+                           (False, [said(1), done(2), job, done(12, "error")]),
+                           (False, [job, done(12, "error"), said(13, "/model opus")]),
+                           (True, [job, done(12, "error"), said(13), done(14, "error")]),
+                           (True, [job, said(11, "/queue 顺便看看日志"), done(12, "error")]),
+                           (True, [said(1), done(2), said(8), job, done(11, "error"), done(12, "error")]),
+                           (True, [said(1), done(2, "error"), job, done(12, "error")])):
+            with self.subTest(logs=logs):
+                self.assertEqual(owed._spoke(logs, 10), want)
+
+    async def test_plain_chat_switch_then_restart(self):
+        """普通对话停在额度上，升级后换了模型（或者额度刷新了），排上了、还没开工又重启：只接着做一遍。"""
+        for switch in (True, False):
+            for listed in (True, False):
+                with self.subTest(switch=switch, listed=listed):
+                    cid, = self.load("plain_quota")
+                    got = self.spy(True)
+                    self.touch("fresh")
+                    with patch.object(owed, "SWEEP", .5):
+                        pf = await self.up()
+                        if switch:
+                            await pf.set_chat(cid, "model", "opus")
+                        else:
+                            self.assertTrue(pf._wake_one(cid))
+                        self.assertEqual(self.chat(pf, cid).queue.qsize(), 1)
+                        await self.chat(pf, cid).stop(quitting=True)
+                        pf = await self.reboot(pf, listed=listed)
+                        await self.until(lambda: got)
+                        await self.quiet(2)
+                    self.assertEqual([(c, j) for c, j, _ in got], [(cid, None)])
+                    self.assertIn("换了模型" if switch else "额度", got[0][2])
+                    self.assertNotIn(runtime.RESUME, got[0][2])
+                    self.assertFalse([k for k in ("hit", "unsent", "own", "limit") if pf.meta(cid).get(k)])
+                    await pf.shutdown()
+
+    async def test_plain_chat_cut(self):
+        """普通对话真的断在老版本里的那一轮，和以前一样接着做。"""
+        self.load("plain_quota")
+        st = registry.read_state(self.h)["chats"]
+        st["w-g"]["limit"] = None
+        registry.write_state(self.h, chats=st, restart_cut={"at": registry.now(), "chats": ["w-g"]})
+        self.touch("fresh")
+        got = self.spy(True)
+        with patch.object(owed, "SWEEP", .5):
+            await self.up()
+            await self.until(lambda: got)
+            await self.quiet()
+        self.assertEqual(len(got), 1)
+        self.assertIn(runtime.RESUME, got[0][2])
 
     async def test_users_own_words(self):
         """任务对话里用户自己说的、还没交过去的：照做一次。"""

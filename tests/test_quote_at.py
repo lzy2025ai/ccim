@@ -58,6 +58,21 @@ const A = {id: "a"}, B = {id: "b"};
 """
         subprocess.run(["node", "-"], input=script, text=True, check=True)
 
+    def test_selection_quote(self):
+        """选中一段再引用（#1097 第二轮）：按那条回答自己的「引用」按钮认出是谁的话。"""
+        self.assertIn("addQuote(text, selQuoteTo(ans))", HTML)
+        script = fn("function selQuoteTo(ans)") + r"""
+const assert = require("node:assert/strict");
+const quoteTo = (src, i) => ({src, i});
+const btn = on => ({getAttribute: () => on});
+const holder = on => ({querySelector: () => on ? btn(on) : null});
+const ans = on => ({closest: () => holder(on)});
+assert.deepEqual(selQuoteTo(ans('quoteMsg(this,"log",7)')), {src: "log", i: 7});    // 群主的回答
+assert.deepEqual(selQuoteTo(ans("quoteMsg(this,'log',12)")), {src: "log", i: 12});  // 成员的回答
+assert.equal(selQuoteTo(ans(null)), null);
+"""
+        subprocess.run(["node", "-"], input=script, text=True, check=True)
+
     def test_send_hooks(self):
         self.assertIn("if (qs.some(x => x.to)) return quoteSplit(entry, raw, tags, files, qs);", HTML)
         self.assertIn('api("/api/chat/send", {id: src.id, text: v, files, typed: true,', HTML)

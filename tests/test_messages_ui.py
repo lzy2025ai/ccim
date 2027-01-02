@@ -128,7 +128,7 @@ const api = async (path, b) => { sent.push([path, b.id]); }, confirmBox = async 
         subprocess.run(["node", "-e", code + """
 const assert = require("node:assert/strict");
 let W = [], off = false; const S = {me: "m"}, location = {hash: ""};
-const waiting = () => W, waitOf = id => W.filter(c => c.agent === id).length, machineOf = () => ({online: !off});
+const waitRows = () => W, waitOf = id => W.filter(c => c.agent === id).length, machineOf = () => ({online: !off});
 const staffLink = (id, sub) => id + "/" + (sub || "");
 const st = a => rosterStatus({id: "a", ...a});
 assert.equal(st({}), 0); assert.equal(st({busy: true}), 1);

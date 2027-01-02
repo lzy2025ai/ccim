@@ -16,9 +16,8 @@ def classify(chats):
             (r"^const working = .*?;$", r"^const schedTurn = .*?;$", r"^const showTag = .*?;",
              r"^const bgRun = .*?;", r"^const activeNow = .*?;", r"^const quotaPending = .*?;",
              r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$")]
-    work = re.search(r"const work = tops\.filter\((.*?)\)\.sort", src).group(1)
     js = "\n".join(defs) + f"""
-const work = {work};
+const work = busyNow;
 console.log(JSON.stringify({json.dumps(chats, ensure_ascii=False)}.map(c => ({{
   wait: !!isOpen(c), work: !!work(c), tag: !!showTag(c)}}))));"""
     return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)

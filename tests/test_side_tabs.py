@@ -46,6 +46,58 @@ class SideTabsTests(base.SideMentionTests):                          # 只借它
         with self.assertRaises(Exception):
             pf.run(pf.side_chat(f"m-{side}-{self.helper}"))
 
+    def test_side_out(self):                                 # 转为独立对话（#1157）
+        pf = self.pf
+        main = self.group()
+        s = pf.run(pf.side_chat(main))
+        with self.assertRaises(Exception):                       # 还没聊过
+            pf.call(pf.side_out, s)
+        pf.channel.logs.append(s, {"type": "user", "id": "u9", "text": "这里为什么报错"})
+        pf.channel.logs.append(s, {"type": "answer", "text": "因为……", "state": "done", "at": 5, "fork": {"sid": "sid-side", "at": "uuid-9"}})
+        pf.channel.logs.append(s, {"type": "mention", "id": "u10:" + self.helper, "agent": self.helper, "state": "done", "text": "我看也是", "done_at": 6})
+        chats = pf.chats()
+        chats[s].update(title="这里为什么报错", session_id="sid-side", model="opus", busy=True)
+        pf.store.write(chats)
+        with self.assertRaises(Exception):                       # 正在干活
+            pf.call(pf.side_out, s)
+        chats = pf.chats()
+        chats[s]["busy"] = False
+        pf.store.write(chats)
+        new = pf.call(pf.side_out, s)["id"]
+        m = pf.chats()[new]
+        self.assertFalse(m.get("side_of"))
+        self.assertEqual((m["parent"], m["fork_from"], m["fork_at"], m["title"], m["model"]),
+                         (main, "sid-side", "uuid-9", "这里为什么报错", "opus"))
+        self.assertEqual([r["type"] for r in pf.channel.logs.read(new)], ["user", "answer", "mention"])   # 最后那条 @ 的回答也带上
+        self.assertFalse(self.real_bridge(new).entry.get("side"))
+        self.assertEqual(pf.sides(main), {"open": [], "closed": []})   # 侧边栏和历史里都不再有
+        note = pf._fork_note(new, m)
+        self.assertIn("转成了独立的对话", note)
+        self.assertIn("写公众号", note)
+        self.assertNotIn("side_out", pf.chats()[new])
+        with self.assertRaises(Exception):                       # 只转一次
+            pf.call(pf.side_out, s)
+        pf.run(pf.delete_chat(main))
+        self.assertNotIn(s, pf.chats())
+        self.assertIn(new, pf.chats())                           # 独立了，不跟着主对话删
+
+    def test_side_out_without_own_answer(self):              # 只 @ 过别人：接到从主对话分出来的位置
+        pf = self.pf
+        main = self.group()
+        s = pf.run(pf.side_chat(main))
+        chats = pf.chats()
+        chats[s].update(fork_from="sid-main", fork_at="uuid-1")
+        pf.store.write(chats)
+        ask = {"type": "user", "id": "u9", "text": "看看", "to": [self.helper]}
+        said = {"type": "mention", "id": "u9:" + self.helper, "agent": self.helper}
+        pf.channel.logs.replace(s, [ask, {**said, "state": "queued"}])
+        with self.assertRaises(Exception):                       # 被 @ 的还没答完
+            pf.call(pf.side_out, s)
+        pf.channel.logs.replace(s, [ask, {**said, "state": "done", "text": "看过了", "done_at": 2}])
+        new = pf.call(pf.side_out, s)["id"]
+        m = pf.chats()[new]
+        self.assertEqual((m["fork_from"], m["fork_at"]), ("sid-main", "uuid-1"))
+
     def test_old_side_title(self):
         pf = self.pf
         main = self.group()

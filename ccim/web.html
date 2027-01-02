@@ -4809,7 +4809,7 @@ html.ws-dark .gmem .danger-link:hover,html.pk-dark .gmem .danger-link:hover{back
 /* 侧边对话：顶上的标签是一个个胶囊，当前的黑底 */
 .sd-head{padding:10px 10px 8px 12px;gap:6px}
 .sd-head.scrolled::after{left:12px;right:12px}
-.sd-tabs{gap:4px;background:var(--track);border-radius:999px;padding:3px;flex:0 1 auto;max-width:calc(100% - 110px);margin-right:auto}
+.sd-tabs{gap:4px;background:var(--track);border-radius:999px;padding:3px;flex:0 1 auto;max-width:calc(100% - 148px);margin-right:auto}
 .sd-tab{border-radius:999px;min-width:0;max-width:160px;color:#77736b}
 .sd-tab:hover{background:rgba(255,255,255,.6);color:var(--ink)}
 .sd-tab.on{background:var(--ink);color:#fff}
@@ -9470,7 +9470,7 @@ function msgActs(src, i, r){
   const img = current.im && spaceGroup(detail);   // 个人空间的群聊（#1147）：不分叉，从回答去找这位员工单聊
   if (!EMBED && current.im && src === "log" && (r.type === "answer" || r.type === "user") && r.text) btns.push(`<button onclick="imForward(${i})" title="转发给别的员工或群">${ICON.fwd}转发</button>`);   // #1147
   if (!EMBED && img && r.type === "answer" && detail.agent && src === "log") btns.push(`<button onclick="imSolo(${q(detail.agent)},${i})" title="去和它私聊">${ICON.chat}单聊</button>`);
-  if (!EMBED_APP && !img && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
+  if (!EMBED_APP && !EMBED_SIDE && !img && canFork(i, r, src)) btns.push(`<button onclick="forkAt(${i},${q(src)})" title="从这条回答另开一个对话，之后两边互不影响">${ICON.branch}分叉</button>`);
   if (!EMBED_APP && !EMBED_SIDE && src === "log" && chapKey(r) && !(detail.chapters || {})[chapKey(r)]) btns.push(`<button onclick="editChapter(${i})" title="长对话里方便找到这里">${ICON.flag}标为章节</button>`);
   if (src === "log" && r.type === "user" && !detail.busy && (detail.rewind || {})[i] && !detail.log.some(x => x.type === "mention" && x.state === "queued")) btns.push(`<button onclick="rewindAt(${i})" title="撤掉这条和之后的内容，原文放回输入框">${ICON.undo}退回到这里</button>`);
   return `<div class="msg-acts">${btns.join("")}${more}${msgTime(r.at)}</div>`;
@@ -19665,6 +19665,25 @@ async function sideCloseTab(id, e){
   if (!s.tabs.length) return closeSide();
   drawSide();
 }
+async function sideOut(){   // 转为独立对话（#1157）：进对话列表、在主窗口打开，这边的标签收走
+  const s = SIDE, sid = s && s.cur; if (!sid || s.moving) return;
+  const from = detail; s.moving = true;
+  let id;
+  try { ({id} = await api("/api/chat/side/out", {id: sid}, s.mid)); }
+  catch (e) { return toast(e.message); }
+  finally { s.moving = false; }
+  for (const k of ["c:", "files:c:"]) try {   // 输入框里没发的字、附件一起带过去
+    const v = localStorage.getItem(DRAFT + k + sid);
+    if (v) { localStorage.setItem(DRAFT + k + id, v); localStorage.removeItem(DRAFT + k + sid); }
+  } catch {}
+  s.tabs = s.tabs.filter(t => t.id !== sid); s.cur = (s.tabs[s.tabs.length - 1] || {}).id || null;
+  if (SIDE === s) closeSide();
+  toast("已转为独立对话");
+  await loadState();
+  if (detail !== from) return;            // 等的时候去了别处：不拉走
+  quietOpen = id;
+  location.hash = chatHash(from, id);
+}
 function sideHistory(e){
   const s = SIDE; if (!s) return;
   const pp = pop(e, `<div class="sec">关掉的侧边对话</div>` + s.closed.map(t =>
@@ -19711,6 +19730,7 @@ function drawSideHead(){
       <button role="tab" aria-selected="${t.id === s.cur}" onclick="sideTab(${q(t.id)})">${t.busy ? `<span class="spin"></span>` : ""}<span class="tt">${esc(sideTitle(t))}</span></button>
       ${s.old || t.temp && !t.failed ? "" : `<button class="sd-x" aria-label="关掉" title="关掉" onclick="sideCloseTab(${q(t.id)},event)">${ICON.x}</button>`}</div>`).join("")}</div>
     ${s.old ? "" : `<button class="icon-btn" title="新的侧边对话" aria-label="新的侧边对话" onclick="sideNew()">${ICON.plus}</button>
+    <button class="icon-btn" title="转为独立对话" aria-label="转为独立对话" ${(t => t && t.title && !t.temp && !t.busy)(tabs.find(t => t.id === s.cur)) ? "" : "disabled"} onclick="sideOut()">${ICON.grow}</button>
     <button class="icon-btn" title="历史" aria-label="历史" ${s.closed.length ? "" : "disabled"} onclick="sideHistory(event)">${ICON.clock}</button>`}
     <button class="icon-btn" title="收起" aria-label="收起" onclick="closeSide()">${narrow() ? ICON.left : ICON.x}</button>`;
   h.querySelector(".sd-tab.on")?.scrollIntoView({block: "nearest", inline: "nearest"});

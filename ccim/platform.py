@@ -35,7 +35,7 @@ from . import desk as desk_mod
 from . import jobs
 from . import appcard, appconn
 from . import tags as tags_mod
-from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
+from .schedules import feed_hidden, is_quiet as schedules_quiet, listed, own_session
 from .channels.base import CardAction, Channel, Incoming, chatlog_text, inbox_path
 
 log = logging.getLogger("ccim.platform")
@@ -5261,7 +5261,8 @@ def _terminal_sessions(cwd):
         return hit[2]
     try:
         from claude_agent_sdk import list_sessions
-        out = list_sessions(directory=cwd, limit=40)
+        # 先去掉定时任务开的再取 40 个，不然每小时跑的会把真正的终端对话挤掉（#1060）；limit 只截结果，不传也不多读文件
+        out = [x for x in list_sessions(directory=cwd) if not own_session(x)][:40]
     except Exception:
         out = []
     if sig is not None:

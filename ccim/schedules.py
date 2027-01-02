@@ -56,6 +56,12 @@ def listed(cid, meta):
     return bool(meta.get("schedule")) and cid == f"s-{meta['schedule']}-{meta.get('agent')}"
 
 
+def own_session(info):
+    """list_sessions 列出来的这个会话是不是定时任务开的（提示词开头见 _run、try_once）。
+    运行的对话删掉后 Claude Code 的会话文件还在，不认出来会被当成在终端里开的（#1060）。"""
+    return (info.first_prompt or "").startswith("[定时任务「")
+
+
 def split_quote(text):
     """开头的引用（> 行）和后面的话分开。"""
     lines = text.split("\n")

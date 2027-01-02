@@ -117,6 +117,33 @@ class FeedTests(unittest.TestCase):
         data["a"]["hidden"] = ["a:2"]
         self.assertEqual([p["rid"] for p in sc.feed(["a"])["posts"]], ["a:1"])
 
+    def test_fail_reminder(self):
+        """停用的任务不提醒；关掉后不再出现，又出错才再提醒；只是看过的还在（#689）"""
+        now = time.time()
+        runs = [{"type": "run", "id": "a:1", "state": "error", "at": now - 100, "done_at": now - 90, "text": "boom"}]
+        s = {"name": "t", "freq": "daily", "on": True, "target": {"kind": "chat", "id": "c1"}, "seen_at": 0}
+        sc = make({"schedule-a": runs}, {"a": s}, {})
+        sc._log = lambda sid: f"schedule-{sid}"
+        sc._write, sc._emit = lambda d: None, lambda sid: None
+
+        def state():
+            return len(sc.feed(["a"])["failing"]), sc._unseen(s, runs, {})[0]
+        self.assertEqual(state(), (1, 1))
+        s["on"] = False
+        self.assertEqual(state(), (0, 0))
+        s["freq"] = "once"                    # 只跑一次的跑完就是停用的，没跑成要提醒
+        self.assertEqual(state(), (1, 1))
+        s.update(freq="daily", on=True)
+        at = sc.feed(["a"])["failing"][0]["at"]
+        sc.seen_upto([{"id": "a", "at": at}], ["a"])
+        self.assertEqual(state(), (1, 0))
+        sc.seen_upto([{"id": "a", "at": at, "fail": True}], [])   # 不是自己的任务关不掉
+        self.assertEqual(state(), (1, 0))
+        sc.seen_upto([{"id": "a", "at": at, "fail": True}], ["a"])
+        self.assertEqual(state(), (0, 0))
+        runs.append(dict(runs[0], id="a:2", at=now - 20, done_at=now - 10))
+        self.assertEqual(state(), (1, 1))
+
     def test_latest_and_stars(self):
         """每个任务只留最新一条；更早的收藏的还在（给「收藏」），没看过的算在最新这条上"""
         now = time.time()

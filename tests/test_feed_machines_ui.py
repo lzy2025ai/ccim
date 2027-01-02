@@ -14,7 +14,8 @@ def piece(html, start, end):
 class FeedMachinesUITests(unittest.TestCase):
     def test_merge_and_seen(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
-        code = piece(html, "const FEED_BY = {}", "function feedPut(") + piece(html, "// 记成看过（#1146）", "function feedToTop(")
+        code = piece(html, "const FEED_BY = {}", "function feedPut(") + piece(html, "// 记成看过（#1146）", "function feedToTop(") \
+            + piece(html, "function feedFailKey(", "function feedTab(") + piece(html, "function feedFailSeen(", "// 记成看过（#1146）")
         script = r"""
 const assert = require("node:assert/strict");
 const store = {};
@@ -23,6 +24,7 @@ let S = {me: "A", machines: [{id: "A"}, {id: "B"}, {id: "C", online: false}], sc
 const multi = () => S.machines.length > 1;
 const machineOf = id => S.machines.find(m => m.id === id);
 const chatMachines = () => S.machines.filter(m => m.online !== false);
+let FEED = null; const drawFeed = () => {};
 let drawn = 0, loads = 0;
 const drawAttention = () => { drawn++; }, renderList = () => {}, loadState = () => { loads++; };
 const sent = [];
@@ -75,6 +77,15 @@ const api0 = async (path, body, m) => { if (down.has(m)) throw new Error("离线
   S.machines = S.machines.filter(m => m.id !== "B");
   await seenQFlush();
   assert.deepEqual(seenQ(), {});
+
+  // 关掉「上次没跑成」（#689）：告诉任务所在的电脑；别的电脑的还没取到时，之前关掉的记录不丢
+  down = new Set(); sent.length = 0;
+  store["ccim.feedFailHidden"] = JSON.stringify(["c@7"]);
+  FEED = {failing: [{id: "a", at: 5, machine: "A"}]};
+  feedFailHide("a@5");
+  assert.deepEqual(feedFailHidden(), ["c@7", "a@5"]);
+  assert.deepEqual(feedFailing(), []);
+  assert.deepEqual(sent[0], ["A", "/api/schedule/seen_upto", [{id: "a", at: 5, fail: true}]]);
   console.log("ok");
 })().catch(e => { console.error(e); process.exit(1); });
 """

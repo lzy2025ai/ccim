@@ -1205,7 +1205,8 @@ a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
 .pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .pop svg{width:15px;height:15px;flex:none}
 
-.newchat{margin:auto;width:min(800px,100%);padding:0 22px 12vh}
+/* 最近目录异步出现时，输入框留在原位。 */
+.newchat{margin:clamp(0px,50dvh - 350px,28dvh) auto auto;width:min(804px,100%);padding:22px 22px 36px;flex:none}
 .newchat h2{font:600 26px/1.3 var(--song);margin:0 0 16px}
 .seg.mini{padding:2px}
 .seg.mini button{padding:3px 9px;font-size:12px}
@@ -3876,10 +3877,57 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .feed-tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:700}
 
 /* ---- 新对话（#612）：标题粗体；电脑、底座、工作目录三个选择做成白色胶囊，和全站按钮一致 ---- */
-.newchat h2{font:800 28px/1.3 var(--sans);letter-spacing:-.02em}
-.newchat .wchip{border-radius:999px;border:1.5px solid #E2DED6;box-shadow:0 2px 0 #ECE8E0;background:#fff;font-weight:700;padding:6px 14px;gap:7px}
-.newchat .wchip:hover{border-color:#CFC9BE}
-.newchat .hint{font-weight:500}
+/* 新对话与列表共用纸色。顶栏固定设备入口，输入框附近只放这次对话用的选项。 */
+.main:has(>.newchat){overflow:auto;background-color:color-mix(in srgb,var(--panel) 74%,var(--paper));
+  background-image:radial-gradient(color-mix(in srgb,var(--dot) 47%,transparent) .85px,transparent 1px);background-size:18px 18px}
+.new-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;flex:none;padding:8px 24px;font-size:17px;font-weight:700}
+.new-top strong{white-space:nowrap}
+.new-top button{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted);height:40px;font-size:13px}
+.new-top button:hover{color:var(--ink)}
+.new-top button span,.new-folders b,.new-folders small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new-top button svg{width:18px;height:18px;flex:none}
+.new-top button svg:last-child{width:13px}
+.newchat .plane{display:block;width:144px;height:auto;margin:0 auto 16px;color:var(--ink)}
+.newchat h2{text-align:center;font:800 clamp(24px,3vw,31px)/1.35 var(--sans);letter-spacing:-.02em;margin:0 0 30px}
+.newchat #box{background:var(--panel);border:1px solid var(--line-strong);border-radius:28px;box-shadow:0 3px 5px #49351608,0 9px 30px #49351609}
+.newchat #box:focus-within{border-color:color-mix(in srgb,var(--muted) 36%,var(--line));box-shadow:0 3px 6px #4935160a,0 10px 34px #49351610}
+.newchat #box .bar .chip{background:var(--sunk)}
+.newchat .where-row{margin:14px 0 0;align-items:center;gap:10px}
+.newchat .wchip{border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:600;padding:8px 14px;gap:7px;box-shadow:0 1px 3px #4935160a;min-height:38px}
+.newchat .wchip:hover,.new-folders button:hover{border-color:var(--line-strong);background:var(--sunk)}
+.newchat .wchip svg{width:17px;height:17px;color:var(--muted)}
+.newchat .wchip span+svg{width:12px;height:12px}
+.newchat .hint{text-align:left;font-weight:500;font-size:12px;line-height:1.6;color:var(--muted);margin:10px 4px 0}
+.new-recent{margin-top:34px}
+.new-recent:empty{display:none}
+.new-recent h3{display:flex;align-items:center;color:var(--muted);font:600 13px var(--sans);margin:0 0 12px 4px}
+.new-recent h3 svg{width:16px;height:16px}
+.new-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px}
+.new-folders button{background:var(--panel);border:1px solid var(--line);border-radius:21px;padding:15px;display:grid;grid-template-columns:40px minmax(0,1fr) 14px;align-items:center;gap:4px 11px;text-align:left;box-shadow:0 2px 5px #49351608}
+.new-folders button>svg:first-child{grid-row:1/3;width:40px;height:40px;padding:9px;border-radius:14px;color:var(--link);background:color-mix(in srgb,currentColor 11%,var(--panel))}
+.new-folders button:nth-child(2)>svg:first-child{color:var(--lu)}
+.new-folders button:nth-child(3)>svg:first-child{color:var(--stuck-ink)}
+.new-folders b{font-size:14px}
+.new-folders small{grid-column:2;font-size:12px;color:var(--muted)}
+.new-folders .chev{grid-area:1/3/3/4;color:var(--faint)}
+@media(max-width:760px){
+  .new-top{padding:0 16px 0 48px;min-height:52px;font-size:16px}
+  .newchat{margin-top:clamp(0px,50dvh - 390px,10dvh)}
+  .newchat .plane{width:112px}
+  .newchat h2{margin-bottom:22px}
+  .newchat .wchip{min-height:44px}
+  .new-recent{margin-top:24px}
+}
+@media(max-width:1000px){
+  .new-folders{grid-template-columns:1fr;gap:8px}
+  .new-folders button{padding:10px 14px}
+}
+@media(max-height:680px){
+  .newchat .plane{width:92px;margin-bottom:8px}
+  .newchat h2{margin-bottom:16px}
+  .newchat{padding-block:12px 24px}
+  .new-recent{margin-top:16px}
+}
 .new-cfg{display:contents}
 .new-cfg .chip .seal{width:20px;height:20px;border-radius:50%;margin-left:-6px}
 
@@ -6146,33 +6194,35 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 .im #main.im-drag{outline:2px dashed var(--muted);outline-offset:-10px}
 @media (max-width:760px){.im #im-files .msg{padding-inline:12px}}
 /* 对话列表（#1203）。页签不随列表滚动，员工、定时和消息沿用各自的列表样式。 */
-.list:has(.ct-tabs){container-type:inline-size;background:var(--panel);border-right:1px solid var(--line)}
+.list:has(.ct-tabs){container-type:inline-size;--ct-left:10px;--ct-right:12px;min-width:0}
+@media(min-width:1101px){
+  .list:has(.ct-tabs){--ct-left:6px;--ct-right:14px}
+  .list .ct-head{padding:18px var(--ct-right) 14px 14px}
+}
 .ct-head h1{display:flex;align-items:center;gap:10px}
 .ct-head h1 svg{display:none;width:36px;height:36px}
 .ct-head a{text-decoration:none}
-.ct-search{box-shadow:none;background:var(--sunk);border-radius:10px;padding:0 4px 0 13px;height:41px;flex:none;margin:4px 13px 6px}
+.list .ct-search{background:var(--panel);padding:0 4px 0 16px;height:44px;flex:none;margin:0 var(--ct-right) 10px var(--ct-left)}
 .ct-search button{display:grid;place-items:center;width:44px;height:44px;flex:none}
 .ct-search button[aria-expanded=true]{color:var(--ink)}
 .ct-search button svg,.ct-search>svg{width:18px;height:18px}
 .ct-search+.tagbar{margin:4px 12px}
-.ct-tabs{display:flex;align-items:center;justify-content:space-between;flex:none;border-bottom:1px solid var(--line);padding:0 12px;gap:4px;overflow-x:auto;scrollbar-width:none}
-.ct-tabs button{height:45px;white-space:nowrap;position:relative;min-width:44px;flex:none;color:var(--muted);font-size:14px}
-.ct-tabs [aria-selected=true]{color:var(--ink);font-weight:700}
-.ct-tabs [aria-selected=true]:after{content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);background:currentColor;width:36px;height:3px;border-radius:4px}
-.ct-dest{position:relative;display:flex;align-items:center;padding:4px 8px 4px 23px;margin-right:-7px;border-radius:20px}
+.ct-tabs{display:flex;align-items:center;flex:none;margin:0 var(--ct-right) 12px var(--ct-left);border-radius:999px;background:var(--track);padding:4px;overflow-x:auto;scrollbar-width:none}
+.ct-tabs button{height:36px;white-space:nowrap;min-width:0;flex:1 0 auto;padding:0 5px;border-radius:999px;color:var(--muted);font-size:14px;font-weight:600}
+.ct-tabs button:hover{color:var(--ink)}
+.ct-tabs [aria-selected=true]{color:var(--ink);background:var(--panel);box-shadow:0 1px 4px #453d3020;font-weight:700}
+.ct-dest{position:relative;display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px}
 .ct-dest svg{position:absolute;left:5px;height:16px;width:16px;opacity:0}
 .ct-dest b{font-weight:inherit}
-.ct-tabs button:last-child:after{margin-left:11px}
-.ct-scroll{padding:0 0 16px;overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin}
-.ct-scroll .gcard,.ct-ghost.gcard{padding:0;margin:0;outline:0;box-shadow:none;border-radius:0}
-.ct-scroll .gcard>.group{padding:8px 13px 4px;font-size:13px}
-.ct-scroll .gcard>.item,.ct-ghost.gcard .item{border-radius:0;padding:12px;min-height:70px}
-.ct-scroll .gcard:has(>.group:first-child)>.item:has(.mk.star){background:color-mix(in srgb,var(--sunk) 55%,var(--panel));background-image:radial-gradient(color-mix(in srgb,var(--muted) 10%,transparent) .7px,transparent .9px);background-size:7px 7px}
-.ct-scroll .gcard:has(>.group:first-child)>.item:has(.mk.star):is(:hover,.on){background:var(--sunk)}
+.list .ct-scroll{padding:0 var(--ct-right) 16px var(--ct-left);overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin}
+.ct-scroll .gcard{border-radius:24px}
+.ct-scroll .gcard:empty{display:none}
+.ct-scroll .gcard>.group{padding:10px 12px 3px;font-size:13px}
+.ct-scroll .gcard>.item,.ct-ghost.gcard .item{border-radius:18px;padding:12px 10px;min-height:70px}
 .ct-scroll .gcard:has(>.group:first-child)>.item .mk.star{display:none}
 .ct-scroll .group svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .ct-scroll .gcard .item:is(:hover,.on){background:var(--sunk)}
-.ct-scroll .gcard .item.on{box-shadow:inset 3px 0 var(--ink)}
+.ct-scroll .gcard .item.on{background:var(--qing-soft)}
 .ct-scroll .gcard>.item .title,.ct-ghost.gcard .item .title{font-size:15px}
 .ct-scroll .item .when,.ct-scroll .item.today .when{color:var(--muted);min-width:0}
 .ct-scroll .gcard .chaticon{border-radius:11px;background:var(--sunk)}
@@ -6191,18 +6241,17 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 .ct-scroll .item .item-tags{overflow:hidden}
 .ct-scroll .item .tag.lb{flex:0 1 auto}
 .ct-rule,.ct-empty{color:var(--muted);font-size:13px;padding:10px 12px}
-.ct-rule{background:var(--sunk);display:flex;align-items:center;gap:6px}
+.ct-rule{display:flex;align-items:center;gap:6px;background:var(--paper);border-radius:20px;margin-bottom:6px}
 .ct-empty{text-align:center;padding-top:46px}
 .ct-empty button{display:block;height:44px;color:var(--ink);font-weight:600;margin:6px auto}
-.ct-ghost.gcard{position:fixed;overflow:hidden;pointer-events:none;z-index:20;background:transparent}
+.ct-ghost.gcard{padding:0;margin:0;outline:0;box-shadow:none;border-radius:0;position:fixed;overflow:hidden;pointer-events:none;z-index:20;background:transparent}
 @media(max-width:760px){
-  .list:has(.ct-tabs){padding-bottom:calc(59px + env(safe-area-inset-bottom));border:0}
+  .list:has(.ct-tabs){padding-bottom:calc(59px + env(safe-area-inset-bottom));--ct-left:12px}
   .ct-head{padding:15px 12px 10px}
   .ct-head h1 svg{display:block}
   .ct-head .btn.primary{border:0;justify-content:center;background:none;color:var(--muted);box-shadow:none;width:44px;height:44px;padding:0}
   .ct-head .btn span{display:none}
   .ct-head .btn svg{width:24px;height:24px;border:2px solid currentColor;border-radius:50%;padding:2px}
-  .ct-search{margin:2px 11px 3px}
   .ct-tabs button{font-size:15px}
   .ct-scroll .gcard>.item .title,.ct-ghost.gcard .item .title{font-size:16px}
   .ct-scroll .gcard>.item .sub,.ct-ghost.gcard .item .sub{font-size:13.5px}
@@ -6210,17 +6259,33 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
   .ct-scroll .item:has(.ct-restore)>.more{right:59px}
 }
 @container(max-width:310px){
-  .ct-tabs{padding:0 6px;gap:2px}
-  .ct-tabs button{font-size:12px;min-width:32px}
-  .ct-dest{padding:3px 5px 3px 16px;margin-right:-3px}
-  .ct-dest svg{left:1px;width:14px}
-  .ct-tabs button:last-child:after{margin-left:6px}
+  .ct-tabs{padding:3px}
+  .ct-tabs button{font-size:12px;padding:0 3px}
+  .ct-dest{padding:3px 7px}
+  .ct-dest svg{width:12px;left:2px}
+  .ct-scroll .gcard{padding-inline:3px}
   .ct-scroll .gcard>.item{gap:6px;padding-inline:8px}
   .ct-scroll .item:has(.ct-restore){padding-bottom:27px}
   .ct-scroll .ct-restore{position:absolute;right:5px;bottom:0;font-size:12px;height:30px}
   .ct-scroll .item:has(.ct-restore)>.more{right:5px}
   .ct-scroll .item .r1 .when{min-width:0;font-size:11px}
   .ct-rule{font-size:11.5px;padding-inline:6px}
+}
+/* 收起时只裁切列表，保持标题、摘要和滚动位置稳定。 */
+@media(min-width:761px) and (prefers-reduced-motion:no-preference){
+  .app.ct-folding:has(.ct-tabs){
+    --ct-width:var(--list-w,clamp(380px,28vw,440px));--ct-ease:340ms cubic-bezier(.26,.78,.24,1);
+    grid-template-columns:var(--rail-w) var(--ct-width) minmax(0,1fr);transition:grid-template-columns var(--ct-ease)}
+  .app.ct-folding.list-off:has(.ct-tabs){grid-template-columns:var(--rail-w) 0px minmax(0,1fr)}
+  .ct-folding .list:has(.ct-tabs){display:flex;width:var(--ct-width);clip-path:inset(0);transition:clip-path var(--ct-ease),opacity var(--ct-ease),transform var(--ct-ease)}
+  .ct-folding.list-off .list:has(.ct-tabs){clip-path:inset(0 100% 0 0);opacity:0;transform:translateX(-20px);pointer-events:none}
+  .ct-folding:has(.ct-tabs) .rail .unfold{display:flex;overflow:hidden;height:58px;transition:height var(--ct-ease),padding var(--ct-ease),margin var(--ct-ease),opacity var(--ct-ease)}
+  .ct-folding:not(.list-off):has(.ct-tabs) .rail .unfold{height:0;margin-bottom:-6px;padding:0;opacity:0;pointer-events:none}
+  .ct-folding:has(.ct-tabs) .resizer{visibility:hidden}
+  .ct-folding:has(.ct-tabs) .main{transition:margin-left var(--ct-ease)}
+}
+@media(min-width:761px) and (max-width:1100px){
+  .app.ct-folding:has(.ct-tabs){--ct-width:var(--list-w,240px)}
 }
 </style>
 
@@ -9431,6 +9496,7 @@ function chatMotion(){
   const dest = document.querySelector("#list .ct-dest");
   play(dest, [{backgroundColor:"transparent",transform:"scale(.96)"},{backgroundColor:"var(--yellow)",color:"#493408",transform:"scale(1.03)",offset:.28},
     {backgroundColor:"var(--yellow)",color:"#493408",transform:"scale(1)",offset:.72},{backgroundColor:"transparent"}], 940, 105);
+  play(dest?.querySelector("b"), [{transform:"none"},{transform:"translateX(7px)",offset:.22},{transform:"translateX(7px)",offset:.72},{transform:"none"}],940,105);
   play(dest?.querySelector("svg"), [{opacity:0},{opacity:1,offset:.22},{opacity:1,offset:.72},{opacity:0}],940,105);
 }
 function beginChatMotion(id){
@@ -13072,6 +13138,18 @@ function dropZone(el){
 
 // ================= 新对话 =================
 let draft = {base:"claude", model:"", effort:"", dir:""};
+// 与目录选择器取同一台电脑的最近目录。切换电脑或离开页面后丢弃旧请求。
+async function newRecent(el, machine){
+  if (!el || !machine || sharedM(machine)) return;
+  let folders;
+  try { folders = (await api0("/api/recent", undefined, machine)).folders; } catch { return; }
+  if (!el.isConnected || machine !== draft.machine || !folders?.length) return;
+  el.innerHTML = `<h3>${ICON.clock}最近用过的目录</h3><div class="new-folders">` +
+    folders.slice(0, 3).map(r => {
+      const path = r.home || r.path, i = path.lastIndexOf("/");
+      return `<button title="使用 ${esc(path)}" onclick="draft.dir=${q(r.path)};renderNewChat()">${ICON.folder}<b>${esc(r.name || path.slice(i+1))}</b><small>${esc(path.slice(0,i) || "/")}</small>${ICON.chev}</button>`;
+    }).join("") + "</div>";
+}
 function renderNewChat(){
   detail = null;
   $("#main").classList.remove("with-panel");   // 刚看的是群聊：给成员面板留的位置收回来
@@ -13081,17 +13159,25 @@ function renderNewChat(){
   ctxMachine = draft.machine;
   const d = draft;
   $("#main").innerHTML = `
+    <div class="new-top"><strong>新对话</strong>
+      ${multi() ? `<button onclick="pickMachine(event)" title="在哪台电脑上干活">${machineIcon(machineOf(d.machine) || {id:d.machine})}<span>${esc(machineOf(d.machine)?.name || "")}</span>${ICON.down}</button>` : ""}
+    </div>
     <div class="newchat">
-      <h2>新对话</h2>
-      <div class="where-row">
-        ${multi() ? `<button class="wchip" onclick="pickMachine(event)" title="在哪台电脑上干活">${machineIcon(machineOf(d.machine) || {id: d.machine})}<span>${esc((machineOf(d.machine) || {}).name || "")}</span>${ICON.down}</button>` : ""}
-        <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "不选工作目录"}</span>${ICON.down}</button>
-      </div>
+      <svg class="plane" viewBox="0 0 156 88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 73C17 46 49 65 36 77S19 56 63 52" stroke-dasharray="3 6" stroke-width="1.8" opacity=".58"/>
+        <path d="M45 36L123 12 94 78 74 57 58 66 62 46Z" fill="var(--panel)"/>
+        <path d="M62 46L123 12 70 53 58 66Z" fill="var(--yellow)"/>
+        <path d="M58 66L70 53 75 58Z" fill="#d99124"/>
+        <path d="M74 57L70 53M86 53l1-2m7 8 1-2m-12 0q1 5 6 4" stroke-width="2"/>
+        <path d="M42 6q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM128 53q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8Z" fill="var(--yellow)" stroke-width="2"/>
+        <path d="M138 26l7-3m-6 9 10 2m-13 4 6 5" stroke-width="2"/>
+      </svg>
+      <h2>今天想做点什么？</h2>
       <div class="composer" style="margin:0;padding:0">
         <div class="box" id="box">
           <div class="rcpt" id="rcpt-chat"></div>
           <div class="pending" id="pending"></div>
-          <textarea id="input" rows="3" placeholder="想让它做什么？" aria-label="输入消息"></textarea>
+          <textarea id="input" rows="3" placeholder="输入任务描述，或添加文件…" aria-label="输入消息"></textarea>
           <div class="bar"><div class="opts">
             <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
@@ -13102,10 +13188,15 @@ function renderNewChat(){
             <button class="send" aria-label="发送" onclick="startTemp()">${ICON.up}</button>
           </div>
         </div>
-        <div class="hint" id="new-hint"></div>
       </div>
-      <div class="or">想和某个 Agent 聊？<button class="link" onclick="pickAgent(event)">选一个 Agent</button></div>
+      <div class="where-row">
+        <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "选择工作目录"}</span>${ICON.down}</button>
+        <button class="wchip" onclick="pickAgent(event)">${ICON.chat}与 Agent 单聊</button>
+      </div>
+      <div class="hint" id="new-hint"></div>
+      <div class="new-recent"></div>
     </div>`;
+  if (!d.dir) newRecent($(".new-recent"), d.machine);
   useFiles("new"); drawChatRcpt();
   const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); drawNewCfg(); atFocus(i);
   i.addEventListener("input", e => { draftText = i.value; atTyped(e); slashTyped(); });
@@ -13135,8 +13226,10 @@ function drawNewCfg(){
     + (x.many || noModel(x.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')"${x.a ? ` title="${esc(x.a.name)}用的模型"` : ""}>${x.a ? seal(x.a, "sm", false) : ""}${esc(modelName(d.model || x.model))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
             <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || x.effort))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`);
   if (el.drawn !== html) { el.innerHTML = html; el.drawn = html; }
+  const recent = $(".new-recent");
+  if (recent) recent.hidden = !!x.a;
   $("#new-hint").textContent = draft.dir && (!x.a || x.machine === (draft.machine || S.me)) ? "它会在这个目录里读写文件、跑命令。"
-    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "不选工作目录的话，它在一个空的临时目录里干活，适合问答、写作、调研。";
+    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "未选目录时使用临时文件夹，适合问答、写作和调研。";
 }
 function draftPick(e, k){
   const x = newCfg(), d = x.cfg;
@@ -23077,8 +23170,17 @@ function confirmBox(title, text, okLabel, kind = "danger"){
 // 定时页的任务列表在右边，收起状态单独记，和别的页面的列表互不影响
 const listOffKey = () => current.view === "schedules" ? "ccim.schedListOff" : "ccim.listOff";
 function listOffSaved(){ try { return !!localStorage.getItem(listOffKey()); } catch { return false; } }
+let chatFoldTimer;
 function toggleList(on){
-  document.querySelector(".app").classList.toggle("list-off", !on);
+  const app = document.querySelector(".app");
+  if (current.view === "chats" && !narrow() && !tdRM() && app.querySelector(".ct-tabs")){
+    // 展开和收起都保留三列，过渡结束再恢复通用布局。连续反向点击沿原轨迹返回。
+    app.classList.add("ct-folding");
+    void app.offsetWidth;
+    clearTimeout(chatFoldTimer);
+    chatFoldTimer = setTimeout(() => app.classList.remove("ct-folding"), 380);
+  }
+  app.classList.toggle("list-off", !on);
   if (on && document.querySelector(".list-tip")) closeListTip();   // 找到了，不用再提示
   else listTip();
   if (narrow()) return;                  // 窄屏的抽屉开关不记，宽屏时还按原来的习惯

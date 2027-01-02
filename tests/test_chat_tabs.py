@@ -45,3 +45,40 @@ assert.ok(!chatTabBody(rows,"").includes("[old]"));
 """
         run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_recent_directories_follow_machine(self):
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        code = html[html.index("async function newRecent("):html.index("function renderNewChat(")]
+        script = r"""
+const assert = require("node:assert/strict");
+const draft = {machine:"a"}, sharedM = m => m === "guest", ICON = {clock:"",folder:"",chev:""};
+const esc = s => s.replaceAll("<","&lt;"), q = esc;
+const calls = [], el = {isConnected:true, innerHTML:""};
+const api0 = async (path, _, machine) => {
+  calls.push([path,machine]);
+  if (machine === "offline") throw Error("offline");
+  return {folders:["one","two","<three>","four"].map(name => ({name,path:"/demo/"+name}))};
+};
+(async () => {
+  await newRecent(el, "guest");
+  assert.deepEqual(calls, []);
+  const stale = newRecent(el, "a");
+  draft.machine = "b";
+  await stale;
+  assert.equal(el.innerHTML, "");
+  await newRecent(el, "b");
+  assert.deepEqual(calls.at(-1), ["/api/recent","b"]);
+  assert.equal(el.innerHTML.split("<button ").length-1, 3);
+  assert.ok(el.innerHTML.includes("&lt;three>") && !el.innerHTML.includes("<three>"));
+  el.innerHTML = "";
+  el.isConnected = false;
+  await newRecent(el, "b");
+  assert.equal(el.innerHTML, "");
+  el.isConnected = true;
+  draft.machine = "offline";
+  await newRecent(el, "offline");
+  assert.equal(el.innerHTML, "");
+})().catch(e => {console.error(e); process.exitCode=1});
+"""
+        run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr)

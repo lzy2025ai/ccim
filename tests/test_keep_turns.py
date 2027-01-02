@@ -126,6 +126,40 @@ class KeepTests(KeepCase):
         await new.shutdown()
         await self.until(lambda: not keep.found(self.h))                # 没在干活的：停下就收掉，不留进程
 
+    async def test_restart_while_starting(self):
+        """会话还在启动、话还没交给 Claude 时重启（#644）：等它交过去再走，照样不断。"""
+        real = session.Chat._connect
+
+        async def slow(chat, kept=None):
+            await asyncio.sleep(0 if kept else 1)
+            await real(chat, kept)
+        with patch.object(session.Chat, "_connect", slow):
+            pf = self.platform()
+            await pf.send("c-1", self.script(["wait", self.f("a")], ["bash", "echo"], ["done", "做完了"]))
+            await self.until(lambda: self.chat(pf).turn)
+            self.assertFalse(self.chat(pf).kept_on)
+            new, taken = await self.restart(pf, between=lambda: self.touch("a"))
+        self.assertEqual(taken, {"c-1"})
+        r = (await self.until(lambda: self.rows(new)))[0]
+        self.assertEqual((r["text"], r["state"], len(r["steps"])), ("做完了", "done", 1))
+        self.assertEqual(self.rows(new, "note"), [])
+
+    async def test_restart_starting_too_slow(self):
+        """启动得太久、等不及：重启后带着原话重新开始。"""
+        async def never(chat, kept=None):
+            await asyncio.sleep(60)
+        with patch.object(session, "START_WAIT", 0.3), patch.object(session.Chat, "_connect", never):
+            pf = self.platform()
+            await pf.send("c-1", "查一下这个报错")
+            await self.until(lambda: self.chat(pf).turn)
+            new, taken = await self.restart(pf)
+        self.assertEqual(taken, set())
+        self.assertIn("查一下这个报错", new.meta("c-1")["unsent"]["now"])
+        self.assertTrue(await new.resume_cut("c-1"))
+        r = (await self.until(lambda: [x for x in self.rows(new) if x["state"] == "done"]))[0]
+        self.assertIn("查一下这个报错", r["text"])
+        self.assertFalse(new.meta("c-1").get("unsent"))
+
     async def test_done_while_away(self):
         """平台不在的时候做完了：起来后把回答发出来。再重启一次不会重复发。"""
         pf = self.platform()

@@ -726,6 +726,23 @@ RESUME = ("[刚才这一轮被 ccim 重启打断了，现在重启好了，接�
           "先看一眼刚才做到哪了（文件、命令的结果），不要从头重来；做完照常把结果写清楚]")
 
 
+FRESH = "[ccim 刚才重启了，下面的话还没开始处理，现在开始]"
+LATER = "[重启前用户还说了下面的话，一起处理]"
+
+
+def resume_text(saved):
+    """重启后唤醒一个对话时说的话（#644）。saved：它的状态；unsent 是退出时还没交给 Agent 的话（Chat._note_unsent）。"""
+    u = saved.get("unsent") or {}
+    now, later = u.get("now"), u.get("later") or []
+    if not now:
+        head = RESUME
+    elif now.startswith(("/", RESUME, FRESH)):    # 命令要原样发；上次重启后还没开始又重启的，不再套一层
+        head = now
+    else:
+        head = f"{FRESH}\n\n{now}"
+    return "\n\n".join([head, LATER, *later] if later and not head.startswith("/") else [head])
+
+
 def after_restart_note(path):
     """重启后的新进程调用：(要接着做的对话, [(对话, 要说的话)])。被打断的对话交给调用方唤醒（#644）；
     发起重启的那个对话：等各个进程都起来（最多 2 分钟）再说结果。"""

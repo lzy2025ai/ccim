@@ -109,6 +109,14 @@ async def _serve(path, entry, secret, mode):
                 c.update(busy=False, asked=None, since=None, steps=[])
         registry.write_state(path, chats=chats)
     if hasattr(bridge, "adopt"):
+        if isinstance(chats, dict):
+            words = [cid for cid, c in chats.items() if isinstance(c, dict) and c.get("unsent")]   # 退出时还没交给 Agent 的话（#644）
+            if words and registry.read_state(path).get("quit"):      # 用户自己关停的：不替他接着做
+                for cid in words:
+                    chats[cid].pop("unsent")
+                registry.write_state(path, chats=chats)
+            else:
+                kept += [cid for cid in words if cid not in kept]
         await _adopt(path, bridge, kept, log)
     registry.write_state(path, pid=os.getpid(), mode=mode, started=registry.now(), online=False, error=None, quit=None,
                          caps=CAPS, python=sys.executable)

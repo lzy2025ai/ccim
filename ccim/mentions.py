@@ -332,8 +332,9 @@ class Mentions:
                 if text:
                     who = (r.get("person") or {}).get("name") or ("你" if aid and r.get("by_chat") == aid else r.get("by_name")) or "用户"
                     names = list(dict.fromkeys(to.get(r.get("id")) or []))
-                    if r.get("at_out"):
-                        text = f"（点名了不在群里的{'、'.join(self._agent_name(a) for a in r['at_out'])}）{text}"
+                    gone = self._unsaid(r.get("at_out") or (), text)
+                    if gone:
+                        text = f"（点名了不在群里的{'、'.join(gone)}）{text}"
                     lines.append(f"{who} → {'、'.join(names)}：{text}" if names else f"{who}：{text}")
             elif kind in ("answer", "mention") and not (main and kind == "answer"):
                 if aid and (r.get("agent") == aid or r.get("chat") == aid):
@@ -551,22 +552,30 @@ class Mentions:
             names = [self._agent_name(a) for a in to] + list(others)
             auto = (mark or {}).get("call_auto")   # 用户没 @ 群主，只因为点了不在群里的才交给它
             self.call_main(cid, mid, text if force else user["text"], files, () if auto or free else names, (person or {}).get("id"),
-                           FREE_NOTE if free else self.outside_note(m, outside, names if auto else (), also=not auto) if outside else "")
+                           FREE_NOTE if free else self.outside_note(m, outside, names if auto else (), also=not auto, text=user["text"]) if outside else "")
         return {"id": mid, "rids": rids}
 
-    def outside_note(self, m, outside, answering=(), also=False):
+    def _unsaid(self, aids, text):
+        """点了名、原话里却没写出来的名字（只有附件、旧页面把句首的 @ 去掉了）。"""
+        return [n for n in map(self._agent_name, aids) if f"@{n}" not in (text or "")]
+
+    def outside_note(self, m, outside, answering=(), also=False, text=""):
         """用户点了不在群里的 Agent（#957）：告诉群主点了谁，由它看要不要找。answering：同时 @ 了、会自己回答的群成员；
-        also：群主自己也被 @ 了。"""
+        also：群主自己也被 @ 了；text：用户的原话。点名不等于派活，可能只是说到它，所以让群主按整句话判断。"""
         from . import jobs
         who = "、".join(self._agent_name(a) for a in outside)
+        gone = "、".join(self._unsaid(outside, text))
         task = jobs.can_dispatch(m)           # 派不了任务的对话（任务对话里、访客的）照旧用 ask_agent
         tool = "start_work 派给它（agent 写它的名字）" if task else "ask_agent 转给它"
-        return ((f"（用户这条还 @ 了{who}，" if answering or also else f"（用户这条 @ 的是{who}，")
-                + "但它不在这个对话里、收不到，所以交到了你这里。"
+        return (f"（用户这条{'还' if answering or also else ''} @ 了{who}，它不在这个对话里、收不到，所以交到了你这里。"
+                + (f"原话开头的「@{gone}」没显示在上面，理解时要补上。" if gone else "")
                 + (f"{'、'.join(answering)}也收到了，会自己回答，你只管和{who}有关的部分。" if answering else "")
-                + f"用户想让{who}做的、问{who}的，用 {tool}，写清来龙去脉和要做什么，不要自己替它做，哪怕你也会；"
-                + ("接着之前派给它的那件事说的，写上任务编号（task）；" if task else "") +
-                  f"只是提到{who}、没有要它做什么的，才由你直接处理。）")
+                + f"@ 它不等于要它做，先把 @ 当成名字、连着整句话读，看是叫谁做：\n"
+                  f"- 名字是句子里说到的人（「它 那边…」「它 刚改完…」「等它…」「看它的代码」），再让「你」做什么：「你」是你，由你自己做，不要派给它；\n"
+                  f"- 名字是在喊{who}（「它，帮我…」「它，你看下…」，后面说的不是它做了什么），或者叫你去找它、让它做：用 {tool}，写清来龙去脉和要做什么，"
+                  "不要自己替它做，哪怕你也会"
+                + ("；接着之前派给它的那件事说的，写上任务编号（task）" if task else "") + "；\n"
+                  "- 两样都有的，各做各的。实在看不出叫谁做，先问用户。）")
 
     def call_main(self, cid, mid, text, files, names, who=None, more=""):
         # 复用主会话和同一条用户消息，成员各自的任务已提交，互不等待。

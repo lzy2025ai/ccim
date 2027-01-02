@@ -40,10 +40,21 @@ class OutsideTests(unittest.TestCase):
         self.wait(lambda: self.sent)
         (c, text, k), = self.sent
         self.assertEqual((c, text, k["mark"]), (cid, "这块让它看看", {"at_out": [self.helper]}))
-        self.assertIn("@ 的是开发助手", k["hidden"])
+        self.assertIn("@ 了开发助手", k["hidden"])
+        self.assertIn("开头的「@开发助手」没显示在上面", k["hidden"])   # 原话里没写出名字的补一句
         self.assertIn("start_work", k["hidden"])
         self.assertFalse(self.tasks)                                 # 它没收到
         self.assertFalse(self.pf.chats()[cid].get("members"))        # 也没进群
+
+    def test_name_kept_in_words(self):
+        cid = self.chat()
+        text = "@开发助手 那边也在改，等它好了你 review 一下"
+        platform.mention(self.pf, cid, text, [self.helper], [])
+        self.wait(lambda: self.sent)
+        (_, got, k), = self.sent
+        self.assertEqual(got, text)
+        self.assertNotIn("没显示在上面", k["hidden"])
+        self.assertIn("由你自己做，不要派给它", k["hidden"])
 
     def test_member_answers_and_main_handles_outside(self):
         cid = self.chat([self.member])
@@ -101,6 +112,8 @@ class OutsideTests(unittest.TestCase):
         cid = self.chat([self.member])
         self.pf.channel.logs.append(cid, {"type": "user", "id": "u1", "text": "看看", "at_out": [self.helper]})
         self.assertIn("点名了不在群里的开发助手", self.pf.mentions.shared(cid, 0, self.member))
+        self.pf.channel.logs.append(cid, {"type": "user", "id": "u2", "text": "看看 @开发助手 的代码", "at_out": [self.helper]})
+        self.assertEqual(self.pf.mentions.shared(cid, 0, self.member).count("点名了"), 1)   # 原话里写了的不再重复
 
 
 class SendHiddenTests(unittest.TestCase):
@@ -174,6 +187,7 @@ const atChip=(id,x,inline,out)=>`[${id}${out ? "?" : ""}]`, peopleChips=()=>"", 
 const b=(text,o)=>userBubble({text,...o});
 assert.equal(b("你让 @Opus4.6 写作 做个自我介绍",{to:["w"]}),"你让 [w] 做个自我介绍");         // 只在句中，开头不重复
 assert.equal(b("你让@Opus4.6 写作 看看",{at_out:["w"]}),"你让[w?] 看看");
+assert.equal(b("@Opus 那边在改，你看下",{at_out:["o"]}),"[o?] 那边在改，你看下");                // 句首留了名字的，不画两遍
 assert.equal(b("做个自我介绍",{to:["w"]}),"[w] 做个自我介绍");                                // 只写在句首的照旧
 assert.equal(b("问问 @Opus4.6 写作",{to:["o"]}),"[o] 问问 @Opus4.6 写作");                    // 没真的 @ 的不变标签
 assert.equal(b("@a.b(c) <b> @Opus",{to:["x"],at_out:["o"]}),"[x] &lt;b> [o?]");

@@ -571,7 +571,10 @@ html.ws-dark #lg-body .input{border-color:var(--line-strong)}
 .bmore:hover{color:var(--ink);background:var(--line)}
 .wait{display:inline-flex;align-items:center;gap:6px;color:var(--zhu);font-weight:500}
 .wait i{width:7px;height:7px;border-radius:50%;background:var(--zhu)}
-.board{overflow:auto;height:100%;background:var(--panel)}
+/* 标题和切换在 .board 外面，不跟着滚（#1200）；滚上去的卡片在标题下沿淡出，淡出的高度不超过内容的上留白，没滚时看不出来 */
+.bpage{display:flex;flex-direction:column;height:100%;min-height:0}
+.bpage>.bhead{flex:none}
+.board{overflow:auto;flex:1;min-height:0;background:var(--panel);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 12px);mask-image:linear-gradient(to bottom,transparent,#000 12px)}
 .bhead{padding:24px 36px 4px}
 .bhead h1{font:600 24px/1.2 var(--song);margin:0}
 /* 数字卡（#240）：今天、今天 Token、本周 Token、额度；今天的两张点进当天详情 */
@@ -3435,7 +3438,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .feed-head .sched-seg{flex:0 0 100%;max-width:none;margin:0}
 
 /* ---- 任务面板概览（#612，对着视觉稿第四版）：卡片直接放在点阵底上；左边要动手的事，右边统计 ---- */
-@media (min-width:761px){.main:has(>.board){background:transparent;box-shadow:none}}
+@media (min-width:761px){.main:has(>.bpage){background:transparent;box-shadow:none}}
 .board{background:transparent}
 .bhead{padding:22px 32px 4px 22px}
 .bhead h1{font:800 28px/1.2 var(--sans);letter-spacing:-.02em}
@@ -3864,7 +3867,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 /* 叠在一起的卡片之间只隔十来像素，正好露出一排点阵，卡片高低不一时那排点就像一条条错位的虚线（#612）。
    卡片外面描一圈和底色一样的 6px 边，把缝里的点盖住；点阵只在大片空白里出现 */
 :where(.glass-bed .bstk,.glass-bed .bfam,.glass-bed .brow:not(.bstk *),.bwork,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
-@media (max-width:760px){.main:has(>.board){background:transparent}}   /* 手机上任务面板也是点阵底，白卡片才分得出来 */
+@media (max-width:760px){.main:has(>.bpage){background:transparent}}   /* 手机上任务面板也是点阵底，白卡片才分得出来 */
 
 /* ---- 章节（#612）：一张浅灰圆角小卡片，一行一章，当前章白底 + 黑点 + 加粗，底部渐隐 ---- */
 .toc{width:250px;border-left:0;padding:18px 18px 18px 0;overflow:visible}
@@ -14008,10 +14011,10 @@ function renderBoardDay(quick){
   const hours = `<div class="hours">${hrs.map((n, i) => `<i class="${n ? "" : "z"}" style="height:${n ? Math.max(8, n / mx * 100) : 6}%" title="${i} 点：${n} 条"></i>`).join("")}</div>
     <div class="haxis"><span>0 点</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
   const keep = $(".board") ? $(".board").scrollTop : 0;
-  $("#main").innerHTML = `<div class="board"><div class="bhead dhead"><a class="crumb" href="#/board">任务面板</a><span class="crumb-sl">/</span><h1>${dayLabel(d)}</h1>
+  $("#main").innerHTML = `<div class="bpage"><div class="bhead dhead"><a class="crumb" href="#/board">任务面板</a><span class="crumb-sl">/</span><h1>${dayLabel(d)}</h1>
       <span class="dnav"><button class="iconbtn" title="前一天" onclick="location.hash='#/board/day/${dayAdd(d, -1)}'">${ICON.left}</button><button class="iconbtn" title="后一天" ${d >= today ? "disabled" : ""} onclick="location.hash='#/board/day/${dayAdd(d, 1)}'">${ICON.chev}</button></span></div>
-    <div class="bgrid"><div class="bleft">${kpis}${list}</div>
-    <div class="bright"><div class="bcard"><h2>这一天的节奏<span class="sp"></span><small>按小时</small></h2>${hours}</div>${finDayHtml(fins)}${reviewHtml(d)}</div></div></div>`;
+    <div class="board"><div class="bgrid"><div class="bleft">${kpis}${list}</div>
+    <div class="bright"><div class="bcard"><h2>这一天的节奏<span class="sp"></span><small>按小时</small></h2>${hours}</div>${finDayHtml(fins)}${reviewHtml(d)}</div></div></div></div>`;
   if (keep && quick) $(".board").scrollTop = keep;
 }
 // ----- 复盘（#241、#364）：「复盘」按钮把 /review 和选中的提示词模板（日期代入）填进新对话的输入框，用户改了再发 -----
@@ -14430,7 +14433,7 @@ function domSync(live, fresh){
 function htmlNode(html){ const t = document.createElement("template"); t.innerHTML = html; return t.content.firstElementChild; }   // 只解析，不进页面：不排版
 // 「等你处理」那一长串：条目按标识对（对话编号、Agent 分组），内容和上次一字不差的接着用页面上那个节点，连解析都省掉；
 // 变了的、新来的才解析；十几个一块放进 .bchunk。一个对话开始干活、答完，列表就少一条、多一条，后面每块的分界都挪一位：
-// 节点在块之间挪位置就行，不用重写。root：.board；v：WAITV；fresh：这次整页写进来的（节点都是新的，只登记）。
+// 节点在块之间挪位置就行，不用重写。root：.bpage；v：WAITV；fresh：这次整页写进来的（节点都是新的，只登记）。
 function bedSync(root, v, fresh){
   const bed = root.querySelector(".glass-bed");
   if (!bed || !v) { root.bedOf = root.bedItems = null; return; }
@@ -14491,7 +14494,7 @@ function boardPaint(page, quick){
     }
   }
   main.innerHTML = page;
-  const root = $(".board");
+  const root = main.firstElementChild;
   root.renderedPage = page; root.renderedFrame = frame;
   bedSync(root, v, true);
   return true;
@@ -14557,8 +14560,8 @@ async function renderBoard(quick, fromStats = false){
   const tool = !wait.length ? "" : BSEL
     ? `<span class="sp"></span><span class="bpickbar"><button class="btn" onclick="pickAll(${ids})">${BSEL.size === wait.length ? "全不选" : "全选"}</button><button class="btn" onclick="endPick()">取消</button><button class="btn primary" ${BSEL.size ? "" : "disabled"} onclick="finishOpen([...BSEL])">标为已完成${BSEL.size ? `（${BSEL.size}）` : ""}</button></span>`
     : `<span class="sp"></span><button class="btn wviewbtn" onclick="waitMenu(event)">${waitView === "flat" ? "逐条" : "按 Agent"} · ${waitOrder === "old" ? "开得最久" : "最近回答"}${ICON.down}</button><button class="btn bpickbtn" onclick="startPick()">多选</button>`;
-  const page = `<div class="board"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("board")}</div>
-    <div class="bgrid"><div class="bleft">
+  const page = `<div class="bpage"><div class="bhead bmodes-h"><h1>任务面板</h1>${boardModes("board")}</div>
+    <div class="board"><div class="bgrid"><div class="bleft">
       ${kpiHtml(st)}
       ${work.length ? sec("正在干活", "var(--warn)", work.length, `<div class="bwork">${work.map(c => cardHtml(c, "work")).join("")}</div>`) : ""}
       ${ships.length || boardShip ? sec(`等你处理<span class="rtabs wtabs" role="tablist" aria-label="筛选">${[[false, "全部", wait.length], [true, "待上线", shipRows.length + loose]].map(([k, t, n]) => `<button role="tab" aria-selected="${boardShip === k}" class="${boardShip === k ? "on" : ""}" onclick="setBoardShip(${k})">${t}<span class="tn">${n}</span></button>`).join("")}</span>`, "var(--zhu)", "",
@@ -14572,7 +14575,7 @@ async function renderBoard(quick, fromStats = false){
       ${finCard(st)}
       <div class="bcard"><h2>本周各 Agent<span class="sp"></span><span class="rtabs" role="tablist">${[["turns", "条数"], ["tokens", "Token"]].map(([k, t]) => `<button role="tab" aria-selected="${agTab === k}" class="${agTab === k ? "on" : ""}" onclick="setAgTab('${k}')">${t}</button>`).join("")}</span></h2>
         ${ags.length ? ags.map(([id, v]) => { const a = agentOf(id), n = v[agTab] || 0; return `<a class="arow" href="#/agents/${encodeURIComponent(id)}">${seal(a, "sm", false)}<span class="an">${esc(a.name)}</span><span class="abar"><i style="width:${Math.round(n / maxT * 100)}%"></i></span><span class="acnt">${agTab === "tokens" ? fmtTok(n) : n + " 条"}</span></a>`; }).join("") : `<p class="bempty">${boardStats ? "这周还没和 Agent 聊过。" : "…"}</p>`}</div>
-    </div></div></div>`;
+    </div></div></div></div>`;
   if (LITE.need.length) fillLite(LITE.need);
   if (!boardPaint(page, quick || fromStats)) return;
   watchMore();

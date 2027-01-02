@@ -15642,6 +15642,13 @@ function doJump(){                     // 从日记回到原对话：滚到存�
 }
 // 选中回答里的一段：浮出「引用」
 document.addEventListener("mouseup", () => setTimeout(selTool, 0));
+// 选中一段再引用（#1097）：和消息下面的「引用」一样记住是谁的话。按这段所在那条回答自己的「引用」按钮认出是哪条
+function selQuoteTo(ans){
+  const holder = ans.closest(".mg-one, .mm-col, .col, .msg");
+  const b = holder && holder.querySelector('button[onclick^="quoteMsg"]');
+  const m = b && /quoteMsg\(this,\s*["']([^"']+)["'],\s*(\d+)\)/.exec(b.getAttribute("onclick"));
+  return m ? quoteTo(m[1], +m[2]) : null;
+}
 function selTool(){
   document.querySelector(".seltool")?.remove();
   const sel = getSelection();
@@ -15663,7 +15670,7 @@ function selTool(){
   t.style.left = Math.max(8, rect.left) + "px"; t.style.top = Math.max(8, rect.top - 40) + "px";
   t.addEventListener("mousedown", e => e.preventDefault());
   const [qt, ask] = t.querySelectorAll("button");
-  qt.onclick = () => { t.remove(); addQuote(text); };
+  qt.onclick = () => { t.remove(); addQuote(text, selQuoteTo(ans)); };
   if (ask) ask.onclick = () => { t.remove(); getSelection().removeAllRanges(); openSide(text); };
   document.body.append(t);
 }

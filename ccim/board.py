@@ -280,6 +280,12 @@ def answered(meta, summ):
             and not (meta.get("schedule") and not summ.get("rounds")))
 
 
+def answered_at(summ):
+    """最后一条回答的时间，写法同 last_active（那个是最后一次发消息的时间，做得久的任务两个差很多，#1205）。没回答过是 None。"""
+    at = summ.get("answer_at")
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at)) if at else None
+
+
 def retired(meta):
     """一人公司（#470，已下线 #945）留下的对话：大群（company）、和员工的固定窗口（staff）。数据原样留着，不进各个列表。"""
     return bool(meta.get("company") or meta.get("staff"))
@@ -443,7 +449,7 @@ def _lite(pf, cid, m, marks):
     """「等你处理」里一个对话的轻量版（#1112）：网页判断算不算、排先后、按 Agent 分组要读的字段，和整行里的值一样。
     只给没有下面 _whole 那些情况的对话，所以网页补上的默认值（不在干活、没有成员在干活、没有后台任务……）就是对的。"""
     x = {"id": cid, "agent": m.get("agent"), "created": m.get("created"), "last_active": m.get("last_active"),
-         "attention": marks.get("attention"), "unread": bool(marks.get("unread"))}
+         "answered_at": marks.get("answered_at"), "attention": marks.get("attention"), "unread": bool(marks.get("unread"))}
     if m.get("space_chat"):
         x["space_chat"] = True
     if m.get("schedule"):
@@ -463,7 +469,7 @@ def _whole(pf, cid, m, marks):
 
 
 def wait_sort(items, order):
-    """和网页 renderBoard 里「等你处理」的排法一样：等批准、出错停下的在最上面；最近回答（new）红点的在前、再按最后回答从新到旧，
+    """和网页 renderBoard 里「等你处理」的排法一样：等批准、出错停下的在最上面；最近回答（new）红点的在前、再按最后回答（answered_at）从新到旧，
     开得最久（old）按开对话的时间从早到晚。items 是 _lite 那样的字典；相同的保持原来的先后（网页的 sort 也是稳定的）。"""
     old = order == "old"
 
@@ -473,7 +479,7 @@ def wait_sort(items, order):
     if old:
         out = sorted(items, key=lambda c: c.get("created") or c.get("last_active") or "")
     else:
-        out = sorted(items, key=lambda c: c.get("last_active") or "", reverse=True)
+        out = sorted(items, key=lambda c: c.get("answered_at") or c.get("last_active") or "", reverse=True)
     return sorted(out, key=rank)
 
 

@@ -70,7 +70,8 @@ const solo = {...c, members:[], limit:null, busy:true, title:"整理文档", ask
 assert.equal(boardRow(solo,"work"),boardRow({...solo,ask:"换了一条消息"},"work"));
 assert(boardRow(solo,"work").includes(">整理文档<"));
 assert(boardRow({...solo,title:""},"work").includes(">继续<"));
-assert(boardRow({...solo,issue:{n:1,title:"修正目录"}},"work").includes(">#1 修正目录<"));
+const tagged = boardRow({...solo,issue:{n:1,title:"修正目录",more:2}},"work");   // 标题写对话名，需求是旁边的小标签（#1205）
+assert(tagged.includes(">整理文档<") && tagged.includes('title="#1 修正目录">#1<i> 等 3 个</i><'), tagged);
 """], check=True)
 
     def test_temp_chat_at_agent_row(self):   # 临时对话里 @ 来回答的 Agent（#991）：气泡图标，第二行名字前面小头像
@@ -92,11 +93,13 @@ assert(work.includes("[chat]") && work.includes('class="bat">[seal:ccim]</span>c
 const own = boardRow({...temp, agent:"ccim"}, "wait");   // 直接跟 Agent 的对话：还是它的头像和名字
 assert(own.includes("[seal]") && !own.includes("bat") && !own.includes('class="bat"'), own);
 assert(!boardRow({...temp, last_by:null}, "wait").includes("bat"));   // 没 @ 别人的临时对话照旧
-// 第一行对话标题、第二行 Agent 名和摘要（#1176）；有需求的用需求标题；收在 Agent 分组里的第二行只有摘要
+// 第一行对话标题、第二行 Agent 名和摘要（#1176）；有需求的旁边带小标签，「待上线」里的写需求标题（#1205）；收在 Agent 分组里的第二行只有摘要
 const c = {...temp, agent:"ccim", title:"修标题", ask:"上线吧"}, one = boardRow(c, "wait"), kid = boardRow(c, "wait", true);
 assert(one.includes('title="修标题">修标题<') && one.includes(">ccim</span>做完了") && !one.includes("上线吧"), one);
 assert(kid.includes('title="修标题">修标题<') && kid.includes('class="bprog">做完了') && !kid.includes("bagent"), kid);
-assert(boardRow({...c, issue:{n:1, title:"修正目录"}}, "wait").includes(">#1 修正目录<"));
+const iss = boardRow({...c, issue:{n:1, title:"修正目录"}}, "wait"), byIss = boardRow({...c, byIssue:true, issue:{n:1, title:"修正目录"}}, "wait");
+assert(iss.includes(">修标题<") && iss.includes('title="#1 修正目录">#1<'), iss);
+assert(byIss.includes(">#1 修正目录<") && !byIss.includes("reason iss"), byIss);
 assert(boardRow({...c, brief:null}, "wait").includes('class="bagent solo">ccim<'));
 assert(boardRow({...c, title:""}, "wait").includes(">上线吧<"));
 // 按 Agent 显示（#1188）：名字在标题上面单独一行，摘要前面不再写；叠在下面的不写名字、头像还在；「正在干活」不变

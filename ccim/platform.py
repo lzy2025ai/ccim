@@ -1500,6 +1500,7 @@ class Platform:
         kind = board_mod.board_kind(self.channel.logs, cid, m, summ)   # 算不算、怎么算只看这一个口径（#526）
         if kind == "direct":                   # 群成员的子对话里直接聊的那一轮（#409）：答完在它的列表里提示，任务面板也算它（#417）
             return {"attention": board_mod.attention(m, summ), "unread": board_mod.unread(m, summ), "direct": True,
+                    "answered_at": board_mod.answered_at(summ),
                     "ask": board_mod.ask_preview(summ.get("last_user"))}
         if not kind:                           # 群里 @ 它的那一轮：只在群聊里提示，子对话不重复
             return {"attention": None, "unread": False, "ask": ""}
@@ -1513,7 +1514,7 @@ class Platform:
         att = board_mod.attention(m, summ)
         marks = {"attention": None if (crew or stale) and att != "ask" else att, "unread": board_mod.unread(m, summ),
                  "ask": board_mod.ask_preview(summ.get("last_user")), "last_by": summ.get("last_by"), "crew": crew,
-                 "rounds": rounds, "answered": not stale and board_mod.answered(m, summ), "sched_turn": sched}
+                 "rounds": rounds, "answered_at": board_mod.answered_at(summ), "answered": not stale and board_mod.answered(m, summ), "sched_turn": sched}
         if m.get("dispatched_from") and summ.get("direct"):
             marks["talked"] = True             # 派出来的任务，最近一轮是你自己进去说的（#1167）：它的新回复照常提醒
         if paused:

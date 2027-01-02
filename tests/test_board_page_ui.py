@@ -164,9 +164,23 @@ let boardStats = {open: [{id: "full", title: "已有"}, ...Array.from({length: 7
 })().catch(e => { console.error(e); process.exit(1); });
 """)
 
+    def test_leave_without_motion_just_draws(self):
+        """标完成的过渡（#1197）：减少动态效果、没有列表时照常画一次；播放中的快速重画先记着，不打断。"""
+        self.check(block("let BMOVE = null;", "async function finishOpen(") + r"""
+const assert = require("node:assert/strict");
+let bed = {}, still = true, draws = 0;
+const $ = () => ({querySelector: () => bed}), tdRM = () => still;
+boardLeave(() => draws++); assert.equal(draws, 1);
+bed = null; still = false;
+boardLeave(() => draws++); assert.equal(draws, 2);
+let ended = null; BMOVE = {end: redraw => { ended = redraw; BMOVE = null; }};
+boardLeave(() => draws++); assert.equal(draws, 3); assert.equal(ended, false);      // 连着标：上一次直接到位
+""")
+        self.assertIn("if (BMOVE && quick) { BMOVE.again = true; return; }", block("async function renderBoard(", "const tops = boardTops();"))
+
     def test_finish_uses_lite_machine(self):
         """批量标完成里有轻量版：发到它自己带的那台电脑。"""
-        self.check(block("async function finishOpen(", "function openBoardReply(") + r"""
+        self.check(block("async function finishOpen(", "function openBoardReply(") + "const boardLeave = draw => draw();\n" + r"""
 const assert = require("node:assert/strict");
 const calls = [], S = {me: "m"}, MORE = {known: {}};
 let boardStats = {open: [{id: "l", machine: "far", lite: true}, {id: "f", machine: "m"}]}, boardReply = null, BSEL = null, markVersion = 0;

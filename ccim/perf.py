@@ -321,3 +321,96 @@ def summary(hours=24, slow=30):
                 where[_spot(s["stack"])] += 1
     return {"hours": hours, "total": len(rows), "slow_ms": SLOW * 1000, "groups": out[:80], "slowest": slowest,
             "hotspots": [{"at": w, "n": c} for w, c in where.most_common(10)]}
+
+
+# ----- 对话启动（#1164）：每一轮从用户发出消息到 Agent 开始回应用了多久 -----
+# 一月一个文件 perf/turns-YYYY-MM.jsonl，一轮一行，留一年：perf.jsonl 只够存一两天，看不出有没有慢慢变差。
+# 只记耗时、编号和当时的情况，不记说了什么。
+
+TURN_PARTS = ("wait", "start", "hand", "reply")   # 排队、启动底座、把话交过去、等它开始回应（毫秒）
+
+
+def _turn_file(at):
+    return os.path.join(_dir(), time.strftime("turns-%Y-%m.jsonl", time.localtime(at)))
+
+
+def turn(info, **parts):
+    """parts：各段用了几秒，不知道的写 None。"""
+    now = time.time()
+    ms = {k: round(v * 1000) for k, v in parts.items() if v is not None}
+    rec = {"at": round(now, 1), "ms": sum(ms.values()), **ms, **{k: v for k, v in info.items() if v is not None}}
+    try:
+        rec["load"] = round(os.getloadavg()[0] / (os.cpu_count() or 1), 2)   # 平均每个核有几个任务在跑、在等：超过 1 就是忙不过来
+    except (OSError, AttributeError):
+        pass
+    w = _working()
+    if w is not None:
+        rec["w"] = w
+    p = _turn_file(now)
+    with _lock:
+        os.makedirs(_dir(), exist_ok=True)
+        fresh = not os.path.exists(p)
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        if fresh:                                  # 新的一个月：删掉太久以前的
+            y, m = time.localtime(now)[:2]
+            cut = f"turns-{y - 1:04d}-{m:02d}.jsonl"
+            for n in os.listdir(_dir()):
+                if n.startswith("turns-") and n < cut:
+                    os.remove(os.path.join(_dir(), n))
+
+
+def _turn_rows(since):
+    rows = []
+    try:
+        names = sorted(n for n in os.listdir(_dir()) if n.startswith("turns-") and n >= os.path.basename(_turn_file(since)))
+    except OSError:
+        return rows
+    for n in names:
+        with open(os.path.join(_dir(), n), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                    if r["at"] >= since and r["ms"] >= 0:
+                        rows.append(r)
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return rows
+
+
+def _spread(rows, key="ms"):
+    xs = sorted(r[key] for r in rows if isinstance(r.get(key), (int, float)))
+    return {"n": len(xs), "p50": _pct(xs, .5), "p90": _pct(xs, .9)}
+
+
+def _turn_stats(rows):
+    """一段时间的：总的、各段的。没等到回应的不算进去（停在几秒是用户点的，不是它快），只数有几次。启动只看冷启动的。"""
+    ok = [r for r in rows if r.get("st") == "ok"]
+    cold = [r for r in ok if r.get("cold")]
+    return {**_spread(ok), "cold": len(cold), "none": len(rows) - len(ok),
+            "parts": {k: _spread(cold if k == "start" else ok, k) for k in TURN_PARTS}}
+
+
+def turns(days=30, slow=20):
+    """开发页：最近 days 天（算今天）和再往前同样长的一段比，每天的分布，最慢的几次。"""
+    try:
+        days = max(1, min(int(days), 90))
+    except (TypeError, ValueError):
+        days = 30
+    y, m, d = time.localtime()[:3]
+    start = time.mktime((y, m, d - days + 1, 0, 0, 0, 0, 0, -1))
+    rows = _turn_rows(time.mktime((y, m, d - days * 2 + 1, 0, 0, 0, 0, 0, -1)))
+    now, before = [r for r in rows if r["at"] >= start], [r for r in rows if r["at"] < start]
+    by = {}
+    for r in now:
+        by.setdefault(time.strftime("%Y-%m-%d", time.localtime(r["at"])), []).append(r)
+    out = []
+    for i in range(days):
+        day = time.strftime("%Y-%m-%d", time.localtime(time.mktime((y, m, d - days + 1 + i, 12, 0, 0, 0, 0, -1))))
+        rs = by.get(day) or []
+        loads = sorted(r["load"] for r in rs if "load" in r)
+        s = _turn_stats(rs)
+        out.append({"day": day, **{k: s[k] for k in ("n", "p50", "p90", "none")}, "start": s["parts"]["start"]["p50"], "reply": s["parts"]["reply"]["p50"],
+                    **({"load": _pct(loads, .9)} if loads else {})})
+    return {"days": days, "now": _turn_stats(now), "before": _turn_stats(before) if before else None, "by_day": out,
+            "slowest": [dict(r) for r in sorted(now, key=lambda r: -r["ms"])[:slow]]}

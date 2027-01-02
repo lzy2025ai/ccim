@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import appcard, appconn, approval, devices, keep, limits, registry, translate, usage
+from . import appcard, appconn, approval, devices, keep, limits, perf, registry, translate, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -235,6 +235,8 @@ class Turn:
         self.ready = None                     # Claude 连上的时刻
         self.sent = None                      # 消息发给 Claude 的时刻
         self.first = None                     # 收到第一条输出（流式文字或回答）的时刻
+        self.cold = True                      # 这一轮要先启动底座（Claude 接着连着的会话聊就不用）
+        self.noted = False                    # 启动耗时记过了（Chat._note_start）
         self.unseen = []                      # 插进来、Claude 可能还没看到的消息 [(内容, reply_to)]
         self.on_end = []                      # 这一轮结束时要做的事（收掉补充卡片上的按钮）
         self.drain = None                     # /stop 时还有 Claude 没看到的补充：None / "wait" 等它开新一轮 / "cut" 已经再打断一次
@@ -356,12 +358,16 @@ class Chat:
         self.tasks = {}                       # 正在跑的任务（子 agent、后台命令）：task_id → 说明、开始时刻、最近一步（#271）
         self.detached = set()                 # 其中工具调用已经返回、转到后台的那些 tool_use_id
         self.told = ""                        # 上一条回答的结尾：译用户的下一句时用来看懂「这个」指什么（#966）
+        self.came = {}                        # 排着的消息 → 用户什么时候发的（#1164）；要等前一轮做完的不算，是 None
+        self.turn_came = None                 # 这一轮的那条
         self.injecting = asyncio.Lock()       # 补充的消息要先译：按先后一条条交过去
 
     # ----- 对外 -----
 
-    def submit(self, prompt, reply_to=None, message_id=None):
-        """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。"""
+    def submit(self, prompt, reply_to=None, message_id=None, came=None):
+        """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。
+        came：用户发出来的时刻，算等了多久用（#1164），不写就是现在。"""
+        self.came[id(prompt)] = None if self.turn or not self.queue.empty() else came or time.time()
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
         self.b.save(self.chat_id, type=self.chat_type, last_active=registry.now())
         if translate.want(prompt):
@@ -842,6 +848,7 @@ class Chat:
                     log.info("[%s] 空闲 %d 分钟，断开会话", self.chat_id[-6:], IDLE // 60)
                     return
                 prompt, reply_to, react = item
+                self.turn_came = self.came.pop(id(prompt), None)
                 if prompt is RESET:
                     await self._disconnect()
                     self._forget()
@@ -1181,6 +1188,7 @@ class Chat:
         if not own and not kept and not self.b.saved(self.chat_id).get("title"):
             self.b.save(self.chat_id, title=short(str(prompt), 30))   # 第一句话当标题，ccim web 里区分各个话题
         pub = asyncio.create_task(self._publish())
+        seen = asyncio.create_task(self._see_first()) if self.agent != "claude" else None
         self.turn_t0, self.snap_s = time.monotonic(), None
         begin = getattr(self.b.channel, "turn_begin", None)
         if kept:                              # 开始前的快照重启前就拍好了
@@ -1194,10 +1202,13 @@ class Chat:
         try:
             await self._turn_inner(prompt, reply_to)
         finally:
+            if not own and not kept:
+                self._note_start(self.turn)
             s, self.snapping = self.snapping, None
             if s and not s.done():            # 出错退出、没走到收尾：不要了，这一轮按没有快照算
                 s.cancel()
             pub.cancel()
+            seen and seen.cancel()
             if not self.left_to_keeper:       # 留给托管进程的还在做：状态留着，新的平台据此知道该接谁（#1151）
                 self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[], **({"kept": False} if self.link or self.kept_on else {}))
             self.kept_on = False
@@ -1233,6 +1244,39 @@ class Chat:
                     return
                 raise
 
+    async def _see_first(self):
+        """Claude 以外的底座没有统一的「第一条输出」：看到说了话、有了步骤就算开始回应（#1164）。"""
+        while True:
+            await asyncio.sleep(0.2)
+            t = self.turn
+            if t and (t.said or t.text or t.live or t.steps):
+                return self._note_start(t)
+
+    def _note_start(self, t):
+        """从用户发出消息到 Agent 开始回应，各段用了多久（#1164，perf.turn）。有了第一条输出就记，不等这一轮做完，重启也不会漏；
+        到结束都没有输出的（停下、出错、被重启打断）在结束时记。只有 Claude 知道消息什么时候发过去的，别的底座算在等它回应里。"""
+        if not t or t.noted:
+            return
+        t.noted = True
+        now = time.monotonic()
+        if t.first is None and (t.said or t.text or t.live or t.steps):
+            t.first = now
+        wall = lambda m: time.time() - (now - m)
+        end = t.first or now
+        ready = min(t.ready or end, end)
+        sent = min(max(t.sent or ready, ready), end)
+        came = self.turn_came
+        saved, cur = self.b.saved(self.chat_id), (self.current or (None,))[0]
+        st = "ok" if t.first else "cut" if getattr(self, "left_to_keeper", False) or getattr(t, "cut", False) else "stop" if self.stopping else "error"
+        try:
+            perf.turn({"chat": self.chat_id, "agent": self.b.entry.get("agent_id"), "base": self.agent, "st": st, "cold": t.cold,
+                       "kind": "sched" if saved.get("schedule") else "at" if getattr(cur, "group", None) else "task" if isinstance(cur, Task) else "chat",
+                       "app": (saved.get("app") or {}).get("id"), "keep": bool(getattr(self, "link", None)) or None, "retry": t.retry or None,
+                       "ctx": (saved.get("ctx") or {}).get("used") or None},
+                      wait=max(0, wall(t.start) - came) if came else None, start=ready - t.start, hand=sent - ready, reply=end - sent)
+        except Exception:
+            log.warning("这一轮的启动耗时没记下来", exc_info=True)
+
     def _log_times(self, t, cold):
         """每轮记一行各段耗时（#835）：看冷启动占多少轮、快照挡没挡着发消息。"""
         t0 = getattr(self, "turn_t0", None) or t.start
@@ -1256,7 +1300,7 @@ class Chat:
         ticker = asyncio.create_task(self._tick(t, reply_to))
         watcher = asyncio.create_task(self._watch(t))
         result, error = None, None
-        cold = self.client is None
+        cold = t.cold = self.client is None
         try:
             await self._connect()
             own = kept["own"] if kept else prompt is AWAKE             # Claude 自己开的一轮，已经在跑了，不用提问
@@ -1294,6 +1338,8 @@ class Chat:
                         t.last = time.monotonic()
                     if t.first is None and isinstance(m, (StreamEvent, AssistantMessage)):
                         t.first = time.monotonic()
+                        if not own and not kept:
+                            self._note_start(t)
                     if stray and not isinstance(m, RateLimitEvent):
                         stray = False
                     if isinstance(m, SystemMessage) and m.subtype == "api_retry":

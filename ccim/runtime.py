@@ -728,6 +728,7 @@ RESUME = ("[刚才这一轮被 ccim 重启打断了，现在重启好了，接�
 
 FRESH = "[ccim 刚才重启了，下面的话还没开始处理，现在开始]"
 LATER = "[重启前用户还说了下面的话，一起处理]"
+LAST_ONLY = "（只接着做最后这一轮的；群里别人之前没做完的，不用接着做）"   # 多人群聊：说清接着做的是哪一件（#1186）
 
 
 def resume_text(saved):
@@ -741,6 +742,28 @@ def resume_text(saved):
     else:
         head = f"{FRESH}\n\n{now}"
     return "\n\n".join([head, LATER, *later] if later and not head.startswith("/") else [head])
+
+
+def resume_turns(saved):
+    """重启后要接着做的几轮：[(谁说的, 说的话)]（#1186）。谁说的见 session.by_of，没记下来是 None。
+    被打断的那一轮在前，后面是排着的话（多人群聊里的记在 unsent 的 said）：同一个人连着说的合成一轮，换了人就另开一轮，各按各的权限。"""
+    u, by = saved.get("unsent") or {}, saved.get("turn_by")
+    if "said" not in u:
+        return [(by, resume_text(saved))]
+    turns = [[by, {"now": None, "later": []}]] if by and not u.get("fresh") else []
+    for text, who in u["said"]:
+        last = turns[-1] if turns else None
+        if last and last[0] == who and not (last[1]["now"] or "").startswith("/"):   # 命令要单独发
+            last[1]["later"].append(text)
+        else:
+            turns.append([who, {"now": text, "later": []}])
+    return [(who, resume_text({"unsent": x})) for who, x in turns]
+
+
+def last_only(text, by):
+    """text 是「接着做」开头的：多人群聊里说清只接着做这一轮的。"""
+    from .limits import RESUME as QUOTA
+    return f"{text}\n\n{LAST_ONLY}" if (by or {}).get("who") and text.startswith((RESUME, QUOTA)) and LAST_ONLY not in text else text
 
 
 def after_restart_note(path):

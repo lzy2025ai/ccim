@@ -7,11 +7,11 @@ state 是 in（在群里）或 invited（邀请了、对方还没同意）。建
 - 拉人：电脑主人拉的直接进（访客的账号都是主人建的）；别人拉的要对方同意。以后平台上自己注册的账号，看的是「是不是拉人的人建的」。
 - 进来的人看全部历史、能发言、发文件、@ Agent；退回、删除、改设置这些只有建群的人能做（`MEMBER_PATHS` 以外的一律拒绝）。
 - 群里有两个以上真人时，Agent 只在被 @ 时回答（`quiet`）；没 @ 的话记下，下次轮到它时带上（`backlog`）。
-- 谁叫的这一轮就按谁的权限跑（`fence_for` → session.Speaker）：主人不圈，访客圈在这个对话的工作目录里；
+- 谁叫的这一轮就按谁的权限跑（`speaker` → session.Speaker）：主人不圈，访客圈在这个对话的工作目录里；
   换了人就断开、按新的权限接着原会话；别人的话不补进正在跑的这一轮，排到后面。
 - 各人看到哪记在 meta 的 seen_of（建群的人还用 seen_at），被 @ 的记在 pinged，用来算「等你处理」。
 """
-import os, pwd, time
+import contextvars, os, pwd, time
 
 from .peers import OWNER
 
@@ -21,7 +21,14 @@ FENCE = "@people:"                            # 主人建的群里有访客时�
 MEMBER_GET = {"/api/chat", "/api/chat/sig", "/api/doc", "/api/file", "/api/file/part", "/api/ws/ls", "/api/chat/people"}
 MEMBER_POST = {"/api/chat/send", "/api/chat/stop", "/api/chat/skip", "/api/chat/mention", "/api/chat/mention/stop",
                "/api/chat/seen", "/api/chat/action", "/api/chat/people", "/api/chat/join"}
+# 不是建群的人能用的 ccim 命令（其余改设置、开新会话、接到别的对话的，只有主人和建群的人能用）。停下、结束这一步只管他自己叫的那一轮
+MEMBER_COMMANDS = {"/help", "/status", "/stop", "/skip", "/跳过"}
 INVITED = {"/api/chat", "/api/chat/sig", "/api/chat/join", "/api/chat/people", "/api/chat/seen"}
+
+
+# 现在做的这件事是谁发起的（账号编号，主人是 OWNER）：网页请求是请求的人，定时任务是它的主人；None 是平台自己。
+# 跟着请求里开出来的协程一路带下去，哪一步忘了写是谁说的，也知道算谁的（speaker）
+ACTOR = contextvars.ContextVar("ccim_actor", default=None)
 
 
 class Denied(Exception):
@@ -107,6 +114,63 @@ def fence_for(pf, cid, who):
     return FENCE + root(pf, cid)
 
 
+def speaker(pf, cid, who=None):
+    """这个对话里的一句话是谁说的、按谁的权限跑（session.Speaker 的 {"fence", "who"}），所有能开一轮的入口都从这里取（#1186）。
+    不用另外限制的（没拉过人的对话）是 None。子对话、侧边对话跟着主对话算。who 不写就看是谁发起的；
+    群里的话看不出是谁说的，按最严的跑，不当成主人的。"""
+    who, rid = who or ACTOR.get(), root(pf, cid)
+    if rid not in visible_map(pf) and (who in (None, OWNER) or who == creator(pf, rid)):
+        return None
+    return {"fence": fence_for(pf, rid, who) if who else FENCE + rid, "who": who}
+
+
+def role(pf, cid, who):
+    """owner 这台电脑的主人 / creator 建群的人（自己的单聊也是）/ member 其余的。不知道是谁：没拉过人的对话算它自己的，群里算 member。"""
+    if who is None and root(pf, cid) not in visible_map(pf):
+        who = creator(pf, cid)
+    return "owner" if who == OWNER else "creator" if who and who == creator(pf, cid) else "member"
+
+
+def his(chat, who):
+    """这个会话正在做的这一轮是不是这个人叫的。"""
+    return bool(chat and who and getattr(chat, "turn", None) and chat.as_who == who)
+
+
+def still(pf, cid, by):
+    """另开一轮接着做之前再核对一次（#1186）：by 是那一轮开始时记下的（session.by_of）。说话的人还在群里、权限和那时一样才接着做。
+    own 是平台自己交给它的活，照旧。没写是谁、也没标 own 的是没记下来（升级前留下的），只有肯定没有别人说过话的对话才接着做。"""
+    by = by or {}
+    fence, who = by.get("fence"), by.get("who") or (OWNER if by.get("fence") == "" else None)
+    if who is None:
+        return fence is None and (bool(by.get("own")) or _alone(pf, cid))
+    return belongs(pf, cid, who) and fence_for(pf, cid, who) == fence
+
+
+def _alone(pf, cid):
+    """这个对话肯定没有别人说过话。子对话、侧边对话以前不记是谁说的，访客来过这台电脑就说不准。"""
+    from . import registry
+    rid = root(pf, cid)
+    if len(humans(pf, rid)) > 1 or (_view(pf).get(rid) or {}).get("had_people"):
+        return False
+    if any(r.get("person") for r in pf.channel.logs.read(rid)):
+        return False
+    return rid == cid or not registry.read_state(pf.home).get("guests")
+
+
+def belongs(pf, cid, who):
+    """这个人现在还在不在这个对话里。从群里派出去的任务、定时任务另开的会话，看原来那个对话。"""
+    chats = _view(pf)
+    for _ in range(4):
+        cid = root(pf, cid, chats)
+        if who in humans(pf, cid):
+            return True
+        m = chats.get(cid) or {}
+        cid = m.get("dispatched_from") or m.get("shown_in")
+        if not cid or cid not in chats:
+            return False
+    return False
+
+
 _vis = {"at": 0, "ver": None, "map": {}}
 
 
@@ -156,6 +220,8 @@ def _write(pf, cid, ps):
     if rid not in chats:
         raise Denied("找不到这个对话。")
     chats[rid]["people"] = ps
+    if ps:
+        chats[rid]["had_people"] = True       # 人都走了也留着：看得出这里有别人说过话（#1186）
     pf.store.write(chats)
 
 

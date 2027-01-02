@@ -64,7 +64,7 @@ class FakeChat:
 
 def fake_platform(home, chats):
     pf = object.__new__(Platform)
-    pf.meta_, pf.objs = chats, {}
+    pf.meta_, pf.objs, pf.home = chats, {}, home
     pf.chats = pf.chats_view = lambda: pf.meta_
     pf.meta = lambda cid: pf.meta_.get(cid) or {}
     pf.store = types.SimpleNamespace(write=lambda c: None)
@@ -169,7 +169,7 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
         t = session.Turn()
         for k, v in turn.items():
             setattr(t, k, v)
-        c = types.SimpleNamespace(turn=t, current=(current, None), queue=q, chat_id="w-1",
+        c = types.SimpleNamespace(turn=t, current=(current, None), queue=q, chat_id="w-1", by=lambda: session.by_of(current),
                                   b=types.SimpleNamespace(save=lambda cid, **kw: saved.update(kw)))
         session.Chat._note_unsent(c)
         return saved
@@ -197,9 +197,18 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime.resume_text(await self.quit(runtime.RESUME)), runtime.RESUME)
         self.assertEqual(runtime.resume_text(await self.quit("/compact")), "/compact")
 
-    async def test_others_words_left_out(self):
-        saved = await self.quit(session.Speaker("访客的话", "guest"), [session.Speaker("访客又说", "guest"), session.Task("派来的活")])
-        self.assertEqual(saved, {})
+    async def test_others_words_say_whose(self):
+        """多人群聊里的：每条带着是谁说的，各开一轮（#1186）；派来的活照旧不在这里记。"""
+        a, b = {"fence": "guest", "who": "a1"}, {"fence": "", "who": "owner"}
+        said = lambda text, by: session.said_by(text, by)
+        saved = await self.quit(said("访客的话", a), [said("访客又说", a), session.Task("派来的活"), said("主人说", b)])
+        self.assertEqual(saved, {"unsent": {"fresh": True, "said": [["访客的话", a], ["访客又说", a], ["主人说", b]]}})
+        turns = runtime.resume_turns({**saved, "turn_by": a})
+        self.assertEqual([x[0] for x in turns], [a, b])
+        self.assertEqual(turns[0][1], f"{runtime.FRESH}\n\n访客的话\n\n{runtime.LATER}\n\n访客又说")
+        self.assertEqual(turns[1][1], f"{runtime.FRESH}\n\n主人说")
+        saved = await self.quit(said("/compact", a), [said("访客又说", a)])      # 命令单独发
+        self.assertEqual([x[1] for x in runtime.resume_turns({**saved, "turn_by": a})], ["/compact", f"{runtime.FRESH}\n\n访客又说"])
 
     async def test_platform_resumes_with_words(self):
         with tempfile.TemporaryDirectory() as tmp:

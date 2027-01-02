@@ -46,7 +46,7 @@ class FarWorkTests(unittest.TestCase):
             self.told.append((path, mid, payload))
             return True
         pf.mentions._tell_far = tell
-        pf._bridge = lambda cid: SimpleNamespace(chat=lambda c, t: SimpleNamespace(submit=lambda task: self.submitted.append((c, task))))
+        pf._bridge = lambda cid: SimpleNamespace(chats={}, chat=lambda c, t: SimpleNamespace(submit=lambda task: self.submitted.append((c, task))))
 
     def wait_for(self, cond):
         deadline = time.time() + 5

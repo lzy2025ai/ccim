@@ -33,7 +33,8 @@ class Incoming:
     thread_id: str = None                       # 在话题里发的消息才有
     root_id: str = None                         # 话题的第一条消息
     queue: bool = False                         # /queue：正在干活时排到后面，不补充进这一轮（#79）
-    speaker: dict = None                        # 多人群聊（#419）：{"fence": …} 这一轮按谁的权限跑，见 session.Speaker
+    speaker: dict = None                        # 多人群聊（#419）：{"fence", "who"} 这一轮按谁的权限跑、谁说的，见 people.speaker
+    vouched: bool = False                       # 网页：接口已经核对过这个人能在这里说话，不用再看是不是主人（#1186）
     reply_in_group: bool = False               # 网页同时 @ 主助手和成员，回答带回这条消息的编号
     came: float = None                          # 用户发出来的时刻（网页：请求到的时候），算等了多久用（#1164）
     raw: str = None                             # text 里用户自己说的那部分，中英翻译只译它（#966）；None = 整段都是，"" = 不译
@@ -45,6 +46,7 @@ class CardAction:
     message_id: str
     operator_id: str
     value: dict
+    vouched: bool = False          # 网页：已经核对过这个人能批（#1186）
 
 
 class Channel:

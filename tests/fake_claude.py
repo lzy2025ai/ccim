@@ -44,7 +44,7 @@ def run(text):
         halt.clear()
         return out({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1, "is_error": False, "num_turns": 1,
                     "session_id": SID, "result": "", "uuid": str(uuid.uuid4())})
-    steps = json.loads(text.split("脚本：", 1)[1]) if "脚本：" in text else [["done", "收到：" + text]]
+    steps = json.loads(text.rsplit("脚本：", 1)[1]) if "脚本：" in text else [["done", "收到：" + text]]
     for i, s in enumerate(steps):
         op, tid = s[0], f"t-{uuid.uuid4().hex[:8]}"
         if op == "wait":
@@ -84,6 +84,9 @@ def run(text):
             msg("assistant", [{"type": "text", "text": s[1]}])
             out({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1, "is_error": False, "num_turns": 1,
                  "session_id": SID, "result": s[1], "uuid": str(uuid.uuid4())})
+        elif op == "limit" and not os.path.exists(s[1]):   # 额度用完，那个文件有了就算刷新了
+            return out({"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1, "is_error": True, "num_turns": 1,
+                        "session_id": SID, "result": "You've hit your 5-hour limit · resets 1:20am", "uuid": str(uuid.uuid4())})
         elif op == "exit":
             os._exit(s[1])
 

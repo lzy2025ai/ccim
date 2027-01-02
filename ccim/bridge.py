@@ -49,6 +49,7 @@ class Bridge:
     def attach(self, channel):
         self.channel = channel
         self.approvals = Approvals(channel, self.name)
+        self.approvals.chats = self.chats
 
     def handlers(self):
         return {"on_message": self.on_message, "on_action": self.on_action, "on_bot_added": self.on_bot_added}
@@ -162,7 +163,7 @@ class Bridge:
                 log.info("主人已认领：%s", inc.sender_id)
                 await self.channel.send_text(inc.chat_id, "好了，以后我只听你的。直接发消息就能开始。")
             return
-        if not self.allowed(inc.sender_id, inc.chat_type):
+        if not inc.vouched and not self.allowed(inc.sender_id, inc.chat_type):
             log.info("忽略 %s 在 %s 的消息（不是主人）", inc.sender_id, inc.chat_type)
             return
         if inc.chat_type == "group" and not inc.mentioned_bot:
@@ -204,7 +205,7 @@ class Bridge:
                  f"（附件 {len(paths)} 个）" if paths else "")
 
         if text and not paths and self.approvals.has_pending(addr):
-            if await self.approvals.answer_by_text(addr, text):
+            if await self.approvals.answer_by_text(addr, text, self._only(chat, inc)):
                 return
         if text.startswith("/") and not queued:
             from . import space
@@ -231,7 +232,7 @@ class Bridge:
             prompt += ("\n\n" if prompt else "") + "用户发来了文件，已保存到：\n" + "\n".join(paths)
         if inc.speaker is not None:             # 多人群聊（#419）：这句按说话的人的权限跑
             from .session import Speaker
-            prompt = Speaker(prompt, inc.speaker.get("fence"))
+            prompt = Speaker(prompt, inc.speaker.get("fence"), inc.speaker.get("who"))
         if inc.speaker is None or inc.raw:
             prompt = translate.said(prompt, text if inc.raw is None else inc.raw, inc.message_id, guest_of(self),   # 中英翻译（#966）
                                     getattr(chat, "agent", None), self.app_translate(addr))
@@ -254,6 +255,12 @@ class Bridge:
         react = asyncio.create_task(self.channel.add_reaction(inc.message_id))   # 表示收到了，这一轮做完去掉
         t.on_end.append(lambda: self._bg(chat._unreact(react)))
 
+    def _only(self, chat, inc):
+        """网页的群里：被拉进来的人回一句「同意」，只能批他自己叫的那一轮的（#1186）。不限制的返回 None。"""
+        from . import people
+        pf = getattr(self.channel, "platform", None)
+        return inc.sender_id or "?" if pf and people.role(pf, chat.chat_id, inc.sender_id) == "member" else None
+
     def _bg(self, coro):
         task = asyncio.create_task(coro)
         self.background.add(task)
@@ -266,7 +273,7 @@ class Bridge:
             return None, "这条已经处理过了"
         if v.get("ccim") != "approve":
             return None, None
-        if act.operator_id != self.owner():
+        if not act.vouched and act.operator_id != self.owner():
             return None, "只有机器人的主人能批准"
         card = self.approvals.resolve(v.get("id"), v.get("choice"))
         return (card, None) if card else (None, "这个请求已经处理过了")

@@ -12,7 +12,7 @@ import re
 import time
 import uuid
 
-from . import agents, limits, registry
+from . import agents, limits, registry, share
 
 log = logging.getLogger("ccim")
 
@@ -97,7 +97,7 @@ def dispatch(pf, src, text, title=None, agent=None, depth=1, again=None):
     if sm.get("cwd") and aid == sm["agent"] and sm["cwd"] != agents.cwd(a):   # 在主对话的目录里看的，就在那里做
         extra["cwd"] = sm["cwd"]
     cid = begin(pf, wid, aid, title, text, _head(pf, src, again), depth, src, sm.get("agent"), again=again,
-                account=sm.get("account"), parent=src if sm.get("agent") == aid else None, extra=extra)
+                account=share.chat_owner(pf, src), parent=src if sm.get("agent") == aid else None, extra=extra)
     _open(pf, src, {"type": "work", "id": wid, "chat": cid, "agent": aid, "title": title, "state": "working", "task": True}, depth)
     return cid, title
 

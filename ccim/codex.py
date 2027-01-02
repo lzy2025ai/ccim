@@ -357,6 +357,7 @@ class CodexChat(Chat):
     async def inject(self, prompt, reply_to=None):
         """app-server 跑的这一轮：turn/steer 补充进去，Codex 下一步就会看到（#1057）。
         exec 跑的不接受补充，返回 False 由调用方排到这一轮之后。"""
+        prompt = self._whose(prompt)
         t = self.turn
         waited = time.monotonic()
         while (t and self.turn is t and not t.ready and not self.stopping and (t.wording or self.steer)
@@ -365,8 +366,8 @@ class CodexChat(Chat):
         srv = self.srv
         if not t or self.turn is not t or not t.ready or self.stopping or not srv or not srv.turn_id:
             return False
-        if hasattr(prompt, "fence") and self._eff(prompt.fence) != self._eff(self.as_fence):
-            return False                      # 多人群聊：别人的话不补进这一轮（这一轮的权限是另一个人的），排到后面按他的权限跑
+        if not self._same_speaker(prompt):
+            return False                      # 多人群聊：别人的话不补进这一轮，排到后面按他的权限跑
         async with self.injecting:
             text = await self._to_model(prompt)
             if self.stopping and not self.skipping:   # 译的时候用户发了 /stop：和已经交过去的一样，一起停掉

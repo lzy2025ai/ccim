@@ -538,6 +538,7 @@ html.ws-dark #lg-body .input{border-color:var(--line-strong)}
 /* 等你处理：玻璃卡片。后面垫一层柔和的色块，卡片半透明 + 背景模糊 + 顶部高光 + 投影（#54） */
 .glass-bed{position:relative;isolation:isolate;padding:2px 0}
 /* 仍保留完整列表，让浏览器跳过屏幕外的布局和绘制，滚动后记住实际高度。 */
+.glass-bed .bghost{position:absolute!important;z-index:2;box-sizing:border-box;margin:0!important;pointer-events:none}   /* 标完成正在离开的卡片（#1197） */
 .glass-bed .bchunk{content-visibility:auto;contain-intrinsic-block-size:auto var(--estimate);overflow-clip-margin:12px}
 .feed .fpost{content-visibility:auto;contain-intrinsic-block-size:auto 240px}
 .glass-bed::before{content:"";position:absolute;z-index:-1;inset:-10px -6px;border-radius:24px;pointer-events:none;
@@ -13801,6 +13802,88 @@ async function finishGroup(k){
   finishOpen(ids);
 }
 function pickAll(ids){ BSEL = BSEL && BSEL.size === ids.length ? new Set() : new Set(ids); renderBoard(true); }
+// 标完成的卡片先淡出，剩下的再滑过来补位（#1197）。draw 照常把页面画成最后的样子，再从原来的位置动过去：
+// 走了的用副本盖在原处淡出；还在的（组里少了最新那条，整组会换位置）从原位置滑到新位置；组的高度从原来的变过去，补进来的淡入。
+// 只管屏幕附近的。播放时别的重画先记着（BMOVE.again），播完补一次，不然中途来一次刷新就断了
+let BMOVE = null;
+const bedUnits = (bed, near) => [...bed.children].filter(x => !near || near(x.getBoundingClientRect()))
+  .flatMap(x => x.classList.contains("bchunk") ? [...x.children] : [x]).filter(x => x.dataset.k);
+const unitKids = n => [...n.querySelectorAll("[data-k],.bstf")], kidKey = n => n.dataset.k || ":foot";   // .bstf：一叠展开后最下面那排按钮，也跟着滑
+function boardLeave(draw){
+  if (BMOVE) BMOVE.end(false);              // 连着标：上一次的直接到位
+  const root = $(".board"), bed = root && root.querySelector(".glass-bed");
+  if (!bed || tdRM()) return draw();
+  const view = root.getBoundingClientRect(), top = root.scrollTop;
+  const seen = b => b.bottom > view.top && b.top < view.bottom, near = b => b.bottom > view.top - 200 && b.top < view.bottom + view.height;
+  const gapOf = n => parseFloat(getComputedStyle(n).marginBottom) || 0;
+  const old = new Map(bedUnits(bed, near).map(node => [node.dataset.k, {node, box: node.getBoundingClientRect(),
+    kids: new Map(unitKids(node).map(n => [kidKey(n), {node: n, box: n.getBoundingClientRect()}]))}]));
+  const tall = bed.offsetHeight;
+  draw();
+  const page = $(".board");
+  if (!page) return;
+  let now = page.querySelector(".glass-bed"), temp = null;
+  if (!now) {                               // 最后一条也标完了：先在空状态上面留着位置
+    const empty = page.querySelector(".waiting .bempty");
+    if (!empty) return;
+    now = temp = document.createElement("div"); temp.className = "glass-bed"; empty.before(temp);
+  }
+  const all = new Set(bedUnits(now).map(n => n.dataset.k)), ghosts = [], plays = [];
+  const pad = document.createElement("div"), extra = Math.max(0, tall - now.offsetHeight);
+  pad.style.height = extra + "px"; now.append(pad);      // 列表变短的那一截先留着，快到底的时候页面不跳
+  if (page.scrollTop !== top) page.scrollTop = top;
+  const move = {duration: 320, delay: 130, easing: "cubic-bezier(.22,.8,.24,1)", fill: "both"};
+  const appear = [{opacity: 0}, {opacity: 1}], origin = now.getBoundingClientRect();
+  const ghost = ({node, box}, slide) => {   // 副本：不能点，读屏也不读
+    if (!seen(box)) return;
+    const g = node.cloneNode(true);
+    g.removeAttribute("data-k"); g.inert = true; g.classList.add("bghost");
+    g.style.cssText = `left:${box.left - origin.left}px;top:${box.top - origin.top}px;width:${box.width}px;height:${box.height}px`;
+    ghosts.push([g, slide]);
+  };
+  const chunks = [...now.children].filter(x => x.classList.contains("bchunk") && near(x.getBoundingClientRect()));
+  chunks.forEach(x => x.style.contentVisibility = "visible");   // 不然滑出自己那一块的部分会被裁掉
+  const units = bedUnits(now, near), heirs = new Set();
+  for (const [k, u] of old) {
+    if (all.has(k)) continue;
+    const heir = [...u.kids.keys()].find(x => all.has(x) && !old.has(x));   // 组里只剩一条：换成单独一张，原来那组原地淡出
+    if (heir) heirs.add(heir);
+    ghost(u, !heir);
+  }
+  const todo = units.map(node => ({node, k: node.dataset.k, box: node.getBoundingClientRect(), gap: gapOf(node),
+    kids: old.get(node.dataset.k)?.kids.size ? unitKids(node).map(n => [n, n.getBoundingClientRect()]) : []}));
+  let shift = 0;                            // 原来不在附近的，跟着前一张一起动
+  for (const {node, k, box, gap, kids} of todo) {
+    const u = old.get(k);
+    if (heirs.has(k)) { plays.push([node, appear, move]); continue; }
+    if (u) shift = u.box.top - box.top;
+    if (Math.abs(shift) > 1) plays.push([node, [{transform: `translateY(${shift}px)`}, {transform: "none"}], move]);
+    if (!kids.length) continue;
+    const left = [...u.kids].filter(([x]) => !kids.some(([n]) => kidKey(n) === x)), less = u.box.height - box.height;
+    if (!left.length) continue;
+    left.forEach(([, x]) => ghost(x, true));
+    if (Math.abs(less) > 1)                 // 下边距反着变，组变矮时不带动下面的（它们自己滑）
+      plays.push([node, [{height: u.box.height + "px", marginBottom: gap - less + "px"}, {height: box.height + "px", marginBottom: gap + "px"}], move]);
+    for (const [n, b] of kids) {
+      const was = u.kids.get(kidKey(n)), dy = was ? was.box.top - u.box.top - (b.top - box.top) : 0;
+      if (!was) plays.push([n, appear, {...move, delay: 200}]);
+      else if (Math.abs(dy) > 1) plays.push([n, [{transform: `translateY(${dy}px)`}, {transform: "none"}], move]);
+    }
+  }
+  ghosts.forEach(([g]) => now.append(g));
+  const runs = [...plays.map(([n, f, o]) => n.animate(f, o)), pad.animate([{height: extra + "px"}, {height: "0px"}], move),
+    ...ghosts.map(([g, slide]) => g.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: slide ? "translateX(16px)" : "none"}], {duration: 170, easing: "ease-out", fill: "forwards"}))];
+  if (temp) runs.push(temp.nextElementSibling.animate(appear, {...move, delay: 200}));
+  const mine = BMOVE = {again: false, end(redraw = true){
+    if (BMOVE !== mine) return;
+    BMOVE = null;
+    runs.forEach(a => a.cancel());
+    ghosts.forEach(([g]) => g.remove()); pad.remove(); temp?.remove();
+    chunks.forEach(x => x.style.contentVisibility = "");
+    if (redraw && mine.again) renderBoard(true);
+  }};
+  setTimeout(() => mine.end(), 530);
+}
 async function finishOpen(ids){       // 标为已完成：离开「等你处理」
   const boardMachine = c => c.lite && c.machine || machineOfChat(c);   // 轻量版（#1112）不在列表、分页里，按它自己带的电脑
   const rows = withOpen().filter(c => ids.includes(c.id));
@@ -13819,7 +13902,7 @@ async function finishOpen(ids){       // 标为已完成：离开「等你处理
   if (BSEL) BSEL = null;
   const bad = rows.length - ok.length;
   toast(bad ? `${ok.length} 个标好了，${bad} 个没标上：${res.find(x => x.status === "rejected").reason.message}` : ids.length === 1 && kids.length ? `已标为完成，派出去的 ${kids.length} 个也一起标了` : ok.length + along.length > 1 ? `${ok.length + along.length} 个已标为完成` : "已标为完成");
-  drawAttention(); renderBoard(true);
+  drawAttention(); boardLeave(() => renderBoard(true));
   // 每台电脑对一次列表首页（#789）：补进来的行、分页计数就地改；对面是旧版本才整份取
   await Promise.all([...new Set(ok.map(c => boardMachine(c) || S.me))].map(syncHead));
   renderList();
@@ -14536,6 +14619,7 @@ async function renderBoard(quick, fromStats = false){
   if (current.view !== "board") return;
   if (current.id === "todo") return renderBoardTodo();   // 待办（#588，取代了这里的动态，动态在「定时」页）
   if (current.id === "desk") return renderDesk();   // 总台（#543）：对话与任务清单独立更新
+  if (BMOVE && quick) { BMOVE.again = true; return; }   // 卡片正在离开（#1197），播完再画
   WAITV = null; WAITI = []; LITE.need = [];
   const tops = boardTops();
   const wait = boardWait(tops);

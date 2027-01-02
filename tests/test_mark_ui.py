@@ -104,7 +104,7 @@ let S = {chats:[a,b,child]};
                 + block("function refreshSoon(", "// =================")
                 + block("async function saveChatMark(", "async function chatTodo(")
                 + block("async function refreshLists(", "function renameChat(")
-                + block("async function finishOpen(", "function openBoardReply("))
+                + block("async function finishOpen(", "function openBoardReply(") + "const boardLeave = draw => draw();\n")
         script = r"""
 const assert = require("node:assert/strict");
 const noop = () => {}, SP = {chats:new Set()}, current = {view:"chats"}, inChats = c => !c.agent || !!c.via_chats;

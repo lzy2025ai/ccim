@@ -102,7 +102,7 @@ boardStats = null; assert.deepEqual(n([old()])[0], []); assert.deepEqual(n([old(
 
     def test_finish_removes_tasks(self):
         """标完主对话：同一台电脑上停下的任务由后台跟着标，网页马上从列表里拿掉；在别的电脑上的单独标；在干活的、置顶的留着。"""
-        self.check(block("async function finishOpen(", "function openBoardReply(") + r"""
+        self.check(block("async function finishOpen(", "function openBoardReply(") + "const boardLeave = draw => draw();\n" + r"""
 const calls = [], toasts = [], S = {me: "m1"}, MORE = {known: {}}, syncLists = false, stateReq = null;
 let markVersion = 0, boardStats = {open: [C("m"), C("a", "m"), C("b", "m", {busy: true}), C("c", "m", {machine: "m2"}), C("d", "m", {pin: -1}), C("z")]};
 const withOpen = () => boardStats.open, machineOfChat = c => c.machine || "m1", toast = t => toasts.push(t);

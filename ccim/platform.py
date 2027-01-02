@@ -4168,7 +4168,16 @@ class Platform:
                     hit.append((m.get("last_active") or "", cid, m, None))
             hit.sort(key=lambda t: (t[0], t[1]), reverse=True)
             return {"rows": [self._row(t) for t in hit[:CHAT_PAGE]], "next": None}
-        sel = [t for t in tops if self._archived(t) == bool(archived) and (at is None or (t[0], t[1]) < at)]
+        if archived:
+            # 已完成页按完成时间翻页，避免刚完成的旧对话落到最后。沿用字符串游标，同一时刻用编号区分。
+            def done_key(t):
+                stamp = (t[2] if t[2] is not None else t[3]).get("archived_at") or 0
+                return f"{stamp:024.9f}", t[1]
+            done = sorted((t for t in tops if self._archived(t)), key=done_key, reverse=True)
+            sel = [t for t in done if at is None or done_key(t) < at]
+            return {"rows": [self._row(t) for t in sel[:CHAT_PAGE]],
+                    "next": _cursor(done_key(sel[CHAT_PAGE - 1])) if len(sel) > CHAT_PAGE else None}
+        sel = after([t for t in tops if not self._archived(t)])
         return {"rows": [self._row(t) for t in sel[:CHAT_PAGE]], "next": _cursor(sel[CHAT_PAGE - 1]) if len(sel) > CHAT_PAGE else None}
 
     def _text(self, t):

@@ -101,6 +101,20 @@ class ChatPageTests(unittest.TestCase):
         self.assertEqual(listed - got, set())
         self.assertEqual(pages, 2)
 
+    def test_completed_page_uses_completion_time(self):
+        chats = registry.read_state(self.pf.home)["chats"]
+        for i in range(105):
+            chats[f"w-{i:03d}"].update(archived=True, archived_at=100 + i // 3)
+        chats["w-115"]["archived_at"] = 134.001
+        registry.write_state(self.pf.home, chats=chats)
+        ids, before = [], None
+        for _ in range(3):
+            page = self.pf.chat_page(archived=True, before=before)
+            ids.extend(r["id"] for r in page["rows"])
+            before = page["next"]
+        self.assertIsNone(before)
+        self.assertEqual(ids, ["w-115"] + [f"w-{i:03d}" for i in reversed(range(105))])
+
     def test_same_second_not_lost(self):
         chats = registry.read_state(self.pf.home)["chats"]
         for i in range(48, 54):                                           # 第 50 条前后几条同一秒

@@ -1205,7 +1205,7 @@ a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
 .pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .pop svg{width:15px;height:15px;flex:none}
 
-.newchat{margin:auto;width:min(800px,100%);padding:0 22px 12vh}
+.newchat{margin:auto;width:min(804px,100%);padding:22px 22px 12dvh;flex:none}
 .newchat h2{font:600 26px/1.3 var(--song);margin:0 0 16px}
 .seg.mini{padding:2px}
 .seg.mini button{padding:3px 9px;font-size:12px}
@@ -1213,6 +1213,7 @@ a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
 .or{margin-top:22px;font-size:13px;color:var(--muted)}
 .link{color:var(--qing);text-decoration:underline;text-underline-offset:3px}
 .pop{max-height:60vh;overflow:auto}
+.pop.chip-menu{max-width:360px;overflow-wrap:anywhere}
 .pop.in-box{position:absolute;top:auto;bottom:calc(100% + 6px)}
 
 .select{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:7px 10px;border-radius:8px;
@@ -3876,10 +3877,55 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .feed-tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1);font-weight:700}
 
 /* ---- 新对话（#612）：标题粗体；电脑、底座、工作目录三个选择做成白色胶囊，和全站按钮一致 ---- */
-.newchat h2{font:800 28px/1.3 var(--sans);letter-spacing:-.02em}
-.newchat .wchip{border-radius:999px;border:1.5px solid #E2DED6;box-shadow:0 2px 0 #ECE8E0;background:#fff;font-weight:700;padding:6px 14px;gap:7px}
-.newchat .wchip:hover{border-color:#CFC9BE}
-.newchat .hint{font-weight:500}
+/* 新对话与列表共用纸色。顶栏固定设备入口，输入框附近只放这次对话用的选项。 */
+.main:has(>.newchat){overflow:auto;background-color:color-mix(in srgb,var(--panel) 74%,var(--paper));
+  background-image:radial-gradient(color-mix(in srgb,var(--dot) 47%,transparent) .85px,transparent 1px);background-size:18px 18px}
+.new-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;flex:none;padding:8px 24px;font-size:17px;font-weight:700}
+.new-top strong{white-space:nowrap}
+.new-top button{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted);height:40px;font-size:13px}
+.new-top button:hover{color:var(--ink)}
+.new-top button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new-top button svg{width:18px;height:18px;flex:none}
+.new-top button svg:last-child{width:13px}
+.newchat .plane{display:block;width:144px;height:auto;margin:0 auto 16px;color:var(--ink)}
+.newchat h2{text-align:center;font:800 clamp(24px,3vw,31px)/1.35 var(--sans);letter-spacing:-.02em;margin:0 0 30px}
+.newchat #box{background:var(--panel);border:1px solid var(--line-strong);border-radius:28px;box-shadow:0 3px 5px #49351608,0 9px 30px #49351609}
+.newchat #box:focus-within{border-color:color-mix(in srgb,var(--muted) 36%,var(--line));box-shadow:0 3px 6px #4935160a,0 10px 34px #49351610}
+.newchat #box .bar .chip{background:var(--sunk)}
+.newchat #box .new-attach{flex:none;background:transparent;color:var(--ink)}
+.newchat #box .new-attach:active svg{background:var(--track)}
+@media(hover:hover){.newchat #box .new-attach:hover svg{background:var(--sunk);border-color:var(--muted)}}
+.newchat #box .new-attach svg{width:34px;height:34px;padding:6px;border:1px solid var(--line-strong);border-radius:50%;stroke-width:1.7}
+.newchat .where-row{margin:14px 0 0;align-items:center;gap:10px}
+.newchat .wchip{border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:600;padding:8px 14px;gap:7px;box-shadow:0 1px 3px #4935160a;min-height:38px}
+.newchat .wchip:hover{border-color:var(--line-strong);background:var(--sunk)}
+.newchat .wchip svg{width:17px;height:17px;color:var(--muted)}
+.newchat .wchip span+svg{width:12px;height:12px}
+.newchat .hint:empty{display:none}
+.newchat .hint{text-align:left;font-weight:500;font-size:12px;line-height:1.6;color:var(--muted);margin:10px 4px 0}
+.pop .work-dirs{width:min(354px,calc(100vw - 40px))}
+.pop .work-dir{display:flex;align-items:center;gap:2px}
+.pop .work-dir .dir-use{min-width:0;flex:1}
+.pop .work-dir .dir-use .ml{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.pop .work-dir .dir-use .ml>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop .work-dir .dir-drop{width:36px;height:36px;flex:none;border-radius:50%;justify-content:center;padding:0;color:var(--muted)}
+.pop .work-dir .dir-drop:hover{color:var(--ink)}
+@media(max-width:760px){
+  .new-top{padding:0 16px 0 48px;min-height:52px;font-size:16px}
+  .newchat .plane{width:112px}
+  .newchat h2{margin-bottom:22px}
+  .newchat .wchip{min-height:44px}
+  .newchat #box .bar{padding-left:2px}
+  .newchat #box .new-attach{width:44px;height:44px}
+  .newchat #box .new-attach svg{width:30px;height:30px;padding:4px}
+  .pop .work-dirs{width:100%}
+  .pop .work-dir .dir-drop{width:44px;height:44px}
+}
+@media(max-height:680px){
+  .newchat .plane{width:92px;margin-bottom:8px}
+  .newchat h2{margin-bottom:16px}
+  .newchat{padding-block:12px 24px}
+}
 .new-cfg{display:contents}
 .new-cfg .chip .seal{width:20px;height:20px;border-radius:50%;margin-left:-6px}
 
@@ -6145,6 +6191,93 @@ body:has(.me-page) #my-center{--bg:#212225;--ink:#f2f2f2;--mid:#dbdbde;--sub:#ad
 .im #im-files .msg{max-width:none;width:100%;margin:0 0 14px;padding-inline:24px}
 .im #main.im-drag{outline:2px dashed var(--muted);outline-offset:-10px}
 @media (max-width:760px){.im #im-files .msg{padding-inline:12px}}
+/* 对话列表（#1203）。页签不随列表滚动，员工、定时和消息沿用各自的列表样式。 */
+.list:has(.ct-tabs){container-type:inline-size;--ct-left:10px;--ct-right:12px;min-width:0}
+@media(min-width:1101px){
+  .list:has(.ct-tabs){--ct-left:6px;--ct-right:14px}
+  .list .ct-head{padding:18px var(--ct-right) 14px 14px}
+}
+.ct-head h1{display:flex;align-items:center;gap:10px}
+.ct-head h1 svg{display:none;width:36px;height:36px}
+.ct-head a{text-decoration:none}
+.list .ct-search{background:var(--panel);padding:0 4px 0 16px;height:44px;flex:none;margin:0 var(--ct-right) 10px var(--ct-left)}
+.ct-search button{display:grid;place-items:center;width:44px;height:44px;flex:none}
+.ct-search button[aria-expanded=true]{color:var(--ink)}
+.ct-search button svg,.ct-search>svg{width:18px;height:18px}
+.ct-search+.tagbar{margin:4px 12px}
+.ct-tabs{display:flex;align-items:center;flex:none;margin:0 var(--ct-right) 12px var(--ct-left);border-radius:999px;background:var(--track);padding:4px;overflow-x:auto;scrollbar-width:none}
+.ct-tabs button{height:36px;white-space:nowrap;min-width:0;flex:1 0 auto;padding:0 5px;border-radius:999px;color:var(--muted);font-size:14px;font-weight:600}
+.ct-tabs button:hover{color:var(--ink)}
+.ct-tabs [aria-selected=true]{color:var(--ink);background:var(--panel);box-shadow:0 1px 4px #453d3020;font-weight:700}
+.ct-dest{position:relative;display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px}
+.ct-dest svg{position:absolute;left:5px;height:16px;width:16px;opacity:0}
+.ct-dest b{font-weight:inherit}
+.list .ct-scroll{padding:0 var(--ct-right) 16px var(--ct-left);overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin}
+.ct-scroll .gcard{border-radius:24px}
+.ct-scroll .gcard:empty{display:none}
+.ct-scroll .gcard>.group{padding:10px 12px 3px;font-size:13px}
+.ct-scroll .gcard>.item,.ct-ghost.gcard .item{border-radius:18px;padding:12px 10px;min-height:70px}
+.ct-scroll .gcard:has(>.group:first-child)>.item .mk.star{display:none}
+.ct-scroll .group svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.ct-scroll .gcard .item:is(:hover,.on){background:var(--sunk)}
+.ct-scroll .gcard .item.on{background:var(--qing-soft)}
+.ct-scroll .gcard>.item .title,.ct-ghost.gcard .item .title{font-size:15px}
+.ct-scroll .item .when,.ct-scroll .item.today .when{color:var(--muted);min-width:0}
+.ct-scroll .gcard .chaticon{border-radius:11px;background:var(--sunk)}
+.ct-scroll .chaticon.base:not(:has(.mono)){background:color-mix(in srgb,var(--stuck) 12%,var(--panel))}
+.ct-scroll .chaticon.base .blogo{width:67%;height:67%}
+.ct-scroll .item .sub,.ct-ghost .item .sub{font-size:13px}
+.ct-scroll .item:not(.stall) .iring .bring,.ct-scroll .item.new:not(.err) .udot{display:none}
+.ct-scroll .iring>.chaticon{box-shadow:none}
+.ct-status{font-weight:600;margin-right:7px;border-right:1px solid var(--line-strong);padding-right:7px;color:color-mix(in srgb,var(--ok) 85%,var(--ink))}
+.ct-status:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;vertical-align:2px;margin-right:5px}
+.ct-status.wait{color:var(--stuck-ink)}
+.ct-rule svg{width:15px;height:15px}
+.ct-scroll .item .item-tags{overflow:hidden}
+.ct-scroll .item .tag.lb{flex:0 1 auto}
+.ct-rule,.ct-empty{color:var(--muted);font-size:13px;padding:10px 12px}
+.ct-rule{display:flex;align-items:center;gap:6px;background:var(--paper);border-radius:20px;margin-bottom:6px}
+.ct-empty{text-align:center;padding-top:46px}
+.ct-empty button{display:block;height:44px;color:var(--ink);font-weight:600;margin:6px auto}
+.ct-ghost.gcard{padding:0;margin:0;outline:0;box-shadow:none;border-radius:0;position:fixed;overflow:hidden;pointer-events:none;z-index:20;background:transparent}
+@media(max-width:760px){
+  .list:has(.ct-tabs){padding-bottom:calc(59px + env(safe-area-inset-bottom));--ct-left:12px}
+  .ct-head{padding:15px 12px 10px}
+  .ct-head h1 svg{display:block}
+  .ct-head .btn.primary{border:0;justify-content:center;background:none;color:var(--muted);box-shadow:none;width:44px;height:44px;padding:0}
+  .ct-head .btn span{display:none}
+  .ct-head .btn svg{width:24px;height:24px;border:2px solid currentColor;border-radius:50%;padding:2px}
+  .ct-tabs button{font-size:15px}
+  .ct-scroll .gcard>.item .title,.ct-ghost.gcard .item .title{font-size:16px}
+  .ct-scroll .gcard>.item .sub,.ct-ghost.gcard .item .sub{font-size:13.5px}
+  .ct-scroll .item:not(.child)>.more{height:44px;width:36px;right:1px;top:0}
+}
+@container(max-width:310px){
+  .ct-tabs{padding:3px}
+  .ct-tabs button{font-size:12px;padding:0 3px}
+  .ct-dest{padding:3px 7px}
+  .ct-dest svg{width:12px;left:2px}
+  .ct-scroll .gcard{padding-inline:3px}
+  .ct-scroll .gcard>.item{gap:6px;padding-inline:8px}
+  .ct-scroll .item .r1 .when{min-width:0;font-size:11px}
+  .ct-rule{font-size:11.5px;padding-inline:6px}
+}
+/* 收起时只裁切列表，保持标题、摘要和滚动位置稳定。 */
+@media(min-width:761px) and (prefers-reduced-motion:no-preference){
+  .app.ct-folding:has(.ct-tabs){
+    --ct-width:var(--list-w,clamp(380px,28vw,440px));--ct-ease:340ms cubic-bezier(.26,.78,.24,1);
+    grid-template-columns:var(--rail-w) var(--ct-width) minmax(0,1fr);transition:grid-template-columns var(--ct-ease)}
+  .app.ct-folding.list-off:has(.ct-tabs){grid-template-columns:var(--rail-w) 0px minmax(0,1fr)}
+  .ct-folding .list:has(.ct-tabs){display:flex;width:var(--ct-width);clip-path:inset(0);transition:clip-path var(--ct-ease),opacity var(--ct-ease),transform var(--ct-ease)}
+  .ct-folding.list-off .list:has(.ct-tabs){clip-path:inset(0 100% 0 0);opacity:0;transform:translateX(-20px);pointer-events:none}
+  .ct-folding:has(.ct-tabs) .rail .unfold{display:flex;overflow:hidden;height:58px;transition:height var(--ct-ease),padding var(--ct-ease),margin var(--ct-ease),opacity var(--ct-ease)}
+  .ct-folding:not(.list-off):has(.ct-tabs) .rail .unfold{height:0;margin-bottom:-6px;padding:0;opacity:0;pointer-events:none}
+  .ct-folding:has(.ct-tabs) .resizer{visibility:hidden}
+  .ct-folding:has(.ct-tabs) .main{transition:margin-left var(--ct-ease)}
+}
+@media(min-width:761px) and (max-width:1100px){
+  .app.ct-folding:has(.ct-tabs){--ct-width:var(--list-w,240px)}
+}
 </style>
 
 </head>
@@ -7064,8 +7197,12 @@ function pop(e, html, below){
   closePop();
   const p = document.createElement("div"); p.className = "pop"; p.innerHTML = html; document.body.append(p);
   p.addEventListener("click", ev => ev.stopPropagation());
-  const r = e.currentTarget.getBoundingClientRect();
-  const box = !below && e.currentTarget.closest && e.currentTarget.closest("#box, #side-box");
+  const r = src.getBoundingClientRect();
+  // 桌面点选和选底座一样贴着按钮弹出。键入 @、/ 时来源是输入框，仍在输入框上方展开。
+  const chip = src.matches?.("#new-cfg > .chip, #chip-model, #chip-effort, #chip-at")
+    && !EMBED && !narrow() && matchMedia("(hover: hover)").matches;
+  if (chip) p.classList.add("chip-menu");
+  const box = !below && !chip && src.closest?.("#box, #side-box");
   if (src && src.nodeType === 1 && src !== box) p._src = src;   // 打字弹出的列表挂在整个输入框上，不记：在输入框里点一下不该当成「再点一次按钮」
   if (box) {   // 输入框上的列表挂在输入框里往上展开：iPad、手机弹出键盘时 Safari 推页面，按屏幕坐标放会和输入框错开（#163）
     box.append(p); p.classList.add("in-box");
@@ -7082,10 +7219,10 @@ function pop(e, html, below){
   const fl = EMBED && matchMedia("(hover: hover)").matches;
   if (fl) p.classList.add("float");
   const set = (k, v) => fl ? p.style.setProperty(k, v, "important") : p.style.setProperty(k, v);
-  if (below) set("min-width", r.width + "px");
+  if (below && !chip) set("min-width", r.width + "px");
   set("left", Math.max(fl ? 6 : 10, Math.min(r.left, innerWidth - p.offsetWidth - (fl ? 6 : 10))) + "px");
   const h = p.offsetHeight, above = r.top - 16, under = innerHeight - r.bottom - 16;
-  let goUp = below ? under < h && above > under : above >= h || above > under;   // 放不下就放空间大的那边，里面滚动
+  const goUp = below || chip ? under < h && above > under : above >= h || above > under;   // 放不下就放空间大的那边，里面滚动
   const room = goUp ? above : under;
   if (h > room) set("max-height", room + "px");
   set("top", (goUp ? r.top - 6 - Math.min(h, room) : r.bottom + 6) + "px");
@@ -7451,7 +7588,8 @@ function unlisted(id){                // 推送里的对话列表里没有（比
 }
 const hasMore = (next, key) => chatMachines().some(m => m.id in next ? !!next[m.id] : !!(moreOf(m.id) || {})[key]);
 async function loadPage(kind){        // 每台还有的各取一页：older 更早的、arch 已完成的
-  if (MORE.loading) return;
+  if (MORE.loading) { if (kind === "arch" && !MORE.archLoaded) MORE.needArch = true; return; }
+  if (kind === "arch") MORE.archError = false;
   MORE.loading = true; renderList();
   const next = kind === "arch" ? MORE.archNext : MORE.next;
   try {
@@ -7463,24 +7601,23 @@ async function loadPage(kind){        // 每台还有的各取一页：older 更
         const r = await readChatRows(() => api(`/api/chats?${kind === "arch" ? "archived=1&" : ""}before=${encodeURIComponent(cur || "")}`, undefined, m.id));
         for (const c of remember(r.rows, m.id)) MORE.rows[c.id] = c;
         next[m.id] = r.next || null;
-      } catch { next[m.id] = null; }   // 那台没有这个接口（旧版本）或者连不上：当作没有更多
+      } catch { if (kind === "arch") MORE.archError = true; else next[m.id] = null; }
     }));
     if (kind === "arch") {
       MORE.archLoaded = true;
       // 刚保存就展开时，服务端计数还没刷新。把这时仍在首页的已完成行留在分页里。
       for (const c of S.chats) if (c.archived && inChats(c) && !c.mention_of) MORE.rows[c.id] = c;
     }
-  } finally { MORE.loading = false; renderList(); }
-}
-function archCount(){
-  return allChats().filter(c => inChats(c) && c.archived).length + (MORE.archLoaded ? 0 : chatMachines().reduce((n, m) => n + ((moreOf(m.id) || {}).archived || 0), 0));
-}
-function toggleArchived(){
-  showArchived = !showArchived;
-  if (showArchived && !MORE.archLoaded) loadPage("arch"); else renderList();
+  } finally {
+    MORE.loading = false;
+    const queued = MORE.needArch && !MORE.archLoaded;
+    MORE.needArch = false;
+    if (queued) loadPage("arch"); else renderList();
+  }
 }
 let searchT = null;
 function searchChats(v){              // 先在已有的里找，停 250 毫秒再到每台电脑上搜（更早的、已完成的也搜得到）
+  listScroll = {key:null, top:0};
   chatFilter = v.toLowerCase(); MORE.found = null; clearTimeout(searchT);
   renderChatList();
   const q = v.trim();
@@ -7488,14 +7625,13 @@ function searchChats(v){              // 先在已有的里找，停 250 毫秒�
   searchT = setTimeout(async () => {
     const parts = await Promise.all(chatMachines().map(m => readChatRows(() => api(`/api/chats?q=${encodeURIComponent(q)}`, undefined, m.id))
       .then(r => remember(r.rows, m.id)).catch(() => [])));
-    if (chatFilter !== v.toLowerCase()) return;
+    if (chatFilter !== v.toLowerCase() || current.view !== "chats") return;
     MORE.found = parts.flat(); renderChatList();
-    const i = document.querySelector("#list .search input");
-    if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }, 250);
 }
 function searchRows(){
-  const local = allChats().filter(c => (c.title || "").toLowerCase().includes(chatFilter));
+  const words = chatFilter.trim().split(/\s+/);
+  const local = allChats().filter(c => words.every(w => [c.title,c.brief].join(" ").toLowerCase().includes(w)));
   const seen = new Set(local.map(c => c.id));
   for (const c of MORE.found || []) if (!seen.has(c.id)) { seen.add(c.id); local.push(c); }
   return local.sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
@@ -8936,7 +9072,10 @@ function route(){
   lastRestore = null;
   if (/^#\/kb(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/chats");   // 知识库拿掉了（#948）
   if (/^#?\/?(chats\/?)?$/.test(location.hash)) { const to = restoreHash(); if (to) history.replaceState(null, "", to); }
-  if (location.hash === "#/chats/new") forgetChat();
+  if (location.hash === "#/chats/new") {
+    forgetChat();
+    if (current.id !== "new") { chatTab = "now"; chatTag = chatFilter = ""; TAGV = MORE.found = null; }
+  }
   if (/^#\/tower(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/board");   // 塔台拿掉了（#543）
   if (/^#\/projects(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/chats");   // 项目拿掉了，群聊取代它（#935）
   if (/^#\/opc(\/|\?|$)/.test(location.hash)) history.replaceState(null, "", "#/agents");   // 一人公司拿掉了（#945）
@@ -9148,7 +9287,7 @@ function chatTree(rows){
   roots.sort((a, b) => (b._latest > a._latest ? 1 : -1));
   return {roots, kids};
 }
-let showArchived = false;
+let showArchived = false;  // 单个 Agent 列表仍可展开已完成
 function chatSections(rows, inAgent){
   const {roots, kids} = chatTree(rows);
   const item = c => chatItem(c, kids, false, inAgent);
@@ -9156,17 +9295,15 @@ function chatSections(rows, inAgent){
   const arch = roots.filter(c => c._sec === "arch");
   const card = inner => `<div class="gcard">${inner}</div>`;   // 每组一张白色卡片（#608）
   const pin = inAgent && pinned.length ? `<span class="agent-pin" aria-hidden="true">${ICON.star}</span>` : "";
-  let html = pinned.length ? card(`<div class="group">置顶${pin}</div>` + pinned.map(item).join("")) : "";
+  let html = pinned.length ? card(`<div class="group">${inAgent ? "" : ICON.pin}置顶${pin}</div>` + pinned.map(item).join("")) : "";
   for (const g of ["今天", "更早"]) {
     const items = roots.filter(c => !c._sec && group(c._latest || c.last_active) === g);
     if (items.length) html += card(`<div class="group">${g}</div>` + items.map(item).join(""));
   }
   if (!inAgent && hasMore(MORE.next, "next"))
     html += `<button class="group more-chats" ${MORE.loading ? "disabled" : ""} onclick="loadPage('older')">${MORE.loading ? "正在加载…" : "加载更早的对话"}</button>`;
-  const na = inAgent ? arch.length : archCount();
-  if (na) html += card(`<button class="group arch-toggle ${showArchived ? "open" : ""}" onclick="${inAgent ? "showArchived=!showArchived;renderList()" : "toggleArchived()"}">已完成 ${na}${ICON.chev}</button>` +
-    (showArchived ? arch.map(item).join("") + (!inAgent && MORE.archLoaded && hasMore(MORE.archNext, "archived")
-      ? `<button class="group more-chats" ${MORE.loading ? "disabled" : ""} onclick="loadPage('arch')">${MORE.loading ? "正在加载…" : "加载更多已完成的"}</button>` : "") : ""));
+  if (inAgent && arch.length) html += card(`<button class="group arch-toggle ${showArchived ? "open" : ""}" onclick="showArchived=!showArchived;renderList()">已完成 ${arch.length}${ICON.chev}</button>` +
+    (showArchived ? arch.map(item).join("") : ""));
   return html;
 }
 // 列表上的标记：置顶（星标）、待办（#554：这个对话在个人空间里有没做完的待办）。老的图标、颜色标记不再显示
@@ -9209,6 +9346,7 @@ function whenTag(c){   // 已完成的对话最后一周显示还剩几天清理
     const d = Math.ceil((c.delete_at * 1000 - Date.now()) / 86400000);
     if (d <= 7) return `<span class="when left">${d <= 1 ? "明天清理" : `还有 ${d} 天清理`}</span>`;
   }
+  if (c.archived && c.archived_at && current.view === "chats") return `<span class="when">${Date.now()/1000 - c.archived_at < 60 ? "刚刚" : hm(c.archived_at)}</span>`;
   return `<span class="when">${when(c.last_active)}</span>`;
 }
 function moreBtn(c){
@@ -9246,38 +9384,156 @@ function chatItem(c, kids, child, inAgent, depth = 0){   // 最多缩进两层�
     return nest(c, me, kids, child, inAgent, depth);
   }
   // @ 过其他 Agent 的对话：干完活后标题处换成最后回答的那个 Agent（#302）；干活时第二行已经写了是谁，还是标题
-  const by = !a && !working(c) && c.last_by ? agentOf(c.last_by) : null;
+  const by = !c.archived && !a && !working(c) && c.last_by ? agentOf(c.last_by) : null;
   const sub = c.mention_of && c.group ? `<span>来自「${esc(c.group.title)}」</span>`
     : c.stall ? `<span class="wtext stuck">${stallText(c.stall)}</span>`
     : working(c) ? `<span class="wtext">${esc(crewIds(c).length ? crewText(c) : "在干活")}</span>`
     : (c.bg || []).length ? `<span class="wtext">后台 ${c.bg.length} 个任务在跑</span>`
     : c.limit ? `<span class="working">${esc(c.limit.text)}</span>` : `<span>${esc(c.brief || c.agent_name || "临时对话")}</span>`;
+  const bucket = chatBucket(c);
+  const state = bucket === "work" && !c.stall ? "进行中" :
+    bucket === "wait" && c.attention === "done" && !c.invite && !c.at_me ? "待确认" : "";
   const me = child
-    ? `<a class="item child ${today} ${current.id === c.id ? "on" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">
+    ? `<a data-chat="${esc(c.id)}" class="item child ${today} ${current.id === c.id ? "on" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">
         <span class="t">${markOf(c)}<span class="title">${esc(c.title)}</span></span>${taskTag(c)}${foldBtn(c, kids)}${sideMark(c)}${spinMark(c) || whenTag(c)}${moreBtn(c)}</a>`
-    : `<a class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
+    : `<a data-chat="${esc(c.id)}" class="item ${today} ${current.id === c.id ? "on" : ""} ${c.attention ? "new" : ""} ${working(c) ? "work" : ""} ${c.stall ? "stall" : ""} ${c.attention === "err" && !working(c) ? "err" : ""}" href="#/chats/${encodeURIComponent(c.id)}" style="text-decoration:none;color:inherit" oncontextmenu="itemMenu(event,${q(c.id)})">${working(c) ? ANTS : ""}
         ${working(c) || (c.bg || []).length ? `<span class="iring"><span class="bring" aria-hidden="true"><i></i></span>${iconOf(c, a)}</span>` : iconOf(c, a)}<span class="t2"><span class="r1"><span class="title${by ? " by" : ""}"${by ? ` title="${esc(c.title)}"` : ""}>${c.attention ? `<span class="udot"></span>` : ""}${markOf(c)}${by ? `${seal(by, "sm", false)}<span class="nm">${esc(by.name)}</span>` : esc(c.title)}</span>${foldBtn(c, kids)}${sideMark(c)}${whenTag(c)}</span>
-          <span class="r2"><span class="sub">${showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
+          <span class="r2"><span class="sub">${state ? `<span class="ct-status ${bucket}">${state}</span>` : !c.archived && showTag(c) ? `<span class="newtag ${c.attention}">${c.invite ? "邀请你加入" : c.at_me ? "有人 @ 你" : c.attention === "ask" ? "等你批准" : c.attention === "err" ? "出错了" : "新回答"}</span>` : ""}${state && c.brief ? `<span>${esc(c.brief)}</span>` : sub}</span><span class="item-tags">${tagChips(c)}${mtag(c.machine)}${srcTag(c.listed ? "定时" : c.review ? "复盘" : c.pocket ? "挂件" : c.source === "网页" ? "" : c.source)}</span></span></span>${moreBtn(c)}</a>`;
   return nest(c, me, kids, child, inAgent, depth);
+}
+// 对话状态筛选只数本列表里能点开的行。等批准时进程可能还在跑，优先列在待确认。
+let chatTab = "now", chatTagsOpen = false, chatFlash = null;
+function chatBucket(c){
+  if (c.archived) return "done";
+  if (c.attention === "ask" || c.attention === "err" || c.invite || c.at_me) return "wait";
+  if (working(c) || bgRun(c)) return "work";
+  return c.attention ? "wait" : "now";
+}
+function chooseChatTab(tab){
+  chatTab = tab;
+  listScroll = {key:null, top:0};
+  if (tab === "done" && !MORE.archLoaded) loadPage("arch");
+  else renderChatList();
+}
+function chatTabs(rows){
+  const button = (key, name) => {
+    const n = key === "work" || key === "wait" ? rows.filter(c => chatBucket(c) === key).length : 0;
+    const label = key === "done" ? `<span class="ct-dest">${ICON.check}<b>${name}</b></span>` : name;
+    return `<button role="tab" aria-selected="${chatTab === key}" onclick="chooseChatTab('${key}')">${label}${n ? " " + (n > 99 ? "99+" : n) : ""}</button>`;
+  };
+  return `<div class="ct-tabs" role="tablist" aria-label="对话状态">${button("now","当前")}${button("work","进行中")}${button("wait","待确认")}${button("done","已完成")}</div>`;
+}
+function archivePending(){ return MORE.loading || MORE.archError || hasMore(MORE.archNext, "archived"); }
+function doneChats(rows, paged){
+  const today = ymd(new Date()), yesterday = dayAdd(today, -1);
+  let day, html = "";
+  rows.sort((a,b) => (b.archived_at || 0) - (a.archived_at || 0) || (b.last_active || "").localeCompare(a.last_active || ""));
+  for (const c of rows){
+    const k = c.archived_at ? ymd(new Date(c.archived_at * 1000)) : "";
+    if (day !== k){
+      day = k;
+      const label = !k ? "更早" : k === today ? "今天" : k === yesterday ? "昨天" : k;
+      html += `<div class="group">${label}完成</div>`;
+    }
+    html += chatItem(c, {}, false);
+  }
+  const days = new Set(chatMachines().map(m => S.machine_info?.[m.id]?.global?.archive_days || S.global?.archive_days || "30"));
+  const d = [...days][0];
+  const rule = days.size > 1 ? "保留时间按各电脑设置" : d === "never" ? "不自动清理" : `完成后 ${esc(d || 30)} 天无新消息将自动清理`;
+  const more = paged && archivePending();
+  return `<div class="ct-rule">${ICON.clock}${rule}</div><div class="gcard">${html}</div>` +
+    (more ? `<button class="group more-chats" ${MORE.loading ? "disabled" : ""} onclick="loadPage('arch')">${MORE.loading ? "正在加载…" : MORE.archError ? "加载失败，点此重试" : "加载更多已完成的"}</button>` : "");
+}
+function chatTabBody(all, kw){
+  const rows = all.filter(c => chatTab === "now" ? !c.archived : chatBucket(c) === chatTab);
+  const plain = !chatTag && !kw;
+  const paging = plain && (chatTab === "done" ? archivePending()
+    : chatTab === "now" && hasMore(MORE.next, "next"));
+  let body = chatTab === "done" ? doneChats(rows, plain)
+    : plain && chatTab === "now" ? chatSections(rows)
+    : `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>`;
+  if (!rows.length && !paging){
+    const filtered = chatTag || kw, reset = filtered || chatTab !== "now";
+    const msg = TAGV?.loading ? "正在加载…" : filtered ? "没有匹配的对话" :
+      ({now:"还没有对话", work:"没有正在进行的对话", wait:"没有待确认的对话", done:"还没有已完成的对话"})[chatTab];
+    body += `<div class="ct-empty">${msg}${reset ? '<button onclick="chatTab=\'now\';pickTag(\'\')">返回当前对话</button>' : ""}</div>`;
+  }
+  if (kw && chatTab !== "done" && all.some(c => c.archived))
+    body += '<button class="group more-chats" onclick="chooseChatTab(\'done\')">查看匹配的已完成对话</button>';
+  return body;
+}
+// 列表每次收到推送、保存回包都会重画。按首次点击时间接着播，不重放。
+function chatMotion(){
+  if (!chatFlash) return;
+  const {at, id, positions} = chatFlash, age = performance.now() - at;
+  const box = document.querySelector("#list .ct-scroll");
+  if (age > 30000) { chatFlash = null; return; }
+  if (!box || !box.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const play = (el, frames, duration, delay = 0) => {
+    if (el && age < duration + delay) el.animate(frames, {duration, delay:delay-age, fill:"backwards", easing:"cubic-bezier(.23,.78,.25,1)"});
+  };
+  if (chatTab === "done"){
+    const item = box.querySelector(`[data-chat="${CSS.escape(id)}"]`);
+    if (item){
+      chatFlash.seen ??= age;
+      play(item, [{backgroundColor:"color-mix(in srgb,var(--yellow) 30%,var(--panel))"},{backgroundColor:"var(--panel)"}], 1500, chatFlash.seen);
+    }
+    return;
+  }
+  if (age >= 1045) return;
+  if (age < 320 && chatFlash.tab === chatTab){
+    for (const el of box.querySelectorAll("[data-chat], .gcard>.group")){
+      const dy = positions.get(el.dataset.chat || el.textContent) - el.getBoundingClientRect().top;
+      if (dy && Math.abs(dy) < box.clientHeight) play(el, [{transform:`translateY(${dy}px)`},{transform:"none"}], 265, 55);
+    }
+  }
+  const dest = document.querySelector("#list .ct-dest");
+  play(dest, [{backgroundColor:"transparent",transform:"scale(.96)"},{backgroundColor:"var(--yellow)",color:"#493408",transform:"scale(1.03)",offset:.28},
+    {backgroundColor:"var(--yellow)",color:"#493408",transform:"scale(1)",offset:.72},{backgroundColor:"transparent"}], 940, 105);
+  play(dest?.querySelector("b"), [{transform:"none"},{transform:"translateX(7px)",offset:.22},{transform:"translateX(7px)",offset:.72},{transform:"none"}],940,105);
+  play(dest?.querySelector("svg"), [{opacity:0},{opacity:1,offset:.22},{opacity:1,offset:.72},{opacity:0}],940,105);
+}
+function beginChatMotion(id){
+  const box = document.querySelector("#list .ct-scroll");
+  if (!box) return;
+  const item = box.querySelector(`[data-chat="${CSS.escape(id)}"]`);
+  if (!item || !item.animate || !box.clientHeight || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const positions = new Map();
+  for (const el of box.querySelectorAll("[data-chat], .gcard>.group"))
+    positions.set(el.dataset.chat || el.textContent, el.getBoundingClientRect().top);
+  chatFlash = {id, at:performance.now(), positions, tab:chatTab};
+  const r = item.getBoundingClientRect(), bounds = box.getBoundingClientRect();
+  const ghost = item.cloneNode(true);
+  ghost.inert = true;
+  ghost.removeAttribute("data-chat");
+  const layer = document.createElement("div");
+  layer.className = "ct-ghost gcard";
+  Object.assign(layer.style, {left:bounds.left+"px", top:bounds.top+"px", width:bounds.width+"px", height:bounds.height+"px"});
+  Object.assign(ghost.style, {position:"absolute",left:r.left-bounds.left+"px",top:r.top-bounds.top+"px",width:r.width+"px"});
+  layer.append(ghost); document.body.append(layer);
+  ghost.animate([{opacity:1},{opacity:0,transform:"translateX(24px)"}],{duration:175,easing:"ease-out"}).finished.finally(() => layer.remove());
+  return () => { layer.remove(); if (chatFlash?.id === id) chatFlash = null; };
 }
 const joinedOf = c => c.people_role === "in" || c.people_role === "invited";
 // 在「对话」列表里的：临时对话、被拉进的别人的群（#419）、在「对话」里 @ Agent 开始的（#1124，Agent 页里也有）
 const inChats = c => !c.agent || joinedOf(c) || !!c.via_chats;
 function renderChatList(){
-  if (current.im) return imList();
+  if (current.view !== "chats" || current.im) return;
   const kw = chatFilter.startsWith("#") ? "" : chatFilter;   // 打 # 是在挑标签（#880），不按标题搜
-  const rows = chatTag ? [] : kw ? searchRows().filter(c => inChats(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
+  const rows = chatTag ? tagRows() : kw ? searchRows().filter(c => inChats(c) || c.mention_of && !c.side_at)     // 和 Agent 的对话在 Agent 里；被拉进别人的群的在这里（#419）
     : allChats().filter(c => inChats(c) && !c.company && (!c.pocket || c.expanded || c.pin != null || c.id === current.id));   // 挂件里的：放大过的才列出（#326）；company：一人公司（已下线）留下的大群
-  const ph = chatTag === TAG_NONE ? "在未分类里搜" : chatTag ? `在 #${chatTag} 里搜` : "搜索对话";
+  const ph = chatTag === TAG_NONE ? "在未分类里搜" : chatTag ? `在 #${chatTag} 里搜` : "搜索对话、摘要或标签";
   const tb = document.querySelector("#list .tagscroll"), sx = tb ? tb.scrollLeft : 0;
   const typing = document.activeElement && document.activeElement.matches("#list .search input");   // 打字时整份重画：焦点和光标留在新的输入框里
   $("#list").innerHTML = `
-    <div class="list-head"><h1>对话</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/chats/new" style="text-decoration:none">${ICON.plus}新对话</a></div>
-    <a class="lstats" id="chat-stats" href="#/board">${chatStats()}</a>
-    <label class="search">${ICON.search}<input placeholder="${esc(ph)}" aria-label="${esc(ph)}" value="${esc(chatFilter)}" onkeydown="searchKey(event)" oninput="searchChats(this.value);this.focus();this.setSelectionRange(this.value.length,this.value.length)"></label>
-    ${tagBar()}
-    <div class="scroll">${chatTag ? tagList() : rows.length || (!kw && archCount()) ? kw ? `<div class="gcard">${rows.map(c => chatItem(c, {}, false)).join("")}</div>` : chatSections(rows)
-      : `<p class="muted" style="padding:10px">${kw ? "没有找到。" : "还没有对话。"}</p>`}</div>`;
+    <div class="list-head ct-head"><h1><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#ccim-mark"/></svg>对话</h1><button class="fold" style="margin-left:auto;margin-right:6px" aria-label="收起列表" title="收起列表" onclick="toggleList(false)">${ICON.fold}</button><a class="btn primary" href="#/chats/new" aria-label="新对话" title="新对话">${ICON.plus}<span>新对话</span></a></div>
+    <div class="search ct-search">${ICON.search}<input placeholder="${esc(ph)}" aria-label="${esc(ph)}" value="${esc(chatFilter)}" onkeydown="searchKey(event)" oninput="searchChats(this.value);this.focus();this.setSelectionRange(this.value.length,this.value.length)">
+    ${tagVocab().length || chatTag ? `<button aria-label="按标签筛选" title="按标签筛选" aria-expanded="${!!(chatTagsOpen || chatTag || chatFilter.startsWith("#"))}" onclick="if(chatTag || chatFilter.startsWith('#')){chatTagsOpen=false;pickTag('')}else{chatTagsOpen=!chatTagsOpen;renderChatList()}">${chatTag || chatFilter.startsWith("#") ? ICON.x : TAG_IC}</button>` : ""}</div>
+    ${chatTagsOpen || chatTag || chatFilter.startsWith("#") ? tagBar() : ""}
+    ${chatTabs(rows)}
+    <div class="scroll ct-scroll">${chatTabBody(rows, kw)}</div>`;
+  if (listScroll.key === listKey()) $("#list .ct-scroll").scrollTop = listScroll.top;
+  chatMotion();
   const nb = document.querySelector("#list .tagscroll");
   if (nb && sx) { nb.scrollLeft = sx; tagMoved(nb); }
   if (typing) { const i = document.querySelector("#list .search input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -9286,7 +9542,7 @@ function renderChatList(){
 // 按事情类型分（Agent 已经按项目分了），一个对话可以有几个。chatTag：列表选中的标签，"" 全部，TAG_NONE 未分类。
 // 选中标签时到每台电脑上取这个标签的全部对话（和 Agent 的也算，已完成的收在最后），放在 TAGV；画的时候用整体状态里更新的那份。
 const TAG_NONE = "*";
-let chatTag = "", TAGV = null, tagArchOpen = false, TAG_LOCAL = [];
+let chatTag = "", TAGV = null, TAG_LOCAL = [];
 const hashTag = t => `<span class="hs">#</span>${esc(t)}`;
 const TAG_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></svg>';
 function tagVocab(){                  // 几台电脑的标签合起来，按建的先后；列表里出现过、刚建的也算
@@ -9309,7 +9565,7 @@ function tagBar(){
 function tagMoved(el){ el.classList.toggle("moved", el.scrollLeft > 2); }
 async function pickTag(t){
   if (t && t === chatTag) t = "";
-  chatTag = t; tagArchOpen = false; chatFilter = ""; MORE.found = null;
+  chatTag = t; listScroll = {key:null, top:0}; chatFilter = ""; MORE.found = null;
   TAGV = t ? {tag: t, rows: [], loading: true} : null;
   renderChatList();
   document.querySelector("#list .tagscroll .tchip.on")?.scrollIntoView({block: "nearest", inline: "nearest"});
@@ -9329,16 +9585,9 @@ function tagRows(){                   // 画的时候：整体状态里有的用
   const take = c => { if (!c || seen.has(c.id)) return; const f = chatById(c.id) || c; if (tagMatch(f, chatTag)) { seen.add(c.id); out.push(f); } };
   (TAGV ? TAGV.rows : []).forEach(take);
   allChats().forEach(take);
-  const kw = chatFilter.trim();
+  const kw = chatFilter.startsWith("#") ? "" : chatFilter.trim();
   const hit = c => !kw || kw.split(/\s+/).every(w => [c.title, c.brief, c.agent_name].join(" ").toLowerCase().includes(w));
   return out.filter(hit).sort((a, b) => ((b.last_active || "") > (a.last_active || "") ? 1 : -1));
-}
-function tagList(){
-  const rows = tagRows(), live = rows.filter(c => !c.archived), done = rows.filter(c => c.archived);
-  const item = c => chatItem(c, {}, false);
-  if (!rows.length) return `<p class="muted" style="padding:10px">${TAGV && TAGV.loading ? "正在加载…" : chatFilter ? "没有找到。" : "这里还没有对话。"}</p>`;
-  return (live.length ? `<div class="gcard">${live.map(item).join("")}</div>` : "") +
-    (done.length ? `<div class="gcard"><button class="group arch-toggle ${tagArchOpen ? "open" : ""}" onclick="tagArchOpen=!tagArchOpen;renderList()">已完成 ${done.length}${ICON.chev}</button>${tagArchOpen ? done.map(item).join("") : ""}</div>` : "");
 }
 function tagChips(c){                 // 行右下角：最多两个，多的写 +N；在某个标签里看时不重复显示它
   const ts = (c.tags || []).filter(t => t !== chatTag);
@@ -11273,6 +11522,9 @@ async function saveChatMark(c, changes, redrawHistory){
   if (marking.has(id)) return toast("正在保存，请稍后再试");
   const machine = redrawHistory ? undefined : machineOfChat(c);
   const edit = {...changes};
+  const chatList = !redrawHistory && current.view === "chats";
+  if ("archived" in edit) edit.archived_at = edit.archived ? Date.now()/1000 : null;
+  const cancelMotion = chatList && edit.archived && beginChatMotion(id);
   if (edit.pin === true) edit.pin = -Date.now() / 1000;
   if ("title" in edit) edit.title = edit.title || "新对话";
   const edits = [], fields = Object.entries(edit);
@@ -11307,6 +11559,7 @@ async function saveChatMark(c, changes, redrawHistory){
       if (row[key] !== value) continue;
       if (had) row[key] = old; else delete row[key];
     }
+    if (cancelMotion) cancelMotion();
     draw(); toast(err.message);
     return;
   } finally {
@@ -11326,7 +11579,9 @@ async function saveChatMark(c, changes, redrawHistory){
   if (!redrawHistory && applyHead(mid, saved.head)) {
     // 首页和分页计数已经是保存后的：这一行不在首页了，就看它该在的那一页翻开过没有
     if (inChats(c) && !c.mention_of && !S.chats.some(r => r.id === id)) {
-      if (c.archived ? MORE.archLoaded : mid in (MORE.next || {})) MORE.rows[id] = c; else delete MORE.rows[id];
+      // 从已完成恢复的早期对话也要能直接在「当前」看到。
+      const keep = c.archived ? MORE.archLoaded : mid in (MORE.next || {}) || edit.archived === null;
+      if (keep) MORE.rows[id] = c; else delete MORE.rows[id];
     }
     changed = true;
   } else if (!redrawHistory && "archived" in edit && inChats(c) && !c.mention_of) {
@@ -11338,7 +11593,7 @@ async function saveChatMark(c, changes, redrawHistory){
   }
   if (changed) draw();
   if (changes.archived) {
-    toast("已标为完成");
+    if (!chatList) toast("已标为完成");
     if (!redrawHistory && SP.chats.has(id)) api("/api/space/todo/chat", {chat: id, on: false}, spM()).then(() => spaceLoad()).catch(() => {});   // 名下的待办一起勾掉（#554）
   }
 }
@@ -12886,19 +13141,27 @@ function renderNewChat(){
   ctxMachine = draft.machine;
   const d = draft;
   $("#main").innerHTML = `
+    <div class="new-top"><strong>新对话</strong>
+      ${multi() ? `<button onclick="pickMachine(event)" title="在哪台电脑上干活">${machineIcon(machineOf(d.machine) || {id:d.machine})}<span>${esc(machineOf(d.machine)?.name || "")}</span>${ICON.down}</button>` : ""}
+    </div>
     <div class="newchat">
-      <h2>新对话</h2>
-      <div class="where-row">
-        ${multi() ? `<button class="wchip" onclick="pickMachine(event)" title="在哪台电脑上干活">${machineIcon(machineOf(d.machine) || {id: d.machine})}<span>${esc((machineOf(d.machine) || {}).name || "")}</span>${ICON.down}</button>` : ""}
-        <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "不选工作目录"}</span>${ICON.down}</button>
-      </div>
+      <svg class="plane" viewBox="0 0 156 88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 73C17 46 49 65 36 77S19 56 63 52" stroke-dasharray="3 6" stroke-width="1.8" opacity=".58"/>
+        <path d="M45 36L123 12 94 78 74 57 58 66 62 46Z" fill="var(--panel)"/>
+        <path d="M62 46L123 12 70 53 58 66Z" fill="var(--yellow)"/>
+        <path d="M58 66L70 53 75 58Z" fill="#d99124"/>
+        <path d="M74 57L70 53M86 53l1-2m7 8 1-2m-12 0q1 5 6 4" stroke-width="2"/>
+        <path d="M42 6q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM128 53q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8Z" fill="var(--yellow)" stroke-width="2"/>
+        <path d="M138 26l7-3m-6 9 10 2m-13 4 6 5" stroke-width="2"/>
+      </svg>
+      <h2>今天想做点什么？</h2>
       <div class="composer" style="margin:0;padding:0">
         <div class="box" id="box">
           <div class="rcpt" id="rcpt-chat"></div>
           <div class="pending" id="pending"></div>
-          <textarea id="input" rows="3" placeholder="想让它做什么？" aria-label="输入消息"></textarea>
+          <textarea id="input" rows="3" placeholder="输入任务描述，或添加文件…" aria-label="输入消息"></textarea>
           <div class="bar"><div class="opts">
-            <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
+            <button class="icon-btn new-attach" aria-label="添加图片或文件" title="添加图片或文件" onclick="pickFiles(event)">${ICON.plus}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
             <span class="new-cfg" id="new-cfg"></span>
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>
@@ -12907,9 +13170,11 @@ function renderNewChat(){
             <button class="send" aria-label="发送" onclick="startTemp()">${ICON.up}</button>
           </div>
         </div>
-        <div class="hint" id="new-hint"></div>
       </div>
-      <div class="or">想和某个 Agent 聊？<button class="link" onclick="pickAgent(event)">选一个 Agent</button></div>
+      <div class="where-row">
+        <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "选择工作目录"}</span>${ICON.down}</button>
+      </div>
+      <div class="hint" id="new-hint"></div>
     </div>`;
   useFiles("new"); drawChatRcpt();
   const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); drawNewCfg(); atFocus(i);
@@ -12941,7 +13206,7 @@ function drawNewCfg(){
             <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || x.effort))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`);
   if (el.drawn !== html) { el.innerHTML = html; el.drawn = html; }
   $("#new-hint").textContent = draft.dir && (!x.a || x.machine === (draft.machine || S.me)) ? "它会在这个目录里读写文件、跑命令。"
-    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "不选工作目录的话，它在一个空的临时目录里干活，适合问答、写作、调研。";
+    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "";
 }
 function draftPick(e, k){
   const x = newCfg(), d = x.cfg;
@@ -12988,15 +13253,61 @@ function popKeys(p){   // 弹出列表能用键盘选：上下移动、回车选
 function pickMachine(e){
   pop(e, `<div class="sec">在哪台电脑上</div>` + S.machines.map(m => `<button class="bopt" ${m.online ? "" : "disabled"} onclick="draft.machine=${q(m.id)};draft.dir='';draft.model='';closePop();renderNewChat()">${machineIcon(m)}<span><div>${esc(m.name)}${m.me ? "（这台）" : ""}</div>${m.online ? "" : `<div class="desc">离线</div>`}</span>${draft.machine === m.id ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
 }
-async function pickDir(e){
-  const anchor = e.currentTarget, ev = {currentTarget: anchor, stopPropagation(){}};
+// 只记在新对话里明确选过的目录。按浏览器账号和目标电脑分开，移除记录不改变草稿。
+function workDirHistory(machine){
+  if (!machine || sharedM(machine)) return [];
+  const rows = myRead("workDirs." + machine);
+  return Array.isArray(rows) ? rows.filter(p => typeof p === "string" && p).slice(0, 6) : [];
+}
+function updateWorkDirs(machine, path, remove = false){
+  if (!machine || !path || sharedM(machine)) return false;
+  const rows = workDirHistory(machine).filter(p => p !== path);
+  if (!remove) rows.unshift(path);
+  return myWrite("workDirs." + machine, rows.slice(0, 6));
+}
+function pickDir(e){
+  const anchor = e.currentTarget, machine = draft.machine;
   e.stopPropagation();
-  if (sharedM(draft.machine)) return pickSharedDir(ev);
-  let recent = [];
-  try { recent = (await api("/api/recent", undefined, draft.machine)).folders; } catch {}
-  pop(ev, `<div class="sec">工作目录</div><button onclick="draft.dir='';closePop();renderNewChat()">不选${!draft.dir ? `<span class="ck">✓</span>` : ""}</button>`
-    + (recent.length ? `<div class="sec">最近用过</div>` + recent.map(r => `<button onclick="draft.dir=${q(r.path)};closePop();renderNewChat()"><span class="path" style="color:var(--ink)">${esc(r.home)}</span>${draft.dir === r.path ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "")
-    + `<button onclick="closePop();chooseFolder(p => {draft.dir = p; renderNewChat();}, draft.machine)">${ICON.folder}选择其他文件夹…</button>`);
+  const ev = {currentTarget:anchor, stopPropagation(){}};
+  if (sharedM(machine)) return pickSharedDir(ev);
+  const select = path => {
+    if (!anchor.isConnected || draft.machine !== machine || sharedM(machine)) return;
+    if (path) updateWorkDirs(machine, path);
+    draft.dir = path;
+    closePop();
+    renderNewChat();
+  };
+  const check = path => draft.dir === path ? '<span class="ck">✓</span>' : "";
+  function show(){
+    const paths = workDirHistory(machine);
+    const rows = paths.map(path => {
+      const label = tilde(path, machine), i = label.lastIndexOf("/");
+      const name = label.slice(i + 1) || label, parent = i > 0 ? label.slice(0, i) : "";
+      return `<div class="work-dir">
+        <button class="dir-use" title="${esc(path)}">${ICON.folder}<span class="ml"><span>${esc(name)}</span>${parent ? `<span class="path">${esc(parent)}</span>` : ""}</span>${check(path)}</button>
+        <button class="dir-drop" title="从最近选择中移除" aria-label="从最近选择中移除 ${esc(label)}">${ICON.x}</button>
+      </div>`;
+    }).join("");
+    const panel = pop(ev, `<div class="work-dirs">
+      <div class="sec">工作目录</div>
+      <button class="dir-none-option">不选${check("")}</button>
+      <button class="dir-browse">${ICON.folder}选择文件夹…</button>
+      ${rows ? `<hr><div class="sec">最近选择</div>${rows}` : ""}
+    </div>`);
+    panel.querySelector(".dir-none-option").onclick = () => select("");
+    panel.querySelector(".dir-browse").onclick = () => { closePop(); chooseFolder(select, machine); };
+    panel.querySelectorAll(".work-dir").forEach((row, i) => {
+      row.querySelector(".dir-use").onclick = () => select(paths[i]);
+      row.querySelector(".dir-drop").onclick = () => {
+        if (!updateWorkDirs(machine, paths[i], true)) return;
+        const next = show(), buttons = next.querySelectorAll(".dir-drop");
+        (buttons[i] || buttons[i-1] || next.querySelector(".dir-browse")).focus();
+      };
+    });
+    popKeys(panel);
+    return panel;
+  }
+  show();
 }
 function dirLabel(p, mid){   // 共享给我的电脑：共享文件夹里的显示成「共享文件夹/…」
   const root = sharedM(mid) && (guestOf(mid).root || "").replace(/\/$/, "");
@@ -13042,10 +13353,6 @@ function layer(title, body, foot){
   s.innerHTML = `<div class="dialog" role="dialog" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class="icon-btn" aria-label="关闭" onclick="this.closest('.scrim').remove()">${ICON.x}</button></header>
     <div class="body">${body}</div><footer>${foot}</footer></div>`;
   document.body.append(s);
-}
-function pickAgent(e){
-  if (!S.agents.length) return toast("还没有 Agent，先去 Agent 页新建一个。");
-  pop(e, `<div class="sec">和 Agent 对话</div>` + S.agents.map(a => `<button onclick="closePop();startAgent(${q(a.id)})">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${baseName(a.base || "claude")}</div></span></button>`).join(""), true);
 }
 let starting = false;
 async function startTemp(){
@@ -13407,20 +13714,14 @@ function waiting(){
   const inside = c => !boardStats && c.dispatched_from?.on && !kidLoud(c);
   return [...new Set([...work, ...wait])].filter(c => on.has(c.id) && waitNew(c) && !inside(c) || (kids.get(c.id) || []).some(k => on.has(k.id) && kidLoud(k)));
 }
-// 对话列表顶上的大数字（#608）、任务面板角标、面板「正在干活」同一口径：数对话条数（#648）
+// 任务面板角标、面板「正在干活」同一口径：数对话条数（#648）
 function busyChats(){ return boardSplit(boardTops()).work; }
 function busyCount(){ return busyChats().length; }
-function chatStats(){
-  const b = busyCount(), n = waiting().length;
-  const one = (k, a, z) => `<span class="${k ? "" : "zero"}"><b>${k > 99 ? "99+" : k}</b><small>${a}<br>${z}</small></span>`;
-  return one(b, "条对话", "在干活") + one(n, "条", "新回答");
-}
 function waitOf(aid){ return waiting().filter(c => c.agent === aid).length; }
 function drawAttention(){
   feedBadgeSync();
   newAnsPill();                           // 列表刷新后这个对话没有新回答了，胶囊跟着收起
   drawSideBtn();
-  const cst = $("#chat-stats"); if (cst) { const h = chatStats(); if (cst.innerHTML !== h) cst.innerHTML = h; }
   const n = waiting().length, b = $("#nav-board-n");
   const work = busyChats();
   if (b) {
@@ -22888,8 +23189,17 @@ function confirmBox(title, text, okLabel, kind = "danger"){
 // 定时页的任务列表在右边，收起状态单独记，和别的页面的列表互不影响
 const listOffKey = () => current.view === "schedules" ? "ccim.schedListOff" : "ccim.listOff";
 function listOffSaved(){ try { return !!localStorage.getItem(listOffKey()); } catch { return false; } }
+let chatFoldTimer;
 function toggleList(on){
-  document.querySelector(".app").classList.toggle("list-off", !on);
+  const app = document.querySelector(".app");
+  if (current.view === "chats" && !narrow() && !tdRM() && app.querySelector(".ct-tabs")){
+    // 展开和收起都保留三列，过渡结束再恢复通用布局。连续反向点击沿原轨迹返回。
+    app.classList.add("ct-folding");
+    void app.offsetWidth;
+    clearTimeout(chatFoldTimer);
+    chatFoldTimer = setTimeout(() => app.classList.remove("ct-folding"), 380);
+  }
+  app.classList.toggle("list-off", !on);
   if (on && document.querySelector(".list-tip")) closeListTip();   // 找到了，不用再提示
   else listTip();
   if (narrow()) return;                  // 窄屏的抽屉开关不记，宽屏时还按原来的习惯

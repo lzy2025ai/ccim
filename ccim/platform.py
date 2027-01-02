@@ -1787,7 +1787,7 @@ class Platform:
 
     async def resume_cut(self, cid):
         """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。"""
-        from .runtime import RESUME
+        from .runtime import resume_text
         from .session import Task
         if cid not in self.chats():
             return False
@@ -1799,7 +1799,7 @@ class Platform:
             return False
         log.info("[%s] 重启打断了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
-        task = Task(RESUME)
+        task = Task(resume_text(self.chats().get(cid) or {}))
         task.free = self._nobody_waits(cid)
         c.submit(task)
         self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）

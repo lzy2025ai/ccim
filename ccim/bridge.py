@@ -91,13 +91,13 @@ class Bridge:
 
     async def resume_cut(self, addr):
         """重启打断的对话（#644）：在对话里说一声，接着做原来的事。已经有人接着聊了就不动。返回唤醒了没有。"""
-        from .runtime import RESUME
+        from .runtime import resume_text
         from .session import Task
         c = self.chat(addr, self.saved(addr).get("type") or "p2p")
         if c.busy:
             return False
         await self.channel.send_text(getattr(self.channel, "outer", lambda a: a)(addr), "上一轮被 ccim 重启打断了，接着做。")
-        c.submit(Task(RESUME))
+        c.submit(Task(resume_text(self.saved(addr))))
         return True
 
     async def _remember_name(self, addr):

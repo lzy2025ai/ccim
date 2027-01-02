@@ -477,6 +477,7 @@ class Chat:
         self.unpark("stopped", keep=quitting)
         if quitting:
             self._cut()
+            self._note_unsent()
         kept = []
         while not self.queue.empty():
             item = self.queue.get_nowait()
@@ -503,6 +504,17 @@ class Chat:
             cut(self.chat_id, self._snap(t, "lost"))
         except Exception:
             log.exception("[%s] 被打断的这一轮没记下来", self.chat_id[-6:])
+
+    def _note_unsent(self):
+        """进程要退出时还没交给 Agent 的话（#644）：这一轮刚开头、消息还没发过去的，和排在后面的。会话记录里没有它们，
+        不记下来，重启后只说一句「接着做」，它不知道要做什么。按别人的权限说的（fence）不记：重启后那一轮不按他的权限跑。"""
+        t, cur = self.turn, (self.current or (None,))[0]
+        fresh = (isinstance(cur, str) and not isinstance(cur, Kept) and not getattr(cur, "fence", None)
+                 and bool(t) and not (t.sent or t.steps or t.said or t.text or t.live))
+        later = [str(p) for p, *_ in self.queue._queue
+                 if isinstance(p, str) and not isinstance(p, (Task, Kept)) and not getattr(p, "fence", None)]
+        if fresh or t and later:
+            self.b.save(self.chat_id, unsent={"now": str(cur) if fresh else None, "later": later})
 
     def unpark(self, state, answer="", keep=False):
         """不再等额度刷新了（停下、人自己接着做完）：在等的派活交结果，不再自动唤醒（#563）。"""
@@ -1150,6 +1162,8 @@ class Chat:
         else:
             self.b.save(self.chat_id, busy=True, asked=None if own else short(str(prompt), 80), since=registry.now(), steps=[],
                         **({} if own else {"limit": None}))   # 有人接着聊了：不用再等额度刷新后唤醒（#563）
+            if self.b.saved(self.chat_id).get("unsent"):      # 上次重启时没交过去的话：已经带在这一轮里了（#644）
+                self.b.save(self.chat_id, unsent=None)
         if not own and not kept and not self.b.saved(self.chat_id).get("title"):
             self.b.save(self.chat_id, title=short(str(prompt), 30))   # 第一句话当标题，ccim web 里区分各个话题
         pub = asyncio.create_task(self._publish())

@@ -158,5 +158,56 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.pf.channel.logs.read("m-w-g-dev"), [])
 
 
+class UnsentTests(unittest.IsolatedAsyncioTestCase):
+    """消息刚发出去、还没交给 Agent 就重启（#644）：原话记下来，重启后带给它。"""
+
+    async def quit(self, current, queued=(), **turn):
+        saved = {}
+        q = asyncio.Queue()
+        for p in queued:
+            q.put_nowait((p, None, None))
+        t = session.Turn()
+        for k, v in turn.items():
+            setattr(t, k, v)
+        c = types.SimpleNamespace(turn=t, current=(current, None), queue=q, chat_id="w-1",
+                                  b=types.SimpleNamespace(save=lambda cid, **kw: saved.update(kw)))
+        session.Chat._note_unsent(c)
+        return saved
+
+    async def test_words_survive(self):
+        saved = await self.quit("任务怎么没显示？\n/tmp/image.png", ["顺便看看手机上"])
+        text = runtime.resume_text(saved)
+        self.assertTrue(text.startswith(runtime.FRESH))
+        self.assertIn("任务怎么没显示？\n/tmp/image.png", text)
+        self.assertIn("顺便看看手机上", text)
+        self.assertNotIn(runtime.RESUME, text)
+
+    async def test_already_sent(self):
+        self.assertEqual(await self.quit("改代码", sent=1.0), {})
+        self.assertEqual(await self.quit("改代码", steps=["读文件"]), {})
+        self.assertEqual(runtime.resume_text({}), runtime.RESUME)
+        text = runtime.resume_text(await self.quit("改代码", ["再加个测试"], sent=1.0))
+        self.assertTrue(text.startswith(runtime.RESUME))
+        self.assertIn("再加个测试", text)
+        self.assertNotIn("改代码", text)
+
+    async def test_not_wrapped_twice(self):
+        first = runtime.resume_text(await self.quit("改代码"))
+        self.assertEqual(runtime.resume_text(await self.quit(first)), first)
+        self.assertEqual(runtime.resume_text(await self.quit(runtime.RESUME)), runtime.RESUME)
+        self.assertEqual(runtime.resume_text(await self.quit("/compact")), "/compact")
+
+    async def test_others_words_left_out(self):
+        saved = await self.quit(session.Speaker("访客的话", "guest"), [session.Speaker("访客又说", "guest"), session.Task("派来的活")])
+        self.assertEqual(saved, {})
+
+    async def test_platform_resumes_with_words(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pf = fake_platform(tmp, {"w-1": {"agent": "dev", **await self.quit("查一下这个报错")}})
+            with patch("ccim.jobs.resumed", lambda *a: None):
+                self.assertTrue(await Platform.resume_cut(pf, "w-1"))
+            self.assertIn("查一下这个报错", pf.objs["w-1"].queue[0])
+
+
 if __name__ == "__main__":
     unittest.main()

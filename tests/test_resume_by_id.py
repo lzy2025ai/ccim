@@ -110,6 +110,35 @@ class ResumeCase(KeepCase):
     def chat(self, pf, cid):
         return pf._bridge(cid).chats[cid]
 
+    def spy(self, main=False):
+        """之后每次真正交给 Agent 的：[(对话, 编号, 话)]。结果交回主对话时它自己会跑一轮，main 才算上。"""
+        got, real = [], session.Chat._turn_inner
+
+        async def inner(c, prompt, reply_to):
+            if main or c.chat_id != "w-g":
+                got.append((c.chat_id, getattr(c.current[0], "job", None), str(prompt)))
+            await real(c, prompt, reply_to)
+        p = patch.object(session.Chat, "_turn_inner", inner)
+        p.start()
+        self.addCleanup(p.stop)
+        return got
+
+    async def still(self, pf, cid, got, want):
+        """补扫过了也没有多开：交给 Agent 的就是这几件，会话空着，没有还挂着的编号。"""
+        await self.quiet()
+        self.assertEqual([(c, j) for c, j, _ in got], [(cid, j) for j in want])
+        c = self.chat(pf, cid)
+        self.assertEqual((c.busy, c.current, c.queue.qsize(), c.parked, pf.owed.live), (False, None, 0, [], {}))
+        self.assertFalse(pf.meta(cid).get("hit") or pf.meta(cid).get("now"))
+
+    async def taken(self, c):
+        """队列里的刚被取走、还没开始做的那一下。"""
+        for _ in range(2000):
+            if c.queue.empty():
+                break
+            await asyncio.sleep(0)
+        self.assertTrue(c.queue.empty() and not c.current and not c.busy)
+
 
 class JobsCase(ResumeCase):
     def answers(self, pf):
@@ -338,6 +367,163 @@ class RestartTests(JobsCase):
         self.assertTrue(got[0][2].startswith("收到：刚才「跑测试」这一步"))
 
 
+class SweepTests(JobsCase):
+    """正常唤醒在前、补扫在后：核对每次实际交给 Agent 的是哪件。"""
+
+    async def test_wake_done_then_sweep_then_again(self):
+        """正常唤醒 → 做完交回 → 补扫 → 第二次重启 → 再补扫：A 只接着做一次，后面什么都不再跑。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        got = self.spy()
+        with patch.object(owed, "SWEEP", 4):
+            pf = await self.reboot(pf)
+            await self.on("A")
+            self.touch("go-A")
+            await self.back(pf, self.ok(a, "A"))
+            await self.quiet(4)
+            await self.still(pf, cid, got, [a])
+            self.assertIn("刚才在做的是这件", got[0][2])
+        with patch.object(owed, "SWEEP", .2):
+            pf = await self.reboot(pf)
+            await self.quiet()
+            self.assertEqual(len(got), 1)
+        self.assertEqual(len(self.log(pf, "answer", cid)), 2)   # 断的那一轮、做完的那一轮
+        self.assertEqual(self.answers(pf), [self.ok(a, "A")])
+
+    async def test_sweep_while_working(self):
+        """接着做的 A 还没做完就补扫，B 排着：各做一遍。"""
+        pf = self.platform()
+        cid, a, b = await self.two(pf)
+        got = self.spy()
+        with patch.object(owed, "SWEEP", .5):
+            pf = await self.reboot(pf)
+            await self.on("A")
+            await self.quiet(1)
+            await self.finish(pf, a, b)
+            await self.still(pf, cid, got, [a, b])
+
+    async def test_claimed_then_gone(self):
+        """刚认领、还没开工又突然没了：再起来还是接着做 A，不另开一轮没有编号的。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        pf = await self.reboot(pf, wake=False)
+        with patch.object(session.Chat, "submit", lambda *x, **k: 0):
+            await self.wake(pf)
+        got = self.spy()
+        with patch.object(owed, "SWEEP", .5):
+            pf = await self.reboot(pf, crash=True, listed=False)
+            await self.on("A")
+            self.touch("go-A")
+            await self.back(pf, self.ok(a, "A"))
+            await self.still(pf, cid, got, [a])
+
+    async def test_users_turn_done_then_sweep(self):
+        """断的是用户自己那一轮：唤醒后做完，补扫不再来一次。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.script(["done", "先做完了"]))
+        await self.until(lambda: self.answers(pf))
+        await pf.send(cid, self.job("U"))
+        await self.on("U")
+        got = self.spy()
+        with patch.object(owed, "SWEEP", 2):
+            pf = await self.reboot(pf)
+            await self.until(lambda: len(got) == 1 and not self.chat(pf, cid).busy)
+            await self.quiet(2)
+            await self.still(pf, cid, got, [None])
+
+
+class HandOverTests(JobsCase):
+    """认领了、却没能排进会话：不能一直挂着，也不能排两次。"""
+
+    async def nearly(self, pf, where):
+        """A 断了，接着做的时候会话那边出一次错。where：排进去之前 / 之后。"""
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        pf = await self.reboot(pf, wake=False)
+        c, bad = pf._bridge(cid).chat(cid, "p2p"), [1]
+        if where == "save":                   # 记「最近活动」那一下写盘失败
+            real = c.b.save
+
+            def save(chat, **kw):
+                if bad and "last_active" in kw:
+                    bad.pop()
+                    raise OSError("写不进去")
+                return real(chat, **kw)
+            p = patch.object(c.b, "save", save)
+        elif where == "after":
+            real = c._note_queue
+
+            def note():
+                if bad:
+                    bad.pop()
+                    raise OSError("写不进去")
+                return real()
+            p = patch.object(c, "_note_queue", note)
+        else:                                 # 根本没排进去
+            real = c.queue.put_nowait
+
+            def put(x):
+                if bad:
+                    bad.pop()
+                    raise OSError("排不进去")
+                return real(x)
+            p = patch.object(c.queue, "put_nowait", put)
+        p.start()
+        self.addCleanup(p.stop)
+        return pf, cid, a
+
+    async def test_save_fails(self):
+        for where in ("save", "after"):
+            with self.subTest(where):
+                pf, cid, a = await self.nearly(self.platform(), where)
+                was, got = len(self.answers(pf)), self.spy()
+                await self.wake(pf)
+                await self.on("A")
+                self.touch("go-A")
+                await self.until(lambda: len(self.answers(pf)) > was)
+                with patch.object(owed, "SWEEP", 0):
+                    await pf.owed._sweep()
+                await self.still(pf, cid, got, [a])
+                self.assertEqual(self.answers(pf)[was:], [self.ok(a, "A")])
+                os.remove(self.f("go-A"))
+                await pf.shutdown()
+
+    async def test_not_queued(self):
+        """没排进去的当场交回出错，别的照做。"""
+        pf, cid, a = await self.nearly(self.platform(), "put")
+        await self.wake(pf)
+        await self.back(pf, (a, "error", owed.FAILED, []))
+        self.assertEqual(pf.owed.live, {})
+        _, b = self.give(pf, self.job("B"), cid)
+        await self.on("B")
+        self.touch("go-B")
+        await self.back(pf, (a, "error", owed.FAILED, []), self.ok(b, "B"))
+        self.assertFalse(self.ran("A"))
+
+    async def test_switch_one_not_queued(self):
+        """换了模型，几件里有一件没排进去：它交回出错，其余照样接着做。"""
+        pf = self.platform()
+        cid, a, b = await self.parked(pf, "A", "B")
+        self.touch("fresh")
+        c, bad = self.chat(pf, cid), [1]
+        real = c.queue.put_nowait
+
+        def put(x):
+            if bad:
+                bad.pop()
+                raise OSError("排不进去")
+            return real(x)
+        with patch.object(c.queue, "put_nowait", put):
+            await pf.set_chat(cid, "model", "opus")
+        await self.on("B")
+        self.touch("go-B")
+        await self.back(pf, (a, "error", owed.FAILED, []), self.ok(b, "B"))
+        self.assertEqual((pf.owed.live, pf.meta(cid).get("limit")), ({}, None))
+        self.assertFalse(self.ran("A"))
+
+
 class NotSentTests(JobsCase):
     """轮到它了、话还没交给 Agent（开工前在拍快照、启动会话）。"""
 
@@ -542,6 +728,109 @@ class StopTests(JobsCase):
         got = self.answers(pf)
         self.assertEqual((got[0][:2], got[1]), ((a, "stopped"), self.ok(b, "B")))
 
+    async def test_just_taken(self):
+        """前一条做完了、这条刚从队列里取走还没开始：整个停掉也停得住；用户自己说的一样。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.script(["done", "好了"]))
+        await self.back(pf, (a, "done", "好了", []))
+        await self.until(lambda: self.chat(pf, cid).worker and not self.chat(pf, cid).current)
+        got = self.spy()
+        _, b = self.give(pf, self.job("B"), cid)
+        await self.taken(self.chat(pf, cid))
+        self.assertTrue(await pf.stop_chat(cid))
+        await self.back(pf, (a, "done", "好了", []), (b, "stopped", "", []))
+        self.chat(pf, cid).submit(self.job("U"))
+        await self.taken(self.chat(pf, cid))
+        self.assertTrue(await pf.stop_chat(cid))
+        await self.still(pf, cid, got, [])
+        self.assertFalse(self.ran("B") or self.ran("U"))
+
+    async def test_just_taken_then_restart(self):
+        """刚取走就重启：派来的、用户说的都不丢，原话再交一次。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.script(["done", "好了"]))
+        await self.back(pf, (a, "done", "好了", []))
+        got = self.spy()
+        self.chat(pf, cid).submit(self.job("U"))
+        await self.taken(self.chat(pf, cid))
+        await self.chat(pf, cid).stop(quitting=True)
+        pf = await self.reboot(pf)
+        await self.on("U")
+        self.touch("go-U")
+        await self.until(lambda: not self.chat(pf, cid).busy)
+        _, b = self.give(pf, self.job("B"), cid)
+        await self.taken(self.chat(pf, cid))
+        await self.chat(pf, cid).stop(quitting=True)
+        with patch.object(owed, "SWEEP", .3):   # 那时不算在干活，不在被打断的名单里，靠补扫
+            pf = await self.reboot(pf)
+            await self.on("B")
+        self.touch("go-B")
+        await self.back(pf, (a, "done", "好了", []), self.ok(b, "B"))
+        await self.still(pf, cid, got, [None, b])
+
+    async def users_words(self, how):
+        """用户说的 U 还没开工就重启，起来后停掉，再重启：不再做。"""
+        gate = asyncio.Event()
+
+        async def begin(ch, cid):
+            await gate.wait()
+        pf = self.platform()
+        cid, a = self.give(pf, self.script(["done", "先做完了"]))
+        await self.back(pf, (a, "done", "先做完了", []))
+        with patch.object(session.Chat, "SNAP_BG", False), patch.object(self.P.WebChannel, "turn_begin", begin):
+            await pf.send(cid, self.job("U"))
+            await self.until(lambda: pf.meta(cid).get("busy"))
+            await self.down(pf)
+            gate.set()
+        self.assertTrue(registry.read_state(self.h)["chats"][cid]["unsent"]["now"])
+        got = self.spy()
+        pf = await self.up(wake=False)
+        if how != "before":                   # 唤醒了、排上了，还没轮到
+            self.assertTrue(await pf.resume_cut(cid))
+            self.assertEqual(self.chat(pf, cid).queue.qsize(), 1)
+        if how == "command":
+            await pf.send(cid, "/stop")
+            self.assertIn("正在停下。", [r["text"] for r in self.log(pf, "note", cid)])
+        else:
+            self.assertTrue(await pf.stop_chat(cid))
+        self.assertFalse(pf.meta(cid).get("unsent") or pf.meta(cid).get("hit"))
+        self.assertFalse(await pf.resume_cut(cid))
+        with patch.object(owed, "SWEEP", .2):
+            pf = await self.reboot(pf)
+            await self.quiet()
+        self.assertEqual(got, [])
+        self.assertFalse(self.ran("U"))
+
+    async def test_users_words_stopped(self):
+        await self.users_words("queued")
+
+    async def test_users_words_stopped_before_wake(self):
+        await self.users_words("before")
+
+    async def test_users_words_stopped_by_command(self):
+        await self.users_words("command")
+
+    async def test_interrupt_fails_late(self):
+        """停 A 的请求还没返回，A 自己先做完、B 已经开始了，请求这才报错：不连累 B。"""
+        pf = self.platform()
+        cid, a, b = await self.two(pf)
+        c, gate = self.chat(pf, cid), asyncio.Event()
+
+        async def broken():
+            await gate.wait()
+            raise OSError("断了")
+        c.client.interrupt = broken
+        t = asyncio.ensure_future(c.stop_one(lambda p: p.job == a))
+        await asyncio.sleep(0)
+        self.touch("go-A")
+        await self.on("B")
+        gate.set()
+        await t
+        await self.quiet(.5)
+        self.touch("go-B")
+        await self.until(lambda: len(self.answers(pf)) == 2)
+        self.assertEqual((self.answers(pf)[0][:2], self.answers(pf)[1]), ((a, "stopped"), self.ok(b, "B")))
+
 
 class QuotaTests(JobsCase):
     async def test_each_goes_on(self):
@@ -739,6 +1028,112 @@ class QuotaTests(JobsCase):
                 self.assertNotIn(a, pf.owed.live)
                 await pf.shutdown()
 
+    async def test_stop_after_restart_then_switch(self):
+        """用户自己那一轮停在额度上，重启后点了停止，再换模型：不做。"""
+        pf = self.platform()
+        await pf.send("w-g", self.limited("U"))
+        await self.until(lambda: pf.meta("w-g").get("limit") and not self.chat(pf, "w-g").busy)
+        pf = await self.reboot(pf)
+        got = self.spy(True)
+        self.touch("fresh")
+        self.assertTrue(await pf.stop_chat("w-g"))
+        self.assertFalse(pf.meta("w-g").get("limit"))
+        await pf.set_chat("w-g", "model", "opus")
+        await self.quiet()
+        self.assertEqual(got, [])
+        self.assertFalse(self.ran("U"))
+
+    async def test_switch_stop_switch(self):
+        """换了模型排上了，还没轮到就停掉，再换一次：都不做。"""
+        pf = self.platform()
+        cid, a, b = await self.parked(pf, "A", "B")
+        got = self.spy()
+        self.touch("fresh")
+        await pf.set_chat(cid, "model", "opus")
+        self.assertTrue(await pf.stop_chat(cid))
+        await pf.set_chat(cid, "model", "sonnet")
+        await self.until(lambda: len(self.answers(pf)) == 2)
+        self.assertEqual([x[:2] for x in self.answers(pf)], [(a, "stopped"), (b, "stopped")])
+        await self.still(pf, cid, got, [])
+        self.assertFalse(self.ran("A") or self.ran("B"))
+
+    async def test_switch_done_then_all_the_rest(self):
+        """换了模型做完了：再换一次、到点刷新、重启、补扫，都不再做。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        got = self.spy()
+        self.touch("fresh")
+        await pf.set_chat(cid, "model", "opus")
+        await self.on("A")
+        self.touch("go-A")
+        await self.back(pf, self.ok(a, "A"))
+        await pf.set_chat(cid, "model", "sonnet")
+        pf._wake_one(cid)
+        await self.still(pf, cid, got, [a])
+        with patch.object(owed, "SWEEP", .2):
+            pf = await self.reboot(pf)
+            await self.quiet()
+        self.assertEqual([j for _, j, _ in got], [a])
+        self.assertEqual(self.answers(pf), [self.ok(a, "A")])
+
+    async def test_switch_before_wake(self):
+        """重启后还没唤醒就换了模型：断的那件、停在额度上的那件各做一遍，唤醒、补扫不再多开。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        _, b = self.give(pf, self.job("B"), cid)
+        await self.on("B")
+        pf = await self.reboot(pf, wake=False)
+        got = self.spy()
+        self.touch("fresh")
+        await pf.set_chat(cid, "model", "opus")
+        await self.wake(pf)
+        with patch.object(owed, "SWEEP", 0):
+            await pf.owed._sweep()
+        self.touch("go-A"), self.touch("go-B")
+        await self.until(lambda: len(self.answers(pf)) == 2)
+        await self.still(pf, cid, got, [a, b])
+        self.assertEqual(sorted(self.answers(pf)), sorted([self.ok(a, "A"), self.ok(b, "B")]))
+
+    async def test_stop_one_keeps_own_turn(self):
+        """任务和用户自己那一轮都在等，只停掉任务：用户那一轮照样等刷新。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        await pf.send(cid, self.limited("U"))
+        await self.until(lambda: pf.meta(cid)["limit"]["own"] and not self.chat(pf, cid).busy)
+        self.assertTrue(await self.chat(pf, cid).stop_one(lambda p: p.job == a))
+        self.assertTrue((pf.meta(cid).get("limit") or {}).get("own"))
+
+    async def test_gave_up_is_not_waiting(self):
+        """等得太久已经交回的，不再算停着：之后用户聊的照常留给托管。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        _, b = self.give(pf, self.limited("B"), cid)
+        c = self.chat(pf, cid)
+        await self.until(lambda: len(c.parked) == 2 and not c.busy)
+        pf.owed.edit(cid, "jobs_in", b, lambda e: e.update(stage=owed.SENT))   # 只有 A 不等了
+        pf.owed.give_up(cid, owed.LATE)
+        self.assertEqual([p.job for p in c.parked], [b])
+        pf.owed.edit(cid, "jobs_in", b, lambda e: e.update(stage=owed.QUOTA))
+        pf.owed.give_up(cid, owed.LATE)
+        self.assertEqual(c.parked, [])
+
+
+class KeptTests(JobsCase):
+    ON = "all"                                # 平时的样子：会话交给托管进程
+
+    async def test_kept_again_after_giving_up(self):
+        """等额度的那件等得太久、已经交回了：之后用户聊的每一轮照常留给托管，重启不断。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        pf.owed.give_up(cid, owed.LATE)
+        await self.back(pf, (a, "error", owed.LATE, []))
+        for name in "UV":
+            await pf.send(cid, self.job(name))
+            await self.on(name)
+            self.assertTrue(self.chat(pf, cid).kept_on)
+            self.touch("go-" + name)
+            await self.until(lambda: not self.chat(pf, cid).busy)
+
 
 class RecordTests(JobsCase):
     async def test_unfinished_and_untaken_kept(self):
@@ -815,6 +1210,71 @@ class RecordTests(JobsCase):
         await self.on("A")
         self.touch("go-A")
         await self.back(pf, self.ok(a, "A"))
+
+    def old_unsent(self, cid, now):
+        """老版本刚把一件取出来、还没发过去就停了：记录只有开始时间，原话在 unsent 里。"""
+        def edit(st):
+            self.old(cid)(st)
+            st[cid]["unsent"] = {"now": now, "later": []}
+        return edit
+
+    async def test_old_record_with_unsent(self):
+        """升级前的任务又在 jobs_in 又在 unsent：只做一遍，用的是 unsent 里的原话。"""
+        for again in (False, True):           # 老版本里接着做时又停了一次的，前面多套了一层
+            with self.subTest(again):
+                pf = self.platform()
+                was = len(self.answers(pf))
+                cid, a, b = await self.two(pf)
+                words = pf.meta(cid)["jobs_in"][a]["prompt"]
+                got = self.spy()
+                with patch.object(owed, "SWEEP", 2):
+                    pf = await self.reboot(pf, crash=True, edit=self.old_unsent(cid, f"{runtime.FRESH}\n\n{words}" if again else words))
+                    await self.on("A")
+                    self.touch("go-A")
+                    await self.on("B")
+                    self.touch("go-B")
+                    await self.until(lambda: len(self.answers(pf)) == was + 2)
+                    await self.quiet(2)
+                    await self.still(pf, cid, got, [a, b])
+                self.assertEqual(got[0][2], words)
+                self.assertEqual(self.answers(pf)[was:], [self.ok(a, "A"), self.ok(b, "B")])
+                os.remove(self.f("go-A")), os.remove(self.f("go-B"))
+                await pf.shutdown()
+
+    async def test_old_unsent_matches_nothing(self):
+        """unsent 里是派来的活，却对不上是哪件：记成没做完，不拿它另开一轮。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        words = pf.meta(cid)["jobs_in"][a]["prompt"]
+
+        def edit(st):
+            self.old_unsent(cid, words)(st)
+            st[cid]["jobs_in"][a]["start"] += 100
+        got = self.spy()
+        with patch.object(owed, "SWEEP", .5):
+            pf = await self.reboot(pf, crash=True, edit=edit)
+            await self.back(pf, (a, "lost", owed.LOST, []))
+            await self.quiet()
+        self.assertEqual(got, [])
+
+    async def test_old_unsent_is_the_users(self):
+        """unsent 里是用户自己说的、后面排着老任务：各做一遍。"""
+        pf = self.platform()
+        cid, x = self.give(pf, self.script(["done", "先做完了"]))
+        await self.until(lambda: self.answers(pf))
+        u = self.job("U")
+        await pf.send(cid, u)
+        await self.on("U")
+        _, b = self.give(pf, self.job("B"), cid)
+        got = self.spy()
+        pf = await self.reboot(pf, crash=True, edit=self.old_unsent(cid, u))
+        await self.on("U")
+        self.touch("go-U")
+        await self.on("B")
+        self.touch("go-B")
+        await self.back(pf, (x, "done", "先做完了", []), self.ok(b, "B"))
+        await self.still(pf, cid, got, [None, b])
 
     async def test_old_record_without_words(self):
         """升级前的记录对不上原话：记成没做完，不拿别的任务的话来做。"""
@@ -1075,6 +1535,89 @@ class GroupTests(ResumeCase):
                 pf.store.write(chats)
                 pf.channel.logs.remove("w-g"), pf.channel.logs.remove(sub)
 
+    async def test_just_taken(self):
+        """前一条做完了、B 刚从队列里取走还没开始就停掉：群里写已停止，也真的没做。"""
+        pf = self.platform()
+        await self.at(pf, self.script(["done", "好"]))
+        await self.until(lambda: [x for x in self.said(pf).values() if x[0] == "done"])
+        sub = self.sub(pf)
+        await self.until(lambda: not self.chat(pf, sub).current)
+        got = self.spy()
+        b = await self.at(pf, self.job("B"))
+        for _ in range(2000):                 # 刚排进去
+            if b in pf.owed.live:
+                break
+            await asyncio.sleep(0)
+        await self.taken(self.chat(pf, sub))
+        self.assertTrue(await pf.mentions.stop(b))
+        await self.until(lambda: self.said(pf)[b][0] == "stopped")
+        await self.still(pf, sub, got, [])
+        self.assertFalse(self.ran("B"))
+
+    async def test_wake_done_then_sweep(self):
+        """一条 @ 被打断：唤醒后做完、写回群里，再补扫，再重启，都不多开。"""
+        pf = self.platform()
+        a = await self.at(pf, self.job("A"))
+        await self.on("A")
+        sub, got = self.sub(pf), self.spy()
+        with patch.object(owed, "SWEEP", 4):
+            pf = await self.reboot(pf)
+            await self.on("A")
+            self.touch("go-A")
+            await self.until(lambda: self.said(pf)[a] == ("done", "A 的结果"))
+            await self.quiet(4)
+            await self.still(pf, sub, got, [a])
+        with patch.object(owed, "SWEEP", .2):
+            pf = await self.reboot(pf)
+            await self.quiet()
+        self.assertEqual(len(got), 1)
+
+    async def test_old_unsent_is_not_run(self):
+        """升级前的成员对话里留着 unsent：同样不自动做，唤醒、补扫都一样。"""
+        for what in ("now", "later"):
+            with self.subTest(what):
+                pf = self.platform()
+                sub, a, b = await self.two(pf)
+                words = pf.meta(sub)["ats"][a]["prompt"]
+
+                def edit(st):
+                    for k in ("ats", "now", "hit"):
+                        st[sub].pop(k, None)
+                    st[sub]["unsent"] = {"now": words if what == "now" else None, "later": [words] if what == "later" else []}
+                got = self.spy()
+                with patch.object(owed, "SWEEP", .5):
+                    pf = await self.reboot(pf, crash=True, edit=edit)
+                    await self.nothing_runs(pf, a, b)
+                self.assertEqual(got, [])
+                await pf.shutdown()
+                chats = pf.chats()
+                chats.pop(sub)
+                pf.store.write(chats)
+                pf.channel.logs.remove("w-g"), pf.channel.logs.remove(sub)
+
+    async def test_old_unsent_and_a_new_one_first(self):
+        """升级后还没唤醒，群里先 @ 了新的一条：新的照做，老的那句仍然不做。"""
+        pf = self.platform()
+        sub, a, b = await self.two(pf)
+        words = pf.meta(sub)["ats"][a]["prompt"]
+
+        def edit(st):
+            for k in ("ats", "now", "hit"):
+                st[sub].pop(k, None)
+            st[sub]["unsent"] = {"now": words, "later": [words]}
+        got = self.spy()
+        pf = await self.reboot(pf, crash=True, wake=False, edit=edit)
+        with patch.object(session.Chat, "_work", lambda c: asyncio.sleep(0)):   # 还没轮到它
+            n = await self.at(pf, self.script(["done", "新的"]))
+            await self.until(lambda: n in pf.owed.live)
+            await self.wake(pf)
+        self.chat(pf, sub).submit("再来一句")
+        await self.until(lambda: len(got) == 2 and not self.chat(pf, sub).busy)
+        await self.quiet()
+        self.assertEqual([j for _, j, _ in got], [n, None])
+        self.assertIn("再来一句", got[1][2])
+        self.assertFalse(self.ran("A") or self.ran("B"))
+
     async def test_record_without_speaker_is_not_run(self):
         """记录里缺了按谁的权限跑：同样只记成没做完。"""
         pf = self.platform()
@@ -1083,8 +1626,11 @@ class GroupTests(ResumeCase):
         def edit(st):
             for e in st[sub]["ats"].values():
                 del e["fence"]
-        pf = await self.reboot(pf, edit=edit)
-        await self.nothing_runs(pf, a, b)
+        got = self.spy()
+        with patch.object(owed, "SWEEP", .5):
+            pf = await self.reboot(pf, edit=edit)
+            await self.nothing_runs(pf, a, b)
+        self.assertEqual(got, [])
 
     async def test_ended_in_the_group(self):
         """群里已经有结果的（退回过老版本、那边做完了）：不再做一遍。"""

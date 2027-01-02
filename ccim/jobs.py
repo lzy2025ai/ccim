@@ -270,7 +270,7 @@ def begin(pf, wid, aid, title, text, head, depth, of, by, again=None, account=No
     task = Task(head + text)
     task.depth = depth
     owed.book(pf).claim(cid, "jobs_in", wid, task)
-    pf._bridge(cid).chat(cid, "p2p").submit(task)
+    owed.hand(pf._bridge(cid).chat(cid, "p2p"), task)
     return cid
 
 

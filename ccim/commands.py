@@ -250,7 +250,9 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None, mine=False
         from . import usage
         await say(await asyncio.to_thread(usage.codex_report) if agent == "codex" else await usage.report(bridge.path))
     elif cmd == "/stop":
-        await say("正在停下。" if await chat.stop() else "现在没有在做的事。")
+        hit = await chat.stop()
+        rest = getattr(bridge.channel, "stop_rest", None)   # 重启前没做完、还没接着做的
+        await say("正在停下。" if rest and rest(chat.chat_id) or hit else "现在没有在做的事。")
     elif cmd in ("/skip", "/跳过"):
         if codex:
             await say("这个项目用的是 Codex，没有这个功能，可以用 /stop 停下。")

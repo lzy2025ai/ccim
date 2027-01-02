@@ -1135,7 +1135,7 @@ class Mentions:
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）
                 self._note(cid, rid, sub, task, text=text, depth=depth, extra=extra, seen_upto=upto)
-                chat.submit(task)
+                owed.hand(chat, task)
             elif not task.claim:              # 已经交给它的：在这里等结果
                 self.tasks[rid] = (sub, task)
             state, answer = await task.future

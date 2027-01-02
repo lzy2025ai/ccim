@@ -14,25 +14,29 @@
   got     结果已经交回去了（只有派来的任务记，没交回的不清理）
 
 为什么结束在发生的那一刻就定（Task.finish → Claim.end），不事后看平台是不是正在退出。
-每件在一个进程里只能认领一次（Book.claim），正常恢复、补扫、额度刷新都从 Book.resume 走。
-对话 meta 里另有两项：now 正在跑的这一轮是哪件（没有编号的是 None）；hit 上个进程停的时候断在哪一轮。
+每件在一个进程里只能认领一次（Book.claim），正常恢复、补扫、额度刷新都从 Book.resume 走；认领了就要排进会话（hand），排不进去当场给结果。
+对话 meta 里另有两项：now 正在跑的这一轮是哪件（没有编号的是 None）；hit 上个进程停的时候断在哪一轮，sure 是确定要接着做，
+接着做的那一轮开始了就清掉。断在哪件（hit.job）只用来排先后，要不要另开一轮没有编号的看 own_cut。
 """
 import asyncio
 import logging
 import time
 
 from . import limits, registry
+from .runtime import RESUME
 
 log = logging.getLogger("ccim")
 
 WAIT, SENT, QUOTA = "wait", "sent", "quota"
 KEYS = ("jobs_in", "ats")
+HEAD = "[对话「"                              # 派来的活交给 Agent 时的开头（jobs._head）
 FIRST = "刚才在做的是这件：\n"
 MORE = "做的时候还补充了：\n"
 LOST = "ccim 重启过，这件没做完。"
 GONE = "等额度刷新的时候 Agent 被删掉了，这件没做完。"
 LATE = "等额度刷新等得太久，这件没做完。"
 SHUT = "等额度刷新的时候这个对话标成了已完成，这件没做完。"
+FAILED = "这件没能接着做，还要的话重新交代一次。"
 SWEEP = 150                                   # 重启后这么久还没人接着做的，自己找出来
 KEEP = 10                                     # 做完、交回了的留最近几件
 KEEP_DAYS = 30                                # 一直没人来取结果的，留这么久
@@ -58,6 +62,25 @@ def record(prompt, **kw):
 def opened(m):
     """这个对话里还没有结果的：[(哪一类, 编号, 记录)]。"""
     return [(k, w, e) for k in KEYS for w, e in (m.get(k) or {}).items() if isinstance(e, dict) and not e.get("state")]
+
+
+def own_cut(m):
+    """上个进程断在用户自己说的那一轮、确定要接着做。断在派来的、群里 @ 的那件上的不算：那件按编号接，不另开一轮。"""
+    hit = m.get("hit") or {}
+    return bool(hit.get("sure")) and not hit.get("job")
+
+
+def hand(c, task):
+    """认领了的一件（或用户自己的话）排进会话 c，返回排上没有。没排上的当场给个结果，不能一直挂着；已经排上了的不算失败，不能再交一次。"""
+    try:
+        c.submit(task)
+    except Exception:
+        log.exception("[%s] %s 没能排进去", c.chat_id[-6:], getattr(task, "job", None) or "用户的话")
+        if not any(i[0] is task for i in c.queue._queue):
+            if hasattr(task, "finish"):
+                task.finish("error", FAILED)
+            return False
+    return True
 
 
 def trim(es):
@@ -129,10 +152,15 @@ class Book:
         self.live = {}                        # 认领了、还没着落的：编号 → 这一轮的 Task
         self.out = {}                         # 这个进程里做完的：编号 → 回答
         self.own, self.said = set(), set()    # 用户自己那一轮、他排着的话，已经接着做了的对话
+        self.old = set()                      # 升级前留下的群成员对话：分不清里面是谁说的，一句都不自动做
         chats, hit = pf.chats(), False
-        for m in chats.values():              # 上个进程停的时候断在哪一轮。要在这个进程开任何一轮之前取出来
+        for cid, m in chats.items():          # 上个进程停的时候断在哪一轮。要在这个进程开任何一轮之前取出来
             if m.get("now"):
                 m["hit"], m["now"], hit = m["now"], None, True
+            elif m.get("mention_of") and not any(k in m for k in ("now", "hit", "ats")):
+                self.old.add(cid)
+                if m.get("unsent"):
+                    m["unsent"], hit = None, True
         if hit:
             pf.store.write(chats)
 
@@ -167,6 +195,8 @@ class Book:
         if e is None or e.get("state"):
             return e
         _close(e, state, out)
+        if (chats[cid].get("hit") or {}).get("job") == wid:   # 断在这件上的，不用再接了
+            chats[cid]["hit"] = None
         if key == "jobs_in" and state == "done":   # 结果由派它的人告诉用户，任务对话不再另外提醒一次
             chats[cid]["seen_at"] = time.time()
         self.pf.store.write(chats)
@@ -232,8 +262,10 @@ class Book:
 
     def _migrate(self, cid, m):
         """升级前留下的派活记录只有开始时间：去对话记录里把原话对上，存下来。先交代的那件当作断在半路的。
-        对不上的、派它的对话已经不等了的（别的电脑派来的看不到还等不等，也算）不接着做。"""
+        对不上的、派它的对话已经不等了的（别的电脑派来的看不到还等不等，也算）不接着做。
+        老版本把刚取出来、还没发过去的那件的原话也记在 unsent 里：对上是哪件就用它，从 unsent 里拿走，不然会做两遍。"""
         es, first = m.get("jobs_in") or {}, True
+        now, fresh = str((m.get("unsent") or {}).get("now") or ""), None
         rows = [r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user" and r.get("dispatch")]
         starts = sorted(e.get("start") or 0 for e in es.values())
         new, waits = {}, (self.pf.chats().get(m.get("dispatched_from")) or {}).get("jobs") or {}
@@ -245,14 +277,27 @@ class Book:
             said = [r.get("text") for r in rows if at <= r.get("at", 0) < end]
             if at and len(said) == 1 and said[0] and w in waits:
                 new[w] = {"v": 1, "prompt": said[0], "stage": (QUOTA if m.get("limit") else SENT) if first else WAIT}
+                if not fresh and HEAD in now and now.endswith(said[0]):
+                    fresh = w
             first = False
         chats = self.pf.chats()
+        if fresh:
+            new[fresh].update(prompt=now[now.find(HEAD):], stage=WAIT)
+        if now and (fresh or not self._users(cid, now)):
+            chats[cid]["unsent"] = dict(m["unsent"], now=None)
+        if "hit" not in m and "now" not in m:
+            chats[cid]["hit"] = {"job": fresh, "sure": True} if fresh else None
         for w, e in (chats[cid].get("jobs_in") or {}).items():
             if w in new:
                 e.update(new[w])
             elif not e.get("state") and "stage" not in e and w not in self.live:
                 _close(e, "lost", LOST)
         self.pf.store.write(chats)
+
+    def _users(self, cid, text):
+        """text 是不是用户自己说的：不是派来的活，也不是「接着做」那种话，记录里找得到他说过。"""
+        return HEAD not in text and any(r.get("type") == "user" and not r.get("dispatch") and r.get("text") and r["text"] in text.replace(RESUME, "")
+                                        for r in self.pf.channel.logs.read(cid))
 
     def _end(self, cid, key, wid, state, out=None):
         """没人认领的一件，直接定下结果；群里的写到群里那条上。"""
@@ -306,6 +351,8 @@ class Book:
         except Exception:
             log.exception("[%s] %s 没能接着做", cid[-6:], wid)
             self.live.pop(wid, None)
+            if key == "ats":
+                self.pf.mentions.tasks.pop(wid, None)
             self._end(cid, key, wid, "lost", LOST)
             return False
 
@@ -315,7 +362,7 @@ class Book:
         if self.leaving():
             return
         todo = [cid for cid, m in self.pf.chats_view().items()
-                if any(w not in self.live for _, w, _ in opened(m)) or (m.get("hit") or {}).get("sure")]
+                if any(w not in self.live for _, w, _ in opened(m)) or own_cut(m)]
         for cid in todo:
             try:
                 m = self.pf.chats().get(cid) or {}
@@ -325,7 +372,7 @@ class Book:
                         self._end(cid, key, wid, "lost", LOST)
                 c = self._chat(cid)
                 if c:
-                    self.resume(cid, c, own=bool(hit.get("sure")))
+                    self.resume(cid, c, own=own_cut(self.pf.chats().get(cid) or {}))
                 else:
                     self.give_up(cid, LOST, every=True)
             except Exception:
@@ -335,10 +382,15 @@ class Book:
         """重启说它被打断了。返回用户自己说的那一轮要不要接着做；断在派来的活上的由那一件自己接着做，不另开一轮没有编号的。"""
         chats = self.pf.chats()
         m = chats.get(cid) or {}
+        if any("stage" not in e for _, _, e in opened(m)):
+            self._migrate(cid, m)
+            chats = self.pf.chats()
+            m = chats.get(cid) or {}
         if "hit" not in m and "now" not in m:    # 上个进程是老版本，没记断在哪一轮
-            if m.get("mention_of"):              # 群成员的：分不清是谁说的那一轮，不自动做
+            old = cid in self.old
+            if old:
                 self.pf.mentions.lose_old(cid)
-            m["hit"] = None if m.get("mention_of") or opened(m) else {"job": None, "sure": True}
+            m["hit"] = None if old or opened(m) else {"job": None, "sure": True}
             self.pf.store.write(chats)
         hit = m.get("hit")
         if hit and not hit.get("sure"):
@@ -346,18 +398,18 @@ class Book:
             self.pf.store.write(chats)
         if (m.get("unsent") or {}).get("now"):   # 刚从队列里取出来、还没开始就停了
             return True
-        return bool(hit) and not hit.get("job")
+        return own_cut(m)
 
     def resume(self, cid, c, head=None, own=False, note=None):
         """接着做这个对话里没做完的，唯一的入口：各开一轮，按编号交回各自的结果。返回有没有接着做的。
         head：为什么停的，不写就是重启。own：用户自己说的那一轮也接着做，一个进程里只接一次（额度刷新的由 limit 记着，不算）。"""
-        from .runtime import RESUME, resume_text
+        from .runtime import resume_text
         from .session import Task
         m = self.pf.chats().get(cid) or {}
         unsent = {} if head else m.get("unsent") or {}
         later = [] if cid in self.said else unsent.get("later") or []
-        own = own and (bool(head) or cid not in self.own)
-        held = bool(head) and any(p.job for p in getattr(c, "parked", None) or [])
+        own = own and (cid not in self.own or bool(head) and not m.get("hit"))   # 接着做的那一轮已经排上了、还没开始的，不再排一轮
+        held = bool(head) and any(p.job for p in c.waiting())
         todo = self.left(cid)
         if not own and not todo and not later and not held:
             return False
@@ -365,40 +417,44 @@ class Book:
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "note", "text": note}))
         if later:
             self.said.add(cid)
-        if own and not head:
-            self.own.add(cid)
         if own:
+            self.own.add(cid)
             t = Task(head or resume_text(m))
-            t.free = self.pf._nobody_waits(cid) and not getattr(c, "parked", None)
-            c.submit(t)
+            t.free = self.pf._nobody_waits(cid) and not c.waiting()
+            if not hand(c, t):
+                self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "note", "text": "刚才那一轮没能接着做，还要的话跟它说一声"}))
             later = []
         if held:
             c.again(head)                     # 停在额度上、这个进程里一直等着的
         hit = (m.get("hit") or {}).get("job")
         if later and (not todo or todo[0][1] != hit):   # 用户自己排着的话，单独一轮，不混进任务的结果
-            c.submit(resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
+            hand(c, resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
             later = []
         for key, wid, e in todo:
             t = Task(e["prompt"] if e["stage"] == WAIT else again(head or RESUME, e.get("text") or e["prompt"], e.get("more") or ()))
             if self._bind(cid, key, wid, e, t):
-                c.submit(t)
+                hand(c, t)
             if later:
-                c.submit(resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
+                hand(c, resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
                 later = []
         return True
 
     # ----- 停掉、不等了 -----
 
-    def stop(self, cid, only=None):
-        """用户停掉这个对话（only：只停这一件）：还没人接着做的也算停下，重启后断掉的那一轮不再接着做。返回有没有停到。"""
+    def stop(self, cid, only=None, limit=True):
+        """用户停掉这个对话（only：只停这一件）：还没人接着做的也算停下；断掉的那一轮、没交过去的话不再接着做，limit：也不再等额度刷新。返回有没有停到。"""
         todo = [x for x in self.left(cid) if only in (None, x[1])]
         for key, wid, _ in todo:
             self._end(cid, key, wid, "stopped")
-        if not only and (self.pf.chats().get(cid) or {}).get("hit"):
-            chats = self.pf.chats()
-            chats[cid]["hit"] = None
-            self.pf.store.write(chats)
-        return bool(todo)
+        chats = self.pf.chats()
+        m = chats.get(cid) or {}
+        keys = ("hit", "unsent", "limit") if limit else ("hit", "unsent")
+        if only or not any(m.get(k) for k in keys):
+            return bool(todo)
+        hit = bool(todo or own_cut(m) or any(m.get(k) for k in keys[1:]))
+        m.update({k: None for k in keys})
+        self.pf.store.write(chats)
+        return hit
 
     def give_up(self, cid, why, every=False):
         """停在额度上的不等了，都给个结果：等太久、对话标为已完成、Agent 删掉了。every：排着的也算。"""
@@ -410,3 +466,7 @@ class Book:
                 t.finish("error", why)
             else:
                 self._end(cid, key, wid, "lost" if why == LOST else "error", why)
+        for b in list(self.pf.bridges.values()):
+            c = b.chats.get(cid)
+            if c:
+                c.waiting()                   # 有了结果的不再算停着，不然这个对话以后重启时都不能留给托管

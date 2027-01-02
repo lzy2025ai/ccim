@@ -61,6 +61,9 @@ class FakeChat:
     def submit(self, task):
         self.queue.append(task)
 
+    def waiting(self):
+        return []
+
 
 def fake_platform(home, chats):
     pf = object.__new__(Platform)

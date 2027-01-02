@@ -828,6 +828,9 @@ class WebChannel(Channel):
     def model_changed(self, chat_id, was):
         self.platform.model_changed(chat_id, was)
 
+    def stop_rest(self, chat_id):
+        return owed.book(self.platform).stop(chat_id)
+
     def _job(self, chat_id):
         """正在做的是按编号等结果的活（派来的任务、群里 @ 的）：回答、文件都记上它的编号，交结果时按编号取（#1169）。"""
         c = self.platform.mentions._chat(chat_id) if getattr(self, "platform", None) else None
@@ -1803,6 +1806,8 @@ class Platform:
         except Problem:                       # Agent 删掉了
             c = None
         if c and c.busy and not switched:     # 正在做别的，做完再说
+            return False
+        if not isinstance((self.chats_view().get(cid) or {}).get("limit"), dict):   # 没在等（刚被停掉了）
             return False
         b = owed.book(self)
         if not c:
@@ -3533,7 +3538,7 @@ class Platform:
         c = b.chats.get(cid)
         hit = bool(c and await c.stop()) or hit
         for sub in [cid, *self.mentions.member_subs(cid)]:   # 重启前没做完、还没人接着做的，也不做了（#1169）
-            hit = owed.book(self).stop(sub) or hit
+            hit = owed.book(self).stop(sub, limit=sub == cid) or hit
         return hit
 
     async def action(self, cid, mid, value):

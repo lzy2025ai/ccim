@@ -660,9 +660,8 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .brow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:11px 14px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;text-decoration:none;color:inherit}
 .brow:hover{border-color:var(--line-strong)}
 /* 等你处理（#390）：右边多一格沟通了几轮；多选时最左边多一个勾 */
-.brow.w{grid-template-columns:auto minmax(0,1fr) auto auto auto}
-.brow.w.picking{grid-template-columns:auto auto minmax(0,1fr) auto auto auto;cursor:pointer}
-.brow.w .bside{width:200px}   /* 定宽，轮数那一格上下对齐 */
+.brow.w{grid-template-columns:auto minmax(0,1fr) auto auto}
+.brow.w.picking{grid-template-columns:auto auto minmax(0,1fr) auto auto;cursor:pointer}
 .bround{display:flex;align-items:baseline;gap:3px;width:62px;justify-content:flex-end;color:var(--ink-2);white-space:nowrap}
 .bround b{font:italic 400 30px/1 "Didot","Bodoni 72","Bodoni MT",Georgia,serif;letter-spacing:-.5px;color:var(--qing)}
 .bround small{font:400 12px/1 var(--song);color:var(--muted)}
@@ -700,8 +699,8 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .glass-bed .bkids>:first-child .brow.kid,.glass-bed .bkids>.brow.kid:first-child{border-top:0}
 .glass-bed .brow.kid:hover{box-shadow:none;transform:none}
 .glass-bed .brow.kid:hover .btitle{text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
-.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto auto}   /* 和单独一行的对话一样留最后一格，轮数、时间才对得齐 */
-.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto auto}
+.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}   /* 和单独一行的对话一样留最后一格，时间才对得齐 */
+.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}
 .brow.kid .btop .udot{margin-right:0}
 .bkids>*::before{top:-1px}
 .bkids>.brow::before{height:20px}
@@ -714,7 +713,7 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .brow.lite .bsk.s{width:36%;margin-top:8px}
 .brow.lite .bsk.sq{width:34px;height:34px;max-width:none;border-radius:11px}
 .bkids>.bgmore::before{top:-1px;height:16px}
-@media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{padding-left:16px}.bkids>*::before,.bkids>:not(:last-child)::after{left:-16px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}}
+@media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{padding-left:16px}.bkids>*::before,.bkids>:not(:last-child)::after{left:-16px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto}}
 .glass-bed .brow.picked{border-color:color-mix(in srgb,var(--qing) 55%,transparent)}
 .bsec h2 .sp{flex:1}
 .bsec h2:has(.wtabs){flex-wrap:wrap;row-gap:8px;white-space:nowrap}
@@ -772,7 +771,7 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .abar i{display:block;height:100%;background:var(--qing);border-radius:3px}
 .acnt{font-size:12px;color:var(--muted);white-space:nowrap}
 @media (max-width:1100px){.bgrid{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:760px){.bhead,.bgrid{padding-left:14px;padding-right:14px}.drow{grid-template-columns:minmax(0,1fr) auto}.dtm{grid-column:1 / -1;line-height:16px}.brow{grid-template-columns:auto minmax(0,1fr) auto}.brow.w{grid-template-columns:auto minmax(0,1fr) auto auto}.brow.w.picking{grid-template-columns:auto auto minmax(0,1fr) auto auto}.bround{width:auto}.bround b{font-size:24px}.brow.w{gap:10px}.brow.w .bside{width:auto;max-width:72px}.bwho-x{display:none}.bside{max-width:110px}.bmeta{grid-column:2 / -1;justify-content:flex-end}}
+@media (max-width:760px){.bhead,.bgrid{padding-left:14px;padding-right:14px}.drow{grid-template-columns:minmax(0,1fr) auto}.dtm{grid-column:1 / -1;line-height:16px}.brow{grid-template-columns:auto minmax(0,1fr) auto}.brow.w{grid-template-columns:auto minmax(0,1fr) auto}.brow.w.picking{grid-template-columns:auto auto minmax(0,1fr) auto}.bround{width:auto}.bround b{font-size:24px}.brow.w{gap:10px}.brow.w .bside{max-width:124px}.bwho-x{display:none}.bside{max-width:110px}.bmeta{grid-column:2 / -1;justify-content:flex-end}}
 .upg{font-size:12.5px;color:var(--muted);margin-right:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .upg-miss ul{margin:4px 0 0;padding-left:20px;font-size:12.5px;color:var(--muted)} .upg-miss b{color:var(--ink);font-weight:600}
 .upg.new{color:var(--warn)} .upg.ok{color:var(--ok)} .upg.err{color:var(--bad)}
@@ -3459,7 +3458,6 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .brow.fresh .btitle{font-weight:800}
 .brow .bprog{font-size:13px;color:var(--muted)}
 .glass-bed .brow:not(.kid) .bagent{font-weight:700;color:var(--ink)}
-.brow.w .bside{width:120px}
 .bwhen{font-size:12.5px;font-weight:700;color:var(--ink)}
 .bwho{font-size:11.5px;font-weight:600;color:var(--faint)}
 .bgmore{margin-left:56px;color:var(--muted);font-weight:700;font-size:12.5px;padding:6px 0 8px}
@@ -3502,7 +3500,6 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
   .bgrid{padding:12px 12px calc(100px + env(safe-area-inset-bottom))}
   .kpi{padding:13px 15px 11px}
   .kpi .big{font-size:34px;margin:8px 0 6px}
-  .brow.w .bside{width:auto}
   .bwork{padding:2px 4px}
   .brow.work{padding:12px 10px;gap:12px}
   .brow.work .bside:has(>.bwho:empty){display:none}   /* 右边没有要写的就不占地方，不然会空出一行（#903） */
@@ -13361,11 +13358,11 @@ function boardRow(c, kind, kid = false, fam = null){
     : "";
   const more = wait && !replying && !picking ? `<button class="bmore-btn" aria-label="更多操作" title="更多操作" onclick="boardMenu(event,${q(c.id)})">${ICON.more}</button>` : "";
   const dot = c.attention !== "ask" && (c.attention || c.unread) && (kind !== "work" || idle) ? `<span class="udot"></span>` : "";   // 回答还没看过
-  const age = wait ? openAge(c) : "";
+  const age = wait ? [openAge(c), c.rounds ? `${c.rounds} 轮` : ""].filter(Boolean).join(" · ") : "";   // 轮数不常看，小字跟在开了多久后面（#1184）
   const side = wait ? [age, who].filter(Boolean).join(" · ") : who;
   const ran = kind === "work" && !paused ? runFor(c) : null;
   const back = paused ? quotaBack(c) : null;
-  const round = paused ? `<span class="bround">${back ? `${back[0] ? `<small>${back[0]}</small>` : ""}<b>${back[1]}</b><small>继续</small>` : `<small>即将继续</small>`}</span>` : ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : wait && c.rounds ? `<span class="bround" title="你发了 ${c.rounds} 次"><b>${c.rounds}</b><small>轮</small></span>` : wait ? `<span class="bround"></span>` : "";
+  const round = paused ? `<span class="bround">${back ? `${back[0] ? `<small>${back[0]}</small>` : ""}<b>${back[1]}</b><small>继续</small>` : `<small>即将继续</small>`}</span>` : ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : "";
   const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" && !idle ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${atBy ? chatIcon(c, "sm") : iconOf(c, a, "sm")}${by ? `<span class="bby">${seal(by, "sm", false)}</span>` : ""}${dot}</span>`}
     <span class="bmain ${plain && kid ? "only-prog" : ""}">${from ? `<button class="bfrom" title="打开派出它的对话" onclick="goFrom(event,${q(from.id)},${q(from.machine || "")})"><span>${esc(from.title)}</span>${ICON.chev}</button>` : ""}<span class="btop">${kid ? dot : ""}${plain ? atSeal : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${shipOf(c.id) ? `<span class="reason ship">待上线</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
     <span class="bprog">${a && !kid && !plain ? `<span class="bagent ${prog ? "" : "solo"}">${atSeal}${esc(aName)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}${quota ? `<span class="bstate stuck part">${quota} 人等额度刷新</span>` : ""}</span>${fam ? famStrip(c, fam) : ""}</span>
@@ -13428,7 +13425,7 @@ function famToggle(e, id){
 }
 function famAll(id){ FOPEN.add("all:" + id); famShow(id); }
 function liteHtml(c, kid){            // 整行还没取到（#1112）：同样大小的占位，取到就换上
-  return `<div data-k="${esc(c.id)}" class="brow w lite ${kid ? "kid" : ""}" aria-busy="true">${kid ? "" : `<span class="bico"><i class="bsk sq"></i></span>`}<span class="bmain"><span class="btop"><i class="bsk"></i></span><span class="bprog"><i class="bsk s"></i></span></span><span class="bround"></span><span class="bside"></span></div>`;
+  return `<div data-k="${esc(c.id)}" class="brow w lite ${kid ? "kid" : ""}" aria-busy="true">${kid ? "" : `<span class="bico"><i class="bsk sq"></i></span>`}<span class="bmain"><span class="btop"><i class="bsk"></i></span><span class="bprog"><i class="bsk s"></i></span></span><span class="bside"></span></div>`;
 }
 let boardReply = null;               // 面板里正在回复的 {id, text}；面板重画时输入的内容不丢
 // 待上线（#1073）：开发版那台电脑上开着的 PR，按提它的对话分；任务面板行上标出来，「等你处理」能切到只看这些

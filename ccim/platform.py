@@ -1409,12 +1409,22 @@ class Platform:
                 m.setdefault("seen_at", time.time())
             self.store.write(chats)
             registry.write_state(self.home, board_seen_init=True)
+        self._sides_seen_init()
         self.sync_wake = threading.Event()
         threading.Thread(target=self._skill_sync_loop, daemon=True).start()
         threading.Thread(target=self._diary_flush_loop, daemon=True).start()   # 暂存的日记补写（#376）
         tokens.start()                        # 任务面板的 Token 用量（#240），第一次要读一会儿，放后台
         threading.Thread(target=self.task_index.check_loop, daemon=True).start()   # 任务索引：启动后建一次，之后隔几分钟对一次（#1040）
         channel.events.tag = lambda ev: share.tag(self, ev)
+
+    def _sides_seen_init(self):
+        """以前的侧边对话没记过看没看：都算看过，只从之后的新回答开始提醒（#1178）。新开的建的时候就有 seen_at。"""
+        chats = self.chats()
+        old = [m for m in chats.values() if m.get("side_of") and "seen_at" not in m]
+        for m in old:
+            m["seen_at"] = time.time()
+        if old:
+            self.store.write(chats)
 
     # ----- 平台 Skill 在几台电脑之间同步（#101） -----
 
@@ -1542,6 +1552,8 @@ class Platform:
         else:
             row["seen_at"] = time.time()
         self.store.write({**chats, cid: row})
+        if row.get("side_of"):                # 侧边对话看过了：主对话那一行的标记跟着变（#1178）
+            self.rows.push(row["side_of"])
         return {}
 
     def _agent_bridges(self, aid):
@@ -2857,6 +2869,30 @@ class Platform:
             raise Problem("这个对话不能开侧边对话。")
         return m
 
+    def _side_state(self, c, x, summ=None):
+        """一个侧边对话现在怎么样（#1178）：ask 等批准 / busy 在干活（含里面被 @ 的）/ new 有没看过的回答 / None。"""
+        att = board_mod.attention(x, board_mod.summary(self.channel.logs, c) if summ is None else summ)
+        if att == "ask":
+            return "ask"
+        if x.get("busy") or any(not k.get("limit") for k in self.mentions.crew(c)):
+            return "busy"
+        return "new" if att else None
+
+    def _sides_mark(self, cid, m, settings):
+        """主对话那一行带上它的侧边对话：开着几个、几个在干活、几个有新回答、哪些等批准（#1178）。一个都没有就不带。"""
+        n, busy, new, ask = 0, 0, 0, []
+        for c, x in settings.sides_of(self.chats_view(), cid):
+            summ = board_mod.summary(self.channel.logs, c)
+            if not summ:                      # 开了还没说过话
+                continue
+            st = None if m.get("archived") else self._side_state(c, x, summ)
+            n += bool(st or not x.get("side_closed"))
+            busy += st == "busy"
+            new += st == "new"
+            if st == "ask":
+                ask.append({"id": c, "title": x.get("title") or "侧边对话"})
+        return {"sides": {"n": n, "busy": busy, "new": new, "ask": ask}} if n else {}
+
     def sides(self, cid):
         """这个对话的侧边对话（#476：一个对话可以有多个）：开着的（标签）和关掉的（历史），各按开的先后排。"""
         self._side_ok(cid)
@@ -2869,8 +2905,10 @@ class Platform:
                 t = title_text(first["text"])[:30] if first else ""
             return t
         rows = [{"id": c, "title": title(c, x), "created": x.get("created"), "last_active": x.get("last_active"),
-                 "busy": c in busy, "closed": bool(x.get("side_closed"))}
+                 "busy": c in busy, "state": self._side_state(c, x), "closed": bool(x.get("side_closed"))}
                 for c, x in self.chats().items() if x.get("side_of") == cid and not x.get("side_moved")]
+        for r in rows:                        # 关掉时还在干活的，做完有新回答会回到标签里；看过了再回历史（#1178）
+            r["closed"] = r["closed"] and not r["state"]
         rows.sort(key=lambda r: r.get("created") or "")
         return {"open": [r for r in rows if not r["closed"]],
                 "closed": sorted([r for r in rows if r["closed"]], key=lambda r: r.get("last_active") or "", reverse=True)}
@@ -2903,7 +2941,7 @@ class Platform:
                             account=share.chat_owner(self, cid))
         chats = self.chats()
         rec = chats[new]
-        rec.update(side_of=cid, side_upto=upto)
+        rec.update(side_of=cid, side_upto=upto, seen_at=time.time())
         if fork:
             rec.update(fork_from=fork, fork_at=at)
         if t and not t.get("dir"):            # 没选目录的临时对话：用原来那个临时目录（会话记录按目录存）
@@ -2927,7 +2965,10 @@ class Platform:
             chats[sid]["side_closed"] = bool(closed) or None
             if not closed:
                 chats[sid]["last_active"] = registry.now()
+            else:
+                chats[sid]["seen_at"] = time.time()   # 自己关掉的算看过了；还在干活的，做完有新回答会再回来
             self.store.write(chats)
+            self.rows.push(m["side_of"])
         return {}
 
     def side_out(self, sid):
@@ -2956,6 +2997,7 @@ class Platform:
         chats[new]["parent"] = m["side_of"]
         chats[sid].update(side_closed=True, side_moved=new)
         self.store.write(chats)
+        self.rows.push(m["side_of"])
         return {"id": new}
 
     async def _drop_side(self, c, auto=False):
@@ -3618,6 +3660,15 @@ class Platform:
             self.agents = {}
             self.defaults = {}
             self.channels = {}
+            self.sides = None                 # 主对话 → 它的侧边对话（#1178）：几百行一起算时只翻一遍
+
+        def sides_of(self, chats, cid):
+            if self.sides is None:
+                self.sides = {}
+                for c, x in chats.items():
+                    if x.get("side_of") and not x.get("side_moved"):
+                        self.sides.setdefault(x["side_of"], []).append((c, x))
+            return self.sides.get(cid) or []
 
         def channel_chats(self, cwd):
             if cwd not in self.channels:
@@ -3702,6 +3753,7 @@ class Platform:
                 **{k: m.get(k) for k in MARKS if k != "title"}, "delete_at": delete_at(m, settings.days), "kb_dirs": m.get("kb_dirs") or [],
                 **self._board_marks(cid, m, summ), "issue": self._issue(cid, m, summ),
                 "brief": m.get("brief"), "doing": ((self.channel.progress_of.get(cid) or {}).get("steps") or [None])[-1],
+                **self._sides_mark(cid, m, settings),
                 "since": int(self.channel.turn_t0[cid]) if m.get("busy") and cid in self.channel.turn_t0 else None,   # 任务面板显示这一轮跑了多久（#659）
                 "stall": self._stall(cid), "bg": self.channel.bg_of.get(cid) or [],
                 "limit": {"until": m["limit"].get("until"), "text": limits.text(m["limit"].get("until") or 0)}
@@ -5984,12 +6036,13 @@ def chat_detail(pf, cid, acct=None):
     if cid and not cid.startswith("x:") and people.root(pf, cid) in people.visible_map(pf):
         who = people.me(acct)
         st = people.state_of(pf, cid, who)
+        mine = {} if st == "creator" else {"sides": None}   # 侧边对话只有建群的人能看（#1178）
         if st == "invited":
             p = next((p for p in people.people(pf, cid) if p["id"] == who), {})
-            return dict(pf.chat_view(cid), log=[], chapters={}, rewind=[], progress=None, sub_progress={},
+            return dict(pf.chat_view(cid), **mine, log=[], chapters={}, rewind=[], progress=None, sub_progress={},
                         invite={"by": people.name_of(p.get("by") or people.OWNER)}, people_role=st,
                         people_view=dict(people.view(pf, cid, who), people=[]))
-        return dict(pf.chat_detail(cid), people_role=st, people_view=people.view(pf, cid, who))
+        return dict(pf.chat_detail(cid), **mine, people_role=st, people_view=people.view(pf, cid, who))
     return pf.chat_detail(cid)
 
 
@@ -6000,11 +6053,14 @@ def side_new(pf, cid, fresh, acct=None):
 
 
 def sides_of(pf, cid, detail=False, acct=None):
-    """侧边对话列表；detail 时顺带最后一个开着的内容（#490：网页空闲时先取好，点开直接显示）。"""
+    """侧边对话列表；cur 是点开先看哪个：等批准的、有新回答的，都没有就是最后开的（#1178）。
+    detail 时顺带它的内容（#490：网页空闲时先取好，点开直接显示）。"""
     r = pf.sides(cid)
+    if r["open"]:
+        r["cur"] = next((x["id"] for st in ("ask", "new", None) for x in reversed(r["open"]) if st in (None, x["state"])), None)
     if detail and r["open"]:
         try:
-            r["detail"] = chat_detail(pf, r["open"][-1]["id"], acct)
+            r["detail"] = chat_detail(pf, r["cur"], acct)
         except Problem:
             pass
     return r

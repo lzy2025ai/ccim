@@ -1,6 +1,7 @@
 """侧边对话多标签和两边互相知道对方在做什么（#476）。不跑真实对话。"""
 import os
 import unittest
+from unittest.mock import patch
 
 from ccim import agents, session
 from tests import test_side_mention as base
@@ -45,6 +46,58 @@ class SideTabsTests(base.SideMentionTests):                          # 只借它
         pf.run(pf.mentions.send(side, "看看", [self.helper]))
         with self.assertRaises(Exception):
             pf.run(pf.side_chat(f"m-{side}-{self.helper}"))
+
+    def test_sides_mark_on_main(self):                       # 主对话那一行标出侧边对话的动静（#1178）
+        pf = self.pf
+        main = self.group()
+        mark = lambda: pf.chat_view(main).get("sides")
+        self.assertIsNone(mark())
+        s = pf.run(pf.side_chat(main))
+        self.assertIsNone(mark())                                # 开了还没说过话的不算
+        later = pf.chats()[s]["seen_at"] + 10
+        pf.channel.logs.append(s, {"type": "user", "id": "u9", "text": "查一下", "at": later})
+        chats = pf.chats(); chats[s].update(title="查一下", busy=True); pf.store.write(chats)
+        self.assertEqual(mark(), {"n": 1, "busy": 1, "new": 0, "ask": []})
+        pf.run(pf.side_close(s))                                  # 干活时关掉：还在标签里，做完有新回答也会提醒
+        pf.channel.logs.append(s, {"type": "answer", "text": "查好了", "state": "done", "at": later + 1})
+        chats = pf.chats(); chats[s]["busy"] = False; pf.store.write(chats)
+        self.assertEqual(mark(), {"n": 1, "busy": 0, "new": 1, "ask": []})
+        r = pf.sides(main)
+        self.assertEqual([(x["id"], x["state"]) for x in r["open"]], [(s, "new")])
+        row = pf.rows.row(main)["row"]
+        self.assertEqual(row["sides"]["new"], 1)
+        with patch("ccim.platform.time.time", return_value=later + 5):
+            pf.call(pf.people_seen, s, None)                      # 看过了：标记消失，关掉的回到历史
+        self.assertIn(main, pf.rows.pending)                      # 主对话那一行会重推
+        self.assertIsNone(mark())
+        self.assertEqual([x["id"] for x in pf.sides(main)["closed"]], [s])
+        pf.run(pf.side_close(s, closed=False))
+        pf.channel.logs.append(s, {"type": "card", "id": "k1", "buttons": [{"text": "允许"}], "at": later + 6})
+        self.assertEqual(mark()["ask"], [{"id": s, "title": "查一下"}])
+
+    def test_open_the_one_with_news_first(self):
+        from ccim.platform import sides_of
+        pf = self.pf
+        main = self.group()
+        a, b = pf.run(pf.side_chat(main)), pf.run(pf.side_chat(main, fresh=True))
+        for c in (a, b):
+            pf.channel.logs.append(c, {"type": "user", "id": "u", "text": "问", "at": 1})
+        self.assertEqual(sides_of(pf, main)["cur"], b)
+        pf.channel.logs.append(a, {"type": "answer", "text": "好", "state": "done", "at": pf.chats()[a]["seen_at"] + 10})
+        self.assertEqual(sides_of(pf, main)["cur"], a)
+
+    def test_old_sides_count_as_seen(self):
+        pf = self.pf
+        main = self.group()
+        s = pf.run(pf.side_chat(main))
+        chats = pf.chats(); del chats[s]["seen_at"]; pf.store.write(chats)
+        pf.channel.logs.append(s, {"type": "user", "id": "u", "text": "问", "at": 1})
+        pf.channel.logs.append(s, {"type": "answer", "text": "好", "state": "done", "at": 2})
+        pf._sides_seen_init()
+        self.assertEqual(pf.chat_view(main)["sides"]["new"], 0)
+        seen = pf.chats()[s]["seen_at"]
+        pf._sides_seen_init()
+        self.assertEqual(pf.chats()[s]["seen_at"], seen)          # 之后没看过的不会被重启抹掉
 
     def test_side_out(self):                                 # 转为独立对话（#1157）
         pf = self.pf

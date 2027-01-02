@@ -256,6 +256,8 @@ def attention(pf, cid, who, c):
     rid = root(pf, cid)
     m = pf.chats().get(rid) or {}
     st = state_of(pf, rid, who)
+    if st != "creator":
+        c.pop("sides", None)                    # 侧边对话只有建群的人能开、能看
     if st == "invited":
         c["people_role"] = st
         p = next((p for p in people(pf, rid) if p["id"] == who), {})

@@ -41,6 +41,10 @@ class RowPush:
                 self.working[cid] = stall
             else:
                 self.working.pop(cid, None)
+        self.push(cid)
+
+    def push(self, cid):
+        """这条对话的行稍后重算、推一次。没有推送、只改了标记的也用它。"""
         with self.cv:
             if cid not in self.pending:
                 self.pending[cid] = time.monotonic() + WAIT
@@ -62,6 +66,9 @@ class RowPush:
                 del self.pending[cid]
             try:
                 ev = self.row(cid)
+                of = (self.pf.chats_view().get(cid) or {}).get("side_of")
+                if of:                        # 侧边对话自己不进列表，它的动静标在主对话那一行上（#1178）
+                    self.push(of)
             except Exception:
                 log.warning("算这一行出错，网页自己取", exc_info=True)
                 ev = {"type": "row", "chat": cid, "row": None}

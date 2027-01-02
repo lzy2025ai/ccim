@@ -16,11 +16,12 @@ class InlineMentionTests(unittest.TestCase):
 
         code = (block("function atChip(", "function stateLabel(")
                 + block("function editAtRange(", "function removeAtTag(")
+                + block("function atLead(", "function toggleAt(")
                 + block("function atBody(", "function atRestore("))
         script = r"""
 const assert = require("node:assert/strict");
 const agentOf = id => ({name: "同名", id}), seal = a => '<span class="seal">' + a.id + '</span>';
-const esc = s => s, ICON = {x:"×"}, syncAt = () => {};
+const esc = s => s, ICON = {x:"×"}, syncAt = () => {}, atOut = id => id==="out";
 const i = {value:"原文", atTags:[], setRangeText(s,a,b){this.value=this.value.slice(0,a)+s+this.value.slice(b)}};
 const tag = (id,pos) => ({id,pos,label:"@同名"});
 const add = (id,p) => editAtRange(i,p,p,"@同名 ",[tag(id,p)]);
@@ -41,6 +42,14 @@ assert.deepEqual(i.atTags,[tag("c",0)]);
 editAtRange(i,0,4,"@同名 ");
 assert.deepEqual(i.atTags,[]);
 assert.equal(atBody(i),"@同名 原文");
+// 句首的是不在群里的、点成「只提到」的：名字留在原话里（#957）；后面是命令的照旧去掉
+const body = (value,...ts) => atBody({value, atTags:ts});
+assert.equal(body("@同名 那边在改，你看下",tag("out",0)),"@同名 那边在改，你看下");
+assert.equal(body("@同名 @同名 看下",tag("a",0),tag("out",4)),"@同名 @同名 看下");
+assert.equal(body("@同名 那边在改",{...tag("a",0),mode:"ref"}),"@同名 那边在改");
+assert.equal(body("@同名 /usage",tag("out",0)),"/usage");
+assert.equal(body("@同名 /Users/x 这个你看下",tag("out",0)),"@同名 /Users/x 这个你看下");
+assert.equal(body("@同名 看下",{...tag("out",0),target:{}}),"看下");      // 临时 Agent 收得到，照旧
 """
         subprocess.run(["node", "-"], input=code + script, text=True, check=True)
 

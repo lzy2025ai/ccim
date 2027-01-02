@@ -6074,7 +6074,7 @@ def mention(pf, cid, text, to, files, acct=None, at=(), free=False):
             raise Problem(f"「{pf.mentions._agent_name(outs[0])}」不在这个对话里，先把它拉进来，才能对它用命令。")
         if not others:
             return send(pf, cid, text, files, acct=acct, call=crowd, at=at,
-                        mark={"at_out": outs, **({"at_main": True} if main else {})}, hidden=pf.mentions.outside_note(m, outs, also=main))
+                        mark={"at_out": outs, **({"at_main": True} if main else {})}, hidden=pf.mentions.outside_note(m, outs, also=main, text=text))
     free = bool(free and space_group(m) and m.get("free_talk") and main and others)   # 自由讨论（#1102）：网页把群主和成员都放进 to
     if main and not others and not free:   # 只 @ 了这个对话本来的 Agent：就是和它说话（#811）
         return send(pf, cid, text, files, acct=acct, call=crowd, at=at)

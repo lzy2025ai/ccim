@@ -11515,13 +11515,16 @@ function atBody(i){
   syncAt(i);
   let s=i.value;
   // 句首收件人已有独立标签。句中的名字保留，便于明确分工。
-  let offset=0;
+  // 句首是不在群里的（这条由群主看）、点成「只提到」的，名字也保留：它可能是句子的主语，去掉了群主看不出在说谁（#957）
+  let offset=0, keep=false;
+  const to=new Set(atLead(i));
   for(const t of i.atTags||[]){
     if (t.pos!==offset+s.length-s.trimStart().length || !s.trimStart().startsWith(t.label)) return i.value.trim();
+    if (!to.has(t) || !t.target && t.id!=="__main__" && atOut(t.id)) keep=true;
     offset=t.pos+t.label.length;
     s=i.value.slice(offset);
   }
-  return s.trim();
+  return keep && !/^\s*\/[^\s\/]+(?:\s|$)/.test(s) ? i.value.trim() : s.trim();   // 命令照旧放在开头，不然认不出
 }
 function atRestore(i,tags){
   i.atValue=i.value; i.atTags=tags; saveDraft(); paintAt(i);

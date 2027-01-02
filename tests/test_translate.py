@@ -198,7 +198,7 @@ class ChatTests(Base):
         translate.save({"on": True})
         c = object.__new__(Chat)
         self.marks, self.kept = [], {}
-        c.b = SimpleNamespace(entry={}, app_translate=lambda cid: None, saved=lambda cid: self.kept, save=lambda cid, **kw: self.kept.update(kw), channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
+        c.b = SimpleNamespace(home="/x", entry={}, app_translate=lambda cid: None, saved=lambda cid: self.kept, save=lambda cid, **kw: self.kept.update(kw), channel=SimpleNamespace(translated=lambda *a: self.marks.append(a)))
         c.chat_id, c.told, c.stopping, c.skipping, c.as_fence = "w-1", "", False, False, None
         c.injecting, c.client, c.turn = asyncio.Lock(), Client(), Turn()
         c.turn.ready = 1

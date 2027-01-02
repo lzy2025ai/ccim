@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import appcard, appconn, approval, devices, keep, limits, perf, registry, translate, usage
+from . import appcard, appconn, approval, devices, drain, keep, limits, perf, registry, translate, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -39,6 +39,7 @@ STALL = 300               # 某一步这么久没结果、也没有任何新动�
 WATCH = 20                # 有命令在跑时，每隔多少秒看一次它的进程在不在干活（#222）
 INJECT_GRACE = 4          # 插进去的消息来得太晚（最后一步之后）时，这一轮结束后等几秒看 Claude 会不会接着处理
 REDELIVER_EVERY = 20       # 回答没发出去时，后台每隔多少秒补发一次（最多 10 分钟）
+BG_WAIT = 30 * 60         # 重启前最多等后台任务这么久（#1170）
 BG_KEEP = 6 * 3600         # 有后台任务在跑时，空闲多久以内不断开会话（断开会把任务一起停掉，#271）
 TASK_DONE = {"completed", "failed", "stopped", "killed"}
 # Claude Code 自动换模型回答（#882）：安全检测拦下后换上一代、主模型过载或不可用、额度确认没过。
@@ -233,11 +234,22 @@ def compact_note(meta):
     return "已压缩上下文。"
 
 
+class Line(asyncio.Queue):
+    """一个对话排着的消息。out：刚取走一条、这一条还没做完（到 _work 说做完为止）。取走到 turn 立起来之间有好几处要等的，
+    只看 turn 会以为它闲着（#1170）。在 _get 里记，和取走是同一刻。"""
+    out = False
+
+    def _get(self):
+        self.out = True
+        return super()._get()
+
+
 class Turn:
     def __init__(self):
         self.start = time.monotonic()
         self.ready = None                     # Claude 连上的时刻
-        self.sent = None                      # 消息发给 Claude 的时刻
+        self.sent = None                      # 消息交给 Agent 的时刻
+        self.unsure = False                   # 交过去了，还不知道对方收没收下（没有回执的底座）：有了第一个动静才算
         self.first = None                     # 收到第一条输出（流式文字或回答）的时刻
         self.cold = True                      # 这一轮要先启动底座（Claude 接着连着的会话聊就不用）
         self.squeezed = False                 # 这一轮自动压缩过上下文（#686）
@@ -328,6 +340,7 @@ class Chat:
     taking = None                             # 正在接手、还没接好的连接
     kept_on = False                           # 正在做的这一轮平台重启也不会断：重启不用等它
     left_to_keeper = False                    # 平台要退出，已经把会话留给托管进程
+    quitting = False                          # 平台要退出，这一轮停在半路
     swapped = None                            # 整个会话换了模型：{"want", "by"}，断开重连后按设置的模型重来
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
@@ -344,7 +357,7 @@ class Chat:
         self.perm_once = saved.get("perm_once") is not False
         self.turn_free = False                # 卡片上点了「这一轮都允许」
         self.allow_once = []                  # 卡片上点了「允许」：这一条重试时放行
-        self.queue = asyncio.Queue()
+        self.queue = Line()
         self.worker = None
         self.client = None
         self.held = None
@@ -372,6 +385,9 @@ class Chat:
     def submit(self, prompt, reply_to=None, message_id=None, came=None):
         """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。
         came：用户发出来的时刻，算等了多久用（#1164），派的活记在 Task.came 上；都没有就是现在。"""
+        gate = drain.of(self.b.home)
+        if gate and gate.keep(self, prompt, reply_to=reply_to, message_id=message_id, came=came):   # 正要重启：先存好，起来后再做（#1170）
+            return 0
         self.came = self.came or {}
         self.came[id(prompt)] = None if self.turn or not self.queue.empty() else came or getattr(prompt, "came", None) or time.time()
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
@@ -392,12 +408,59 @@ class Chat:
     def busy(self):
         return self.turn is not None
 
+    def unsettled(self, keeps=True):
+        """现在重启会打断它、会丢东西（#1170）：在跑、排着、刚取走还没开始、正在收尾的。keeps：换上的版本接得回托管进程里的会话。
+        只剩后台任务在跑的返回 "bg"：开发服务器这类不会自己结束，只等 BG_WAIT 秒。"""
+        if self.injecting.locked():           # 补充的话还在译，没交过去
+            return True
+        if self.turn and self.kept_on and keeps:   # 排着的也都记在托管进程里了
+            return False
+        if self.turn or self.taking:
+            return True
+        alive = self.worker and not self.worker.done()   # 没有人取的队列：等多久都不会动，重启后反而会接着做（_note_unsent）
+        if alive and (getattr(self.queue, "out", False) or not self.queue.empty()):
+            return True
+        if alive and self.client and not self.link and (self.held is not None or not self.inbox.empty()):   # 它自己正要开一轮
+            return True
+        return "bg" if self.background() and not (self.link and keeps) else False   # 后台还在跑的命令、子 Agent：会话一停它们也停了
+
+    def reap(self):
+        """没有人取的队列里派来的活：报没做完，等结果的那一方不用一直等（#1170）。人说的话留着，重启后会接着做（_note_unsent）。"""
+        if self.worker and not self.worker.done():
+            return
+        for item in [i for i in self.queue._queue if isinstance(i[0], Task)]:
+            self.queue._queue.remove(item)
+            item[0].finish("error", "会话意外停了，这件没做。")
+
+    def handed(self, t, unsure=False):
+        """这一轮的话交给 Agent 了。unsure：对方没有回执，还不知道收没收下。"""
+        t.sent, t.unsure = time.monotonic(), unsure
+        self._kept_done((self.current or (None,))[0])
+        if self.b.saved(self.chat_id).get("unsent"):      # 上次重启时没交过去的话：已经带在这一轮里了（#644）
+            self.b.save(self.chat_id, unsent=None)
+
+    def _kept_done(self, prompt):
+        """存着盘的那条（收下的消息、交回的结果、重启打断的）不用再存了：话交过去了、这一轮有结果了，或者用户不要了。"""
+        fn, gate = getattr(prompt, "on_sent", None), drain.of(self.b.home)
+        if fn:
+            prompt.on_sent = None
+            fn()
+        if gate:
+            gate.resumed(self.chat_id)
+
+    def wait_row(self, busy, saved):
+        """在等它的时候，给 drain.Gate 的那几样。busy：unsettled 的结果。"""
+        t = self.turn
+        return {"base": self.agent, "since": saved.get("since") if t else None, **({"from": "bg", "soft": BG_WAIT} if busy == "bg" else {})}
+
     async def inject(self, prompt, reply_to=None):
         """把消息交给正在做的这一轮：Claude 下一步就会看到。这一轮没在跑就返回 False，由调用方照常排队。"""
         t = self.turn
         while t and not t.ready and t.wording and self.turn is t and not self.stopping:   # 第一句还在译：等它交过去再补充
             await asyncio.sleep(0.1)
-        if not t or not t.ready or not self.client or self.stopping:
+        if not t or not t.ready or not self.client or self.stopping or self.left_to_keeper:   # 已经留给托管进程：这时交过去的会丢（#1170）
+            return False
+        if translate.want(prompt) and drain.closed(self.b.home):   # 正要重启，译完再交可能来不及：另排一轮，那边会先存好（#1170）
             return False
         if hasattr(prompt, "fence") and self._eff(prompt.fence) != self._eff(self.as_fence):
             return False                      # 多人群聊：别人的话不补进这一轮（这一轮的权限是另一个人的），排到后面按他的权限跑
@@ -488,21 +551,33 @@ class Chat:
     async def stop(self, quitting=False):
         """quitting：进程要退出了（重启）。在等额度刷新的记录留着，重启后照样到点唤醒。"""
         self.unpark("stopped", keep=quitting)
+        gate = drain.of(self.b.home)
         if quitting:
+            self.quitting = True
+            if self.turn and getattr((self.current or (None,))[0], "on_sent", None):   # 收下的那条刚开头、还没交过去：记录还在，起来后照原样做，不算被打断
+                self.turn.cut = True
+                fn = getattr(self.current[0], "on_try", None)
+                fn and fn(False)
+                drain.uncut(self.b.home, self.chat_id)
             self._cut()
             self._note_unsent()
-        kept = []
+        elif gate:
+            gate.forget(self)
+        kept, out = [], getattr(self.queue, "out", False)
         while not self.queue.empty():
             item = self.queue.get_nowait()
             prompt, _, react = item
             if prompt is RESET or prompt is ATTACH or prompt is REWIND or isinstance(prompt, Kept):   # 排着的不是消息，是开新对话、接到另一个对话、退回：
                 kept.append(item)                                         # 照常执行。清掉的话用户以为做了其实没做，退回还会一直等不到结果
                 continue
+            if not quitting:
+                self._kept_done(prompt)
             if isinstance(prompt, Task):
                 prompt.finish("stopped")
             asyncio.create_task(self._unreact(react))
         for item in kept:
             self.queue.put_nowait(item)
+        self.queue.out = out                  # 上面是清掉的，不是取去做的
         self._note_queue()
         return await self._interrupt()
 
@@ -522,12 +597,12 @@ class Chat:
         """进程要退出时还没交给 Agent 的话（#644）：这一轮刚开头、消息还没发过去的，和排在后面的。会话记录里没有它们，
         不记下来，重启后只说一句「接着做」，它不知道要做什么。按别人的权限说的（fence）不记：重启后那一轮不按他的权限跑。"""
         t, cur = self.turn, (self.current or (None,))[0]
-        fresh = (isinstance(cur, str) and not isinstance(cur, Kept) and not getattr(cur, "fence", None)
-                 and bool(t) and not (t.sent or t.steps or t.said or t.text or t.live))
+        fresh = (isinstance(cur, str) and not isinstance(cur, Kept) and not getattr(cur, "fence", None) and not getattr(cur, "on_sent", None)
+                 and bool(t) and not (t.sent and not t.unsure or t.steps or t.said or t.text or t.live))
         later = [str(p) for p, *_ in self.queue._queue
-                 if isinstance(p, str) and not isinstance(p, (Task, Kept)) and not getattr(p, "fence", None)]
+                 if isinstance(p, str) and not isinstance(p, (Task, Kept)) and not getattr(p, "fence", None) and not getattr(p, "on_sent", None)]   # 有 on_sent 的自己存着
         if fresh or later:
-            self.b.save(self.chat_id, unsent={"now": str(cur) if fresh else None, "later": later})
+            self.b.save(self.chat_id, unsent={"now": str(cur) if fresh else None, "later": later, **({"given": True} if fresh and t.sent else {})})
 
     def unpark(self, state, answer="", keep=False):
         """不再等额度刷新了（停下、人自己接着做完）：在等的派活交结果，不再自动唤醒（#563）。"""
@@ -555,7 +630,7 @@ class Chat:
         if not link:
             return
         items = [{"text": str(p), "reply_to": r} for p, r, _ in self.queue._queue
-                 if isinstance(p, str) and not isinstance(p, Kept) and self._plain(p)]
+                 if isinstance(p, str) and not isinstance(p, Kept) and self._plain(p) and not getattr(p, "on_sent", None)]   # 收下的自己存着，两边都记会做两遍
         if items != link.queued:
             link.keep(queue=items)
 
@@ -717,11 +792,17 @@ class Chat:
 
     async def reset(self):
         """开新会话。正在跑的那一轮先停掉；断开要在 worker 里做，所以排一个重置信号进去。"""
+        gone = self._before_gone()
         await self.stop()
-        if self.worker and not self.worker.done():
+        if self.worker and not self.worker.done() and not gone:
             self.queue.put_nowait((RESET, None, None))
         else:
             self._forget()
+
+    def _before_gone(self):
+        """开新会话、接到别的对话这类要在 worker 里做，存不了盘（#1170）：正要重启、还能反悔就先不重启；已经说好要停的返回 True，直接改记录。"""
+        gate = drain.of(self.b.home)
+        return bool(gate and not gate.release("要换会话"))
 
     def _forget(self):
         self.session_id = self.fork_from = self.fork_at = None
@@ -733,8 +814,9 @@ class Chat:
         """把这个聊天接到另一个对话（比如终端里开的）上。另开分支，那边的对话不受影响。
         at：只接到那个对话里的这条消息为止（桌面端转过来时，去掉还没跑完的那一轮）。
         link：不分支，就接着那个会话聊（网页对话转到微信、飞书，#212；两边都靠 _stale 读到对方后来说的）。"""
+        gone = self._before_gone()
         await self.stop()
-        if self.worker and not self.worker.done():
+        if self.worker and not self.worker.done() and not gone:
             self.queue.put_nowait((ATTACH, (session_id, at, link), None))
         else:
             self._attach(session_id, at, link)
@@ -746,6 +828,8 @@ class Chat:
         只有用编辑工具改的文件有快照，命令行改的恢复不了（Claude Code 本身如此）。"""
         if self.turn:
             raise RuntimeError("它还在回答，先停下再退回。")
+        if self._before_gone():
+            raise RuntimeError("ccim 正在重启，过几秒再试。")
         fut = asyncio.get_running_loop().create_future()
         self.queue.put_nowait((REWIND, (files_at, session_id, at, fut, dry, only_files), None))
         if not self.worker or self.worker.done():
@@ -849,6 +933,9 @@ class Chat:
     async def _work(self):
         try:
             while True:
+                self.queue.out = False        # 上一条做完了
+                if self.quitting:             # 平台要退出：会话还在启动时被取消，SDK 会当成连接出错，不能接着等下一条，不然进程退不掉
+                    return
                 item = await self._next()
                 if item is None:
                     try:
@@ -932,6 +1019,7 @@ class Chat:
                         log.exception("[%s] 准备这一轮出错", self.chat_id[-6:])
                         nxt = None
                     if nxt is None:
+                        self._kept_done(prompt)
                         prompt.finish("stopped")
                         await self._unreact(react)
                         continue
@@ -944,6 +1032,8 @@ class Chat:
                     except Exception:
                         log.exception("[%s] 认领自己开的一轮出错", self.chat_id[-6:])
                 self.current = (adopted or prompt, reply_to)
+                if getattr(prompt, "on_try", None):       # 收下的那条轮到了：平台这时突然没了的话，不知道交没交过去
+                    prompt.on_try()
                 self.b.caffeinate.acquire()
                 try:
                     await self._turn(prompt, reply_to)
@@ -963,9 +1053,12 @@ class Chat:
                         adopted.finish(*(self.outcome or ("stopped", "")))
                     if self.parked and not self.limited:    # 额度用完前派来的活：这一轮接着做完了，结果交过去
                         self.unpark(*(self.outcome or ("stopped", "")))
+                    if not self.quitting and not self.left_to_keeper:
+                        self._kept_done((self.current or (None,))[0])     # 没交过去就出错了的：错误已经告诉用户，不再重来
                     self.turn = self.current = None
                     self.b.caffeinate.release()
                     await self._unreact(react)
+                    self.queue.out = False
                 await self._after_turn()
         finally:
             await self._disconnect()
@@ -1241,8 +1334,6 @@ class Chat:
         else:
             self.b.save(self.chat_id, busy=True, asked=None if own else short(str(prompt), 80), since=registry.now(), steps=[],
                         **({} if own else {"limit": None}))   # 有人接着聊了：不用再等额度刷新后唤醒（#563）
-            if self.b.saved(self.chat_id).get("unsent"):      # 上次重启时没交过去的话：已经带在这一轮里了（#644）
-                self.b.save(self.chat_id, unsent=None)
         if not own and not kept and not self.b.saved(self.chat_id).get("title"):
             self.b.save(self.chat_id, title=short(str(prompt), 30))   # 第一句话当标题，ccim web 里区分各个话题
         pub = asyncio.create_task(self._publish())
@@ -1371,7 +1462,7 @@ class Chat:
             if not self.stopping or kept:
                 if not own and not kept:
                     await self.client.query(text)
-                t.sent = time.monotonic()
+                self.handed(t)
                 if self.link and not kept:
                     self._begin_note(t, own, reply_to)
                     self._note_queue()        # 这条已经交过去了，不再算排着的

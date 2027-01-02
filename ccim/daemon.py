@@ -13,7 +13,8 @@ from . import registry
 
 
 PS_TTL = 10                                   # 同一个 pid 是不是 ccim 进程，这么久内不再问 ps
-_ps_seen = {}                                 # pid → (问的时刻, 是不是)
+_ps_seen = {}                                 # pid → (问的时刻, 命令行)
+STOP_WAIT = 60                                # 停一个进程最多等它退这么久：会话要把话交过去（session.START_WAIT）、正在收的消息要存好
 
 
 def _is_ccim(pid):
@@ -24,11 +25,14 @@ def _is_ccim(pid):
     except PermissionError:
         pass
     hit = _ps_seen.get(pid)                   # 活没活着每次都看（上面那步不开子进程），只有命令行缓存
-    if hit and time.time() - hit[0] < PS_TTL:
-        return hit[1]
-    args = _cmdline(pid)
-    _ps_seen[pid] = (time.time(), "ccim" in args)
-    return "ccim" in args
+    if not hit or time.time() - hit[0] >= PS_TTL:
+        hit = _ps_seen[pid] = (time.time(), _cmdline(pid))
+    return "ccim" in hit[1]
+
+
+def _runs(args, path):
+    """这条命令行跑的是不是 path（后台起的都写着「run 路径」，终端前台的没有）。"""
+    return " run " not in args or path in args or os.path.realpath(path) in args
 
 
 
@@ -85,9 +89,47 @@ def running(path):
     """在跑就返回 (pid, 运行方式 fg/bg)，否则 None。"""
     s = registry.read_state(path)
     pid = s.get("pid")
-    if pid and _is_ccim(pid):
+    if pid and _is_ccim(pid) and _runs(_ps_seen.get(pid, (0, ""))[1], path):     # 进程号会被别的 ccim 进程用掉
         return pid, s.get("mode", "fg")
     return None
+
+
+def _is_mine(pid, path):
+    """这个进程是不是在跑 path 的那个 ccim：停之前、等它退的时候现查，不看缓存（进程号会被别的进程用掉）。"""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    args = _cmdline(pid)
+    return "ccim" in args and _runs(args, path)
+
+
+def halt(path, pid, wait=None, sig=signal.SIGTERM):
+    """请这个进程退出，等它真的退了。返回退了没有；没退什么都不改，也不强杀。
+    不动系统托管：为重启停下的系统会再拉起一个等着（cli.run、drain.boot），换好之后由 start_always 换上新的。"""
+    if not _is_mine(pid, path):
+        return True
+    try:
+        os.kill(pid, sig)
+    except ProcessLookupError:
+        return True
+    end = time.monotonic() + (STOP_WAIT if wait is None else wait)
+    while _is_mine(pid, path):
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def run_lock(path, wait=30):
+    """一个项目同一时间只有一个 ccim 进程在跑：进程活着就一直拿着这把锁。前一个还没退完就等它，一直不退就不起（抛 SystemExit）。"""
+    from . import drain
+    f = drain._flock(path, ".run.lock", wait)
+    if not f:
+        raise SystemExit("已经有一个在运行，还没退出。")
+    return f
 
 
 def log_path(path):
@@ -157,17 +199,28 @@ def _domain():
     return f"gui/{os.getuid()}"
 
 
-def start_always(path, channel, python=None):
-    """常驻：macOS 交给 launchd，Linux 交给用户级 systemd，都没有就后台跑（开机不会自动启动）。"""
+def start_always(path, channel, python=None, trial=False):
+    """常驻：macOS 交给 launchd，Linux 交给用户级 systemd，都没有就后台跑（开机不会自动启动）。
+    trial：换版本时用。先不动开机启动的那份（还是原来的版本），确认起来了再 settle；这中间电脑重启，起来的是原来那个能用的。"""
     if sys.platform == "darwin":
-        return _launchd_start(path, channel, python)
+        return _launchd_start(path, channel, python, trial)
     if systemd_ok():
         return _systemd_start(path, channel, python)
     print("（这台电脑没有可用的 systemd，先在后台跑；重启电脑后要再运行一次 ccim start）")
     return start_background(path, channel, python)
 
 
-def _launchd_start(path, channel, python=None):
+def _trial_path(path):
+    return os.path.join(registry.pdir(path), "service.plist")
+
+
+def settle(path):
+    """trial 起来的确认能用了：开机启动也换成它。"""
+    if sys.platform == "darwin" and os.path.exists(_trial_path(path)):
+        os.replace(_trial_path(path), plist_path(path))
+
+
+def _launchd_start(path, channel, python=None, trial=False):
     """写 LaunchAgent 并加载：登录后自动启动，异常退出 30 秒后重启；ccim stop 才真正停。"""
     home = os.path.expanduser("~")
     env_path = ":".join([os.path.join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin",
@@ -186,16 +239,20 @@ def _launchd_start(path, channel, python=None):
     }
     os.makedirs(os.path.dirname(plist_path(path)), exist_ok=True)
     _launchctl("bootout", f"{_domain()}/{label(path)}")
-    with open(plist_path(path), "wb") as f:
+    with open(_trial_path(path), "wb") as f:
         plistlib.dump(plist, f)
+    file = _trial_path(path)
+    if not trial:
+        settle(path)
+        file = plist_path(path)
     started = registry.now()
     for _ in range(10):                       # 刚撤掉的同名服务系统还没清理完时会报 Input/output error，等一下再试
-        r = _launchctl("bootstrap", _domain(), plist_path(path))
+        r = _launchctl("bootstrap", _domain(), file)
         if r.returncode == 0:
             break
         time.sleep(1)
     if r.returncode != 0:
-        os.remove(plist_path(path))
+        os.remove(file)
         raise SystemExit(f"交给系统托管失败：{(r.stderr or r.stdout).strip()}")
     # 有的电脑上 RunAtLoad 不会马上启动（launchctl print 里是 pended nondemand spawn = speculative），主动启动一次
     _launchctl("kickstart", f"{_domain()}/{label(path)}")
@@ -368,17 +425,13 @@ def _last_line(p):
 
 
 def stop(path):
-    """关停。常驻的会同时撤掉系统托管，以后登录也不再自动启动。"""
-    was_always = is_always(path)
+    """关停。常驻的会同时撤掉系统托管，以后登录也不再自动启动。没停下来抛 SystemExit，它的进程号留着，不当成停了。"""
+    was_always, r = is_always(path), running(path)
     if was_always:
         _stop_always(path)
-    r = running(path)
     if not r:
         return was_always
-    os.kill(r[0], signal.SIGTERM)
-    for _ in range(200):                      # 正在启动的会话要等它把话交过去（session.START_WAIT），没退完就起新的会两个一起跑
-        if not _is_ccim(r[0]):
-            break
-        time.sleep(0.1)
+    if not halt(path, r[0]):
+        raise SystemExit(f"没停下来（进程 {r[0]} 还在，已经等了 {STOP_WAIT} 秒）。")
     registry.write_state(path, online=False, pid=None)
     return True

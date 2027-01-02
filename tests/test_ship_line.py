@@ -6,7 +6,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-from ccim import devpanel, runtime
+from ccim import devpanel, drain, registry, runtime
 
 
 class LineTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class LineTests(unittest.TestCase):
               patch.object(runtime, "needs_restart", lambda *a, **k: True),
               patch.object(runtime, "post_note", lambda *a: self.posts.append(a)),
               patch.object(devpanel, "_repo", lambda: "o/ccim"),
-              patch.object(devpanel, "_run", self.git)]
+              patch.object(devpanel, "_run", self.git), patch.object(registry, "HOME", t.name)]
         for p in ps:
             p.start()
             self.addCleanup(p.stop)
@@ -30,6 +30,7 @@ class LineTests(unittest.TestCase):
     def dev(self):
         d = object.__new__(devpanel.Dev)
         d.cache, d.at, d.job, d.started, d.caller = {"review": [{"pr": n, "issue": n + 100, "title": f"需求{n}"} for n in range(1, 9)]}, 0, None, "old", None
+        d.pf = types.SimpleNamespace(home="/plat")
         d._publish = d.refresh = lambda *a, **k: None
         d._links, d._watch_deploy, d.check, d._merge = lambda r: {}, lambda *a: None, self.check, self.merge
         d._enqueue = lambda done: self.updates.append(list(done))
@@ -146,12 +147,14 @@ class LineTests(unittest.TestCase):
         self.assertEqual(self.updates, [["#101", "#102"]])
 
     def test_waits_for_restart(self):
-        """更新要重启平台时点的先排着。"""
-        self.d.hold = time.time() + 60
+        """平台正要重启时点的先排着。"""
+        g = drain.Gate("/plat")
+        self.addCleanup(drain.GATES.pop, "/plat")
+        g.phase = "hold"
         self.d.ship([1])
         self.assertIsNone(self.d.job)
         self.assertEqual(self.states(), {1: "wait"})
-        self.d.hold = 0
+        g.phase = None
         self.d._kick()
         self.done()
         self.assertEqual(self.states(), {1: "merged"})

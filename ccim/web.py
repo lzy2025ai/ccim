@@ -5,7 +5,7 @@
 """
 import glob, json, os, secrets, subprocess, threading
 
-from . import daemon, registry, runtime, weixin_hub
+from . import daemon, drain, registry, runtime, weixin_hub
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CODEX_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
@@ -26,7 +26,8 @@ def _proc(proc):
         state = "retrying"                     # 常驻的进程没了：launchd 30 秒后会拉起
     else:
         state = "stopped"
-    return {"proc": proc, "state": state, "error": s.get("error") if state in ("error", "retrying") else None,
+    wait = drain.load(proc) if r else None     # 在等手头的对话做完再重启（#1170）
+    return {"proc": proc, "state": state, **({"restart_left": len(drain.rows_of(proc, wait))} if wait else {}), "error": s.get("error") if state in ("error", "retrying") else None,
             "always": always, "foreground": bool(r and r[1] == "fg"),
             "version": (runtime.describe(s.get("python"), lazy=True) if r else ""),   # 显示用：不等 git（#805）
             "fallback": bool(r and s.get("fallback"))}
@@ -96,20 +97,21 @@ def start(proc):
 
 def stop(proc):
     _known_proc(proc)
+    drain.cancel(proc)                        # 在等着重启的也不重启了，不然停掉又被它拉起来
     daemon.stop(proc)
 
 
-def restart(proc):
+def restart(proc, now=False):
+    """等它手头的对话做完再重启（#1170）；now：不等。返回 {left: 还在等几个}。"""
     e = _known_proc(proc)
     r = daemon.running(proc)
     if r and r[1] == "fg":
         raise Problem("它正在终端里运行，到那个终端按 Ctrl+C 停掉，再在这里启动。")
-    always = daemon.is_always(proc) or not r
-    daemon.stop(proc)
-    if always:
+    if not r:
         daemon.start_always(proc, e["channel"])
-    else:
-        daemon.start_background(proc, e["channel"])
+        return {"left": 0}
+    runtime.schedule_restart(proc, delay=0, now=now, notify=False)
+    return {"left": 0 if now else len(drain.state_rows(proc))}
 
 
 def _all_chats(proc):
@@ -129,6 +131,7 @@ def disconnect(path, kind, proc):
     e = registry.get(path)
     if not e:
         raise Problem("这个项目已经断开了。")
+    drain.cancel(path)
     daemon.stop(path)
     registry.del_secret(e["app_id"])
     registry.remove(path)

@@ -167,12 +167,13 @@ class DshChat(CodexChat):
             self.proc.stdin.write(text.encode("utf-8"))
             await self.proc.stdin.drain()
             self.proc.stdin.close()
+            self.handed(t, unsure=True)       # 有了第一个动静才确定它收下了（#1170）
             async for line in self.proc.stdout:
                 try:
                     ev = json.loads(line)
                 except ValueError:
                     continue
-                kind = ev.get("type")
+                kind, t.unsure = ev.get("type"), False
                 if kind == "session" and ev.get("sessionId"):
                     if ev["sessionId"] != self.session_id:
                         self.session_id = ev["sessionId"]

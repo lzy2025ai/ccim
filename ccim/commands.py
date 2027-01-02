@@ -241,9 +241,13 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
         if sender != bridge.owner():
             await say("只有主人能重启。")
         else:
-            from . import runtime
-            await say("好，马上重启，大约半分钟后回来告诉你结果。新版本起不来的话，会先用稳定版顶上。")
-            runtime.schedule_restart(bridge.home, delay=3, target=arg.lower() if arg.lower() in ("dev", "stable") else None)
+            from . import drain, runtime
+            words = arg.lower().split()
+            now = any(w in ("now", "立即") for w in words)
+            left = 0 if now else len(drain.state_rows(bridge.home))
+            await say((f"还有 {left} 个对话在干活，都做完就重启，好了告诉你结果。不想等就发 /restart 立即。" if left
+                       else "好，马上重启，大约半分钟后回来告诉你结果。") + "新版本起不来的话，会先用稳定版顶上。")
+            runtime.schedule_restart(bridge.home, delay=0 if now else 3, now=now, target=next((w for w in words if w in ("dev", "stable")), None))
     elif cmd == "/usage":
         from . import usage
         await say(await asyncio.to_thread(usage.codex_report) if agent == "codex" else await usage.report(bridge.path))

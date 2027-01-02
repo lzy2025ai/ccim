@@ -70,7 +70,7 @@ class NoticeTests(unittest.TestCase):
         self.p.start()
         self.dev = dev = object.__new__(Dev)
         dev.started = "abc1234"
-        dev.pf = SimpleNamespace(channel=SimpleNamespace(events=SimpleNamespace(publish=lambda e: None)))
+        dev.pf = SimpleNamespace(home="/plat", channel=SimpleNamespace(events=SimpleNamespace(publish=lambda e: None)))
 
     def tearDown(self):
         self.p.stop()
@@ -93,10 +93,10 @@ class NoticeTests(unittest.TestCase):
     def test_ship_then_live_then_dismiss(self):
         self.dev._note("20", state="ship", wait=True, sha="def5678", issue=20, pr=2, title="需求 2", url="u", auto=True)
         self.assertTrue(self.dev.notices()[0]["wait"])
-        with mock.patch("ccim.devpanel.load_queue", lambda: {"labels": ["#20"]}):
+        with mock.patch("ccim.devpanel.load_queue", lambda *a: {"labels": ["#20"]}):
             self.dev._live_tick()                             # 还排着等重启：不算上线
         self.assertTrue(self.dev.notices()[0]["wait"])
-        with mock.patch("ccim.devpanel.load_queue", lambda: None), \
+        with mock.patch("ccim.devpanel.load_queue", lambda *a: None), \
                 mock.patch("ccim.runtime._git", lambda *a: SimpleNamespace(returncode=0, stdout="")):
             self.dev._live_tick()                             # 这个进程的代码已经包含它
         n = self.dev.notices()[0]

@@ -1,7 +1,7 @@
 """把渠道收到的消息分给各个聊天的 Claude 会话；谁能用、群里怎么用都在这里判断。"""
 import asyncio, logging, os, re, time
 
-from . import asks, commands, registry, translate
+from . import asks, commands, drain, registry, translate
 from .approval import Approvals
 from .channels.base import address
 from .session import Caffeinate, Chat, guest_of
@@ -150,7 +150,29 @@ class Bridge:
         seen_all[self.path] = cur
         registry.write_state(self.home, seen=seen_all)
 
+    # ----- 重启前的等待和交接（#1170） -----
+
+    def unsettled(self, keeps=True):
+        """现在重启会打断的对话，给 drain.Gate：[{chat, title, base, from, since}]。"""
+        out = []
+        for cid, c in list(self.chats.items()):
+            busy = c.unsettled(keeps)
+            if busy:
+                m = self.saved(cid)
+                out.append({"chat": cid, "title": m.get("title") or m.get("name") or m.get("asked") or "", "from": "chat", **c.wait_row(busy, m)})
+        return out
+
+    def take_held(self, skip=(), only=None, live=None):
+        """交接时收下的消息接着处理：重启好了，或者没停成（live，见 drain.restore）。"""
+        for cid, m in list(self.store.read().items()):
+            if isinstance(m, dict) and m.get("handover") and cid not in skip and only in (None, cid):
+                drain.restore(self, cid, self.chat(cid, m.get("type") or "p2p"), live)
+
     async def on_message(self, inc):
+        with drain.mail(self.home):
+            return await self._on_message(inc)
+
+    async def _on_message(self, inc):
         text = (inc.text or "").strip()
         try:
             self.refresh()

@@ -3,7 +3,7 @@
 import asyncio, json, os, shutil, socket, sys, tempfile, time, types, unittest
 from unittest.mock import patch
 
-from ccim import acp, agents, cli, devpanel, dsh, keep, keeper, registry, runtime, session, share
+from ccim import acp, agents, cli, drain, dsh, keep, keeper, registry, runtime, session, share
 from tests.test_appconn import TmpHome
 
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
@@ -104,7 +104,7 @@ class KeepTests(KeepCase):
                                          ["wait", self.f("b")], ["bash", "echo two"], ["done", "做完了"]))
         await self.until(lambda: len(self.steps(pf)) == 1 and self.chat(pf).kept_on)
         since = pf.meta("c-1")["since"]
-        self.assertEqual(runtime._wait_idle(self.h, 0), [])             # 重启不用等它
+        self.assertFalse(self.chat(pf).unsettled())                     # 重启不用等它
         new, taken = await self.restart(pf, between=lambda: self.touch("a"))
         self.assertTrue(os.path.exists(self.f("went")))                 # 平台不在时它接着干
         self.assertEqual(taken, {"c-1"})
@@ -296,13 +296,32 @@ class KeepTests(KeepCase):
         await pf.shutdown()
         await self.until(lambda: not keep.found(self.h))
 
+    async def test_held_not_doubled_by_keeper(self):
+        """交接时收下的两条，第一条在跑、第二条还排着时又普通重启（#1170）：第二条只做一次。"""
+        pf = self.platform()
+        b = self.chat(pf).b
+        for x in (self.script(["wait", self.f("a")], ["done", "a 做完了"]), self.script(["done", "第二条做了"])):
+            drain.store(b, "c-1", drain.record(x))
+        drain.Gate(self.h, pf)
+        self.addCleanup(drain.GATES.clear)
+        pf.take_held()
+        await self.until(lambda: self.chat(pf).kept_on and len(self.chat(pf).queue._queue) == 1)
+        self.assertEqual(pf.unsettled(), [])
+        new, taken = await self.restart(pf)
+        drain.Gate(self.h, new)
+        new.take_held()
+        self.touch("a")
+        await self.until(lambda: len(self.rows(new)) >= 2)
+        await asyncio.sleep(1)
+        self.assertEqual([r["text"] for r in self.rows(new)], ["a 做完了", "第二条做了"])
+
     async def test_task_waits_as_before(self):
         """派来的活有人在等结果：不算能接上的，重启照旧先等它。"""
         pf = self.platform()
         self.chat(pf).submit(session.Task(self.script(["wait", self.f("a")], ["done", "好了"])))
         await self.until(lambda: self.chat(pf).turn and self.chat(pf).turn.sent)
         self.assertFalse(self.chat(pf).kept_on)
-        self.assertEqual(runtime._wait_idle(self.h, 0), ["c-1"])
+        self.assertTrue(self.chat(pf).unsettled())
         self.touch("a")
         await self.until(lambda: self.rows(pf))
 
@@ -499,7 +518,7 @@ class ReviewTests(KeepCase):
     async def test_old_version_takes_over(self):
         """换上的版本不会接（试用老分支、退回老稳定版）：收掉托管进程，记成被打断的，起来后照老办法唤醒。"""
         pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
-        self.assertEqual(runtime._wait_idle(self.h, 0, keeps=False), ["c-1"])    # 这种重启要照旧先等它
+        self.assertEqual((self.chat(pf).unsettled(), self.chat(pf).unsettled(keeps=False)), (False, True))    # 这种重启要先等它
         await pf.shutdown()
         with patch.object(registry, "HOME", self.short):
             os.symlink(self.short, os.path.join(self.short, "run"))
@@ -558,8 +577,9 @@ class OffTests(KeepCase):
     def test_queue_skips_kept(self):
         """上线后排队等重启：重启不会断的对话不算在要等的里面。"""
         registry.write_state(self.h, chats={"a": {"busy": True, "since": "1", "kept": True}, "b": {"busy": True, "since": "2"}})
-        with patch.object(registry, "all_projects", lambda: {self.h: {}}), patch("ccim.daemon.running", lambda p: (1, "bg")):
-            self.assertEqual(devpanel._busy_now(), {self.h: {"b": "2"}})
+        with patch("ccim.daemon.running", lambda p: (1, "bg")):
+            self.assertEqual([r["chat"] for r in drain.state_rows(self.h)], ["b"])
+            self.assertEqual([r["chat"] for r in drain.state_rows(self.h, {"nokeep": True})], ["a", "b"])
 
 
 class KeeperTests(KeepCase):

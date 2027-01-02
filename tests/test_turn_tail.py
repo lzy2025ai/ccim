@@ -11,7 +11,7 @@ from ccim.session import ATTACH, RESET, REWIND, Chat, Task
 
 def make_chat(cls=Chat):
     store, log = {}, []
-    b = SimpleNamespace(entry={}, path="/tmp", channel=SimpleNamespace(),
+    b = SimpleNamespace(home="/x", entry={}, path="/tmp", channel=SimpleNamespace(),
                         saved=lambda cid: store.get(cid, {}),
                         save=lambda cid, **kw: store.setdefault(cid, {}).update(kw),
                         caffeinate=SimpleNamespace(acquire=lambda: None, release=lambda: None))

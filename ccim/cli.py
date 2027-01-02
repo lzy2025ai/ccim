@@ -8,12 +8,12 @@
     ccim config [项目] 键=值     group=owner|all、model=、effort=
     ccim unpair [项目]          解除配对
 """
-import argparse, asyncio, logging, os, re, signal, sys, time
+import argparse, asyncio, logging, os, re, signal, sys, threading, time
 
-from . import asks, daemon, handoff, registry, runtime
+from . import asks, daemon, drain, handoff, registry, runtime
 from .channels import NAMES, load, send_once
 
-CAPS = ["handoff", "safe-restart", "ask", "weixin-handoff"]   # 这个版本的 ccim 进程支持的功能；handoff 据此判断正在运行的是不是旧版本
+CAPS = ["handoff", "safe-restart", "ask", "weixin-handoff", drain.CAP]   # 这个版本的 ccim 进程支持的功能；handoff 据此判断正在运行的是不是旧版本
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")   # minimal、ultra 只有 Codex 有；持续工作不当默认设置（#1049）
 GLOBAL_KEYS = ("model", "effort", "codex_model", "codex_effort")
 KEEP_KEY = "keep_turns"                       # 平台重启时哪些 Agent 的对话不断（#1151）
@@ -34,21 +34,42 @@ def _logging(mode):
 RESUME_GAP = 5                                # 被打断的对话一个个错开唤醒（#644）
 
 
-async def _after_restart(path, channel, bridge, log):
+async def _after_restart(path, channel, bridge, log, gate=None):
+    """重启好了：打断的接着做，交接时收下的消息接着处理，发起重启的对话说一声。微信主动发的消息可能被丢，只处理收下的。"""
     try:
-        resume, notes = await asyncio.to_thread(runtime.after_restart_note, path)
-        for i, cid in enumerate(resume):      # 被重启打断的：接着做（#644）
-            if i:
+        cut = [] if (registry.get(path) or {}).get("kind") == "weixin" else (registry.read_state(path).get("restart_cut") or {}).get("chats") or []
+        if gate:
+            gate.resuming, gate.cut = bool(cut), set(cut)
+        try:
+            bridge.take_held(skip=cut)        # 没被打断的对话：马上处理（#1170）
+        except Exception:
+            log.exception("重启前收下的消息没接上")
+        chats = registry.read_state(path).get("chats") or {}
+        mail = [x for x in cut if (chats.get(x) or {}).get("handover")]      # 还收着消息的先来、不错开：用户这时新说的不能跑到前面
+        for i, cid in enumerate(mail + [x for x in cut if x not in mail]):    # 被重启打断的：接着做（#644）。话真的交过去了才从名单里划掉（Gate.resumed），中途又重启了剩下的还在
+            if i >= max(len(mail), 1):
                 await asyncio.sleep(RESUME_GAP)
+            while gate and gate.closed:       # 又要重启了：没轮到的留给下次
+                await asyncio.sleep(0.2)
             try:
-                if not await bridge.resume_cut(cid):
-                    continue
+                try:
+                    woke = await bridge.resume_cut(cid)
+                finally:
+                    bridge.take_held(only=cid)
+                if not woke:                  # 已经有人接着聊了、对话删掉了
+                    gate.resumed(cid) if gate else drain.uncut(path, cid)
             except Exception:
+                gate.resumed(cid) if gate else drain.uncut(path, cid)
                 log.warning("没能接着做（%s）", cid, exc_info=True)
                 try:
                     await channel.send_text(getattr(channel, "outer", lambda c: c)(cid), "上一轮被 ccim 重启打断了，没做完。要接着做就跟它说一声。")
                 except Exception:
                     pass
+        if gate:
+            gate.resuming = False
+        if (registry.get(path) or {}).get("kind") == "weixin":
+            return
+        _, notes = await asyncio.to_thread(runtime.after_restart_note, path, (lambda: gate.exiting) if gate else None)
         for cid, text in notes:
             try:
                 await channel.send_text(getattr(channel, "outer", lambda c: c)(cid), text)
@@ -56,6 +77,24 @@ async def _after_restart(path, channel, bridge, log):
                 log.warning("重启后的说明没发出去（%s）", cid, exc_info=True)
     except Exception:
         log.exception("重启后的说明出错")
+    finally:
+        if gate:
+            gate.resuming = False
+
+
+def _preload(log):
+    """把 ccim 自己的模块都先导入好：等着重启的时候代码可能已经换了（别的进程先重启），用到时再导入就是新旧混着跑（#1170）。"""
+    import importlib, pkgutil
+    from . import __path__ as where
+    for m in pkgutil.walk_packages(where, "ccim."):
+        if m.name.startswith("ccim.channels.") or m.name[5:] in ("__main__", "keeper", "mcpstdio", "voice_worker", "hubserver"):
+            # 别的渠道的（带着很大的依赖）、单独当脚本跑的
+            continue
+        try:
+            importlib.import_module(m.name)
+        except Exception as e:
+            log.debug("没能先导入 %s：%s", m.name, e)
+        time.sleep(0.02)                      # 让着点主循环
 
 
 async def _adopt(path, bridge, kept, log):
@@ -100,8 +139,15 @@ async def _serve(path, entry, secret, mode):
         bridge.reload = lambda: registry.get(path)
     channel = load(entry["channel"])(path, entry, secret, bridge.handlers())
     bridge.attach(channel)
+    gate = drain.Gate(path, bridge)
     chats, kept = registry.read_state(path).get("chats"), []
-    if isinstance(chats, dict) and any(isinstance(c, dict) and c.get("busy") for c in chats.values()):
+    if entry.get("kind") == "weixin":         # 一个微信号管好几个项目，多一层
+        stale = [c for per in (chats or {}).values() for c in (per or {}).values() if isinstance(c, dict) and c.get("busy")]
+        for c in stale:
+            c.update(busy=False, asked=None, since=None, steps=[])
+        if stale:
+            registry.write_state(path, chats=chats)
+    elif isinstance(chats, dict) and any(isinstance(c, dict) and c.get("busy") for c in chats.values()):
         for c in chats.values():              # 上次退出时正在干活的对话：新进程里它们都没在干活（#136，不清掉的话重启前会一直等它们）
             if isinstance(c, dict) and c.get("busy"):
                 if c.pop("kept", None):       # 留给托管进程接着做的（#1151）
@@ -134,8 +180,9 @@ async def _serve(path, entry, secret, mode):
         log.info("已连上%s：在%s里给它发消息就行%s", channel.label, channel.label, end)
     if entry.get("claim_code"):
         log.info("先在飞书里私聊「%s」，发送 %s 认领这个机器人。", name, entry["claim_code"])
-    if entry.get("kind") != "weixin":         # 重启前没做完的对话、发起重启的对话：说一声（#136；微信主动发的消息可能被丢，不发）
-        asyncio.create_task(_after_restart(path, channel, bridge, log))
+    threading.Thread(target=_preload, args=(log,), daemon=True).start()
+    after = asyncio.create_task(_after_restart(path, channel, bridge, log, gate))   # 重启前没做完的对话、发起重启的对话：说一声（#136）
+    watch = asyncio.create_task(gate.loop())  # 有人要重启时，由主循环自己回答能不能停（#1170）
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -148,6 +195,8 @@ async def _serve(path, entry, secret, mode):
                 await asyncio.wait_for(stop.wait(), 1)
             except asyncio.TimeoutError:
                 tick += 1
+                if gate.closed:               # 正要重启：派来的任务、转接、要发的话都在文件里，起来后再取（#1170）
+                    continue
                 for task in asks.take(path):  # agent 派的任务（ccim ask）
                     bridge.ask(task)
                 for cid, text in runtime.take_notes(path):   # 后台做完的事回报给发起的对话（#146）
@@ -165,8 +214,17 @@ async def _serve(path, entry, secret, mode):
                                          error=channel.error, **({"error_at": registry.now()} if channel.error else {}))
     finally:
         log.info("正在退出…")
+        watch.cancel(), after.cancel()
+        gate.exiting = True
+        try:
+            gate.tick()                       # 刚被认领马上就来停了，主循环可能还没看到：现在看一眼，来的消息好存
+        except Exception:
+            log.exception("看能不能重启出错")
+        if entry.get("kind") != "platform":   # 正在收的消息先收完（网页平台停对话要几秒，它自己在最后收）
+            await drain.seal(path)
         await bridge.shutdown()
         await channel.stop()
+        await drain.seal(path)                # 停对话的那几秒里又来的消息也存好
         registry.write_state(path, online=False, pid=None)
 
 
@@ -179,8 +237,13 @@ def run(path, mode):
     for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):   # 在 Claude Code 的终端里启动时，别让子进程以为自己是嵌套会话
         os.environ.pop(k, None)
     os.chdir(path)
+    if drain.boot(path):                      # 有一次重启正停着换代码，等它换完了（#1170）：代码可能换了，从头来过
+        os.execv(sys.executable, sys.orig_argv)
+    lock = daemon.run_lock(path)              # noqa: F841  活着就一直拿着，同一时间只有一个在跑
     os.environ["CCIM_PROCESS"] = os.path.realpath(path)   # 子进程（Agent 跑的命令）知道自己在哪个 ccim 进程里（#70）
     asyncio.run(_serve(path, entry, secret, mode))
+    if drain.leaving(path) and daemon.is_always(path):
+        sys.exit(75)                          # 为重启停下的：不算正常退出，系统马上再拉起一个等着（drain.boot）。换版的都没了，它就自己起来
 
 
 def pair(path, channel, **kw):
@@ -258,6 +321,7 @@ def add_weixin(path, name, agent, model=None, effort=None, show=None):
         hub, e, existed, changed = weixin_hub.login(name, show=show)
         if existed and changed and daemon.running(hub):   # 重新扫码后旧的登录凭证马上失效，后台进程要换上新的
             print("重启一下这个微信，用上新的登录…", flush=True)
+            drain.cancel(hub)
             daemon.stop(hub)
         if name and existed and e.get("bot_name") != name:   # 想登录新的号，却拿已经登录过的微信扫了
             if e.get("projects"):
@@ -347,6 +411,7 @@ def cmd_start(args):
     if (_apply_agent(path, args.agent) or changed) and r:      # 换了助手、模型：正在运行的要重启才生效
         if r[1] == "fg":
             raise SystemExit(f"「{name}」正在另一个终端前台运行，先在那里按 Ctrl+C 停掉，再运行一次。")
+        drain.cancel(path)
         daemon.stop(path)
         r = None
     if args.always:
@@ -356,6 +421,7 @@ def cmd_start(args):
         if r and r[1] == "fg":
             raise SystemExit(f"「{name}」正在另一个终端前台运行，先在那里按 Ctrl+C 停掉。")
         if r:
+            drain.cancel(path)
             daemon.stop(path)
         pid = daemon.start_always(path, entry["channel"])
         if daemon.is_always(path):
@@ -375,6 +441,7 @@ def cmd_stop(args):
     path, _ = _need(args.project)
     name = os.path.basename(path)
     always = daemon.is_always(path)
+    drain.cancel(path)                        # 在等着重启的也不重启了
     registry.write_state(path, quit=True)     # 是关停不是重启：正在干活的对话也停下（#1151）
     if daemon.stop(path):
         print(f"「{name}」已关停" + ("，也不再常驻。" if always else "。"))
@@ -387,19 +454,27 @@ def cmd_restart(args):
     _apply_agent(path, args.agent)
     if entry.get("kind") != "weixin":
         _apply_settings(path, args)
-    if args.safe or runtime.inside(path):     # 在它自己里面（比如平台里的 Agent）重启它：停掉它会连带停掉这条命令，交给独立进程（#70）
-        runtime.schedule_restart(path, delay=args.delay)
-        when = "等这一轮回复发出去、手头的活做完就重启（最多等 3 分钟）" if runtime.inside(path) else f"{args.delay} 秒后重启"
-        print(f"{runtime.proc_label(path)}{when}；新版本起不来会用稳定版顶上，结果发到{NAMES[entry['channel']]}。")
+    if args.cancel:
+        print("不重启了。" if drain.cancel(path) else "现在没有在等的重启。")
         return
-    if daemon.is_always(path):
-        daemon.stop(path)
-        pid = daemon.start_always(path, entry["channel"])
-        print(f"{runtime.proc_label(path)}已重启，继续常驻（进程 {pid}）。")
+    name = runtime.proc_label(path)
+    proc, chat = os.environ.get("CCIM_PROCESS"), os.environ.get("CCIM_CHAT")
+    if args.safe or runtime.inside(path) or chat:   # 在 ccim 的对话里：停掉它自己会连带停掉这条命令（#70），别的可能要等很久，都不在这里等
+        runtime.schedule_restart(path, delay=args.delay, now=args.now, label="重启",
+                                 caller={"process": proc, "chat": chat} if proc and chat else None)
+        when = "马上重启，正在做的对话会被打断，起来后接着做" if args.now else \
+            "等手头的对话都做完就重启（这一轮先收尾）" if runtime.inside(path) else "等手头的对话都做完就重启"
+        where = "好了在这个对话里说" if proc and chat else f"结果发到{NAMES[entry['channel']]}"
+        print(f"{name}{when}；新版本起不来会用稳定版顶上，{where}。")
         return
-    daemon.stop(path)
-    pid = daemon.start_background(path, entry["channel"])
-    print(f"{runtime.proc_label(path)}已重启，在后台运行（进程 {pid}）。")
+    a = runtime.schedule_restart(path, delay=0, now=args.now, notify=False, fg=True)
+    r = runtime.follow(path, a["id"])
+    if r is None:
+        print(f"{name}在后台接着等，手头的对话做完就重启。不重启了：ccim restart --cancel {os.path.basename(path)}")
+    elif r["ok"]:
+        print(r["msg"])
+    else:
+        raise SystemExit(r["msg"])
 
 
 def _state_text(path):
@@ -410,6 +485,9 @@ def _state_text(path):
     how = {"bg": "（后台）", "always": "（常驻）"}.get(r[1], "（前台）") if r else ""
     state = ("在线" if s.get("online") else "连接中") + how if r else (
         "离线（等待自动重启）" if daemon.is_always(path) else "离线")
+    wait = drain.load(path) if r else None
+    if wait:
+        state += "，要重启但它没有响应（ccim restart --now 不等了直接停）" if drain.problem(path, wait) else f"，等 {len(drain.rows_of(path, wait))} 个对话做完就重启"
     return state, s, r
 
 
@@ -574,9 +652,11 @@ def cmd_handoff(args):
             raise SystemExit(f"「{name}」正在一个终端里前台运行，而且是旧版本。先在那个终端按 Ctrl+C 停掉，再转接。")
         print(f"「{name}」正在运行的 ccim 是旧版本，重启一下…", flush=True)
         if daemon.is_always(path):
+            drain.cancel(path)
             daemon.stop(path)
             daemon.start_always(path, entry["channel"])
         else:
+            drain.cancel(path)
             daemon.stop(path)
             daemon.start_background(path, entry["channel"])
     elif not r:
@@ -630,11 +710,9 @@ def cmd_handback(args):
 
 def cmd_safe_restart_run(args):
     quiet = bool(os.environ.get("CCIM_RESTART_QUIET"))      # ccim try：成功不通知，出问题照样在飞书、微信里说
-    path = os.path.realpath(args.path)
-    ok, msg = runtime.safe_restart(path, delay=args.delay, target=args.target, notify=not quiet)
-    if quiet and not ok:
-        runtime._tell(path, registry.get(path), msg, True)
-    sys.exit(0 if ok else 1)
+    os.environ.pop("PYTHONPATH", None)        # 只给自己用的（runtime._runner），不能带给要启动的进程
+    r = runtime.safe_restart(os.path.realpath(args.path), delay=args.delay, target=args.target, notify=not quiet, asked=args.asked, guard=args.guard)
+    sys.exit(0 if not r or r["ok"] else 1)
 
 
 def cmd_promote(args):
@@ -724,10 +802,10 @@ def cmd_ship(args):
         if j.get("state") == "done":
             print(j.get("note") or "已上线")
             if all(caller.values()) and j.get("queued"):
-                print("这台 Mac 上的 ccim 等这一轮和别的对话手头这一轮都做完再重启，"
+                print("这台 Mac 上的 ccim 等这一轮和别的对话都做完再重启，"
                       "重启好了在这个对话里说明各进程的版本。这一轮先收尾，别再接着做别的。")
             elif all(caller.values()) and "不用重启" not in (j.get("note") or ""):
-                print(f"这台 Mac 上的 ccim 会等这一轮答完再重启（最多等 {runtime.WAIT_IDLE // 60} 分钟），"
+                print("这台 Mac 上的 ccim 等这一轮和别的对话都做完再重启，"
                       "重启好了在这个对话里说明各进程的版本。这一轮先收尾，别再接着做别的。")
             return
         if j.get("state") == "failed":
@@ -758,6 +836,7 @@ def cmd_weixin(args):
     if act == "login":
         hub, e, existed, _ = weixin_hub.login(name)
         if daemon.running(hub):               # 重新登录换了 token，要重启才用上
+            drain.cancel(hub)
             daemon.stop(hub)
         if e.get("projects"):
             weixin_hub.ensure_running(hub)
@@ -790,6 +869,7 @@ def cmd_weixin(args):
             raise SystemExit(f"没有叫「{name}」的微信号。" if name else "还没有登录微信。")
         if input(f"退出微信「{e['bot_name']}」？它管的项目在微信里就用不了了。(y/N)：").strip().lower() != "y":
             return
+        drain.cancel(hub)
         daemon.stop(hub)
         registry.del_secret(e["app_id"])
         registry.remove(hub)
@@ -1226,15 +1306,19 @@ def cmd_join(args):
             print(f"已加入「{name}」。")
             fresh = True
     if args.restart:                          # 刚换了版本（#175）：在跑的飞书、微信也换成新代码
-        from . import runtime
         for p, e in registry.all_projects().items():
             if e.get("kind") != "platform" and daemon.running(p):
-                ok, msg = runtime.safe_restart(p, notify=False)
-                print(f"已重启{runtime.proc_label(p)}。" if ok else msg)
+                runtime.schedule_restart(p, delay=0, notify=False)
+                print(f"{runtime.proc_label(p)}等手头的对话做完就重启。")
     if fresh or args.restart or not daemon.running(h):
-        if daemon.running(h):
-            daemon.stop(h)
-        _keep_running(h)
+        if daemon.running(h):                 # 手头的对话做完再重启（#1170）
+            a = runtime.schedule_restart(h, delay=0, notify=False)
+            if os.environ.get("CCIM_CHAT"):   # 在对话里跑的：不在这里等，不然和等它做完的那边互相等
+                print("等手头的对话做完就重启，重启好了才连上新的总控。")
+            else:
+                runtime.follow(h, a["id"])
+        else:
+            _keep_running(h)
         print("ccim 已在后台运行，开机后自动启动。" if daemon.is_always(h) else "ccim 已在后台运行。")
         if sys.platform != "darwin" and daemon.is_always(h) and not daemon.linger():
             print(f"注意：这台电脑重启后，要有人登录 {daemon._user()} 这个用户 ccim 才会启动。"
@@ -1277,6 +1361,7 @@ def cmd_unpair(args):
         raise SystemExit(f"退出微信号用 ccim weixin logout {entry.get('bot_name')}。")
     if input(f"解除「{os.path.basename(path)}」和机器人「{entry.get('bot_name') or entry['app_id']}」的配对？(y/N)：").strip().lower() != "y":
         return
+    drain.cancel(path)
     daemon.stop(path)
     registry.del_secret(entry["app_id"])
     registry.remove(path)
@@ -1307,7 +1392,9 @@ def parser():
         if name == "start":
             s.add_argument("--yes", "-y", action="store_true", default=argparse.SUPPRESS, help="不问确认（比如在用户主目录接入）")
         if name == "restart":
-            s.add_argument("--safe", action="store_true", help="另起进程重启，新版本起不来就用稳定版顶上，结果私聊告诉你")
+            s.add_argument("--now", action="store_true", help="不等手头的对话做完，马上重启（被打断的起来后接着做）")
+            s.add_argument("--cancel", action="store_true", help="还在等的重启不做了")
+            s.add_argument("--safe", action="store_true", help="不在这里等：另起进程等手头的对话做完再重启，结果私聊告诉你")
             s.add_argument("--delay", type=int, default=15, help="几秒后重启（默认 15，留时间把当前回复发出去）")
         s.set_defaults(fn=fn)
     sub.add_parser("list", help="所有已配对项目").set_defaults(fn=cmd_list)
@@ -1418,6 +1505,8 @@ def parser():
     s.add_argument("path")
     s.add_argument("--delay", type=float, default=0)
     s.add_argument("--target", choices=("dev", "stable"))
+    s.add_argument("--asked", action="store_true")
+    s.add_argument("--guard", action="store_true")
     s.set_defaults(fn=cmd_safe_restart_run)
     s = sub.add_parser("run")                 # 内部用：后台进程的入口
     s.add_argument("path")

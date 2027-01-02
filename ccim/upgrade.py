@@ -184,7 +184,7 @@ def busy():
     for path, e in registry.all_projects().items():
         st = registry.read_state(path)
         for c in (st.get("chats") or {}).values():
-            if c.get("busy"):
+            if c.get("busy") and not c.get("kept"):
                 out.append(c.get("title") or c.get("asked") or os.path.basename(path))
     return out
 

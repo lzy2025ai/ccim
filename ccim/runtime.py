@@ -322,8 +322,10 @@ def _safe_restart(path, target, notify):
     always = daemon.is_always(path) or not r
     py, desc = which(path, entry, target)
     if r:
-        _before_restart(path)
+        _before_restart(path, _can_keep(py))
     daemon.stop(path)
+    if not _can_keep(py):
+        _hand_back(path)
     try:
         start = daemon.start_always if always else daemon.start_background
         start(path, entry["channel"], python=py)
@@ -342,6 +344,8 @@ def _safe_restart(path, target, notify):
             _tell(path, entry, msg, notify)
             return False, msg
         daemon.stop(path)
+        if not _can_keep(fallback):
+            _hand_back(path)
         try:
             (daemon.start_always if always else daemon.start_background)(path, entry["channel"], python=fallback)
         except SystemExit as e2:
@@ -662,21 +666,51 @@ def take_notes(path):
     return out
 
 
-def _wait_idle(path, limit):
+def _can_keep(python):
+    """要换上的版本会不会接回留给托管进程的会话（#1151）。试用老分支、退回老稳定版时不会。"""
+    if _in_stable(python):
+        return _has(python, "keeper.py")
+    src = launch_env(python).get("PYTHONPATH") or code_dir() or SRC
+    return os.path.exists(os.path.join(src, "ccim", "keeper.py"))
+
+
+def _hand_back(path):
+    """换上的版本接不了：收掉托管进程，把它们手里的对话记成被打断的，起来后照老办法唤醒（#1151）。"""
+    import signal
+    from . import daemon
+    d = os.path.join(registry.HOME, "run")
+    for name in os.listdir(d) if os.path.isdir(d) else []:
+        if not (name.startswith("keep-") and name.endswith(".json")):
+            continue
+        try:
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                card = json.load(f)
+            if os.path.realpath(card.get("home") or "") == os.path.realpath(path) and "keeper.py" in daemon._cmdline(card["pid"]):
+                os.kill(card["pid"], signal.SIGTERM)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    st = registry.read_state(path)
+    cut = (st.get("restart_cut") or {}).get("chats") or []
+    left = [cid for cid, c in (st.get("chats") or {}).items() if c.get("busy") and c.get("kept") and cid not in cut]
+    if left:
+        registry.write_state(path, restart_cut={"at": registry.now(), "chats": cut + left})
+
+
+def _wait_idle(path, limit, keeps=True):
     """等这个项目手头的对话做完（最多 limit 秒）。返回到时候还没做完的对话。"""
     deadline = time.monotonic() + limit
     while True:
-        busy = [cid for cid, c in (registry.read_state(path).get("chats") or {}).items() if c.get("busy")]
+        busy = [cid for cid, c in (registry.read_state(path).get("chats") or {}).items() if c.get("busy") and not (keeps and c.get("kept"))]   # kept：重启不会断（#1151）
         if not busy or time.monotonic() >= deadline:
             return busy
         time.sleep(3)
 
 
-def _before_restart(path):
+def _before_restart(path, keeps=True):
     """重启前（#136）：等发起重启的那一轮回复发出去、别的对话这一轮做完（最多 WAIT_IDLE 秒）；
     还没做完的记下来，重启后在那些对话里说明；在这个进程里的对话发起的，记下来重启好了回它一句。"""
     caller = os.environ.get("CCIM_CHAT") if os.environ.get("CCIM_PROCESS") == os.path.realpath(path) else None
-    left = _wait_idle(path, WAIT_IDLE)
+    left = _wait_idle(path, WAIT_IDLE, keeps)
     changes = {"restart_cut": {"at": registry.now(), "chats": left} if left else None}
     if caller:
         try:

@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import appcard, appconn, approval, devices, limits, registry, translate, usage
+from . import appcard, appconn, approval, devices, keep, limits, registry, translate, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -163,6 +163,15 @@ class Speaker(str):
         return o
 
 
+class Kept(str):
+    """平台重启后接手的会话（#1151）。内容是正在做的那一轮的提问；begun 是它开始时记的事，没有就是只剩后台任务在跑。"""
+
+    def __new__(cls, link, lost):
+        o = super().__new__(cls, (link.begun or {}).get("text") or "")
+        o.link, o.begun, o.lost = link, link.begun, lost
+        return o
+
+
 def _secs(text):
     """ps 的时间（[[天-]时:]分:秒[.百分秒]）换成秒。"""
     days, _, rest = text.strip().rpartition("-")
@@ -252,6 +261,10 @@ class Turn:
         self.answered = None                  # 算出来的：这一轮由别的模型回答了 {"want", "by"}，没换是 None
         self.changed = []                     # 这一轮编辑工具写过的文件
         self.created = []                     # 其中写之前还不存在的（新建的）
+        self.replay = False                   # 接手来的这一轮正在重放以前的输出（#1151）：只还原，不再做一遍
+        self.late_stop = False                # 接手来的这一轮，还没接上用户就点了停止
+        self.result_id = None                 # 最近一条「一轮结束」的编号
+        self.closing = False                  # 已经读到结果，正在收尾、发回答
 
     def wrote(self, tool_id, name, inp):
         """编辑工具开始写一个文件：记下来，网页的工作区实时显示。"""
@@ -262,7 +275,7 @@ class Turn:
             self.writing[tool_id] = p
             if p not in self.changed:
                 self.changed.append(p)
-                if not os.path.exists(p):     # 工具调用先到、真正写在后面：这时还没有就是新建的
+                if not self.replay and not os.path.exists(p):     # 工具调用先到、真正写在后面：这时还没有就是新建的
                     self.created.append(p)
 
     def say(self, text):
@@ -301,6 +314,10 @@ class Chat:
     began_with = None                         # 这次连上时 Claude Code 报的模型（init），回答的模型和它比（#882）
     was_en = None                             # 会话里用英文聊过、还没告诉它不译了（#971）；None 是还没查过
     english = False                           # 这次连接的系统提示里写了用英文说话（中英翻译，#966）
+    link = None                               # Claude 交给了托管进程：和它的连接（keep.Link，#1151）
+    taking = None                             # 正在接手、还没接好的连接
+    kept_on = False                           # 正在做的这一轮平台重启也不会断：重启不用等它
+    left_to_keeper = False                    # 平台要退出，已经把会话留给托管进程
     swapped = None                            # 整个会话换了模型：{"want", "by"}，断开重连后按设置的模型重来
     def __init__(self, bridge, chat_id, chat_type, fork_from=None):
         """chat_id 是对话地址（话题是「群|话题」）。fork_from：话题第一次开口时，从主对话的这个会话分出来。"""
@@ -349,6 +366,10 @@ class Chat:
         if translate.want(prompt):
             prompt.tr.start(self.told)
         self.queue.put_nowait((prompt, reply_to, react))
+        self._note_queue()
+        if self.kept_on and not self._plain(prompt):   # 后面排着派来的活，重启带不过去：还是等它做完再重启
+            self.kept_on = False
+            self.b.save(self.chat_id, kept=False)
         if not self.worker or self.worker.done():
             self.worker = asyncio.create_task(self._work())
         waiting = sum(1 for item in self.queue._queue if item[0] not in (RESET, ATTACH, REWIND))   # 内部信号不算排队
@@ -379,6 +400,8 @@ class Chat:
                 log.warning("补充消息没交给 Claude", exc_info=True)
                 return False
             t.unseen.append((prompt, reply_to))
+            if self.link:
+                self.link.note("inject", text=str(prompt), reply_to=reply_to)
         t.steps.append("收到补充：" + short(prompt, 40))
         return True
 
@@ -445,6 +468,7 @@ class Chat:
     def _push_front(self, item):
         self.queue.put_nowait(item)
         self.queue._queue.rotate(1)           # 刚放进去的挪到最前面
+        self._note_queue()
         if not self.worker or self.worker.done():
             self.worker = asyncio.create_task(self._work())
 
@@ -457,7 +481,7 @@ class Chat:
         while not self.queue.empty():
             item = self.queue.get_nowait()
             prompt, _, react = item
-            if prompt is RESET or prompt is ATTACH or prompt is REWIND:   # 排着的不是消息，是开新对话、接到另一个对话、退回：
+            if prompt is RESET or prompt is ATTACH or prompt is REWIND or isinstance(prompt, Kept):   # 排着的不是消息，是开新对话、接到另一个对话、退回：
                 kept.append(item)                                         # 照常执行。清掉的话用户以为做了其实没做，退回还会一直等不到结果
                 continue
             if isinstance(prompt, Task):
@@ -465,6 +489,7 @@ class Chat:
             asyncio.create_task(self._unreact(react))
         for item in kept:
             self.queue.put_nowait(item)
+        self._note_queue()
         return await self._interrupt()
 
     def _cut(self):
@@ -486,6 +511,132 @@ class Chat:
         self.parked = []
         if state == "stopped" and not keep and self.b.saved(self.chat_id).get("limit"):
             self.b.save(self.chat_id, limit=None)
+
+    # ----- 平台重启时接着干（#1151） -----
+
+    def _keeps(self):
+        """Claude 要不要交给托管进程：先只管网页里自己的对话；群成员的子对话、访客的照旧。"""
+        return bool(self.agent == "claude" and getattr(self.b.channel, "live", False) and not self._guest() and not self.as_fence
+                    and keep.enabled(self.b.entry.get("agent_id")) and not self.b.saved(self.chat_id).get("mention_of"))
+
+    @staticmethod
+    def _plain(prompt):
+        """重启后能原样接上的消息：人说的话。派来的活有人在等结果，按说话人限制权限的要重新接会话，都不算。"""
+        return (not isinstance(prompt, Task) or getattr(prompt, "free", False)) and not getattr(prompt, "fence", None)
+
+    def _note_queue(self):
+        """排在后面的消息也记到托管进程里：平台突然没了，重启后照样轮到它们。"""
+        link = self.link or self.taking
+        if not link:
+            return
+        items = [{"text": str(p), "reply_to": r} for p, r, _ in self.queue._queue
+                 if isinstance(p, str) and not isinstance(p, Kept) and self._plain(p)]
+        if items != link.queued:
+            link.keep(queue=items)
+
+    def _note_allow(self):
+        if self.link and self.allow_once != (self.link.info.get("allow") or []):
+            self.link.keep(allow=list(self.allow_once))
+
+    def _begin_note(self, t, own, reply_to):
+        """消息交给 Claude 了：把这一轮的事记到托管进程里，重启后靠它还原。"""
+        cur = (self.current or (None,))[0]
+        self.link.keep(english=self.english, tries=0)
+        if not self._plain(cur) or self.parked or any(not self._plain(i[0]) for i in self.queue._queue):
+            return
+        saved = self.b.saved(self.chat_id)
+        snap = getattr(self.b.channel, "snap_note", None)
+        self.link.note("begin", own=own, text="" if own else str(cur), reply_to=reply_to, at=time.time(), asked=saved.get("asked"),
+                       since=saved.get("since"), fence=self.as_fence, swapped=self.swapped, began_with=self.began_with,
+                       snap=snap(self.chat_id) if snap else None)
+        self.kept_on = True
+        self.b.save(self.chat_id, kept=True)
+
+    async def _kept_msg(self, t, m):
+        """重放时夹在 Claude 的消息里的：平台当时记的事、重放完了。"""
+        if m.subtype == keep.CAUGHT:
+            t.replay = False
+            if self.stopping:                 # 点过停止、还没停下来（可能还没来得及告诉 Claude 平台就没了）：再说一次
+                await self.client.interrupt()
+            return
+        d = m.data or {}
+        if d.get("kind") == "inject":
+            t.unseen.append((d["text"], d.get("reply_to")))
+            if d["text"] != WRONG_SEND_HINT:
+                t.steps.append("收到补充：" + short(d["text"], 40))
+        elif d.get("kind") == "stop":
+            self.stopping, t.late_stop = True, False
+        elif d.get("kind") == "created":
+            t.created.append(d["path"])
+
+    def take(self, link, lost):
+        """平台重启后接手托管进程里的会话。接不上时调 lost。"""
+        if link.begun:
+            self.turn = Turn()                # 马上就算在干活：这时来的消息排到后面
+        self.taking = link
+        self.queue.put_nowait((Kept(link, lost), (link.begun or {}).get("reply_to"), None))
+        for x in link.queued:
+            self.queue.put_nowait((x["text"], x.get("reply_to"), None))
+        self.worker = asyncio.create_task(self._work())
+
+    async def _take_over(self, k):
+        link, b = k.link, k.begun or {}
+        try:
+            self.as_fence, self.english = b.get("fence"), bool(link.info.get("english"))
+            await asyncio.wait_for(self._connect(link), 90)
+            self.tasks = {x["id"]: x["task"] for x in link.info.get("tasks") or []}
+            self.detached = set(link.info.get("detached") or [])
+            self.swapped, self.began_with = b.get("swapped"), b.get("began_with")
+            self.turn_free = bool(self.b.saved(self.chat_id).get("turn_free"))
+            self.allow_once = list(link.info.get("allow") or [])
+            # 钩子按编号叫：编号对应哪个，以会话开始时记的为准（新版本里的顺序可能变了）
+            self.client._query.hook_callbacks = {f"hook_{i}": getattr(self, n, self._no_hook)
+                                                 for i, n in enumerate(link.info.get("hooks") or [])}
+            self._note_queue()
+            link.keep(tries=(link.info.get("tries") or 0) + 1)
+            asyncio.get_running_loop().call_later(keep.STEADY, link.keep_if_open, {"tries": 0})
+            link.opened.set()
+            self._publish_bg()
+            log.info("[%s] 接上了重启前%s", self.chat_id[-6:], "正在做的那一轮" if k.begun else "还在跑的后台任务")
+            return True
+        except Exception:
+            log.warning("[%s] 重启前的会话没接上", self.chat_id[-6:], exc_info=True)
+            await self._disconnect()
+            await link.close()
+            return False
+        finally:
+            self.taking = None
+
+    async def _no_hook(self, data, tool_use_id, ctx):
+        return {}
+
+    async def detach(self):
+        """平台要退出了：能留的留给托管进程，返回 True；不能留的返回 False，照旧停下。"""
+        link = self.link or self.taking
+        if not link:
+            return False
+        end = time.monotonic() + 3            # 正在接手的、正在答的工具调用、正在发的回答，能等就等它做完
+        while time.monotonic() < end and (self.taking or link.calls or self.turn and self.turn.closing):
+            await asyncio.sleep(0.05)
+        items = [i[0] for i in self.queue._queue]
+        self._note_queue()
+        if self.taking and self.stopping:
+            link.note("stop")
+        if (link is not (self.taking or self.link) or not link.ready
+                or not (self.taking or self.kept_on if self.turn else self.background() or link.queued)
+                or any(x in (RESET, ATTACH, REWIND) for x in items)):
+            return False
+        link.keep(tries=0)                    # 正常退出，不是一接手就崩：上线多少次都接得上
+        self.left_to_keeper = True
+        await link.freeze()
+        self.unpark("stopped", keep=True)
+        for p in items:
+            if isinstance(p, Task):
+                p.finish("stopped")
+        if self.worker:
+            self.worker.cancel()
+        log.info("[%s] 平台要重启，会话留给托管进程", self.chat_id[-6:])
+        return True
 
     async def skip(self):
         """结束卡住的那一步：打断这一轮，马上接着做（#109）。补充过的话一起带上；ccim ask、@ 派的任务接着等新的这一轮。"""
@@ -513,6 +664,8 @@ class Chat:
         if not self.turn:
             return False
         self.stopping = True
+        if self.link:
+            self.link.note("stop")
         self.b.approvals.cancel_chat(self.chat_id)
         if not self.client:                   # 还在连接 Claude：_turn 连上后看到 stopping 就不提问了
             return True
@@ -695,23 +848,36 @@ class Chat:
                         await self._disconnect()
                         fut.done() or fut.set_exception(e)
                     continue
-                if prompt is not AWAKE and self._eff(getattr(prompt, "fence", None)) != self._guest():
+                kept = isinstance(prompt, Kept)
+                if kept:                      # 平台重启后接手（#1151）
+                    if not await self._take_over(prompt):
+                        self.turn = None
+                        if self.stopping:     # 接的时候用户点了停止：不再唤醒
+                            await self._safe_text("已停止。", reply_to)
+                        else:
+                            prompt.lost()
+                        continue
+                    if not prompt.begun:
+                        continue
+                going = kept or prompt is AWAKE   # 已经在跑的一轮：会话不能重新接
+                if not going and self._eff(getattr(prompt, "fence", None)) != self._guest():
                     log.info("[%s] 换了说话的人，按他的权限重新接上", self.chat_id[-6:])
                     await self._disconnect()     # 多人群聊（#419）：这一轮按说话的人的权限跑
                     self.reconnect = False
-                if prompt is not AWAKE:
+                if not going:
                     self.as_fence = getattr(prompt, "fence", None)
-                if self.reconnect and prompt is not AWAKE:
+                if self.reconnect and not going:
                     await self._disconnect()
                     self.reconnect = False
-                elif self.client and prompt is not AWAKE and self._stale():
+                elif self.client and not going and self._stale():
                     log.info("[%s] 对话在别处接着聊过，重新接上", self.chat_id[-6:])
                     await self._disconnect()
                 en = bool(translate.want(prompt)) or self.english and self._tr_on()
-                if prompt is not AWAKE and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
+                if not going and en != self.english and not self.tasks:   # 刚打开、关掉中英翻译：换系统提示要重新接上
                     self.english = en
                     await self._disconnect()
-                self.stopping = self.skipping = self.limited = False
+                self.stopping = kept and self.stopping    # 还没接上时用户就点了停止：接上后马上停
+                self.skipping = self.limited = False
                 self.outcome = None
                 if getattr(prompt, "on_start", None):   # 交回主对话的结果（#586）：轮到它时才把这期间到的几件拼成一轮
                     try:
@@ -882,7 +1048,8 @@ class Chat:
                 "CCIM_AGENT": self.b.entry.get("agent_id") or "", "CCIM_PROJECT": self.b.path,
                 "PATH": ccim_bin() + os.pathsep + os.environ.get("PATH", "")}
 
-    async def _connect(self):
+    async def _connect(self, kept=None):
+        """kept：接手托管进程里已经在跑的那个（#1151），下面的选项只用到工具和钩子，启动参数早就定了。"""
         if self.client:
             return
         await _tools_ready()
@@ -900,7 +1067,11 @@ class Chat:
         if guest:                             # 共享电脑上访客的 Agent：圈在它的文件夹里（#154）
             from . import share
             sandbox, rules = share.fence(guest, self.b.path)
-        for resume, fork in tries + [(None, False)]:
+        holds = not kept and self._keeps()
+        hooks = {"PreToolUse": [HookMatcher(hooks=[self._pre_tool], **({"timeout": 600} if holds else {}))],   # 平台重启那一会儿没人答，别让它等不及
+                 "PermissionDenied": [HookMatcher(hooks=[self._denied], timeout=approval.TIMEOUT + 30)],
+                 "PostToolUse": [HookMatcher(matcher="Bash", hooks=[self._post_bash])]}
+        for resume, fork in [(self.session_id, False)] if kept else tries + [(None, False)]:
             opts = ClaudeAgentOptions(**({"sandbox": sandbox, "settings": json.dumps(rules)} if guest else {}),enable_file_checkpointing=snapshots,
                 extra_args={**({"replay-user-messages": None} if snapshots else {}), **({"chrome": None} if self.b.entry.get("chrome") else {})},   # chrome：Agent 设置里开了才接 Chrome 扩展
                 fork_session=fork, resume_session_at=self.fork_at if fork else None,
@@ -916,16 +1087,16 @@ class Chat:
                                "mcp__ccim__mark_done",                              # 用户在列表「已完成」里随时能移回来
                                "mcp__ccim__send_to_chat", "mcp__ccim__notify_user"] + DIARY_TOOLS + SKILL_TOOLS + APP_TOOLS + DESK_TOOLS,             # 用户让转交才用，对方对话里标明来源；Skill 的（删除除外，同步到平台自己弹确认）
                 plugins=[{"type": "local", "path": view}] if view else [],
-                hooks={"PreToolUse": [HookMatcher(hooks=[self._pre_tool])],
-                       "PermissionDenied": [HookMatcher(hooks=[self._denied], timeout=approval.TIMEOUT + 30)],
-                       "PostToolUse": [HookMatcher(matcher="Bash", hooks=[self._post_bash])]},
+                hooks=hooks,
                 include_partial_messages=True, max_buffer_size=MAX_BUFFER,
                 system_prompt={"type": "preset", "preset": "claude_code", "append": (prompt_note(APPEND, self.b.channel) + devices.perm_note() + role_note(self.b.entry) if _is_desk(self) else prompt_note(APPEND, self.b.channel) + devices.perm_note() + ("" if guest else ("" if self.b.entry.get("side") else SCHEDULE) + (APPS if _searchable(self) else "")) + ((LOOK_AROUND_PF if _searchable(self) and not self.fenced() else "" if self.b.entry.get("lent") or self.fenced() else LOOK_AROUND) + ("" if guest else ADMIN) if self.chat_type == "p2p" else "") + (SKILL_SHARE_CLAUDE if _can_sync(self) and self.b.entry.get("agent_id") else SKILL_SHARE if _can_sync(self) else "") + notify_note(_notify_kinds(self)) + role_note(self.b.entry) + kb_dir_note(kdirs)) + (translate.SYSTEM if self.english else "")}, cli_path=CLI,
                 stderr=lambda line: log.debug("claude: %s", line))
-            client = ClaudeSDKClient(options=opts)
+            link = kept or (await keep.fresh(opts, {"home": self.b.home, "chat": self.chat_id, "english": self.english,
+                                             "hooks": [f.__name__ for ms in hooks.values() for x in ms for f in x.hooks]}) if holds else None)
+            client = ClaudeSDKClient(options=opts, **({"transport": link} if link else {}))
             try:
                 await client.connect()
-                self.client = client
+                self.client, self.link = client, link
                 self.inbox, self.held, self.arrived = asyncio.Queue(), None, asyncio.Event()
                 self.pump = asyncio.create_task(self._pump(client, self.inbox))
                 if self.fork_from:            # 分支开好了（或者分不出来改开了新对话），都不用再分
@@ -934,7 +1105,7 @@ class Chat:
                 self.b.save(self.chat_id, live=True)   # 给 ccim resume 判断飞书这边是不是还开着
                 return
             except Exception:
-                if not resume:
+                if kept or not resume:
                     raise
                 log.warning("[%s] 接不上之前的会话 %s，开新会话", self.chat_id[-6:], resume[:8], exc_info=True)
                 self.session_id = None
@@ -952,6 +1123,7 @@ class Chat:
 
     async def _disconnect(self):
         c, self.client = self.client, None
+        self.link = None
         self.tail = None
         self.began_with = self.swapped = None     # 重新连上时按设置的模型重来
         if self.tasks:                        # 进程停了，任务跟着停
@@ -961,7 +1133,8 @@ class Chat:
             self.pump.cancel()
             self.pump = None
         if c:
-            self.b.save(self.chat_id, live=False)
+            if not self.left_to_keeper:
+                self.b.save(self.chat_id, live=False)
             try:
                 await c.disconnect()
             except Exception:
@@ -969,15 +1142,23 @@ class Chat:
 
     async def _turn(self, prompt, reply_to):
         # busy：桌面端同步飞书内容时，据此跳过还没答完的这一轮；asked / since / steps 给 ccim web 显示它在做什么
+        kept = prompt.begun if isinstance(prompt, Kept) else None
         own = prompt is AWAKE
-        self.b.save(self.chat_id, busy=True, asked=None if own else short(str(prompt), 80), since=registry.now(), steps=[],
-                    **({} if own else {"limit": None}))   # 有人接着聊了：不用再等额度刷新后唤醒（#563）
-        if not own and not self.b.saved(self.chat_id).get("title"):
+        self.kept_on = bool(kept) and all(self._plain(i[0]) for i in self.queue._queue)
+        if kept:                              # 接手的（#1151）：还是原来那一轮，开始时间不变
+            self.b.save(self.chat_id, busy=True, kept=self.kept_on, asked=kept.get("asked"), since=kept.get("since") or registry.now(), steps=[])
+        else:
+            self.b.save(self.chat_id, busy=True, asked=None if own else short(str(prompt), 80), since=registry.now(), steps=[],
+                        **({} if own else {"limit": None}))   # 有人接着聊了：不用再等额度刷新后唤醒（#563）
+        if not own and not kept and not self.b.saved(self.chat_id).get("title"):
             self.b.save(self.chat_id, title=short(str(prompt), 30))   # 第一句话当标题，ccim web 里区分各个话题
         pub = asyncio.create_task(self._publish())
         self.turn_t0, self.snap_s = time.monotonic(), None
         begin = getattr(self.b.channel, "turn_begin", None)
-        if begin:                             # 网页：开始前给工作目录拍快照，答完能对比、撤销这一轮的改动（#617）
+        if kept:                              # 开始前的快照重启前就拍好了
+            if prompt.link.snap:
+                self.b.channel.turn_restore(self.chat_id, prompt.link.snap)
+        elif begin:                             # 网页：开始前给工作目录拍快照，答完能对比、撤销这一轮的改动（#617）
             if self.SNAP_BG:                  # 不挡着发消息：大仓库要 1～2 秒；改文件只能靠工具，工具调用前再等它（#835）
                 self.snapping = asyncio.create_task(self._snap_begin(begin))
             else:
@@ -989,9 +1170,12 @@ class Chat:
             if s and not s.done():            # 出错退出、没走到收尾：不要了，这一轮按没有快照算
                 s.cancel()
             pub.cancel()
-            self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[])
+            if not self.left_to_keeper:       # 留给托管进程的还在做：状态留着，新的平台据此知道该接谁（#1151）
+                self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[], **({"kept": False} if self.link or self.kept_on else {}))
+            self.kept_on = False
             try:
-                await self._perm_turn_end()
+                if not self.left_to_keeper:   # 这一轮还没完：临时放开、收紧的权限都留着
+                    await self._perm_turn_end()
             except Exception:
                 log.warning("收回权限出错", exc_info=True)
             idle = getattr(self.b.channel, "idle", None)
@@ -1007,6 +1191,8 @@ class Chat:
         except Exception:
             log.warning("这一轮开始前拍快照出错", exc_info=True)
         self.snap_s = time.monotonic() - t0
+        if self.kept_on and self.link:        # 这一轮的事已经记过了，快照才拍完：补上
+            self.link.note("snap", snap=self.b.channel.snap_note(self.chat_id))
 
     async def _snap_ready(self):
         """等这一轮开始前的快照拍完（#835）。拍快照自己有超时、出错不抛；等的这一方被取消也不连带取消快照。"""
@@ -1035,20 +1221,29 @@ class Chat:
 
     async def _turn_inner(self, prompt, reply_to):
         t = self.turn = Turn()
+        kept = prompt.begun if isinstance(prompt, Kept) else None
+        if kept:
+            t.replay = t.hinted = True
+            t.start -= max(0, time.time() - (kept.get("at") or time.time()))
         ticker = asyncio.create_task(self._tick(t, reply_to))
         watcher = asyncio.create_task(self._watch(t))
         result, error = None, None
         cold = self.client is None
         try:
             await self._connect()
-            own = prompt is AWAKE             # Claude 自己开的一轮，已经在跑了，不用提问
+            own = kept["own"] if kept else prompt is AWAKE             # Claude 自己开的一轮，已经在跑了，不用提问
             t.wording = bool(translate.want(prompt))
-            text = None if own else await self._to_model(prompt)   # 译好才算准备好：这之前来的补充等着（inject），不会抢在前面
+            text = None if own or kept else await self._to_model(prompt)   # 译好才算准备好：这之前来的补充等着（inject），不会抢在前面
             t.ready = time.monotonic()
-            if not self.stopping:
-                if not own:
+            if not self.stopping or kept:
+                if not own and not kept:
                     await self.client.query(text)
                 t.sent = time.monotonic()
+                if self.link and not kept:
+                    self._begin_note(t, own, reply_to)
+                    self._note_queue()        # 这条已经交过去了，不再算排着的
+                elif kept and self.stopping:
+                    t.late_stop = True        # 重放完就告诉 Claude 停下（_kept_msg）
                 grace = False                 # 这一轮已结束、正在等 Claude 处理来得太晚的补充
                 stray = False                 # 收到的「一轮结束」不是这一轮的，接着等
                 while True:
@@ -1064,6 +1259,9 @@ class Chat:
                     if m is END:
                         await self._disconnect()
                         break
+                    if isinstance(m, SystemMessage) and m.subtype in (keep.NOTE, keep.CAUGHT):
+                        await self._kept_msg(t, m)
+                        continue
                     if not isinstance(m, RateLimitEvent):
                         t.last = time.monotonic()
                     if t.first is None and isinstance(m, (StreamEvent, AssistantMessage)):
@@ -1113,7 +1311,8 @@ class Chat:
                                 and not self.stopping):    # 打断时那条「已中断」的工具结果不算
                             t.unseen = []         # 插进来的消息会跟着工具结果一起交给 Claude
                     elif isinstance(m, RateLimitEvent):
-                        self._rate(m)
+                        if not t.replay:
+                            self._rate(m)
                     elif isinstance(m, StreamEvent):
                         ev = m.event or {}
                         if ev.get("type") == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
@@ -1134,6 +1333,8 @@ class Chat:
                                     try:
                                         await self.client.query(WRONG_SEND_HINT)
                                         t.unseen.append((WRONG_SEND_HINT, reply_to))
+                                        if self.link:
+                                            self.link.note("inject", text=WRONG_SEND_HINT, reply_to=reply_to)
                                     except Exception:
                                         log.warning("提醒改用 send_file 没交给 Claude", exc_info=True)
                                 d = describe_tool(blk.name, blk.input)
@@ -1141,13 +1342,19 @@ class Chat:
                                     t.steps.append(d)
                                 if not m.parent_tool_use_id and not blk.name.startswith("mcp__ccim__"):  # ccim 的工具有自己的超时
                                     t.flight[blk.id] = (d or blk.name, time.monotonic())
+                                had = len(t.created)
                                 t.wrote(blk.id, blk.name, blk.input)
+                                if self.link and len(t.created) > had:
+                                    self.link.note("created", path=t.created[-1])
                             elif isinstance(blk, TextBlock) and blk.text.strip():
                                 if m.parent_tool_use_id:
                                     t.text, t.live = blk.text, ""
                                 else:
                                     t.say(blk.text)
                     elif isinstance(m, ResultMessage):
+                        t.result_id = m.uuid
+                        if t.replay and t.late_stop:   # 点停止之前它其实已经做完了：照常把回答发出来
+                            self.stopping = False
                         if m.session_id and m.session_id != self.session_id:
                             self.session_id = m.session_id
                             self.b.save(self.chat_id, **{self.SID_KEY: m.session_id})
@@ -1179,11 +1386,18 @@ class Chat:
         finally:
             ticker.cancel()
             watcher.cancel()
+        t.closing = True
         self.tail = t.uuid if self.client else None
         self._answered_by(t)
         await self._snap_ready()              # 没调工具就结束、/stop、出错：收尾要比对快照，得等它拍完（#835）
         self._log_times(t, cold)
-        await self._finish(t, result, error, reply_to)
+        if kept and getattr(self.b.channel, "answered", lambda *a: False)(self.chat_id, t.uuid, t.result_id):
+            self.outcome = ("ok", result or t.text or "")   # 重启前回答已经发出去了，只差收尾（#1151）
+        else:
+            await self._finish(t, result, error, reply_to)
+        if self.link:
+            self.link.trim(t.result_id, tries=0, allow=[], english=self.english, detached=sorted(x for x in self.detached if x),
+                           tasks=[{"id": k, "task": v} for k, v in self.tasks.items()])
 
     def _swap_event(self, t, kind, d):
         """Claude Code 报了换模型（#882）。子任务、侧问自己换的（scope=local）不算这个对话的回答。"""
@@ -1327,6 +1541,8 @@ class Chat:
             snap["stall"] = {"step": st[1], "secs": int(st[2])}
         if state == "done" and t.uuid and self.session_id:
             snap["fork"] = {"sid": self.session_id, "at": t.uuid}
+        if state != "working" and getattr(self, "link", None) and t.result_id:
+            snap["end"] = t.result_id         # 这一轮的结束编号：重启后认得出收尾的话发过没有（#1151）
         if state != "working" and t.prompt:
             snap["prompt"] = t.prompt
         if state != "working" and getattr(t, "answered", None):
@@ -1454,6 +1670,7 @@ class Chat:
         k = _tool_key(name, inp)
         if k in self.allow_once:
             self.allow_once.remove(k)
+            self._note_allow()
         elif not (self.perm == "free" or self.turn_free):
             return {}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
@@ -1470,6 +1687,7 @@ class Chat:
             self.b.save(self.chat_id, turn_free=True)
         elif choice == "allow":
             self.allow_once.append(_tool_key(name, inp))
+            self._note_allow()
         else:
             note = "用户拒绝了这一步，不要换个办法绕过去；需要的话说明原因，让用户决定。" if choice == "deny" else ""
             return {"hookSpecificOutput": {"hookEventName": "PermissionDenied", "additionalContext": note}} if note else {}

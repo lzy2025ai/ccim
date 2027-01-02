@@ -16,6 +16,7 @@ from .channels import NAMES, load, send_once
 CAPS = ["handoff", "safe-restart", "ask", "weixin-handoff"]   # 这个版本的 ccim 进程支持的功能；handoff 据此判断正在运行的是不是旧版本
 EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")   # minimal、ultra 只有 Codex 有；持续工作不当默认设置（#1049）
 GLOBAL_KEYS = ("model", "effort", "codex_model", "codex_effort")
+KEEP_KEY = "keep_turns"                       # 平台重启时哪些 Agent 的对话不断（#1151）
 CONFIG_KEYS = {"group": ("owner", "all"), "model": None, "effort": EFFORTS, "codex_model": None, "codex_effort": EFFORTS,
                "reaction": None, "runtime": ("dev", "stable"), "agent": registry.BASES}
 
@@ -57,6 +58,20 @@ async def _after_restart(path, channel, bridge, log):
         log.exception("重启后的说明出错")
 
 
+async def _adopt(path, bridge, kept, log):
+    """接回留给托管进程的会话（#1151）。kept：上次停的时候说好会接的；没接上的和被重启打断的一样，唤醒它接着做。
+    接上了的不能再唤醒（执行重启的可能是旧版本，把它们也记成了被打断的）。"""
+    taken = set()
+    try:
+        taken = await bridge.adopt()
+    except Exception:
+        log.exception("接回重启前的会话出错")
+    cut = (registry.read_state(path).get("restart_cut") or {}).get("chats") or []
+    want = [x for x in dict.fromkeys(cut + kept) if x not in taken]
+    if want != cut:
+        registry.write_state(path, restart_cut={"at": registry.now(), "chats": want} if want else None)
+
+
 async def _note(channel, cid, text, log, path=None):
     try:
         if cid == runtime.OWNER:              # Agent 主动通知主人（#463）：发到主人的私聊
@@ -85,13 +100,17 @@ async def _serve(path, entry, secret, mode):
         bridge.reload = lambda: registry.get(path)
     channel = load(entry["channel"])(path, entry, secret, bridge.handlers())
     bridge.attach(channel)
-    chats = registry.read_state(path).get("chats")
+    chats, kept = registry.read_state(path).get("chats"), []
     if isinstance(chats, dict) and any(isinstance(c, dict) and c.get("busy") for c in chats.values()):
         for c in chats.values():              # 上次退出时正在干活的对话：新进程里它们都没在干活（#136，不清掉的话重启前会一直等它们）
             if isinstance(c, dict) and c.get("busy"):
+                if c.pop("kept", None):       # 留给托管进程接着做的（#1151）
+                    kept += [cid for cid, x in chats.items() if x is c]
                 c.update(busy=False, asked=None, since=None, steps=[])
         registry.write_state(path, chats=chats)
-    registry.write_state(path, pid=os.getpid(), mode=mode, started=registry.now(), online=False, error=None,
+    if hasattr(bridge, "adopt"):
+        await _adopt(path, bridge, kept, log)
+    registry.write_state(path, pid=os.getpid(), mode=mode, started=registry.now(), online=False, error=None, quit=None,
                          caps=CAPS, python=sys.executable)
     try:
         await channel.start()
@@ -348,6 +367,7 @@ def cmd_stop(args):
     path, _ = _need(args.project)
     name = os.path.basename(path)
     always = daemon.is_always(path)
+    registry.write_state(path, quit=True)     # 是关停不是重启：正在干活的对话也停下（#1151）
     if daemon.stop(path):
         print(f"「{name}」已关停" + ("，也不再常驻。" if always else "。"))
     else:
@@ -1126,7 +1146,11 @@ def cmd_config(args):
             print(f"Claude Code：model={g.get('model', '跟随 Claude Code')}  effort={g.get('effort', '跟随 Claude Code')}")
             print(f"Codex：codex_model={g.get('codex_model', '跟随 Codex')}  codex_effort={g.get('codex_effort', '跟随 Codex')}")
             return
-        registry.set_global(**_parse_settings(items, GLOBAL_KEYS))
+        changes = _parse_settings(items, GLOBAL_KEYS + (KEEP_KEY,))
+        registry.set_global(**changes)
+        if set(changes) == {KEEP_KEY}:
+            print("已保存，各个对话下次接上会话时用上。")
+            return
         running = [os.path.basename(p) if e.get("kind") != "weixin" else e.get("bot_name")
                    for p, e in registry.all_projects().items() if daemon.running(p)]
         print("已保存。没单独设置的项目都用它" +
@@ -1350,7 +1374,7 @@ def parser():
     s.set_defaults(fn=cmd_logs)
     s = sub.add_parser("config", help="项目设置：group=owner|all model=名字 effort=等级；--global 设所有项目的默认模型、思考深度")
     s.add_argument("items", nargs="*")
-    s.add_argument("--global", dest="globally", action="store_true", help="设全局默认（model、effort），所有项目都用")
+    s.add_argument("--global", dest="globally", action="store_true", help="设全局默认（model、effort），所有项目都用；keep_turns=all 或 Agent 名字（逗号分开）：平台重启时它们的对话不断")
     s.set_defaults(fn=cmd_config)
     s = sub.add_parser("web", help="在浏览器里打开 ccim：和 Agent 对话、管理 Agent、接飞书和微信")
     s.add_argument("--port", type=int, default=8977, help="端口（默认 8977，被占用就往后找）")

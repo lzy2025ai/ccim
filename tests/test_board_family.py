@@ -26,7 +26,7 @@ class FamilyUI(unittest.TestCase):
 const assert = require("node:assert/strict");
 const agentOf = id => id ? {name: id} : null;
 let waitView = "agent", waitOrder = "new", BSEL = null, boardReply = null;
-const BGRP = {open: new Map(), fold: new Set()};
+const BGRP = {open: new Map()};
 const C = (id, from, x) => ({id, title: id, agent: "x", answered: true, last_active: "2026-01-01 00:00:0" + (id.length % 10), ...(from ? {dispatched_from: {id: from}} : {}), ...x});
 const split = cs => { const s = boardSplit(cs), ids = l => l.map(c => c.id); return {work: ids(s.work), wait: ids(s.wait), kids: Object.fromEntries([...s.kids].map(([k, v]) => [k, ids(v)]))}; };
 """
@@ -194,7 +194,7 @@ class FamilyBackend(PlatformCase):
                     continue
                 out = json.loads(node(FAM_JS + r"""
 const agentOf = id => id ? {name: id} : null;
-let waitOrder = %s, waitView = %s, BSEL = null, boardReply = null; const BGRP = {open: new Map(), fold: new Set()};
+let waitOrder = %s, waitView = %s, BSEL = null, boardReply = null; const BGRP = {open: new Map()};
 const go = cs => { const w = boardWait(cs), items = waitItems(w), k = boardSplit(cs);
   return {wait: w.map(c => c.id), work: k.work.map(c => c.id), kids: k.kids.size, first: items.slice(0, WAIT_PAGE).flatMap(itemRows).map(c => c.id),
           drawn: k.work.flatMap(c => [c, ...famRows(c, k.kids.get(c.id) || [])]).map(c => c.id)}; };

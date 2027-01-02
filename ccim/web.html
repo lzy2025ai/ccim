@@ -668,42 +668,6 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .bpick{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-strong);display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(255,255,255,.6)}
 .bpick svg{width:12px;height:12px}
 .brow.picked .bpick{background:var(--qing);border-color:var(--qing)}
-/* 「等你处理」按 Agent 分组（#548）：一组一张玻璃卡，组里的对话用细线挂在头像下面 */
-.glass-bed .bgrp{background:rgba(255,255,255,.42);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);
-  border:1px solid rgba(255,255,255,.75);border-radius:14px;margin-bottom:8px;padding:10px 14px 4px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(29,34,43,.04),0 10px 28px -12px rgba(43,76,111,.35),0 2px 6px rgba(29,34,43,.06)}
-.bgrp.folded{padding-bottom:10px}
-.bghead{display:flex;align-items:center;gap:10px;min-width:0;min-height:28px}
-.bgwho{display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none}
-.bgwho .seal{width:24px;height:24px;flex:none}
-.bgname{font:600 15px/1.3 var(--song);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bgwho:hover .bgname{text-decoration:underline}
-.bgn{font-size:12.5px;color:var(--muted);white-space:nowrap}
-.bgnew{display:inline-flex;align-items:center;font-size:12px;color:var(--zhu);white-space:nowrap}
-.bghead .sp{flex:1}
-.bgwhen{font-size:12px;color:var(--faint);white-space:nowrap}
-.bglink{font-size:12.5px;color:var(--qing);white-space:nowrap;padding:2px 6px;border-radius:6px}
-.bglink:hover{background:var(--qing-soft)}
-.bgfold{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:var(--muted);flex:none}
-.bgfold:hover{background:var(--sunk);color:var(--ink)}
-.bgfold svg{width:15px;height:15px;transition:transform .15s ease}
-.bgrp.folded .bgfold svg{transform:rotate(-90deg)}
-.bgpick{flex:none;padding:0}
-.bgpick.on{background:var(--qing);border-color:var(--qing)}
-.bkids{margin-left:11.5px;padding-left:18px}
-.bkids>*{position:relative}
-.bkids>*::before{content:"";position:absolute;left:-18px;top:-1px;width:11px;height:21px;border:solid var(--line-strong);border-width:0 0 1.2px 1.2px;border-bottom-left-radius:8px;pointer-events:none}
-.bkids>:not(:last-child)::after{content:"";position:absolute;left:-18px;top:0;bottom:0;border-left:1.2px solid var(--line-strong);pointer-events:none}
-.bkids>.bitem{margin-bottom:0}
-.glass-bed .brow.kid{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-top:1px solid rgba(29,34,43,.07);border-radius:0;box-shadow:none;margin:0;padding:9px 2px 9px 0;transform:none}
-.glass-bed .bkids>:first-child .brow.kid,.glass-bed .bkids>.brow.kid:first-child{border-top:0}
-.glass-bed .brow.kid:hover{box-shadow:none;transform:none}
-.glass-bed .brow.kid:hover .btitle{text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
-.brow.w.kid{grid-template-columns:minmax(0,1fr) auto auto}   /* 和单独一行的对话一样留最后一格，时间才对得齐 */
-.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto auto}
-.brow.kid .btop .udot{margin-right:0}
-.bkids>*::before{top:-1px}
-.bkids>.brow::before{height:20px}
 .bgmore{display:block;padding:6px 0 8px;font-size:13px;color:var(--qing);text-align:left}
 .bgmore:hover{text-decoration:underline}
 .wmore{padding:4px 2px 8px}
@@ -712,8 +676,6 @@ a.kpi:hover{border-color:var(--line-strong);background:#FBFBF9}
 .brow.lite .bsk{display:block;height:11px;width:58%;max-width:320px;border-radius:6px;background:var(--line)}
 .brow.lite .bsk.s{width:36%;margin-top:8px}
 .brow.lite .bsk.sq{width:34px;height:34px;max-width:none;border-radius:11px}
-.bkids>.bgmore::before{top:-1px;height:16px}
-@media (max-width:760px){.bgwhen,.bgnew-t{display:none}.glass-bed .bgrp{padding:10px 12px 4px}.bkids{padding-left:16px}.bkids>*::before,.bkids>:not(:last-child)::after{left:-16px}.brow.w.kid{grid-template-columns:minmax(0,1fr) auto}.brow.w.kid.picking{grid-template-columns:auto minmax(0,1fr) auto}}
 .glass-bed .brow.picked{border-color:color-mix(in srgb,var(--qing) 55%,transparent)}
 .bsec h2 .sp{flex:1}
 .bsec h2:has(.wtabs){flex-wrap:wrap;row-gap:8px;white-space:nowrap}
@@ -3545,35 +3507,16 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .brow.work .bwho{color:var(--faint)}
 /* 等你处理：每个 Agent 一张白卡片；组里的记录和 Agent 名字对齐，新回答的红点放在左边的空白里 */
 .glass-bed::before{display:none}
-.glass-bed .bgrp{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:22px;box-shadow:0 1px 2px rgba(60,50,30,.04);padding:6px 8px 8px;margin-bottom:12px}
-.glass-bed .bgrp.folded{padding-bottom:6px}
-.bghead{padding:10px 12px 6px;gap:10px;min-height:34px}
-.bgwho .seal{width:34px;height:34px;border-radius:11px}
-.bgname{font:800 15.5px/1.3 var(--sans)}
-.bgn{font-size:12.5px;font-weight:700;color:var(--faint)}
-.bgwhen{font-weight:600}
-.bglink{color:var(--ink);font-weight:700;padding:2px 4px}
-.bglink:hover{background:none;text-decoration:underline;text-underline-offset:3px}
-.bgfold{color:#8b867c}
-.bkids{margin-left:0;padding-left:0}
-.bkids>*::before,.bkids>:not(:last-child)::after{display:none}
 .glass-bed .brow{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:22px;box-shadow:0 1px 2px rgba(60,50,30,.04);padding:12px 18px;margin-bottom:12px}
 .glass-bed .brow:hover{transform:none;box-shadow:0 8px 22px -12px rgba(60,50,30,.2)}
 .glass-bed .brow.starred{box-shadow:0 1px 2px rgba(60,50,30,.04)}
-.glass-bed .brow.kid{position:relative;border:0;border-radius:14px;padding:10px 12px 10px 56px;margin:0;box-shadow:none}
-.glass-bed .brow.kid::before{content:"";display:block;position:absolute;left:56px;right:12px;top:0;width:auto;height:0;border:0;border-top:1px solid var(--line);border-radius:0}
-.glass-bed .bkids>:first-child .brow.kid::before,.glass-bed .bkids>.brow.kid:first-child::before{display:none}
-.glass-bed .brow.kid:hover{background:#F8F6F2;box-shadow:none}
-.glass-bed .brow.kid:hover::before,.glass-bed .brow.kid:hover+.brow.kid::before{display:none}
-.brow.kid .btop .udot{position:absolute;left:38px;top:19px;margin:0}
-.glass-bed .brow.kid::before{right:26px}   /* 分隔线和右边的时间对齐 */
 .glass-bed .bico .seal,.glass-bed .bico .chaticon{width:34px;height:34px;border-radius:11px}
 .bico.linked::after{display:none}   /* 头像放大后 Agent 名字在上面一行，不用再拿细线连过去（#612） */
 .glass-bed .bico,.brow.work .bico{align-self:center;margin-top:0}
 .brow .btitle{font-size:14.5px;font-weight:700}
 .brow.fresh .btitle{font-weight:800}
 .brow .bprog{font-size:13px;color:var(--muted)}
-.glass-bed .brow:not(.kid) .bagent{font-weight:700;color:var(--ink)}
+.glass-bed .brow .bagent{font-weight:700;color:var(--ink)}
 .bwhen{font-size:12.5px;font-weight:700;color:var(--ink)}
 .bwho{font-size:11.5px;font-weight:600;color:var(--faint)}
 .bgmore{margin-left:56px;color:var(--muted);font-weight:700;font-size:12.5px;padding:6px 0 8px}
@@ -3624,13 +3567,68 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
   .brow.w .bagent:not(.solo):has(.bat)::after{content:none}
   .brow.work .bside:has(>.bwho:empty){display:none}   /* 右边没有要写的就不占地方，不然会空出一行（#903） */
   .glass-bed .brow{padding:12px 14px}
-  .glass-bed .bgrp{padding:4px 4px 6px}
-  .bghead{padding:10px 10px 6px}
-  .bgwho .seal,.glass-bed .bico .seal,.glass-bed .bico .chaticon{width:30px;height:30px;border-radius:10px}
-  .glass-bed .brow.kid{padding:10px 10px 10px 50px}
-  .glass-bed .brow.kid::before{left:50px}
-  .brow.kid .btop .udot{left:34px}
+  .glass-bed .bico .seal,.glass-bed .bico .chaticon{width:30px;height:30px;border-radius:10px}
   .bgmore{margin-left:50px}
+}
+/* 「等你处理」按 Agent 叠起来（#1188）：一个 Agent 一叠，只露最上面一件，底下露出卡片边；点开后其余的一件一件接在下面，和第一张同宽。
+   st：按 Agent 显示时的卡片，头像大一号；named：第一行是 Agent 名，标题、摘要在它下面 */
+.glass-bed .brow.st{gap:16px;padding:13px 20px;grid-template-columns:auto minmax(0,1fr) auto}
+.glass-bed .brow.st:has(>:is(.bpill,.bmeta)){grid-template-columns:auto minmax(0,1fr) auto auto}
+.glass-bed .brow.st.picking{grid-template-columns:auto auto minmax(0,1fr) auto}
+.glass-bed .brow.st.picking:has(>.bpill){grid-template-columns:auto auto minmax(0,1fr) auto auto}
+.glass-bed .brow.st .bico :is(.seal,.chaticon,.bsk.sq){width:44px;height:44px;border-radius:14px}
+.glass-bed .brow.st .bico>.chaticon svg{width:22px;height:22px}
+.glass-bed .brow.st .bico .bby .seal.seal{width:20px;height:20px;border-radius:7px}
+.bwn{display:flex;align-items:center;min-width:0;font-size:12px;font-weight:650;line-height:16px;color:var(--muted);margin-bottom:2px}
+.bwn>span:not(.bat){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bwn .bat{margin-right:6px}
+.bwn time{display:none;flex:none;margin-left:8px;font-weight:600;color:var(--faint)}
+.brow.named .bside{margin-top:18px}
+@media (min-width:761px){.glass-bed .bfam:has(>.st)>.btray{margin-left:78px}}
+.bpill{position:relative;display:grid;align-items:center;justify-items:center;min-width:104px;height:32px;padding:0 13px;border-radius:99px;background:var(--sunk);color:var(--ink);font:650 12.5px/1 var(--sans);white-space:nowrap}
+.bpill:hover{background:var(--track)}
+.bpill>span{grid-area:1/1;display:inline-flex;align-items:center;gap:4px}
+.bpill svg{width:13px;height:13px}
+.bpill .udot{margin:0 2px 0 0}
+.bpill .p1,.bstk.open .bpill .p0{visibility:hidden}
+.bstk.open .bpill .p1{visibility:visible}
+.bpill .p1 svg{transform:rotate(180deg)}
+.bstk{position:relative;isolation:isolate;border-radius:22px;margin-bottom:19px;scroll-margin-top:72px;transition:margin-bottom .25s}
+.bstk.more{margin-bottom:26px}
+.bstk.open{margin-bottom:12px;background:var(--paper)}
+.bstk::before,.bstk::after{content:"";position:absolute;height:30px;background:var(--panel);box-shadow:0 1px 2px rgba(60,50,30,.12);transition:opacity .2s;pointer-events:none}
+.bstk::after{z-index:1;left:16px;right:16px;bottom:-7px;border-radius:0 0 18px 18px;background:color-mix(in srgb,var(--panel) 78%,var(--paper))}
+.bstk::before{z-index:0;left:34px;right:34px;bottom:-14px;border-radius:0 0 16px 16px;background:color-mix(in srgb,var(--panel) 55%,var(--paper));opacity:0}
+.bstk.more::before{opacity:1}
+.bstk.open::before,.bstk.open::after{opacity:0}
+.bstop{position:relative;z-index:40}
+.glass-bed .bstk .brow,.glass-bed .bstk .bitem{margin-bottom:0}
+.bstw{position:relative;padding-top:8px;box-sizing:border-box}
+.bstf{display:flex;align-items:center;gap:20px;padding:10px 20px 8px 80px}
+.bstf button{display:inline-flex;align-items:center;gap:4px;font:650 12.5px/24px var(--sans);color:var(--muted);white-space:nowrap}
+.bstf button:hover{color:var(--ink)}
+.bstf svg{width:13px;height:13px}
+.bstf .udot{margin:0 2px 0 0}
+@media (prefers-reduced-motion:reduce){.bstk,.bstk::before,.bstk::after{transition:none}}
+@media (max-width:760px){
+  .glass-bed .brow.st{position:relative;gap:12px;padding:12px 14px}
+  .glass-bed .brow.st,.glass-bed .brow.st:has(>:is(.bpill,.bmeta)){grid-template-columns:auto minmax(0,1fr)}
+  .glass-bed .brow.st.picking,.glass-bed .brow.st.picking:has(>.bpill){grid-template-columns:auto auto minmax(0,1fr)}
+  .glass-bed .brow.st .bico :is(.seal,.chaticon,.bsk.sq){width:38px;height:38px;border-radius:12px}
+  /* 右上角只留时间和三点，不占一列：标题、摘要能写满整行。有名字那一行时，时间跟在名字后面 */
+  .glass-bed .brow.st .bside{position:absolute;top:12px;right:12px;margin:0;max-width:none}
+  .glass-bed .brow.st .bwho,.brow.named .bwhen{display:none}
+  .bwn time{display:inline}
+  .brow.named .bwn{height:20px;margin-bottom:5px;padding-right:30px}
+  .brow.named:has(>.bpill) .bwn{padding-right:132px}
+  .brow.st:not(.named) .bmain>:first-child{padding-right:72px}
+  .glass-bed .brow.st>.bpill{position:absolute;top:9px;right:42px;min-width:84px;height:26px;padding:0 10px;font-size:12px}
+  .glass-bed .brow.st:not(:has(.bmore-btn))>.bpill{right:12px}
+  .glass-bed .brow.st>.bmeta{position:absolute;grid-column:auto;right:14px;bottom:12px}
+  .brow.st:has(>.bmeta) :is(.btop,.bprog){padding-right:96px}
+  .bpill::before{content:"";position:absolute;inset:-9px -4px}
+  .bstf{gap:16px;padding:6px 14px 4px 64px}
+  .bstf button{min-height:44px}
 }
 /* 临时对话里 @ 来回答的 Agent（#991）：名字前面放它的小头像 */
 /* 主对话的卡片（#1167）：下面一排格子是派出去的任务，点开在浅灰底里一条条列出来；和主对话的标题同一个左起点 */
@@ -3865,7 +3863,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 
 /* 叠在一起的卡片之间只隔十来像素，正好露出一排点阵，卡片高低不一时那排点就像一条条错位的虚线（#612）。
    卡片外面描一圈和底色一样的 6px 边，把缝里的点盖住；点阵只在大片空白里出现 */
-:where(.glass-bed .bgrp,.glass-bed .bfam,.glass-bed .brow:not(.kid),.bwork,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
+:where(.glass-bed .bstk,.glass-bed .bfam,.glass-bed .brow:not(.bstk *),.bwork,.kpi,.bcard,.gcard,.ccard:not(.add),.nt-memo,.nt-long,.nt-catc,.nt-comp,.set-page .sect:not(:has(>.seg)),.lstats+.search):not(:focus-visible){outline:6px solid var(--paper)}
 @media (max-width:760px){.main:has(>.board){background:transparent}}   /* 手机上任务面板也是点阵底，白卡片才分得出来 */
 
 /* ---- 章节（#612）：一张浅灰圆角小卡片，一行一章，当前章白底 + 黑点 + 加粗，底部渐隐 ---- */
@@ -13525,9 +13523,9 @@ function quotaBack(c){                 // 等额度的对话几点继续（#563�
   const t = new Date(ts * 1000), day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toDateString(); }, two = n => String(n).padStart(2, "0");
   return [t.toDateString() === day(0) ? "" : t.toDateString() === day(1) ? "明天" : `${t.getMonth() + 1} 月 ${t.getDate()} 日`, `${two(t.getHours())}:${two(t.getMinutes())}`];
 }
-// kid：挂在「等你处理」的 Agent 分组下面，不再画头像和 Agent 名（#548）；fam：收在这张卡片里的任务（#1167）
-function boardRow(c, kind, kid = false, fam = null){
-  if (c.lite) { LITE.need.push(c); return liteHtml(c, kid); }
+// kid：叠在 Agent 第一张卡片下面的，不再写 Agent 名（#1188）；fam：收在这张卡片里的任务（#1167）；pill：第一张卡片上的「还有 N 件」
+function boardRow(c, kind, kid = false, fam = null, pill = ""){
+  if (c.lite) { LITE.need.push(c); return liteHtml(c); }
   // 正在干活用对话标题，避免后续消息覆盖任务名；没有标题时才回退到用户消息。
   // 群聊：头像和名字用在干活的、或最后回答的那个成员（#192）
   const crew = c.crew || [], byCrew = kind === "work" && !c.busy && crew.length;
@@ -13555,6 +13553,8 @@ function boardRow(c, kind, kid = false, fam = null){
     : kind === "work" ? (many > 1 ? `<span class="bstate">${esc(`等 ${many} 人在干活`)}</span>`
       : doing ? `<span class="bdoing">${esc(doing)}</span>` : `<span class="bstate">在干活</span>`)
     : esc(c.brief || (said !== c.title ? c.title : ""));
+  // 按 Agent 显示时 Agent 名单独一行放在标题上面（#1188）；标题上面已经写了来自哪里的，名字照旧跟在摘要前面
+  const st = kind === "wait" && waitView === "agent", named = st && !kid && !from;
   const by = from && from.agent ? agentOf(from.agent) : null;
   const r = REASON[c.attention];
   const replying = boardReply && boardReply.id === c.id;
@@ -13568,10 +13568,10 @@ function boardRow(c, kind, kid = false, fam = null){
   const ran = kind === "work" && !paused ? runFor(c) : null;
   const back = paused ? quotaBack(c) : null;
   const round = paused ? `<span class="bround">${back ? `${back[0] ? `<small>${back[0]}</small>` : ""}<b>${back[1]}</b><small>继续</small>` : `<small>即将继续</small>`}</span>` : ran ? `<span class="bround"><b>${ran[0]}</b><small>${ran[1]}</small></span>` : "";
-  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${kid ? "kid" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}${kid ? "" : `<span class="bico ${a ? "linked" : ""}">${kind === "work" && !idle ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${atBy ? chatIcon(c, "sm") : iconOf(c, a, "sm")}${by ? `<span class="bby">${seal(by, "sm", false)}</span>` : ""}${dot}</span>`}
-    <span class="bmain">${from ? `<button class="bfrom" title="打开派出它的对话" onclick="goFrom(event,${q(from.id)},${q(from.machine || "")})"><span>${esc(from.title)}</span>${ICON.chev}</button>` : ""}<span class="btop">${kid ? dot : ""}<span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${shipOf(c.id) ? `<span class="reason ship">待上线</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
-    <span class="bprog">${a && !kid ? `<span class="bagent ${prog ? "" : "solo"}">${atSeal}${esc(aName)}</span>` : ""}${prog || (a && !kid ? "" : "&nbsp;")}${quota ? `<span class="bstate stuck part">${quota} 人等额度刷新</span>` : ""}</span>${fam ? famStrip(c, fam) : ""}</span>
-    ${round}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
+  const row = `<a data-k="${esc(c.id)}" class="brow ${c.pin != null ? "starred" : ""} ${dot ? "fresh" : ""} ${kind === "work" ? "work" : "w"} ${kind === "work" && c.stall ? "stall" : ""} ${paused ? "quota" : ""} ${c.attention === "err" ? "err" : ""} ${replying ? "replying" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""} ${st ? "st" : ""} ${named ? "named" : ""}" href="${boardHref(c)}"${picking ? ` onclick="event.preventDefault();pickOpen(${q(c.id)})" role="checkbox" aria-checked="${!!picked}"` : ""}>${picking ? `<span class="bpick" aria-hidden="true">${picked ? ICON.check : ""}</span>` : ""}<span class="bico ${a ? "linked" : ""}">${kind === "work" && !idle ? `<span class="bring" aria-hidden="true"><i></i></span>` : ""}${atBy ? chatIcon(c, "sm") : iconOf(c, a, "sm")}${by ? `<span class="bby">${seal(by, "sm", false)}</span>` : ""}${dot}</span>
+    <span class="bmain">${named ? `<span class="bwn">${atSeal}<span>${esc(aName || ((c.members || []).length ? "群聊" : "临时对话"))}</span><time>${when(c.last_active)}</time></span>` : ""}${from ? `<button class="bfrom" title="打开派出它的对话" onclick="goFrom(event,${q(from.id)},${q(from.machine || "")})"><span>${esc(from.title)}</span>${ICON.chev}</button>` : ""}<span class="btop"><span class="btitle" title="${esc(said)}">${esc(said)}</span>${c.mention_of ? `<span class="tag member">成员</span>` : ""}${c.pin != null ? `<span class="bstar" title="置顶">${ICON.star}</span>` : ""}${c.issue && c.issue.more ? `<span class="reason">还有 ${c.issue.more} 个</span>` : ""}${shipOf(c.id) ? `<span class="reason ship">待上线</span>` : ""}${r ? `<span class="reason ${r[1]}">${r[0]}</span>` : ""}</span>
+    <span class="bprog">${a && !kid && !named ? `<span class="bagent ${prog ? "" : "solo"}">${atSeal}${esc(aName)}</span>` : ""}${prog || (a && !kid && !named ? "" : "&nbsp;")}${quota ? `<span class="bstate stuck part">${quota} 人等额度刷新</span>` : ""}</span>${fam ? famStrip(c, fam) : ""}</span>
+    ${round}${pill}<span class="bside"><span class="btopr"><span class="bwhen">${wait ? when(c.last_active) : ""}</span>${more}</span><span class="bwho" title="${esc(side)}">${wait && age ? `${esc(age)}${who ? `<span class="bwho-x"> · ${esc(who)}</span>` : ""}` : esc(side)}</span></span>${btn ? `<span class="bmeta">${btn}</span>` : ""}</a>`;
   if (!replying) return row;
   return `<div class="bitem">${row}<div class="breply"><textarea class="textarea" id="br-text" rows="2" placeholder="回复${esc(a ? a.name : "")}" aria-label="回复"
       oninput="boardReply.text=this.value" onkeydown="if(sendKey(event)){event.preventDefault();sendBoardReply()}else if(event.key==='Escape')closeBoardReply()">${esc(boardReply.text)}</textarea>
@@ -13629,8 +13629,8 @@ function famToggle(e, id){
   famShow(id);
 }
 function famAll(id){ FOPEN.add("all:" + id); famShow(id); }
-function liteHtml(c, kid){            // 整行还没取到（#1112）：同样大小的占位，取到就换上
-  return `<div data-k="${esc(c.id)}" class="brow w lite ${kid ? "kid" : ""}" aria-busy="true">${kid ? "" : `<span class="bico"><i class="bsk sq"></i></span>`}<span class="bmain"><span class="btop"><i class="bsk"></i></span><span class="bprog"><i class="bsk s"></i></span></span><span class="bside"></span></div>`;
+function liteHtml(c){            // 整行还没取到（#1112）：同样大小的占位，取到就换上
+  return `<div data-k="${esc(c.id)}" class="brow w lite ${waitView === "agent" ? "st" : ""}" aria-busy="true"><span class="bico"><i class="bsk sq"></i></span><span class="bmain"><span class="btop"><i class="bsk"></i></span><span class="bprog"><i class="bsk s"></i></span></span><span class="bside"></span></div>`;
 }
 let boardReply = null;               // 面板里正在回复的 {id, text}；面板重画时输入的内容不丢
 // 待上线（#1073）：开发版那台电脑上开着的 PR，按提它的对话分；任务面板行上标出来，「等你处理」能切到只看这些
@@ -13663,12 +13663,13 @@ function waitMenu(e){   // 显示方式和排序收进一个菜单，标题栏�
 }
 function startPick(){ BSEL = new Set(); boardReply = null; renderBoard(true); }
 function endPick(){ BSEL = null; renderBoard(true); }
-// 「等你处理」按 Agent 分组（#548）：等批准、出错停下的照旧单独在最上面；同一个 Agent 有两条以上的收成一组，
-// 组的先后跟着组里排得最前的那条走（两种排法都一样）；没有 Agent 的对话、只有一条的 Agent 仍是一行
-const WAIT_SHOW = 3;                  // 每组默认露几条，其余收进「还有 N 条」
+// 「等你处理」按 Agent 分组（#548）：等批准、出错停下的照旧单独在最上面；同一个 Agent 有两条以上的叠成一叠（#1188），
+// 先后跟着里面排得最前的那条走（两种排法都一样）；没有 Agent 的对话、只有一条的 Agent 仍是一张
+const WAIT_SHOW = 1;                  // 一叠平时只露最上面一件，其余收在「还有 N 件」后面
+const STACK_PAGE = 10;                // 点一次多露几件
 const WAIT_PAGE = 30;                 // 先画几项（逐条是几条，按 Agent 是几行 / 几组），往下翻、点「还有 N 条」再画一页（#1112）
 let WAITN = WAIT_PAGE, WAITI = [];    // WAITN：这次打开的页面画到第几项，换排法、显示法回到第一页；WAITI：这次分好的项
-const BGRP = {open: new Map(), ids: {}, fold: new Set((() => { try { return JSON.parse(localStorage.getItem("ccim.waitFold") || "[]"); } catch { return []; } })())};   // open：组 → 露几条
+const BGRP = {open: new Map(), ids: {}, moving: false};   // open：点开了的叠 → 露几件，只记在这次打开的页面里
 // 每块保留十几张卡。给每张卡单独开 content-visibility 会产生几百次可见性变化。
 let WAITV = null;                   // 这次画的「等你处理」：{html 整段, rows [[标识, 内容]…], chunks [每块估的高度, 几条]… 或 null}，boardPaint 用它只换变了的条目
 function waitBlocks(items, render, keyOf){
@@ -13681,10 +13682,9 @@ function waitBlocks(items, render, keyOf){
     const height = block.reduce((sum, g) => {
       const fam = g.c && FAM.get(g.c.id);
       if (fam) { const k = famRows(g.c, fam).length; return sum + 108 + (k ? k * 44 + 22 : 0); }
-      if (!g.list || g.list.length === 1) return sum + 78;
-      if (!BSEL && BGRP.fold.has(g.k)) return sum + 50;
+      if (!g.list) return sum + (waitView === "agent" ? 102 : 78);
       const count = Math.min(BGRP.open.get(g.k) || WAIT_SHOW, g.list.length);
-      return sum + 66 + count * 62;
+      return sum + 116 + (count > 1 ? (count - 1) * 78 + 36 : 0);
     }, 0);
     chunks.push([height, block.length]);
     html += `<div class="bchunk" style="--estimate:${height}px">${rows.slice(i, i + 16).map(r => r[1]).join("")}</div>`;
@@ -13704,9 +13704,8 @@ function waitItems(wait){             // 一项一行（{c}）或一组（{k, li
   }
   return out.map(g => g.list && g.list.length === 1 ? {c: g.list[0]} : g);
 }
-function itemRows(g){                 // 这一项画出来的对话：折起的组一条不露，多选时也只露前几条，整组用组头的勾选
+function itemRows(g){                 // 这一项画出来的对话：一叠只露最上面一件，点开了露到第几件
   if (g.c) return FAM.has(g.c.id) ? [g.c, ...famRows(g.c, FAM.get(g.c.id))] : [g.c];
-  if (BGRP.fold.has(g.k) && !BSEL) return [];
   const n = BGRP.open.get(g.k) || WAIT_SHOW;
   return g.list.filter((c, i) => i < n || (boardReply && boardReply.id === c.id));
 }
@@ -13731,7 +13730,7 @@ async function moreWait(){
   WMORE.busy = true;
   try { WAITN += WAIT_PAGE; await boardShow(); } finally { WMORE.busy = false; }
 }
-// 换了排法、显示法，往下翻、展开一组：要画的先取整行再画，免得一闪占位；最多等 0.3 秒，慢了先画占位的，取到了 fillLite 会重画
+// 换了排法、显示法，往下翻、点开一叠：要画的先取整行再画，免得一闪占位；最多等 0.3 秒，慢了先画占位的，取到了 fillLite 会重画
 async function boardShow(){
   if (boardStats && !boardShip) {
     const vis = waitItems(boardWait(boardTops())).slice(0, WAITN).flatMap(itemRows);
@@ -13740,26 +13739,52 @@ async function boardShow(){
   renderBoard(true);
 }
 function waitGroup(g){
-  const a = agentOf(g.k), n = g.list.length, ids = g.list.map(c => c.id);
-  BGRP.ids[g.k] = ids;
-  const fold = BGRP.fold.has(g.k) && !BSEL;
-  const show = itemRows(g);
-  const rest = fold ? 0 : n - show.length;
-  const last = g.list.reduce((m, c) => (c.last_active || "") > m ? c.last_active : m, "");
-  const picked = BSEL && ids.every(id => BSEL.has(id));
-  return `<div data-k="g:${esc(g.k)}" class="bgrp ${fold ? "folded" : ""}"><div class="bghead">${BSEL ? `<button class="bpick bgpick ${picked ? "on" : ""}" role="checkbox" aria-checked="${!!picked}" aria-label="选中这组" onclick="pickGroup(${q(g.k)})">${picked ? ICON.check : ""}</button>` : ""}
-    <a class="bgwho" href="#/agents/${encodeURIComponent(g.k)}">${seal(a, "sm", false)}<span class="bgname">${esc(a.name)}</span></a><span class="bgn">${n} 条</span>
-<span class="sp"></span>
-    <span class="bgwhen">最近 ${esc(when(last))}</span>${BSEL ? "" : `<button class="bglink" onclick="finishGroup(${q(g.k)})">全部标为已完成</button>`}
-    ${BSEL ? "" : `<button class="bgfold" aria-expanded="${!fold}" aria-label="${fold ? "展开" : "折起"}" title="${fold ? "展开" : "折起"}" onclick="foldGroup(${q(g.k)})">${ICON.down}</button>`}</div>
-    ${fold ? "" : `<div class="bkids">${show.map(c => boardRow(c, "wait", true)).join("")}${rest ? `<button class="bgmore" onclick="openGroup(${q(g.k)})">还有 ${rest} 条</button>` : ""}</div>`}</div>`;
+  const n = g.list.length, show = itemRows(g), kids = show.slice(1), rest = n - show.length, open = kids.length > 0;
+  BGRP.ids[g.k] = g.list.map(c => c.id);
+  const dot = g.list.some(c => !show.includes(c) && (c.attention || c.unread)) ? `<i class="udot" title="有新回复"></i>` : "";   // 收着的里面有没看过的
+  const pill = `<button class="bpill" aria-expanded="${open}" onclick="stackToggle(event,${q(g.k)})"><span class="p0">${open ? "" : dot}还有 ${n - 1} 件${ICON.down}</span><span class="p1">收起${ICON.down}</span></button>`;
+  const all = BSEL ? `<button onclick="pickGroup(${q(g.k)})">${g.list.every(c => BSEL.has(c.id)) ? "取消选中" : "选中"}这 ${n} 件</button>` : `<button onclick="finishGroup(${q(g.k)})">全部标为已完成</button>`;
+  return `<div data-k="g:${esc(g.k)}" class="bstk ${n > 2 ? "more" : ""} ${open ? "open" : ""}"><div class="bstop">${boardRow(show[0], "wait", false, null, pill)}</div>${open
+    ? kids.map((c, i) => `<div class="bstw" style="z-index:${Math.max(1, 39 - i)}">${boardRow(c, "wait", true)}</div>`).join("")
+      + `<div class="bstw"><div class="bstf">${rest ? `<button onclick="openGroup(${q(g.k)})">${dot}还有 ${rest} 件${ICON.down}</button>` : ""}${all}<button onclick="foldGroup(${q(g.k)})">收起</button></div></div>` : ""}</div>`;
+}
+function stackToggle(e, k){
+  e.preventDefault(); e.stopPropagation();   // 按钮在卡片的链接里面：不打开对话，多选时也不算选它
+  BGRP.open.has(k) ? foldGroup(k) : openGroup(k);
+}
+const stackNode = k => [...document.querySelectorAll(".bstk")].find(n => n.dataset.k === "g:" + k);
+// 一件接一件滑出来、从最下面一件开始叠回去（#1188）。from：从第几件开始动，再点「还有 N 件」时前面已经露出来的不动。返回要多久（毫秒）
+function stackPlay(node, open, from = 0){
+  const ws = [...node.querySelectorAll(":scope>.bstw")], go = ws.slice(from), n = go.length;
+  if (!n || matchMedia("(prefers-reduced-motion:reduce)").matches) return 0;
+  const hs = go.map(w => w.offsetHeight), first = (from ? ws[from - 1] : node.firstElementChild).offsetHeight;
+  const gap = Math.min(open ? 55 : 40, 600 / n), ms = open ? 340 : 260;
+  go.forEach((w, i) => {
+    const o = {duration: ms, delay: (open ? i : n - 1 - i) * gap, fill: open ? "backwards" : "both", easing: open ? "cubic-bezier(.22,.9,.3,1)" : "cubic-bezier(.5,0,.3,1)"};
+    const play = (el, a, b, x) => el.animate(open ? [a, b] : [b, a], {...o, ...x});
+    play(w, {height: "0px", paddingTop: "0px"}, {height: hs[i] + "px", paddingTop: "8px"});
+    play(w.firstElementChild, {transform: `translateY(${-(i ? hs[i - 1] : first) * .9}px) scale(.965)`}, {transform: "none"});
+    play(w, {opacity: 0}, {opacity: 1}, open ? {duration: 90} : {duration: 90, delay: o.delay + ms - 90});
+  });
+  return n * gap + ms;
+}
+async function openGroup(k){
+  const had = BGRP.open.get(k) || WAIT_SHOW;
+  BGRP.open.set(k, had + STACK_PAGE);
+  await boardShow();
+  const node = stackNode(k);
+  if (node) stackPlay(node, true, had - 1);
 }
 function foldGroup(k){
-  BGRP.fold.has(k) ? BGRP.fold.delete(k) : BGRP.fold.add(k);
-  try { localStorage.setItem("ccim.waitFold", JSON.stringify([...BGRP.fold])); } catch {}
-  renderBoard(true);
+  const node = stackNode(k), done = () => { BGRP.moving = false; BGRP.open.delete(k); renderBoard(true); };
+  if (BGRP.moving) return;
+  if (!node) return done();
+  if (node.getBoundingClientRect().top < 0) node.scrollIntoView({block: "start", behavior: "smooth"});   // 从最下面点的收起：回到这一叠，不然眼前忽然换成别的
+  const ms = stackPlay(node, false);
+  node.classList.remove("open");
+  BGRP.moving = true;
+  ms ? setTimeout(done, ms) : done();
 }
-function openGroup(k){ BGRP.open.set(k, (BGRP.open.get(k) || WAIT_SHOW) + WAIT_PAGE); boardShow(); }
 function pickGroup(k){
   const ids = BGRP.ids[k] || [];
   if (!BSEL) return;

@@ -81,7 +81,7 @@ assert(boardRow({...solo,issue:{n:1,title:"修正目录"}},"work").includes(">#1
         js += src[src.index("function quotaBack("):src.index("let boardReply = null;")]
         subprocess.run(["node", "-e", js + """
 const assert = require('node:assert/strict');
-const REASON = {}, boardReply = null, BSEL = null;
+const REASON = {}, boardReply = null, BSEL = null; let waitView = "flat";
 const agentOf=id=>id?{name:id}:null, iconOf=(c,a)=>a?"[seal]":"[chat]", chatIcon=()=>"[chat]", seal=a=>"[seal:"+a.name+"]";
 const boardHref=c=>"#/"+c.id, esc=s=>s, runFor=()=>null, openAge=()=>"", when=()=>"", q=JSON.stringify, ICON={}, opcM=()=>null, shipOf=()=>null;
 const temp = {id:"t", title:"t", last_by:"ccim", brief:"做完了", answered:true};
@@ -99,6 +99,15 @@ assert(kid.includes('title="修标题">修标题<') && kid.includes('class="bpro
 assert(boardRow({...c, issue:{n:1, title:"修正目录"}}, "wait").includes(">#1 修正目录<"));
 assert(boardRow({...c, brief:null}, "wait").includes('class="bagent solo">ccim<'));
 assert(boardRow({...c, title:""}, "wait").includes(">上线吧<"));
+// 按 Agent 显示（#1188）：名字在标题上面单独一行，摘要前面不再写；叠在下面的不写名字、头像还在；「正在干活」不变
+waitView = "agent";
+const top = boardRow(c, "wait", false, null, "[还有 2 件]"), under = boardRow(c, "wait", true);
+assert(top.includes("st named") && /class="bwn"><span>ccim<.*>修标题<.*class="bprog">做完了.*\[还有 2 件\]<span class="bside"/s.test(top) && !top.includes("bagent"), top);
+assert(under.includes("[seal]") && !under.includes("bwn") && !under.includes("bagent") && under.includes('class="bprog">做完了'), under);
+assert(boardRow({...c, agent:null, last_by:null}, "wait").includes(">临时对话<") && boardRow(temp, "wait").includes('class="bat">[seal:ccim]</span><span>ccim<'));
+assert(boardRow({...c, busy:true}, "work").includes("bagent") && !boardRow({...c, busy:true}, "work").includes("bwn"));
+const gone = boardRow({...c, dispatched_from:{id:"p", title:"主对话"}}, "wait");   // 标题上面已经写了来自哪里
+assert(gone.includes("主对话") && !gone.includes("bwn") && gone.includes(">ccim</span>做完了"), gone);
 """], check=True)
 
     def test_ask_while_busy(self):

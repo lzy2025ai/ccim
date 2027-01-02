@@ -2478,7 +2478,7 @@ class Platform:
         return out[:10]
 
     async def send(self, cid, text, files=(), ctx=None, refs=None, hidden=None, mark=None, who=None, call=False, at=(),
-                   logged=None, hush=False):
+                   logged=None, hush=False, came=None):
         """hidden：接在用户这句话后面交给助手、不进记录的内容（复盘的材料）；mark：记在用户这条记录上的标记。
         多人群聊（#419）：who 是谁说的（账号编号，主人是 OWNER），call 是 @ 了这个对话的 Agent，at 是 @ 了群里哪些人；
         logged：这句话已经记过了（同时 @ 了别的 Agent，由 mentions 记的），只交给助手。"""
@@ -2601,7 +2601,7 @@ class Platform:
                 text = people.backlog(self, cid) + text
         inc = Incoming(chat_id=cid, chat_type="p2p", sender_id=OWNER, message_id=mid, text=text,
                        files=[("file", f["key"], f["name"]) for f in files], kind="text" if text else "file", queue=bool(q), raw=raw,
-                       reply_in_group=bool(call and logged),
+                       reply_in_group=bool(call and logged), came=came,
                        speaker={"fence": people.fence_for(self, cid, who or people.OWNER)} if crowd else None)
         await b.on_message(inc)
 
@@ -5460,6 +5460,7 @@ def _handler(pf):
                 "/api/models": lambda: models_now(),                             # 打开模型选择时取最新的（#499）
                 "/api/usage": lambda: {"text": pf.run(usage_report(q.get("dir") or "", q.get("base")), timeout=90)},   # 新对话页的 /usage
                 "/api/perf": lambda: perf.summary(q.get("hours") or 24),
+                "/api/perf/turns": lambda: turn_times(pf, q.get("days") or 30),
                 "/api/feature_usage": lambda: uselog.summary(),
                 "/api/diary/home": lambda: pf.diary_home_view(),         # 日记存在哪台电脑（#376）
                 "/api/diary/info": lambda: diary_mod.info(),            # 这台上的日记文件夹、能用什么打开
@@ -5991,6 +5992,7 @@ def fwd_of(fwd):
 
 def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=(), from_chat=None, hidden=None, mark=None,
          typed=False, fwd=None):
+    came = time.time()
     if from_chat:                             # 别的对话里的 Agent 发来的（#586）：署名显示，不当成用户说的
         if not isinstance(from_chat, str):
             raise Problem("from_chat 要写对话编号。")
@@ -6019,7 +6021,7 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
     # typed：网页上用户自己在输入框里发的。定时任务、上线卡片等也走这里，它们不受个人空间群「没 @ 不回」的约束
     hush = typed and space_group(m)
     pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at,
-                  hidden=hidden, mark=mark, hush=hush))
+                  hidden=hidden, mark=mark, hush=hush, came=came))
     return {"ok": True, "chat": cid}
 
 
@@ -6547,6 +6549,17 @@ def archive_days(config=None):
     """已完成的对话多少天没有新消息就清理；0 = 不清理。"""
     v = (registry.global_config() if config is None else config).get("archive_days") or "30"
     return 0 if v == "never" else int(v) if str(v).isdigit() else 30
+
+
+def turn_times(pf, days):
+    """开发页「对话启动」（#1164）：最慢的几次带上对话现在的标题，删掉了的没有。"""
+    out, view = perf.turns(days), pf.chats_view()
+    for r in out["slowest"]:
+        m = view.get(r.get("chat"))
+        r["title"] = (m.get("title") or "新对话") if m else None
+        r["open"] = (m.get("mention_of") or r["chat"]) if m else None
+        r["agent_name"] = (agents.get(r.get("agent")) or {}).get("name") if r.get("agent") else None
+    return out
 
 
 def delete_at(m, days):

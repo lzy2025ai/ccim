@@ -1083,6 +1083,7 @@ class Mentions:
                     task.fence = prompt.fence
                 task.depth = depth
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
+                task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）
                 chat.submit(task)
             task.on_limit = lambda until, snap=None: self._limited(cid, rid, until, snap)
             self.tasks[rid] = (sub, task)

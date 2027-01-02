@@ -4546,6 +4546,34 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 .dev-pg .perf-slow summary b{width:64px;flex:none;font-weight:800}
 .dev-pg .perf-slow summary .muted{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .dev-pg .perf-ctx pre{background:#F6F4F0;border-radius:12px}
+#dev-turns{margin-bottom:14px}
+.tn-sum{display:flex;gap:28px;flex-wrap:wrap;padding:2px 10px 12px}
+.tn-sum b{display:block;font-size:26px;font-weight:800;line-height:1.2}
+.tn-sum span{font-size:12.5px;font-weight:600;color:var(--muted)}
+.tn-key{display:flex;gap:16px;padding:0 10px 10px;font-size:12px;font-weight:600;color:var(--muted)}
+.tn-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.tn-key i.p50,.tn-c i.p50{background:var(--ink)} .tn-key i.p90,.tn-c i.p90{background:#CFC9BE}
+.tn-chart{display:flex;gap:8px;padding:6px 10px 26px}
+.tn-y{position:relative;width:46px;flex:none;height:150px}
+.tn-y span{position:absolute;right:0;transform:translateY(50%);font-size:11px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tn-plot{position:relative;flex:1;min-width:0;height:150px}
+.tn-g{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.tn-cols{position:absolute;inset:0;display:flex}
+.tn-c{position:relative;flex:1;min-width:0;height:100%;padding:0;border:0;background:none;cursor:default}
+.tn-c i{position:absolute;bottom:0;left:50%;width:min(22px,72%);transform:translateX(-50%);border-radius:4px 4px 0 0}
+.tn-c.on{background:linear-gradient(var(--sunk),var(--sunk)) center/100% 100%;border-radius:6px}
+.tn-c em{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;color:var(--faint);white-space:nowrap}
+.tn-cols.many .tn-c:last-child em{left:auto;right:0;transform:none}
+.tn-tip{display:flex;flex-wrap:wrap;gap:4px 14px;min-height:36px;padding:0 10px 10px;font-size:12.5px;color:var(--muted)}
+.tn-tip b{color:var(--ink);font-weight:700}
+.perf .up{color:var(--bad);font-weight:700} .perf .down{color:var(--ok);font-weight:700}
+.tn-r{display:flex;gap:12px;padding:10px;position:relative}
+.tn-r+.tn-r::before{content:"";position:absolute;left:10px;right:10px;top:0;border-top:1px solid var(--line)}
+.tn-r>b{width:88px;white-space:nowrap;flex:none;font-size:13.5px;font-weight:800;line-height:20px}
+.tn-r .b{flex:1;min-width:0}
+.tn-r .t{font-size:13.5px;font-weight:700;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-r .t a{color:inherit;text-decoration:none} .tn-r .t a:hover{text-decoration:underline;text-underline-offset:3px}
+.tn-r .s{margin-top:2px;font-size:12px;color:var(--muted);line-height:1.5}
 .perf.use td.bar{width:30%;padding-left:0}
 .perf.use td.bar i{display:block;height:8px;border-radius:99px;background:var(--ink);min-width:3px}
 .dv-idle{padding:14px 10px 8px;border-top:1px solid var(--line);margin-top:4px}
@@ -17151,7 +17179,7 @@ function drawDev(){
   const tabs = [["req", "需求"], ["perf", "性能"], ["use", "功能使用"]];
   const tryLine = d.trying ? `<span class="dv-try"><span class="dv-st y">试用中</span>${esc(trialTitle)}<a href="${esc(d.local_url)}" target="_blank" rel="noopener">在${mac}上打开</a></span>` : "";
   const banner = (jobLine || tryLine) ? `<div class="dv-banner">${jobLine}${tryLine}</div>` : "";
-  const body = devTab === "perf" ? `<div id="dev-perf"></div>` : devTab === "use" ? `<div class="dv-card" id="dev-usage"></div>`
+  const body = devTab === "perf" ? `<div id="dev-turns"></div><div id="dev-perf"></div>` : devTab === "use" ? `<div class="dv-card" id="dev-usage"></div>`
     : `${d.queue && !busy && !updating ? `<div class="dv-card dv-upd"><span>${d.queue.labels.length} 个改动等重启生效${d.queue.chats ? `<small>等 ${d.queue.chats} 个对话做完手头这一轮</small>` : ""}</span><button class="btn primary" onclick="devRestartNow()">立即重启</button></div>`
       : behind && !busy && !updating ? `<div class="dv-card dv-upd"><span>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上</span><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
       <div class="dv-grid"><div class="dv-card"><div class="dv-h">等你验收<small>${review.length || ""}</small></div>${rows || `<p class="dv-none">没有等验收的需求。</p>`}
@@ -17162,7 +17190,7 @@ function drawDev(){
     <div class="seg dv-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${devTab === k}" class="${devTab === k ? "on" : ""}" onclick="setDevTab('${k}')">${t}</button>`).join("")}</div>
     <span class="grow"></span><button class="btn" onclick="renderDev('fresh')">刷新</button></div>
     <div class="pane">${d.error ? `<p class="upg err">${esc(d.error)}</p>` : ""}${banner}${body}</div></div>`;
-  if (devTab === "req") drawShipped(); else if (devTab === "perf") drawPerf(); else drawUsage();
+  if (devTab === "req") drawShipped(); else if (devTab === "perf") { drawStarts(); drawPerf(); } else drawUsage();
   if (typing) { const i = $(".dev-q input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 // 功能使用（#533）：每个功能近 7 天、近 30 天用了几次、最后一次；30 天没用过的单独列出来
@@ -17233,6 +17261,73 @@ function drawPerf(){
   const slow = sl.length ? `<div class="dv-card"><div class="dv-h">最慢的几次<small>点开看现场</small></div>${sl.slice(0, sn).map(detail).join("")}
     ${sl.length > 8 ? `<button class="dv-more" onclick="PERF.allSlow=!PERF.allSlow;drawPerf()">${PERF.allSlow ? "收起" : `全部 ${sl.length} 次`}</button>` : ""}</div>` : "";
   box.innerHTML = `<div class="dv-grid perf-g"><div class="dv-card">${head}${table}</div><div class="dv-col">${slow}${spots}</div></div>`;
+}
+// 对话启动（#1164）：从发出消息到 Agent 开始回应等了多久，按天看有没有变慢、慢在哪一段
+let STARTS = {days: 30, data: null, loading: false, all: false};
+const ST_PARTS = [["wait", "排队"], ["start", "启动会话"], ["hand", "交给 Agent"], ["reply", "等它开始回应"]];
+const ST_END = {stop: "停下了", error: "没有回应", cut: "重启打断"};
+const ST_KIND = {at: "群里 @", task: "派的活", sched: "定时任务"};
+async function loadStarts(n){
+  if (n) STARTS.days = n;
+  STARTS.loading = true; drawStarts();
+  try { STARTS.data = await api(`/api/perf/turns?days=${STARTS.days}`, undefined, devMachine()); STARTS.error = null; }
+  catch (e) { STARTS.error = e.message; }
+  STARTS.loading = false; drawStarts();
+}
+const stMs = ms => ms >= 60000 ? `${Math.floor(Math.round(ms / 1000) / 60)} 分${Math.round(ms / 1000) % 60 ? ` ${Math.round(ms / 1000) % 60} 秒` : "钟"}` : msTxt(ms);
+const stDay = d => `${+d.slice(5, 7)}月${+d.slice(8)}日`;
+// 和前一段比：差不到一成、不到 0.2 秒的算没变
+function stDiff(a, b){
+  if (!b || !b.n || !a.n) return "";
+  const d = a.p50 - b.p50;
+  if (Math.abs(d) < Math.max(200, b.p50 * .1)) return `<span class="muted">差不多</span>`;
+  return `<span class="${d > 0 ? "up" : "down"}">${d > 0 ? "慢了" : "快了"} ${stMs(Math.abs(d))}</span>`;
+}
+function stTip(i){
+  const d = STARTS.data.by_day[i], b = $("#dev-turns .tn-tip");
+  if (!b) return;
+  document.querySelectorAll("#dev-turns .tn-c").forEach((x, k) => x.classList.toggle("on", k === i));
+  b.innerHTML = `<b>${stDay(d.day)}</b>` + (d.n ? `<span>${d.n} 轮</span><span>一般 <b>${stMs(d.p50)}</b></span><span>九成在 <b>${stMs(d.p90)}</b> 内</span><span>启动会话 ${stMs(d.start)}</span><span>等回应 ${stMs(d.reply)}</span>`
+    + (d.none ? `<span>没等到 ${d.none} 轮</span>` : "") + (d.load > 1 ? `<span>电脑最忙时每核 ${+d.load.toFixed(1)} 个任务</span>` : "") : `<span>没有对话</span>`);
+}
+function stChart(rows){
+  const top = Math.max(1000, ...rows.map(r => r.p90)), step = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800].map(x => x * 1000).find(x => top / x <= 4) || top / 3,
+    max = Math.ceil(top / step) * step, n = rows.length, every = Math.ceil(n / (narrow() ? 4 : 8));
+  const ticks = Array.from({length: Math.round(max / step) + 1}, (_, i) => i * step);
+  const h = v => v ? `max(2px,${(v / max * 100).toFixed(2)}%)` : "0";
+  return `<div class="tn-chart"><div class="tn-y">${ticks.map(v => `<span style="bottom:${v / max * 100}%">${v ? msTxt(v) : "0"}</span>`).join("")}</div>
+    <div class="tn-plot">${ticks.map(v => `<i class="tn-g" style="bottom:${v / max * 100}%"></i>`).join("")}
+      <div class="tn-cols${n > 10 ? " many" : ""}">${rows.map((r, i) => `<button class="tn-c" aria-label="${stDay(r.day)}，${r.n ? `一般 ${stMs(r.p50)}，九成在 ${stMs(r.p90)} 内` : "没有对话"}" onmouseenter="stTip(${i})" onfocus="stTip(${i})" onclick="stTip(${i})"><i class="p90" style="height:${h(r.p90)}"></i><i class="p50" style="height:${h(r.p50)}"></i>${(n - 1 - i) % every ? "" : `<em>${stDay(r.day)}</em>`}</button>`).join("")}</div></div></div>`;
+}
+function stRow(r){
+  const parts = ST_PARTS.filter(([k]) => r[k] >= 1000).map(([k, t]) => `${t} ${stMs(r[k])}`).join("，");
+  const tags = [ST_END[r.st], ST_KIND[r.kind], r.cold ? "" : "接着聊", r.retry ? `连不上，重试了 ${r.retry} 次` : "", r.ctx >= 200000 ? `上下文 ${Math.round(r.ctx / 10000)} 万` : "", r.load > 1 ? `电脑忙（每核 ${+r.load.toFixed(1)} 个任务）` : "", r.w > 1 ? `同时 ${r.w} 个在干活` : ""].filter(Boolean);
+  const name = r.title || "已删除的对话";
+  return `<div class="tn-r"><b>${stMs(r.ms)}</b><div class="b"><div class="t">${r.open ? `<a href="#/chats/${encodeURIComponent(r.open)}">${esc(name)}</a>` : `<span class="muted">${esc(name)}</span>`}</div>
+    ${parts ? `<div class="s">${esc(parts)}</div>` : ""}<div class="s">${[perfAt(r.at), r.agent_name, BASE[r.base] || r.base, ...tags].filter(Boolean).map(esc).join(" · ")}</div></div></div>`;
+}
+function drawStarts(){
+  const box = $("#dev-turns");
+  if (!box) return;
+  if (!STARTS.data && !STARTS.loading && !STARTS.error) return loadStarts();
+  const d = STARTS.data, seg = [[7, "7 天"], [30, "30 天"], [90, "90 天"]].map(([v, t]) => `<button class="${STARTS.days === v ? "on" : ""}" onclick="loadStarts(${v})">${t}</button>`).join("");
+  const head = `<div class="dv-h">对话启动${STARTS.loading ? `<span class="spin"></span>` : ""}<span class="seg mini">${seg}</span></div>`;
+  if (STARTS.error || !d || !d.now.n && !d.now.none) {
+    box.innerHTML = `<div class="dv-card">${head}${STARTS.error ? `<p class="dv-none">${esc(STARTS.error)}</p>` : d ? `<p class="dv-none">这段时间还没有对话。</p>` : ""}</div>`; return; }
+  const a = d.now, b = d.before, vs = `前 ${d.days} 天`;
+  const line = (t, x, y) => `<tr><td class="nm">${t}</td><td>${x.n ? stMs(x.p50) : "—"}</td><td>${x.n ? stMs(x.p90) : "—"}</td><td>${y && y.n ? stMs(y.p50) : "—"}</td><td>${stDiff(x, y)}</td></tr>`;
+  const sl = d.slowest || [], n = STARTS.all ? sl.length : 5;
+  box.innerHTML = `<div class="dv-grid perf-g"><div class="dv-card">${head}
+      <div class="tn-sum"><div><b>${stMs(a.p50)}</b><span>一般多久开始回应</span></div><div><b>${stMs(a.p90)}</b><span>九成在这以内</span></div><div><b>${a.n + a.none}</b><span>轮对话${a.none ? `，${a.none} 轮没等到回应` : ""}</span></div></div>
+      <div class="tn-key"><span><i class="p50"></i>一般</span><span><i class="p90"></i>九成在这以内</span></div>
+      ${stChart(d.by_day)}<div class="tn-tip" aria-live="polite"></div>
+      <div class="perf-wrap"><table class="perf"><thead><tr><th>慢在哪一段</th><th>一般</th><th>九成在</th><th>${vs}</th><th></th></tr></thead><tbody>
+        ${ST_PARTS.map(([k, t]) => line(t, a.parts[k], b && b.parts[k])).join("")}${line("合计", a, b)}</tbody></table></div></div>
+    <div class="dv-card"><div class="dv-h">等得最久的几次</div>${sl.slice(0, n).map(stRow).join("")}
+      ${sl.length > 5 ? `<button class="dv-more" onclick="STARTS.all=!STARTS.all;drawStarts()">${STARTS.all ? "收起" : `全部 ${sl.length} 次`}</button>` : ""}</div></div>`;
+  let last = d.by_day.length - 1;
+  while (last > 0 && !d.by_day[last].n) last--;
+  stTip(last);
 }
 let shippedQ = "", shippedN = 20;       // 已上线的需求（#201）：筛选、显示几条
 function drawShipped(){

@@ -16,12 +16,12 @@ class FirstAtHostUITests(unittest.TestCase):
 
         code = (block("function atLead(", "function toggleAt(") + block("const newTo =", "async function startReviewWith(")
                 + block("function newCfg(", "function drawNewCfg(") + block("const joinedOf =", "function renderChatList(")
-                + block("function chatIcon(", "const iconOf ="))
+                + block("function chatIcon(", "// ---- 回复里写到的文件路径"))
         script = r"""
 const assert = require("node:assert/strict");
 let i = {value: "", atTags: []}, detail = null, chatRcpt = [], mm = [], calls = [];
 let draft = {base: "claude", model: "opus", effort: "", dir: "/w", machine: "m"};
-const S = {me: "m", machine_info: {}, global: {}, defaults: {claude: ["sonnet", "high"]}}, $ = () => i, mmCurrent = () => mm;
+const seal = a => a.id, S = {me: "m", machine_info: {}, global: {}, defaults: {claude: ["sonnet", "high"]}}, $ = () => i, mmCurrent = () => mm;
 const AG = {a: {id: "a", base: "codex", model: "gpt", defaults: {effort: "low"}}, b: {id: "b"}, far: {id: "far"}};
 const agentOf = id => AG[id], ownerOf = id => id === "far" ? "other" : "m", act = f => f();
 const api = async (path, body, m) => { calls.push([path, body, m]); return {id: "w-1"}; };

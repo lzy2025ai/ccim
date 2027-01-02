@@ -1372,6 +1372,11 @@ class Platform:
             self._split_direct_subs()
         except Exception:
             log.exception("子对话另开成独立对话出错")
+        try:                                  # 第一条就 @ 了 Agent 的老对话归给它（#1124）
+            from . import adopt
+            adopt.run(self)
+        except Exception:
+            log.exception("老对话归给 Agent 出错")
         try:
             self._stars_to_pins()
         except Exception:
@@ -4028,6 +4033,8 @@ class Platform:
             chats, settings = self.chats(), self.ViewSettings()
             for cid, m in chats.items():
                 aid, of = m.get("agent"), m.get("mention_of")
+                if (chats.get(of) or {}).get("agent") == aid:   # 归给它的老对话（#1124）：外层那条就是它，不重复列
+                    continue
                 if not of or not aid or m.get("side_at") or not ok(cid, aid) or board_mod.retired(chats.get(of) or {}):   # 一人公司（已下线）留下的大群里的不补
                     continue
                 info = settings.agent(aid) or {}

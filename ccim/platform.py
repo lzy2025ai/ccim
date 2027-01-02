@@ -152,6 +152,10 @@ FORK_COPY = ("user", "answer", "file", "chatlog", "appcard", "note", "mention") 
 # 分叉出来的对话（#507）：第一次发消息时带一次，免得把原对话没做完的事当成自己的、动了整个目录打断那边
 FORK_NOTE = ("（平台自动附上的：你是从「{title}」分出来的对话。分叉之前的内容是那边的历史，里面没做完的事归那边，"
              "除非用户在这里让你接着做。那边可能还在同一个目录里干活：提交、推送、切分支、stash、重启服务前先问用户。）\n\n")
+# 侧边对话转成的独立对话（#1157）：第一次发消息时带一次。侧边对话的角色说明不再适用，没做完的事归它自己
+SIDE_OUT_NOTE = ("（平台自动附上的：你原来是「{title}」旁边的侧边对话，现在转成了独立的对话，侧边对话的那些限制不再适用，"
+                 "能做什么以现在实际有的工具为准。侧边对话里没做完的事由你接着做；「{title}」里的事归那边。"
+                 "那边可能还在同一个目录里干活：提交、推送、切分支、stash、重启服务前先问用户。）\n\n")
 # 临时 Agent 单独聊出来的（#855）：第一次发消息时带一次，之前每轮提示里的限制不再适用
 SOLO_NOTE = ("（平台自动附上的：现在是用户和你单独聊，不在「{title}」里了，那边看不到这里说的。之前消息里写的「独立回答」、"
              "不改原文件和没有某些工具的说明不再适用，能做什么以现在实际有的工具为准。"
@@ -2860,7 +2864,7 @@ class Platform:
             return t
         rows = [{"id": c, "title": title(c, x), "created": x.get("created"), "last_active": x.get("last_active"),
                  "busy": c in busy, "closed": bool(x.get("side_closed"))}
-                for c, x in self.chats().items() if x.get("side_of") == cid]
+                for c, x in self.chats().items() if x.get("side_of") == cid and not x.get("side_moved")]
         rows.sort(key=lambda r: r.get("created") or "")
         return {"open": [r for r in rows if not r["closed"]],
                 "closed": sorted([r for r in rows if r["closed"]], key=lambda r: r.get("last_active") or "", reverse=True)}
@@ -2919,6 +2923,34 @@ class Platform:
                 chats[sid]["last_active"] = registry.now()
             self.store.write(chats)
         return {}
+
+    def side_out(self, sid):
+        """侧边对话转为独立对话（#1157）：聊过的全带过去，接着它的会话，来源记成主对话。原来那条留着不再列出
+        （里面被 @ 的子对话还挂在它下面），跟着主对话删。"""
+        m = self.meta(sid)
+        if not m.get("side_of") or m.get("side_moved"):
+            raise Problem("这不是侧边对话。")
+        rows = self.channel.logs.read(sid)
+        if not rows:
+            raise Problem("还没聊过，不用转。")
+        if m.get("busy") or sid in self.channel.progress_of or any(r.get("type") == "mention" and r.get("state") == "queued" for r in rows):
+            raise Problem("等它这一轮做完再转。")
+        base = self._effective(m)["base"]
+        last = next((r for r in reversed(rows) if r.get("type") == "answer"), None)
+        cur = m.get(registry.sid_key(base))
+        if last and cur:
+            fork, at = cur, None if base == "codex" else (last.get("fork") or {}).get("at")
+        else:                                 # 只 @ 过别人、它自己还没说过话：接到当初从主对话分出来的位置
+            fork, at = m.get("fork_from"), m.get("fork_at")
+        title = next((r["title"] for r in self.sides(m["side_of"])["open"] + self.sides(m["side_of"])["closed"] if r["id"] == sid), "")
+        extra = {"side_out": True, **({"title": title} if title else {}), **({} if fork else {"fork_text": True}),
+                 **{k: m[k] for k in ("model", "effort", "fast") if m.get(k)}}
+        new, _ = self._fork_new(sid, m, rows, range(len(rows)), last or rows[-1], fork, at, extra)
+        chats = self.chats()
+        chats[new]["parent"] = m["side_of"]
+        chats[sid].update(side_closed=True, side_moved=new)
+        self.store.write(chats)
+        return {"id": new}
 
     async def _drop_side(self, c, auto=False):
         try:
@@ -3010,7 +3042,10 @@ class Platform:
         if cid in chats:
             chats[cid].pop("fork_note", None)
             chats[cid].pop("fork_text", None)
+            chats[cid].pop("side_out", None)
             self.store.write(chats)
+        if m.get("side_out"):
+            return SIDE_OUT_NOTE.format(title=title) + (self._old_talk(cid) if m.get("fork_text") else "")
         if not m.get("split_from") or m.get("parent"):
             return FORK_NOTE.format(title=title) + (self._old_talk(cid) if m.get("fork_text") else self._fork_open(cid, m))
         note = SOLO_NOTE.format(title=title)
@@ -5545,6 +5580,7 @@ def _handler(pf):
                 "/api/pocket/settings": lambda: set_pocket(body),
                 "/api/chat/side": lambda: side_new(pf, b("id"), bool(b("fresh")), acct),
                 "/api/chat/sides": lambda: sides_of(pf, b("id"), bool(b("detail")), acct),
+                "/api/chat/side/out": lambda: pf.call(pf.side_out, b("id")),
                 "/api/chat/side/close": lambda: pf.run(pf.side_close(b("id"), b("closed") is not False)),
                 "/api/side_tabs": lambda: set_side_tabs(b("value")),
                 "/api/chat/continue": lambda: pf.continue_chat(b("id"), b("text") or "", b("files") or []),

@@ -30,6 +30,8 @@ for (const h of [a, m]) {{
   assert.equal(h.includes("标为章节"), {str(not side).lower()});
   assert(h.includes("复制") && h.includes("引用"));
 }}
+assert.equal(a.includes("分叉"), {str(not side).lower()});   // 侧边栏窄，不分叉（#1157）
+assert(m.includes("单独聊"));
 """
         subprocess.run(["node", "-e", script], check=True)
 

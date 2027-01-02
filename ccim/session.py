@@ -26,7 +26,11 @@ RESET = object()
 ATTACH = object()
 REWIND = object()
 END = object()                # 收件箱里：和 Claude 的连接断了
+CTX_LONG = 200000             # 上下文超过这么多 token 的，空闲断开之前先压缩（#686）；和 Claude Code 自己在终端里的空闲压缩同一条线
+COMPACT_WAIT = 300            # 空闲压缩最多等几秒
 START_WAIT = 10               # 平台要退出时，正在启动的会话最多等几秒（#644）；加上后面的收尾不能超过 launchd 强杀的 20 秒
+COMPACTING = "压缩上下文"
+COMPACT_VAR = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
 AWAKE = object()              # 没人问，Claude 自己开了一轮（比如后台任务做完了）
 MAX_BUFFER = 64 * 1024 * 1024   # SDK 默认单条消息 1 MB，Claude 读图片、大文件时会超，放宽到 64 MB
 STRAY_WAIT = 30           # 收到一个什么都没说的「一轮结束」（比如接上对话时补的后台任务通知那一轮）后，再等多久用户这一轮的结果
@@ -236,6 +240,7 @@ class Turn:
         self.sent = None                      # 消息发给 Claude 的时刻
         self.first = None                     # 收到第一条输出（流式文字或回答）的时刻
         self.cold = True                      # 这一轮要先启动底座（Claude 接着连着的会话聊就不用）
+        self.squeezed = False                 # 这一轮自动压缩过上下文（#686）
         self.noted = False                    # 启动耗时记过了（Chat._note_start）
         self.unseen = []                      # 插进来、Claude 可能还没看到的消息 [(内容, reply_to)]
         self.on_end = []                      # 这一轮结束时要做的事（收掉补充卡片上的按钮）
@@ -846,6 +851,13 @@ class Chat:
             while True:
                 item = await self._next()
                 if item is None:
+                    try:
+                        await self._idle_compact()
+                    except Exception:
+                        log.warning("[%s] 空闲时压缩上下文出错", self.chat_id[-6:], exc_info=True)
+                        await self._disconnect()
+                    if not self.queue.empty():   # 压缩的时候用户又说话了
+                        continue
                     log.info("[%s] 空闲 %d 分钟，断开会话", self.chat_id[-6:], IDLE // 60)
                     return
                 prompt, reply_to, react = item
@@ -963,6 +975,51 @@ class Chat:
         约 1 秒（偶尔 10 秒）不再拖住它们。后面还排着消息就不取，下一轮答完再取。"""
         if self.queue.empty():
             await self._context()
+
+    def compact_env(self):
+        """上下文到多少自动压缩（#686）：默认跟着 Claude Code 自己的（2.1.334 起多数模型是 40 万）；用户在设置里选了才传它自带的那个变量，
+        off 是快满时才压。电脑上自己设过这个环境变量的，听用户的。"""
+        v = registry.global_config().get("ctx_auto") or "auto"
+        if v == "auto" or COMPACT_VAR in os.environ:
+            return {}
+        return {COMPACT_VAR: "1000000" if v == "off" else str(int(v) * 10000)}
+
+    async def _idle_compact(self):
+        """空闲断开之前先把长对话压缩好（#686）：接着聊时不用把整个对话重新传一遍。这时提示缓存还没过期，压缩也便宜。
+        Claude Code 的空闲压缩只在终端、编辑器和桌面版里有，而且要等一小时，我们半小时就断开了。压缩时用户又说话：停下，先回他。"""
+        tell, saved = getattr(self.b.channel, "compacted", None), self.b.saved(self.chat_id)
+        used = (saved.get("ctx") or {}).get("used") or 0
+        if (not tell or not self.client or used < CTX_LONG or self.tasks or saved.get("archived") or saved.get("schedule") or saved.get("limit")
+                or registry.global_config().get("ctx_idle") == "off"):
+            return
+        log.info("[%s] 空闲了，压缩上下文（%d token）", self.chat_id[-6:], used)
+        done = halted = False
+        end = time.monotonic() + COMPACT_WAIT
+        await self.client.query("/compact")
+        while True:
+            try:
+                m = await self._recv(0.3)
+            except asyncio.TimeoutError:
+                if not halted and not self.queue.empty():
+                    halted = True
+                    end = time.monotonic() + 10
+                    await self.client.interrupt()
+                if time.monotonic() > end:    # 不等了：断开，会话还是压缩前的样子
+                    return await self._disconnect()
+                continue
+            if m is END:
+                return await self._disconnect()
+            if isinstance(m, RateLimitEvent):
+                self._rate(m)
+            elif isinstance(m, SystemMessage) and m.subtype == "compact_boundary":
+                done = True
+            elif isinstance(m, ResultMessage):
+                break
+        self.tail = None                      # 会话里多了压缩的记录，不是别处接着聊的
+        if done:
+            await self._context()
+            now = (self.b.saved(self.chat_id).get("ctx") or {}).get("used") or 0
+            tell(self.chat_id, f"有一阵没聊，先压缩了上下文：{_tokens(used)} → {_tokens(now)} token。" if 0 < now < used else "有一阵没聊，先压缩了上下文。")
 
     async def _next(self):
         """等下一条要处理的消息。空闲时 Claude 也可能自己开一轮（后台任务做完的通知）：
@@ -1111,7 +1168,7 @@ class Chat:
                 fork_session=fork, resume_session_at=self.fork_at if fork else None,
                 cwd=self.b.path, permission_mode="auto" if self.fenced() else PERM_MODE.get(self.perm, "auto"), can_use_tool=self._can_use_tool,
                 setting_sources=["user", "project", "local"], model=self.model, effort=self.effort,
-                resume=resume, mcp_servers={"ccim": self._tools()}, env=self.ccim_env(),
+                resume=resume, mcp_servers={"ccim": self._tools()}, env={**self.ccim_env(), **self.compact_env()},
                 disallowed_tools=["AskUserQuestion"] + CRON_TOOLS,
                 allowed_tools=["mcp__ccim__list_chats", "mcp__ccim__read_chat",    # 只读，不用每次批准
                                "mcp__ccim__run_as_admin",                           # 它自己会让用户确认，不再弹审批
@@ -1264,7 +1321,7 @@ class Chat:
             if not runtime.inside(self.b.home):   # 测试里建的会话：别混进这台电脑真实的数据
                 return
             now = time.monotonic()
-            if t.first is None and (t.said or t.text or t.live or t.steps):
+            if t.first is None and (t.said or t.text or t.live or [s for s in t.steps if s != COMPACTING]):
                 t.first = now
             end = t.first or now
             ready = min(t.ready or end, end)
@@ -1276,7 +1333,7 @@ class Chat:
             perf.turn({"chat": self.chat_id, "agent": self.b.entry.get("agent_id"), "base": self.agent, "st": st, "cold": t.cold,
                        "kind": "sched" if saved.get("schedule") else "at" if getattr(cur, "group", None) else "task" if isinstance(cur, Task) else "chat",
                        "app": (saved.get("app") or {}).get("id"), "keep": bool(getattr(self, "link", None)) or None, "retry": t.retry or None,
-                       "ctx": (saved.get("ctx") or {}).get("used") or None},
+                       "ctx": (saved.get("ctx") or {}).get("used") or None, "compact": t.squeezed or None},
                       wait=wait, start=ready - t.start, hand=sent - ready, reply=end - sent)
         except Exception:                     # 只是记个数，记不下来不能影响这一轮
             log.debug("这一轮的启动耗时没记下来", exc_info=True)
@@ -1346,6 +1403,11 @@ class Chat:
                             self._note_start(t)
                     if stray and not isinstance(m, RateLimitEvent):
                         stray = False
+                    if (isinstance(m, SystemMessage) and m.subtype == "status" and (m.data or {}).get("status") == "compacting"
+                            and not str((self.current or ("",))[0]).lstrip().startswith("/compact")):
+                        if t.steps[-1:] != [COMPACTING]:   # 自动压缩要半分钟上下（#686）：写成一步，不然像卡住了
+                            t.steps.append(COMPACTING)
+                        t.squeezed = True
                     if isinstance(m, SystemMessage) and m.subtype == "api_retry":
                         t.retry = (m.data or {}).get("attempt") or 1
                     elif not isinstance(m, RateLimitEvent):

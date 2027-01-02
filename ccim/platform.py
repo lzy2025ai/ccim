@@ -486,6 +486,12 @@ class WebChannel(Channel):
             rec.update(run_chat=chat_id, sched_name=(self.platform.chats().get(chat_id) or {}).get("title") or "")
         self._emit(shown, self.logs.append(shown, rec))
 
+    def compacted(self, chat_id, text):
+        """空闲时压缩了上下文（#686）：在对话里留一句，不算新回答。"""
+        shown = self.shown_in(chat_id)
+        if shown == chat_id:                  # 定时任务、派活借别的对话显示的不写进去
+            self._emit(chat_id, self.logs.append(chat_id, {"type": "note", "text": text}))
+
     async def turn_begin(self, chat_id):
         """一轮开始前给工作目录拍一次快照（#617）。拍不了（主目录、太大、出错）就不记，这一轮照常。"""
         self.snaps.pop(chat_id, None)
@@ -5615,6 +5621,8 @@ def _handler(pf):
                 "/api/upgrade": lambda: start_upgrade(bool(b("force"))),
                 "/api/archive_days": lambda: set_archive_days(str(b("value"))),
                 "/api/ctx_tip": lambda: set_ctx_tip(str(b("value"))),
+                "/api/ctx_auto": lambda: set_ctx_auto(str(b("value"))),
+                "/api/ctx_idle": lambda: set_ctx_idle(bool(b("on"))),
                 "/api/translate": lambda: set_translate(body, acct),
                 "/api/chat/translate": lambda: pf.call(pf.read_again, b("id"), str(b("of") or "")),
                 "/api/tags": lambda: pf.call(tags_mod.edit, pf, str(b("op") or ""), b("name"), b("to")),   # 设置里管标签（#880）
@@ -6675,6 +6683,24 @@ def set_ctx_tip(v):
         raise Problem("没有这个选项。")
     registry.set_global(ctx_tip=v)
     return {"ctx_tip": v}
+
+
+CTX_AUTOS = ("auto", "20", "30", "60", "off")
+
+
+def set_ctx_auto(v):
+    """上下文到多少万 token 自动压缩（#686），auto = 跟着 Claude Code 自己的，off = 快满时才压。会话下次连上时生效。"""
+    if v not in CTX_AUTOS:
+        raise Problem("没有这个选项。")
+    registry.set_global(ctx_auto=v)
+    return {"ctx_auto": v}
+
+
+def set_ctx_idle(on):
+    """长对话空闲时先压缩好（#686）。"""
+    v = "on" if on else "off"
+    registry.set_global(ctx_idle=v)
+    return {"ctx_idle": v}
 
 
 def set_archive_days(v):

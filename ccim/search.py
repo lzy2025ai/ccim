@@ -8,7 +8,7 @@
 """
 import os, time
 
-from . import agents, board, handoff, history, registry, share
+from . import agents, board, handoff, history, registry, schedules, share
 from .groups import members
 
 TERMINAL = 100                                # 终端、桌面端的对话最多看最近这么多个
@@ -95,7 +95,7 @@ def sources(pf, aid, acct):
         mine = {m.get("session_id") for m in chats.values()} | {k[2:] for k in out if k.startswith("x:")}
         try:
             from claude_agent_sdk import list_sessions
-            sessions = list_sessions(directory=cwd, limit=TERMINAL)
+            sessions = [x for x in list_sessions(directory=cwd) if not schedules.own_session(x)][:TERMINAL]
         except Exception:
             sessions = []
         for x in sessions:

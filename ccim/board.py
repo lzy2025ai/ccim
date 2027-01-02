@@ -35,7 +35,7 @@ def ask_preview(text):
 def summary(logs, cid):
     path = logs._f(cid)
     try:
-        st = os.stat(path)
+        st = logs.stat(cid) if hasattr(logs, "stat") else os.stat(path)
     except OSError:
         _SUM.pop(cid, None)
         return {}

@@ -241,14 +241,30 @@ KEEP_FAIL = "没能先记下这个对话发过的文件（磁盘空间不够或�
 
 
 class Logs:
+    STAT_TTL = 30
+
     def __init__(self, folder):
         self.folder = folder
         os.makedirs(folder, exist_ok=True)
         self.lock = threading.Lock()
         self.watch = []                       # 记录改了通知谁，传对话编号（给应用的任务索引，#1040）
         self.namer = None                     # 按编号查 Agent 的名字，查不到是 None（#1135）
+        self._vers, self._stats = {}, {}      # 对话 → 改过几次；对话 → (当时改过几次, 什么时候查的, 文件信息)
+
+    def stat(self, chat):
+        """记录文件的大小和修改时间，没有抛 OSError。记录只由这里写，没改过就用上次查的（#1195）：一份列表几百行各查几次文件，
+        每查一次都要和别的线程重新排队，忙的时候能拖到好几秒。STAT_TTL 秒后还是重查一次，以防别处动了文件。"""
+        ver, now = self._vers.get(chat, 0), time.monotonic()
+        hit = self._stats.get(chat)
+        if hit and hit[0] == ver and now - hit[1] < self.STAT_TTL:
+            return hit[2]
+        st = os.stat(self._f(chat))
+        self._stats[chat] = (ver, now, st)
+        return st
 
     def _changed(self, *chats):
+        for c in chats:
+            self._vers[c] = self._vers.get(c, 0) + 1
         for fn in self.watch:
             fn(*chats)
 
@@ -277,7 +293,7 @@ class Logs:
 
     def empty(self, chat):
         try:
-            return os.path.getsize(self._f(chat)) == 0
+            return self.stat(chat).st_size == 0
         except OSError:
             return True
 
@@ -3736,7 +3752,7 @@ class Platform:
                 "dir": m.get("cwd") or (a.get("dir") if a else t.get("dir")), "busy": bool(m.get("busy")),
                 **({"member_hidden": True} if m.get("mention_of") and not _listed_member(self, cid, m, summ) else {}),
                 "mention_of": m.get("mention_of"), "side_of": m.get("side_of"), "side_at": bool(m.get("side_at")), "group": self._group_of(m),
-                "split_from": {"id": m["split_from"], "title": (self.chats().get(m["split_from"]) or {}).get("title")
+                "split_from": {"id": m["split_from"], "title": (self.chats_view().get(m["split_from"]) or {}).get("title")
                                or m.get("split_title") or "群聊", **({"machine": m["split_machine"]} if m.get("split_machine") else {})}
                 if m.get("split_from") else None,
                 "dispatched_from": self.dispatched_from(m),
@@ -3767,7 +3783,7 @@ class Platform:
         of = m.get("dispatched_from")
         if not of:
             return None
-        src = self.chats().get(of)
+        src = self.chats_view().get(of)
         far = {"machine": m["dispatched_machine"]} if m.get("dispatched_machine") else {}
         return {"id": of, "title": (src or {}).get("title") or m.get("dispatched_title") or "另一个对话",
                 "agent": m.get("dispatched_by") or (src or {}).get("agent"), **far,
@@ -3778,7 +3794,7 @@ class Platform:
         of = m.get("mention_of")
         if not of:
             return None
-        g = self.chats().get(of)
+        g = self.chats_view().get(of)
         return {"id": of, "title": (g or {}).get("title") or m.get("title") or "群聊", "machine": m.get("mention_machine"),
                 "side": bool(m.get("side_at") or (g or {}).get("side_of"))}
 
@@ -5400,16 +5416,18 @@ def _handler(pf):
                 return True
             if body is None:
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) if self.command == "POST" else b""
-            from .peers import Offline
+            from .peers import Offline, Slow
             try:
                 with perf.part("forward"):
                     status, ctype, data = pf.peers.forward(mid, self.command, self.path, body,
                                                            {k: self.headers[k] for k in ("X-Name", "Content-Type") if self.headers.get(k)})
-            except Offline:
+            except Offline as e:
                 name = next((m["name"] for m in pf.peers.machines() if m["id"] == mid), "那台电脑")
                 if self.command == "POST" and path in ("/api/chat/send", "/api/chat/mention"):
                     pf.peers.queue_out(mid, "POST", self.path, body)
                     self._send(200, {"queued": True, "machine": name})
+                elif isinstance(e, Slow):
+                    self._send(504, {"error": f"「{name}」有点忙，稍后再试。", "slow": True})
                 else:
                     self._send(503, {"error": f"「{name}」现在离线，等它连上再试。"})
                 return True
@@ -6302,7 +6320,7 @@ def agent_view(pf, aid, detail=False, activity=None, *, settings=None):
     external_chats = settings.channel_chats(cwd) if settings else registry.all_chats(cwd)
     view["last_active"] = max([last] + [c.get("last_active") or "" for _, _, c in external_chats]) or None
     if detail:
-        view["chats"] = _agent_chats(pf, aid) + pf.external_chats(aid, terminal=True)
+        view["chats"] = _agent_chats(pf, aid, settings) + pf.external_chats(aid, terminal=True)
         view["chats"].sort(key=lambda r: r.get("last_active") or "", reverse=True)
     return view
 
@@ -6331,22 +6349,23 @@ def _dispatched_by(chats, c):
     return (chats.get(src) or {}).get("agent")
 
 
-def _agent_chats(pf, aid):
+def _agent_chats(pf, aid, settings=None):
     """Agent 页左边列表里它的网页对话。它当群主的群聊就是它自己的对话；只是成员的不列它在群里的子会话（#873，
     私聊是分叉出来的独立对话），侧边对话里被 @ 的照旧列，标题用群名（自己改过名的用自己的），带 member。"""
-    rows, chats = [], pf.chats()
+    rows, chats = [], pf.chats_view()
+    settings = settings or pf.ViewSettings()  # 几百行共用一份（#1195）：每行新建一份，就每行都把全部对话翻一遍找侧边对话
     for cid, c in chats.items():
         if c.get("agent") != aid:
             if c.get("dispatched_from") and (chats.get(c["dispatched_from"]) or {}).get("agent") == aid \
                     and not (chats.get(c["dispatched_from"]) or {}).get("mention_of") and _dispatched_by(chats, c) == aid:
-                rows.append(dict(pf.chat_view(cid), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面；
+                rows.append(dict(pf.chat_view(cid, settings=settings), task_of=aid))   # 它派给别的 Agent 的任务对话（#586）：挂在派出的对话下面；
                                                                     # 群里被 @ 的成员自己开的不算（#888）
             continue
         if pf._blank_app(("", cid, c, None)) or c.get("bg_task") or board_mod.retired(c):   # 一人公司（已下线）留下的固定窗口不列
             continue
         if c.get("mention_of") and not _listed_member(pf, cid, c):
             continue
-        v = pf.chat_view(cid)
+        v = pf.chat_view(cid, settings=settings)
         if c.get("mention_of"):               # 子对话自己改过名的用自己的名字（#409 第二轮），没改过的用群名
             v.update(member=True, title=v["title"] if c.get("title_set") else v["group"]["title"])
         rows.append(v)

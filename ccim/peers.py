@@ -51,6 +51,10 @@ class Offline(Exception):
     pass
 
 
+class Slow(Offline):
+    """那台电脑在线、请求也取走了，只是没在限时里做完（#1195）。不单独处理的地方照旧按离线办。"""
+
+
 class Server(ThreadingHTTPServer):
     """监听队列默认只有 5：网页一下发出很多请求、进程又正忙的时候，多出来的连接会被直接重置。"""
     request_queue_size = 128
@@ -522,6 +526,8 @@ class Peers:
             raise Offline()
         if status == 503:
             raise Offline()
+        if status == 504 and not rh.get("X-Status"):   # 总控说的：那台在线，没在限时里做完
+            raise Slow()
         return int(rh.get("X-Status") or status), rh.get("X-Ctype") or "application/json", data
 
     def _to_node(self, mid, method, path, body, headers, timeout):
@@ -539,7 +545,7 @@ class Peers:
                         box.queue.remove(m)
                 raise Offline()
             if not ev.wait(timeout):
-                raise Offline()
+                raise Slow()                  # 取走了，只是还没做完（#1195）
             return self.waiting[rid][1]
         finally:
             self.waiting.pop(rid, None)
@@ -564,7 +570,7 @@ class Peers:
         extra = {me: {"models": local.get("models"), "efforts": local.get("efforts"), "defaults": local.get("defaults"), "codex": local.get("codex"), "dsh": local.get("dsh"),
                       "home": local.get("home"), "ccim": local.get("ccim"), "perms": local.get("perms"), "global": local.get("global") or {},
                       "chat_more": local.get("chat_more")}}     # 这台还有多少更早的、已归档的对话没带上（#268）
-        results, late, lock = {}, set(), threading.Lock()
+        results, late, slow, lock = {}, set(), set(), threading.Lock()
 
         def fetch(m):
             ok = False
@@ -584,6 +590,8 @@ class Peers:
                         self.cache[k], self.cache_at[k] = s, time.time()
                     if moved:                 # 这次先给了网页上次取的：有变化就推一下，网页再来取就是这份
                         self._emit_machines()
+            except Slow:
+                slow.add(m["id"])
             except Exception:
                 pass
             finally:
@@ -639,7 +647,7 @@ class Peers:
                 changed = True
             else:
                 s = self.cache.get(key(m["id"]))
-                m["online"] = m["online"] and m["id"] in fresh
+                m["online"] = m["online"] and (m["id"] in fresh or m["id"] in slow)
             if not s:
                 continue
             for k in ("agents", "chats", "schedules"):
@@ -1048,6 +1056,8 @@ def _handler(peers):
                     hs = {k: self.headers[k] for k in ("X-Name", "Content-Type") if self.headers.get(k)}
                     try:
                         status, ctype, data = peers.forward(target, method, p, body, hs)
+                    except Slow:
+                        return self._reply(504, {"error": "那台电脑有点忙，稍后再试。", "slow": True}, key, nonce)
                     except Offline:
                         return self._reply(503, {"error": "offline"}, key, nonce)
                     return self._reply(200, data, key, nonce, {"X-Status": str(status), "X-Ctype": ctype})

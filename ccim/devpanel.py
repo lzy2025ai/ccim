@@ -129,7 +129,7 @@ def _mentioned(logs, cid):
     """回答里贴过的 issue、PR 链接：(仓库, issues / pull, 编号) → (第一次, 最后一次) 的时间。按文件大小和修改时间缓存。"""
     f = logs._f(cid)
     try:
-        st = os.stat(f)
+        st = logs.stat(cid) if hasattr(logs, "stat") else os.stat(f)
     except OSError:
         return {}
     hit = _scan.get(cid)

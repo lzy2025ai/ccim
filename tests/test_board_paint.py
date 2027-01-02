@@ -71,6 +71,14 @@ class BoardPaintTests(unittest.TestCase):
         self.assertIn("个任务在跑${c.bg[0].desc ? `：${esc(c.bg[0].desc)}` : \"\"}</span>", row)
         self.assertIn(".brow.work .bside:has(>.bwho:empty){display:none}", html)
 
+    def test_head_outside_scroller(self):         # 标题和切换不跟着滚（#1200）：概览、某一天都在滚动区 .board 外面
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        for start, end in (("function renderBoardDay(", "const tplMachines"), ("async function renderBoard(", "function renderBoardTodo(")):
+            page = html[html.index(start):html.index(end)]
+            self.assertLess(page.index('<div class="bpage"><div class="bhead'), page.index('<div class="board"><div class="bgrid">'))
+        self.assertNotIn('<div class="board"><div class="bhead', html)
+        self.assertNotIn(":has(>.board)", html)
+
     def test_rounds_follow_open_age(self):        # 等你处理：轮数是小字，跟在开了多久后面，不再单独占一列（#1184）
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
         row = html[html.index("function boardRow("):html.index("let boardReply = null;")]

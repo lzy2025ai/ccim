@@ -1,0 +1,45 @@
+{
+ "cut": [],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 22:46:18",
+   "last_active": "2027-01-02 22:46:18",
+   "busy": false,
+   "asked": null,
+   "since": null,
+   "steps": [],
+   "limit": {
+    "until": 1798910400.0,
+    "at": 1798901180.2136068
+   },
+   "live": false,
+   "session_id": "11111111-2222-4333-8444-555555555555"
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "user",
+    "id": "u-8c7ec5f257",
+    "text": "脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "at": 1798901178.108484
+   },
+   {
+    "type": "answer",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "steps": [],
+    "state": "error",
+    "elapsed": 2.1,
+    "prompt": "08eb6341-b404-46bf-bccb-9eb4037b6702",
+    "at": 1798901180.288241
+   }
+  ]
+ }
+}

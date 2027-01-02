@@ -31,6 +31,11 @@ def _logging(mode):
     logging.getLogger("Lark").propagate = False   # 飞书 SDK 自己会打一遍，别再转给根日志重复打
 
 
+def unsaid(chats):
+    """还没交给 Agent 的话留着的对话（#644、#1169）：不管在不在被打断的名单里，都要接着做。"""
+    return [cid for cid, c in chats.items() if isinstance(c, dict) and (c.get("unsent") or c.get("own"))]
+
+
 RESUME_GAP = 5                                # 被打断的对话一个个错开唤醒（#644）
 
 
@@ -110,10 +115,10 @@ async def _serve(path, entry, secret, mode):
         registry.write_state(path, chats=chats)
     if hasattr(bridge, "adopt"):
         if isinstance(chats, dict):
-            words = [cid for cid, c in chats.items() if isinstance(c, dict) and c.get("unsent")]   # 退出时还没交给 Agent 的话（#644）
+            words = unsaid(chats)
             if words and registry.read_state(path).get("quit"):      # 用户自己关停的：不替他接着做
                 for cid in words:
-                    chats[cid].pop("unsent")
+                    chats[cid].update(unsent=None, own=None)
                 registry.write_state(path, chats=chats)
             else:
                 kept += [cid for cid in words if cid not in kept]

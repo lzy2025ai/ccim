@@ -386,13 +386,15 @@ class CodexChat(Chat):
         if not self.turn:
             return False
         self.stopping = True
-        srv = self.srv
+        srv, t = self.srv, self.turn
         if srv and srv.turn_id and srv.proc.returncode is None:
             try:
                 await asyncio.wait_for(srv.call("turn/interrupt", {"threadId": srv.thread, "turnId": srv.turn_id}), 5)
                 return True
             except Exception:
                 log.info("Codex 没接受停下，结束进程", exc_info=True)
+                if self.turn is not t:        # 等的时候这一轮自己结束了：不连累后面那一轮（#1169）
+                    return True
         if self.proc and self.proc.returncode is None:   # exec，或 app-server 这一轮还没开始
             try:
                 self.proc.send_signal(signal.SIGINT)

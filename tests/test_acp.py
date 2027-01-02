@@ -153,6 +153,22 @@ class AcpTurnTest(unittest.TestCase):
 LOGIN_FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_acp_login.py")
 
 
+class StopTest(unittest.IsolatedAsyncioTestCase):
+    async def test_late_reply_keeps_the_turn(self):
+        """叫停的消息发得慢、这一轮已经自己结束了（#1169）：到点要结束的还是原来那一轮，不是后面那一轮。"""
+        c, got = object.__new__(acp.AcpChat), []
+
+        async def notify(*a):
+            c.turn = "后一轮"
+
+        async def later(t):
+            got.append(t)
+        c.turn, c.session_id, c.rpc, c._kill_later = "这一轮", "s", mock.Mock(notify=notify), later
+        await c._interrupt()
+        await asyncio.sleep(0)
+        self.assertEqual(got, ["这一轮"])
+
+
 class LoginTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="ccim-acp-login-")

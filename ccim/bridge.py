@@ -220,7 +220,8 @@ class Bridge:
                 await self.channel.send_text(addr, f"已加到待办，{'排在第一个' if r['first'] else '排在最后'}：{r['item']['text']}", reply_to)
                 return
         if text.startswith("/") and not paths and not queued:
-            if await commands.handle(self, chat, text, reply_to, inc.sender_id):
+            mine = inc.sender_id == self.owner() and (inc.speaker is None or inc.speaker.get("fence") == "")
+            if await commands.handle(self, chat, text, reply_to, inc.sender_id, mine=mine):
                 return
         prompt = text
         if new_topic and inc.root_id and inc.root_id != inc.message_id:

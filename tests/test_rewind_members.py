@@ -36,7 +36,7 @@ class RewindMembersTest(unittest.IsolatedAsyncioTestCase):
             chat.session_id = sid
             chat.b.save(chat.chat_id, **{chat.SID_KEY: sid})
             state, text = test.failing or "done", f"答{test.n}"
-            test.log.append(chat.chat_id, {"type": "answer", "text": text, "state": state, "prompt": f"q{test.n}",
+            test.log.append(chat.chat_id, {"type": "answer", "text": text, "state": state, "prompt": f"q{test.n}", "job": getattr(task, "job", None),
                                            **({"fork": {"sid": sid, "at": f"p{test.n}"}} if state == "done" and chat.SID_KEY == "session_id" else {})})
             if hasattr(task, "finish"):
                 task.finish("ok" if state == "done" else state, text)

@@ -1,0 +1,137 @@
+{
+ "cut": [
+  "w-22d17b96fc"
+ ],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 21:49:38",
+   "last_active": "2027-01-02 21:49:40",
+   "busy": true,
+   "asked": "[派出去的任务交回了结果。能自己判断的直接接着做（验收、合并、派下一件……），需要用户拍板的在回答里问清楚，然后停下来等用户回复。那边的原话用户在这里看不到，…",
+   "since": "2027-01-02 21:49:40",
+   "steps": [],
+   "limit": null
+  },
+  "w-22d17b96fc": {
+   "type": "p2p",
+   "created": "2027-01-02 21:49:38",
+   "last_active": "2027-01-02 21:49:40",
+   "agent": "$DEV",
+   "title": "任务",
+   "dispatched_from": "w-g",
+   "dispatched_by": "$BOSS",
+   "jobs_in": {
+    "k-a9ffc11441": {
+     "start": 1798897778.273005,
+     "state": "stopped",
+     "done_at": 1798897780.471991
+    },
+    "k-449c24fd4f": {
+     "start": 1798897780.3889139,
+     "state": "stopped",
+     "done_at": 1798897780.4036422
+    }
+   },
+   "busy": false,
+   "asked": null,
+   "since": null,
+   "steps": [],
+   "limit": null,
+   "live": false,
+   "session_id": "11111111-2222-4333-8444-555555555555",
+   "unsent": {
+    "now": null,
+    "later": [
+     "顺便看看日志"
+    ]
+   }
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "work",
+    "id": "k-a9ffc11441",
+    "chat": "w-22d17b96fc",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "stopped",
+    "task": true,
+    "at": 1798897778.2786639,
+    "stuck": null,
+    "done_at": 1798897780.482559
+   },
+   {
+    "type": "work",
+    "id": "k-449c24fd4f",
+    "chat": "w-22d17b96fc",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "stopped",
+    "task": true,
+    "at": 1798897780.3938282,
+    "stuck": null,
+    "done_at": 1798897780.406268
+   },
+   {
+    "type": "report",
+    "chat": "w-22d17b96fc",
+    "agent": "$DEV",
+    "title": "任务",
+    "task": true,
+    "state": "stopped",
+    "work": "k-449c24fd4f",
+    "text": "这一轮被 ccim 重启打断了，还没做完。",
+    "id": "t-1f517a1af8",
+    "at": 1798897780.410528
+   }
+  ],
+  "w-22d17b96fc": [
+   {
+    "type": "user",
+    "id": "u-9ec26cb936",
+    "text": "脚本：[[\"touch\",\"on\"],[\"wait\",\"go\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798897778.273901
+   },
+   {
+    "type": "user",
+    "id": "u-8e6c4b9a7a",
+    "text": "整理资料",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798897780.38996
+   },
+   {
+    "type": "user",
+    "id": "u-bfaeac6ad4",
+    "text": "/queue 顺便看看日志",
+    "files": [],
+    "at": 1798897780.395607
+   },
+   {
+    "type": "note",
+    "text": "收到，前面还有 2 条在处理，轮到它再开始。",
+    "at": 1798897780.399575
+   },
+   {
+    "type": "answer",
+    "text": "这一轮被 ccim 重启打断了，还没做完。",
+    "steps": [],
+    "state": "lost",
+    "elapsed": 2.1,
+    "prompt": "e2da24d6-0e00-4f1b-bcd9-48635c2827c7",
+    "at": 1798897780.401067
+   }
+  ]
+ }
+}

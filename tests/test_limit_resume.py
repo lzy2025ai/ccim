@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-from ccim import board, desk, limits
+from ccim import board, desk, limits, owed
 from ccim.platform import Logs, Platform
 from ccim.session import Chat, Task
 
@@ -173,7 +173,8 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         pf.mentions = SimpleNamespace(tasks={}, where={})
         self.sub = []
         pf._bridge = lambda cid: SimpleNamespace(chat=lambda c, t: SimpleNamespace(
-            busy=False, submit=lambda task: self.sub.append((c, task))))
+            busy=False, waiting=lambda: [], carrying=lambda: {}, submit=lambda task: self.sub.append((c, task))))
+        pf.bridges = {}
 
     def tearDown(self):
         self.dir.cleanup()
@@ -198,13 +199,15 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         pf.bridges = {}
         pf.mentions = Mentions(pf)
         self.meta["g"] = {"members": ["dev"]}
-        self.meta["w-b"].update(mention_of="g", agent="dev")
+        self.meta["w-b"].update(mention_of="g", agent="dev", ats={"r": owed.record("看一下日志", fence=None, text="看一下日志")})
+        self.meta["w-b"]["limit"]["own"] = False
+        self.meta["w-b"]["ats"]["r"]["stage"] = owed.QUOTA
         self.logs.append("w-b", {"type": "user", "from_chat": "g"})
         self.logs.append("g", {"type": "mention", "id": "r", "chat": "w-b", "agent": "dev",
                                "state": "queued", "limit": {"until": 1}})
         pf.wake_limited(0)
         self.assertEqual(len(self.sub), 1)
-        self.assertEqual(self.sub[0][1].group, "g")
+        self.assertEqual((self.sub[0][1].group, self.sub[0][1].job), ("g", "r"))
         self.assertIsNone(self.logs.read("g")[-1]["limit"])
         self.sub[0][1].finish("ok", "处理好了")
         await asyncio.gather(*pf.background)

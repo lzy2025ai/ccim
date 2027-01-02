@@ -201,9 +201,9 @@ def _translate_state(bridge, chat):
     return ("开" if chat._tr_on() else "关") + ("" if own else "（跟随设置）")
 
 
-async def handle(bridge, chat, text, reply_to, sender=None, say=None):
+async def handle(bridge, chat, text, reply_to, sender=None, say=None, mine=False):
     """处理了就返回 True；不认识的命令返回 False，交给 Claude。
-    say：回复写到哪；群里 @ 成员发的命令（#794）把回复收回群里，不发到成员自己的对话。"""
+    say：回复写到哪；群里 @ 成员发的命令（#794）把回复收回群里，不发到成员自己的对话。mine：是这台电脑的主人发的。"""
     cmd, _, arg = text.partition(" ")
     cmd, arg = cmd.lower(), arg.strip()
     say = say or (lambda s: bridge.channel.send_text(chat.chat_id, s, reply_to))
@@ -227,6 +227,8 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
 
     agent = getattr(chat, "agent", None)
     codex = agent in ("codex", "dsh") or agent in registry.ACP_BASES
+    switched = mine and cmd == "/model" and getattr(bridge.channel, "model_changed", None)
+    was = chat.effective()[0] if switched else None
     if cmd == "/resume" and codex or cmd == "/usage" and agent != "codex" and codex:
         await say(f"这个项目用的是 {registry.base_name(chat.agent)}，没有这个功能。")
         return True
@@ -248,7 +250,9 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
         from . import usage
         await say(await asyncio.to_thread(usage.codex_report) if agent == "codex" else await usage.report(bridge.path))
     elif cmd == "/stop":
-        await say("正在停下。" if await chat.stop() else "现在没有在做的事。")
+        hit = await chat.stop()
+        rest = getattr(bridge.channel, "stop_rest", None)   # 重启前没做完、还没接着做的
+        await say("正在停下。" if rest and rest(chat.chat_id) or hit else "现在没有在做的事。")
     elif cmd in ("/skip", "/跳过"):
         if codex:
             await say("这个项目用的是 Codex，没有这个功能，可以用 /stop 停下。")
@@ -323,4 +327,6 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
             await say("好，接下来用极速，出字约快 2 倍，额度消耗更快。" if on else "好，接下来用标准速度。")
     else:
         return False
+    if switched:                              # 停在额度上的，换了模型就接着做（#1169）
+        switched(chat.chat_id, was)
     return True

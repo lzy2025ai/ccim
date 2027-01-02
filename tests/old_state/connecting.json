@@ -1,0 +1,94 @@
+{
+ "cut": [
+  "w-c307290205"
+ ],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 21:49:33",
+   "last_active": "2027-01-02 21:49:33",
+   "busy": true,
+   "asked": "[派出去的任务交回了结果。能自己判断的直接接着做（验收、合并、派下一件……），需要用户拍板的在回答里问清楚，然后停下来等用户回复。那边的原话用户在这里看不到，…",
+   "since": "2027-01-02 21:49:33",
+   "steps": [],
+   "limit": null
+  },
+  "w-c307290205": {
+   "type": "p2p",
+   "created": "2027-01-02 21:49:33",
+   "last_active": "2027-01-02 21:49:33",
+   "agent": "$DEV",
+   "title": "任务",
+   "dispatched_from": "w-g",
+   "dispatched_by": "$BOSS",
+   "jobs_in": {
+    "k-acbdd6578a": {
+     "start": 1798897773.069953,
+     "state": "stopped",
+     "done_at": 1798897773.1271071
+    }
+   },
+   "busy": false,
+   "asked": null,
+   "since": null,
+   "steps": [],
+   "limit": null,
+   "unsent": {
+    "now": "[对话「群」派你做这件事，新开这个对话来做；做完把结果写清楚（做了什么、怎么验收、要对方做什么），会自动交回那个对话] 整理资料",
+    "later": []
+   }
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "work",
+    "id": "k-acbdd6578a",
+    "chat": "w-c307290205",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "stopped",
+    "task": true,
+    "at": 1798897773.0828211,
+    "stuck": null,
+    "done_at": 1798897773.13023
+   },
+   {
+    "type": "report",
+    "chat": "w-c307290205",
+    "agent": "$DEV",
+    "title": "任务",
+    "task": true,
+    "state": "stopped",
+    "work": "k-acbdd6578a",
+    "text": "这一轮被 ccim 重启打断了，还没做完。",
+    "id": "t-5aff88f293",
+    "at": 1798897773.1344588
+   }
+  ],
+  "w-c307290205": [
+   {
+    "type": "user",
+    "id": "u-e90b877408",
+    "text": "整理资料",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798897773.07088
+   },
+   {
+    "type": "answer",
+    "text": "这一轮被 ccim 重启打断了，还没做完。",
+    "steps": [],
+    "state": "lost",
+    "elapsed": 0.0,
+    "at": 1798897773.1198158
+   }
+  ]
+ }
+}

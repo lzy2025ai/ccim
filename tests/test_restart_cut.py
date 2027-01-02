@@ -61,6 +61,12 @@ class FakeChat:
     def submit(self, task):
         self.queue.append(task)
 
+    def waiting(self):
+        return []
+
+    def carrying(self):
+        return {}
+
 
 def fake_platform(home, chats):
     pf = object.__new__(Platform)
@@ -68,10 +74,11 @@ def fake_platform(home, chats):
     pf.chats = pf.chats_view = lambda: pf.meta_
     pf.meta = lambda cid: pf.meta_.get(cid) or {}
     pf.store = types.SimpleNamespace(write=lambda c: None)
-    pf.background, pf.works, pf.job_runs = set(), set(), {}
+    pf.background, pf.works = set(), set()
     pf.channel = types.SimpleNamespace(logs=Logs(home), progress_of={}, done_steps={}, secrets={},
                                        _emit=lambda cid, rec: None, shown_in=lambda c: c, platform=pf)
     pf.channel.cut = lambda cid, snap: WebChannel.cut(pf.channel, cid, snap)
+    pf.channel._job = lambda cid: WebChannel._job(pf.channel, cid)
 
     def bridge(cid):
         c = pf.objs.setdefault(cid, FakeChat())
@@ -106,11 +113,15 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
         logs.append("w-g", {"type": "mention", "id": "u-1:dev", "msg": "u-1", "agent": "dev", "chat": "m-w-g-dev", "state": "queued"})
         task = session.Task("改代码、跑完整测试")
         self.pf.mentions.running.add("u-1:dev")
+        self.pf.mentions._note("w-g", "u-1:dev", "m-w-g-dev", task, text="改代码、跑完整测试")
+        task.claim.sent()
         run = asyncio.create_task(self.pf.mentions._run("w-g", "u-1:dev", "m-w-g-dev", None, None, "", task=task))
         await asyncio.sleep(0)
 
         # 进程要退出：这一轮记下来，_finish 不再记「已停止」
         c, t = self.chat(["改 platform.py", "跑完整测试"], [[1, "改好了，开始跑测试"]])
+        c.current = (task, None)
+        self.pf.bridges = {"b": types.SimpleNamespace(chats={"m-w-g-dev": c})}
         session.Chat._cut(c)
         await session.Chat._finish(c, t, None, None, None)
         self.assertEqual(c.outcome, ("stopped", ""))
@@ -119,18 +130,18 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((rows[0]["state"], rows[0]["text"], rows[0]["steps"], rows[0]["said"]),
                          ("lost", CUT_TEXT, ["改 platform.py", "跑完整测试"], [[1, "改好了，开始跑测试"]]))
 
-        task.finish("stopped")                # 退出时这一轮被结束
+        task.finish("stopped", cut=True)      # 退出时这一轮被结束
         await run
         card = self.card()
         self.assertEqual((card["state"], card["steps"], card["text"]), ("lost", ["改 platform.py", "跑完整测试"], ""))
 
+        self.pf.meta_["m-w-g-dev"]["hit"] = {"job": "u-1:dev"}
         # 重启好了：接着做，群里那条改回干活中，做完后前后两段步骤接起来
-        with patch("ccim.jobs.resumed", lambda *a: None):
-            self.assertTrue(await Platform.resume_cut(self.pf, "m-w-g-dev"))
+        self.assertTrue(await Platform.resume_cut(self.pf, "m-w-g-dev"))
         again = self.pf.objs["m-w-g-dev"].queue[0]
         self.assertEqual(self.card()["state"], "queued")
         await asyncio.sleep(0)
-        logs.append("m-w-g-dev", {"type": "answer", "text": "测试都过了", "steps": ["看测试结果"], "state": "done", "elapsed": 3})
+        logs.append("m-w-g-dev", {"type": "answer", "text": "测试都过了", "steps": ["看测试结果"], "state": "done", "elapsed": 3, "job": "u-1:dev"})
         again.finish("ok", "测试都过了")
         for _ in range(20):
             await asyncio.sleep(0.01)
@@ -146,7 +157,8 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
         task = session.Task("x")
         run = asyncio.create_task(self.pf.mentions._run("w-g", "u-2:dev", "m-w-g-dev", None, None, "", task=task))
         await asyncio.sleep(0)
-        logs.append("m-w-g-dev", {"type": "answer", "text": "已停止。", "steps": ["读文件"], "state": "stopped", "elapsed": 1})
+        self.pf.mentions._note("w-g", "u-2:dev", "m-w-g-dev", task)
+        logs.append("m-w-g-dev", {"type": "answer", "text": "已停止。", "steps": ["读文件"], "state": "stopped", "elapsed": 1, "job": "u-2:dev"})
         task.finish("stopped")
         await run
         card = next(r for r in logs.read("w-g") if r.get("id") == "u-2:dev")
@@ -170,7 +182,7 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
         for k, v in turn.items():
             setattr(t, k, v)
         c = types.SimpleNamespace(turn=t, current=(current, None), queue=q, chat_id="w-1",
-                                  b=types.SimpleNamespace(save=lambda cid, **kw: saved.update(kw)))
+                                  b=types.SimpleNamespace(save=lambda cid, **kw: saved.update(kw), saved=lambda cid: saved))
         session.Chat._note_unsent(c)
         return saved
 
@@ -197,6 +209,21 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime.resume_text(await self.quit(runtime.RESUME)), runtime.RESUME)
         self.assertEqual(runtime.resume_text(await self.quit("/compact")), "/compact")
 
+    async def test_who_may_drop_the_words(self):
+        """没交过去的话：网页上别的一轮开工不能删，带着它的才能；飞书、微信没人来补，新的一轮开工就不留了。"""
+        for resumes, left in ((True, True), (False, False)):
+            saved = {"unsent": {"now": "改代码", "later": ["再加个测试"]}}
+            c = object.__new__(session.Chat)
+            c.chat_id, c.queue, c.parked = "w-1", asyncio.Queue(), []
+            c.b = types.SimpleNamespace(saved=lambda cid: saved, channel=types.SimpleNamespace(resumes=resumes))
+            self.assertEqual("unsent" not in c._starting("新说的"), left)
+            self.assertEqual("unsent" not in c._starting(session.Task("交回来的")), left)
+        c.b.channel.resumes = True
+        self.assertEqual(c._starting(session.Carry("x", {"later": ["再加个测试"]}))["unsent"], {"now": "改代码", "later": []})
+        t = session.Task("x")
+        t.carries = {"now": True, "later": ["再加个测试"]}
+        self.assertIsNone(c._starting(t)["unsent"])
+
     async def test_others_words_left_out(self):
         saved = await self.quit(session.Speaker("访客的话", "guest"), [session.Speaker("访客又说", "guest"), session.Task("派来的活")])
         self.assertEqual(saved, {})
@@ -204,8 +231,7 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
     async def test_platform_resumes_with_words(self):
         with tempfile.TemporaryDirectory() as tmp:
             pf = fake_platform(tmp, {"w-1": {"agent": "dev", **await self.quit("查一下这个报错")}})
-            with patch("ccim.jobs.resumed", lambda *a: None):
-                self.assertTrue(await Platform.resume_cut(pf, "w-1"))
+            self.assertTrue(await Platform.resume_cut(pf, "w-1"))
             self.assertIn("查一下这个报错", pf.objs["w-1"].queue[0])
 
 

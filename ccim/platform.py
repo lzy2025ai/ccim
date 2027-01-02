@@ -32,7 +32,7 @@ from . import multichat
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
-from . import jobs
+from . import jobs, owed
 from . import appcard, appconn
 from . import tags as tags_mod
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed, own_session
@@ -493,7 +493,8 @@ class WebChannel(Channel):
         群里 @ 它的那条按它取步骤（Mentions._run）。不走 send_text：那里要比文件、拍快照，退出时等不起。"""
         self.progress_of.pop(chat_id, None)
         self.done_steps.pop(chat_id, None)
-        rec = {"type": "answer", "text": CUT_TEXT, "steps": snap.get("steps") or [], "state": "lost", "elapsed": snap.get("elapsed")}
+        rec = {"type": "answer", "text": CUT_TEXT, "steps": snap.get("steps") or [], "state": "lost", "elapsed": snap.get("elapsed"),
+               **self._job(chat_id)}
         for k in ("said", "said_zh", "prompt"):
             if snap.get(k):
                 rec[k] = snap[k]
@@ -617,6 +618,7 @@ class WebChannel(Channel):
                         r["new"] = f["status"] == "A"
             if changed:
                 rec["changed"] = changed
+            rec.update(self._job(chat_id))
         else:
             rec = {"type": "note", "text": markdown or ""}
             group = self._note_group(chat_id)
@@ -839,11 +841,24 @@ class WebChannel(Channel):
         t = c.current[0] if c and c.current else None
         return of if getattr(t, "group", None) else None
 
+    def model_changed(self, chat_id, was):
+        self.platform.model_changed(chat_id, was)
+
+    def stop_rest(self, chat_id):
+        return owed.book(self.platform).stop(chat_id)
+
+    def _job(self, chat_id):
+        """正在做的是按编号等结果的活（派来的任务、群里 @ 的）：回答、文件都记上它的编号，交结果时按编号取（#1169）。"""
+        c = self.platform.mentions._chat(chat_id) if getattr(self, "platform", None) else None
+        job = getattr((getattr(c, "current", None) or (None,))[0], "job", None)
+        return {"job": job} if job else {}
+
     def _post(self, chat_id, rec):
         """Agent 发的文件、应用、聊天记录：记在它自己的对话里；群里 @ 它的那一轮，群聊里也记一份（#357、#409），
         记下是哪个子对话发的，网页里跟着它的回答排（#380）。"""
+        job = self._job(chat_id)
         chat_id = self.shown_in(chat_id)
-        self._emit(chat_id, self.logs.append(chat_id, dict(rec)))
+        self._emit(chat_id, self.logs.append(chat_id, dict(rec, **job)))
         of = self.group_turn(chat_id)
         if of:
             self._emit(of, self.logs.append(of, dict(rec, sub=chat_id)))
@@ -1294,8 +1309,8 @@ class Platform:
         self.peer_runs = {}                   # 编号 → (子对话, 开始时刻)：问结果时带上这期间打开的应用（#337）
         self.ask_done = {}                    # 别的电脑上的群成员 ask_agent 找的人答完了：编号 → 结果（#593）
         self.background = set()
+        self.owed = owed.Book(self)           # 还欠着结果的活（#1169）：派来的任务、群里 @ 的
         self.works = set()                    # 派出去、还在做的（work 卡片的 id，#290）
-        self.job_runs = {}                    # 这台在做的任务（jobs.py）：任务编号 → {chat, task, start, wait, state, text}
         self.born = time.time()
         self.inbox = {}                       # 交回主对话、还没轮到处理的结果（#586）：对话 → [(记录, 交给 Agent 的话, 层数)]
         self.held = {}                        # 交回来但没自动处理的（来回太多层）：对话 → [交给 Agent 的话]，用户下次开口时带上
@@ -1779,6 +1794,8 @@ class Platform:
                 drop.append(cid)
             elif not m.get("busy"):
                 waiting.append((cid, lim))
+        for cid in drop:                      # 不等了：停着的都给个结果，不能一直显示在做
+            owed.book(self).give_up(cid, owed.SHUT if chats[cid].get("archived") else owed.LATE)
         if drop:
             chats = self.chats()
             for cid in drop:
@@ -1790,28 +1807,48 @@ class Platform:
             woke = self._wake_one(cid) or woke
         return now if woke else None
 
-    def _wake_one(self, cid):
-        from .session import Task
+    def model_changed(self, cid, was):
+        """主人给这个对话换了模型（网页上选的、发 /model 的都到这里）。was：换之前用的。停在额度上的马上接着做，不等刷新；
+        换了还是撞上限额的，和平常一样回到等待。访客的对话不算。"""
+        from .session import same_model
+        if not isinstance((self.chats_view().get(cid) or {}).get("limit"), dict) or share.chat_owner(self, cid):
+            return
+        if not same_model(self._bridge(cid).chat(cid, "p2p").effective()[0], was):
+            self._wake_one(cid, switched=True)
+
+    def _wake_one(self, cid, switched=False):
+        """switched：不是额度刷新了，是换了模型。正在做别的也先排上，做完手头这一轮就轮到。"""
         try:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:                       # Agent 删掉了
             c = None
-        chats = self.chats()
-        chats[cid].pop("limit", None)
-        self.store.write(chats)
-        if not c or c.busy:                   # 已经有人接着在做了
+        if c and c.busy and not switched:     # 正在做别的，做完再说
             return False
-        log.info("[%s] 额度刷新了，接着做", cid[-6:])
-        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
-        task = Task(limits.RESUME)
-        task.free = self._nobody_waits(cid) and not getattr(c, "parked", None)
-        c.submit(task)
-        m = chats[cid]
-        if (m.get("mention_of") and not (m.get("side_at") or m.get("remote_project"))
-                and not board_mod.summary(self.channel.logs, cid).get("direct")):
-            # 重启会丢掉内存里等结果的任务。只把原群接到这次唤醒上，已有的监听由 resumed 跳过。
-            self.mentions.resumed(cid, task)
-        jobs.resumed(self, cid, task)
+        if not isinstance((self.chats_view().get(cid) or {}).get("limit"), dict):   # 没在等（刚被停掉了）
+            return False
+        b = owed.book(self)
+        if not c:
+            b.give_up(cid, owed.GONE, every=True)
+        chats = self.chats()
+        lim = chats[cid].pop("limit", None) or {}   # 换成 own：排上了、还没开工就重启，靠它接着做
+        if not c:
+            self.store.write(chats)
+            return False
+        why = "换了模型" if switched else "额度刷新了"
+        log.info("[%s] %s，接着做", cid[-6:], why)
+        own = lim.get("own")
+        if own is None:                       # 升级前停下的
+            own = not chats[cid].get("mention_of") and not owed.opened(chats[cid])
+            if chats[cid].get("mention_of"):
+                self.mentions.lose_old(cid)
+        head = limits.SWITCHED if switched else limits.RESUME
+        if own:
+            chats[cid]["own"] = {"head": head}
+            if "now" not in chats[cid]:       # 老版本留下的对话：停在额度上，不是断在半路。记明白，下次重启不再按没记过的去猜
+                chats[cid].setdefault("hit", None)
+        self.store.write(chats)
+        if not b.resume(cid, c, head, note=f"{why}，接着做刚才没做完的事"):
+            return False
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
                 g = self.mentions.where[rid][0]
@@ -1825,25 +1862,20 @@ class Platform:
         return not m.get("mention_of") and all(j.get("state") for j in (m.get("jobs_in") or {}).values())
 
     async def resume_cut(self, cid):
-        """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。"""
-        from .runtime import resume_text
-        from .session import Task
+        """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了就不动；
+        已经有人接着聊了，只把欠着结果的活排到后面。"""
         if cid not in self.chats():
             return False
         try:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:
             return False
-        if c.busy:
-            return False
-        log.info("[%s] 重启打断了，接着做", cid[-6:])
-        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
-        task = Task(resume_text(self.chats().get(cid) or {}))
-        task.free = self._nobody_waits(cid)
-        c.submit(task)
-        self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）
-        jobs.resumed(self, cid, task)         # 派来的任务：做完照样交回（#960）
-        return True
+        b = owed.book(self)
+        b.was_cut(cid)
+        done = b.resume(cid, c, note="ccim 重启好了，接着做刚才没做完的事")
+        if done:
+            log.info("[%s] 重启打断了，接着做", cid[-6:])
+        return done
 
     async def adopt(self):
         """平台刚起来：把重启前留给托管进程的会话接回来（#1151）。返回接上了的对话。要在开始收消息之前做。"""
@@ -1866,7 +1898,7 @@ class Platform:
                 if not link.begun and not link.info.get("tasks"):
                     await link.close()        # 没有接得上的一轮，也没有后台任务：会话重新接，只把排着的消息接着做
                     for x in link.queued:
-                        chat.submit(x["text"], x.get("reply_to"))
+                        chat.submit(chat.back(x), x.get("reply_to"))
                     return
             except Exception:
                 log.warning("[%s] 重启前的会话没接上", cid[-6:], exc_info=True)
@@ -3528,7 +3560,10 @@ class Platform:
                     hit = bool(await c.stop()) or hit
         b = self._bridge(cid)
         c = b.chats.get(cid)
-        return bool(c and await c.stop()) or hit
+        hit = bool(c and await c.stop()) or hit
+        for sub in [cid, *self.mentions.member_subs(cid)]:   # 重启前没做完、还没人接着做的，也不做了（#1169）
+            hit = owed.book(self).stop(sub, limit=sub == cid) or hit
+        return hit
 
     async def action(self, cid, mid, value):
         cid = self.channel.card_owner(cid, mid)
@@ -3538,7 +3573,8 @@ class Platform:
             await self.channel.update_card(mid, card)
         return {"toast": toast}
 
-    async def set_chat(self, cid, key, value, member=None):
+    async def set_chat(self, cid, key, value, member=None, acct=None):
+        """acct：改的人是共享电脑上的哪个账号，主人自己是 None。"""
         if key not in ("model", "effort", "perm", "perm_once", "turn_free", "fast"):
             raise Problem("只能改模型、思考深度、速度和权限。")
         if member:                            # 群成员在这个群里用的模型、思考深度：记在它的子会话上（#855）
@@ -3551,7 +3587,7 @@ class Platform:
                 raise Problem("这个成员的设置不能在这里改。")
             if agents.get(member):
                 sub = self.mentions._ensure(cid, member, self.chat_view(cid).get("dir"), m.get("title") or "群聊")
-                await self.set_chat(sub, key, value)
+                await self.set_chat(sub, key, value, acct=acct)
             elif self.mentions.far_agent(member):     # 别的电脑上的成员：记在群聊这边，@ 它时随任务带过去
                 chats = self.chats()
                 ms = dict(chats[cid].get("member_set") or {})
@@ -3572,6 +3608,7 @@ class Platform:
             return dict(self.chat_view(cid), member_cfg=self.member_cfg(cid))
         b = self._bridge(cid)
         c = b.chat(cid, "p2p")
+        was = c.effective()[0] if key == "model" else None
         if key.startswith("perm") or key == "turn_free":     # 权限（#396）
             if c.agent != "claude" or not c.perm_ok():
                 raise Problem("这个对话不能改权限。")
@@ -3592,6 +3629,8 @@ class Platform:
             c.set(**{key: value})
         else:
             c.follow(key)
+        if key == "model" and not acct:
+            self.model_changed(cid, was)
         return self.chat_view(cid)
 
     def _scratch(self, cid, m):
@@ -4278,7 +4317,7 @@ class Platform:
                 for k in ("archived", "archived_at", "archived_with"):
                     chats[c].pop(k, None)
             return out
-        running = {r["chat"] for r in self.job_runs.values() if not r.get("state")}
+        running = {c.claim.cid for c in owed.book(self).live.values()}
         out, todo = [], [cid]
         while todo:
             of = todo.pop()
@@ -5666,7 +5705,7 @@ def _handler(pf):
                 "/api/chat/skip": lambda: {"skipped": pf.run(pf.skip_step(b("id")))},
                 "/api/chat/action": lambda: pf.run(pf.action(b("id"), b("mid"), b("value"))),
                 "/api/chat/ship_back": lambda: ship_back(pf, str(b("id") or ""), str(b("mid") or ""), b("note") or "", acct),
-                "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"), b("member"))),
+                "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"), b("member"), acct)),
                 # 带了 have（网页手上的对话编号）就连列表首页的变化一起回，网页不用再整份取（#789）
                 "/api/chat/delete": lambda: with_head(pf, acct, b("have"), pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
                                                       else pf.run(pf.delete_chat(b("id")))),
@@ -5753,7 +5792,7 @@ def _handler(pf):
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/job": lambda: owner_peer(self.headers, lambda: pf.call(jobs.begin_far, pf, body)),
                 "/api/peer/job_state": lambda: owner_peer(self.headers, lambda: pf.call(
-                    jobs.state, pf, str(b("id") or ""), str(b("chat") or ""))),
+                    jobs.state, pf, str(b("id") or ""), str(b("chat") or ""), True)),
                 "/api/peer/card": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.card_far,
                     str(b("chat") or ""), str(b("sub") or ""), str(b("agent") or ""), b("card") or {}, str(b("machine") or ""))),
                 "/api/peer/reply": lambda: owner_peer(self.headers, lambda: pf.call(pf.mentions.reply_far,

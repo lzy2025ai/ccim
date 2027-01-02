@@ -71,6 +71,25 @@ class BoardPaintTests(unittest.TestCase):
         self.assertIn("个任务在跑${c.bg[0].desc ? `：${esc(c.bg[0].desc)}` : \"\"}</span>", row)
         self.assertIn(".brow.work .bside:has(>.bwho:empty){display:none}", html)
 
+    def test_rounds_follow_open_age(self):        # 等你处理：轮数是小字，跟在开了多久后面，不再单独占一列（#1184）
+        html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
+        row = html[html.index("function boardRow("):html.index("let boardReply = null;")]
+        run = subprocess.run(["node", "-e", r"""
+const REASON = {}, boardReply = null, BSEL = null, ICON = {}, q = JSON.stringify, esc = s => s;
+const agentOf = id => ({name: id}), iconOf = () => "", boardHref = c => "#/" + c.id, shipOf = () => null, when = () => "16:23";
+const openAge = () => "开了 4 小时", runFor = () => [5, "分钟"], busyNow = c => c.busy, activeNow = c => c.busy, crewIds = () => [], bgRun = () => null;
+""" + row + r"""
+const assert = require("node:assert/strict"), c = {id: "a", title: "标题", brief: "汇报", agent: "x", rounds: 18};
+const text = h => h.replace(/<[^>]*>/g, "");
+const one = boardRow(c, "wait");
+assert(text(one).includes("开了 4 小时 · 18 轮") && !one.includes("bround"));
+assert(text(boardRow({...c, members: ["b"]}, "wait")).includes("开了 4 小时 · 18 轮 · 群聊 2 人"));
+assert(!text(boardRow({...c, rounds: 0}, "wait")).includes("轮"));
+const work = boardRow({...c, busy: true}, "work");
+assert(work.includes('<span class="bround"><b>5</b><small>分钟</small></span>') && !text(work).includes("18 轮"));
+"""], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stderr[-3000:])
+
     def test_frame_sync_keeps_unchanged_nodes(self):
         self.run_js(r"""
 const sect = (cls, title, body) => h("DIV", {class: "bsec " + cls}, h("H2", {}, title), body);

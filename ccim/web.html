@@ -2346,6 +2346,35 @@ body.sd-dragging{cursor:col-resize;user-select:none}
 body.sd-dragging iframe{pointer-events:none}
 @media (max-width:760px){.sd-drag{display:none}.sd-x{visibility:visible}}
 /* 上线确认卡片（#1073） */
+/* 上线完成的说明（#1208） */
+.live-card{max-width:640px;margin:4px 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:13px;line-height:1.5;overflow:hidden;interpolate-size:allow-keywords}
+.live-card summary{display:flex;align-items:center;gap:9px;padding:10px 12px;cursor:pointer;list-style:none}
+.live-card summary::-webkit-details-marker{display:none}
+.live-card summary:hover,.live-card a.lv-row:hover{background:var(--sunk)}
+.live-card summary:focus-visible,.live-card a.lv-row:focus-visible{outline:2px solid var(--qing);outline-offset:-2px}
+.live-card b{font-weight:650;color:var(--ink);flex:none}
+.lv-ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.lv-ic svg{width:12px;height:12px}
+.live-card.later .lv-ic{background:var(--sunk);color:var(--muted)}
+.live-card.bad .lv-ic{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.lv-sum{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);transition:opacity .15s}
+.live-card details[open] .lv-sum{opacity:0}
+.lv-car{flex:none;display:grid;color:var(--faint);transition:transform .2s}
+.lv-car svg{width:15px;height:15px}
+.live-card details[open] .lv-car{transform:rotate(180deg)}
+.live-card details::details-content{height:0;overflow:clip;transition:height .22s ease,content-visibility .22s allow-discrete}
+.live-card details[open]::details-content{height:auto}
+.lv-body{border-top:1px solid var(--line);padding:5px 0}
+.lv-row{display:flex;align-items:baseline;gap:10px;padding:7px 12px 7px 41px;color:var(--ink);text-decoration:none}
+.lv-row>svg{width:13px;height:13px;flex:none;align-self:center;color:var(--faint)}
+.lv-n{flex:none;min-width:44px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lv-t{flex:1;min-width:0;overflow-wrap:anywhere}
+.lv-ps{margin:5px 12px 0 41px;padding:7px 0 4px;border-top:1px solid var(--line)}
+.lv-p{display:flex;flex-wrap:wrap;gap:0 8px;padding:2px 0;font-size:12px;color:var(--muted)}
+.live-card .lv-p b{font-weight:600;color:var(--ink-2)}
+.live-card>.lv-p,.lv-later{padding:0 12px 10px 41px;font-size:12.5px;color:var(--muted)}
+.live-card>.lv-p.bad,.live-card>.lv-p.bad b{color:var(--bad)}
+@media (max-width:760px){.live-card summary,.lv-row{min-height:44px}.lv-row{align-items:center}}
 .ship-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px 12px;margin:4px 0 6px;max-width:640px}
 .ship-card .sh-top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
 .ship-card .sh-k{font-weight:600;color:var(--ink-2)}
@@ -9828,6 +9857,7 @@ function recHtml(r, i, src = "log"){
   if (r.type === "ver") return "";         // 助手直接改了文档，只是留一版（#511），回答下面已经列了改过的文件
   if (r.type === "edit") return `<div class="doc-edit">${r.via === "word" ? "在 Word 里改了" : "改了"} <button onclick="openDoc(${q(r.path)})">${esc(r.name)}</button>${diffText(r.diff) ? `<div class="doc-diff-note">${esc(diffText(r.diff))}</div>` : ""}</div>`;
   if (r.divider) return `<div class="note" style="text-align:center;margin:6px auto 22px">${esc(r.text)}</div>`;
+  if (r.live && r.live.items) return liveCard(r);
   return `<div class="note"><div class="answer">${md(r.text)}</div></div>`;
 }
 // 子对话里群里 @ 它的那条（#409）：在哪个群聊、谁找的它
@@ -11032,6 +11062,19 @@ function todoCard(r){
   return `<div class="msg me"><div><div class="todo-card${done ? " done" : ""}"><span class="ti">${done ? ICON.check : SP_IC.todo}</span>
     <div class="tb"><div class="dh">${done ? "待办 · 已完成" : "待办"}</div><div class="dt">${esc(t ? t.text : r.text)}</div></div>
     <button class="go" onclick="location.hash='#/board/todo'">去待办</button></div>${timeActs(r)}</div></div>`;
+}
+// 上线完成的说明（#1208）：收着一行说清上线了什么、有没有生效，点开是每个需求和各进程的版本；没起来的进程不用点开就看得到
+function liveCard(r){
+  const v = r.live, its = v.items, procs = v.procs || [], bad = procs.filter(p => !p.ok), good = procs.filter(p => p.ok);
+  const undo = its.every(x => x.revert), name = x => x.title || x.tag;
+  const head = its.length === 1 ? `<b>${undo ? "已撤回" : "已上线"}</b><span class="lv-sum">${esc(name(its[0]))}</span>`
+    : `<b>${undo ? "已撤回" : "已上线"} ${its.length} 项</b><span class="lv-sum">${esc(its.map(name).join("、"))}</span>`;
+  const row = x => { const in_ = `<span class="lv-n">${esc(x.tag)}</span><span class="lv-t">${x.revert && !undo ? `<span class="tag">撤回</span> ` : ""}${esc(x.title || "查看需求")}</span>`;
+    return x.url ? `<a class="lv-row" href="${esc(x.url)}" target="_blank" rel="noopener">${in_}${ICON.chev}</a>` : `<div class="lv-row">${in_}</div>`; };
+  const proc = p => `<div class="lv-p ${p.ok ? "" : "bad"}"><b>${esc(p.name)}</b><span>${esc(p.text)}</span></div>`;
+  return `<div class="msg"><div class="live-card ${bad.length ? "bad" : v.later ? "later" : ""}"><details><summary><span class="lv-ic">${bad.length ? SH_WARN : ICON.check}</span>${head}<span class="lv-car">${ICON.down}</span></summary>
+    <div class="lv-body">${its.map(row).join("")}${good.length ? `<div class="lv-ps">${good.map(proc).join("")}</div>` : ""}</div></details>
+    ${v.later ? `<div class="lv-later">${esc(v.later)}</div>` : ""}${bad.map(proc).join("")}</div></div>`;
 }
 // ---- 上线确认卡片（#1073）：Agent 开了 PR 后这一轮做完放一张，内容是 PR 描述里约定的几节；状态跟着开发页 ----
 const SHIP_ST = {open: ["等你确认", "y"], trying: ["试用中", "y"], line: ["排队上线", "y"], going: ["正在上线", "y", true], wait: ["已合并，等重启", "y", true],

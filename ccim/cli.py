@@ -49,9 +49,10 @@ async def _after_restart(path, channel, bridge, log):
                     await channel.send_text(getattr(channel, "outer", lambda c: c)(cid), "上一轮被 ccim 重启打断了，没做完。要接着做就跟它说一声。")
                 except Exception:
                     pass
-        for cid, text in notes:
+        for cid, text, *live in notes:
             try:
-                await channel.send_text(getattr(channel, "outer", lambda c: c)(cid), text)
+                to = getattr(channel, "outer", lambda c: c)(cid)
+                await (channel.send_live(to, text, *live) if live and hasattr(channel, "send_live") else channel.send_text(to, text))
             except Exception:
                 log.warning("重启后的说明没发出去（%s）", cid, exc_info=True)
     except Exception:
@@ -72,7 +73,7 @@ async def _adopt(path, bridge, kept, log):
         registry.write_state(path, restart_cut={"at": registry.now(), "chats": want} if want else None)
 
 
-async def _note(channel, cid, text, log, path=None):
+async def _note(channel, cid, text, log, path=None, live=None):
     try:
         if cid == runtime.OWNER:              # Agent 主动通知主人（#463）：发到主人的私聊
             owner = (registry.get(path) or {}).get("owner_open_id") if path else None
@@ -81,7 +82,7 @@ async def _note(channel, cid, text, log, path=None):
                 return
             await channel.send_to_user(owner, text)
         else:
-            await channel.send_text(cid, text)
+            await (channel.send_live(cid, text, live) if live and hasattr(channel, "send_live") else channel.send_text(cid, text))
     except Exception:
         log.warning("回报没发出去（%s）", cid, exc_info=True)
 
@@ -150,8 +151,8 @@ async def _serve(path, entry, secret, mode):
                 tick += 1
                 for task in asks.take(path):  # agent 派的任务（ccim ask）
                     bridge.ask(task)
-                for cid, text in runtime.take_notes(path):   # 后台做完的事回报给发起的对话（#146）
-                    asyncio.create_task(_note(channel, cid, text, log, path))
+                for cid, text, *live in runtime.take_notes(path):   # 后台做完的事回报给发起的对话（#146）
+                    asyncio.create_task(_note(channel, cid, text, log, path, *live))
                 req = handoff.take(path)      # Claude Code 那边要把对话转过来（ccim handoff）
                 if req:
                     try:

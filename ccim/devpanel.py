@@ -7,7 +7,7 @@ GitHub 上的数据用 gh 取，后台每 2 分钟刷新一次放在内存里，
 """
 import json, logging, os, re, subprocess, sys, threading, time, uuid
 
-from . import conflicts, registry, runtime
+from . import conflicts, livenote, registry, runtime
 
 log = logging.getLogger("ccim.dev")
 
@@ -808,7 +808,8 @@ class Dev:
             c = x["caller"]
             by.setdefault((c["process"], c["chat"]), []).append(_tag(x))
         for (p, c), tags in by.items():
-            runtime.post_note(p, c, f"已上线 {'、'.join(tags)}。")
+            live = livenote.build(tags)
+            runtime.post_note(p, c, livenote.text(live), live)
 
     # ----- 做 -----
 
@@ -1282,8 +1283,11 @@ class Dev:
         dev = self._dev_restart(runtime._git("rev-parse", "origin/main").stdout.strip())
         quiet = self._update(label=label, caller=caller)
         if not dev and caller and label:      # 本机跑开发版的进程没重启（set_try 那条路不会回报）：发起上线的对话还在等结果
-            runtime.post_note(caller["process"], caller["chat"], f"已{label}。" + (
-                f"这台 Mac 正在试用 {trying.get('label')}，换回 main 时用上。" if trying else "这台 Mac 已更新。"))
+            shas = {_tag(x): x.get("sha") for x in (load_notes() or {}).get("items") or []}
+            has = lambda sha: bool(sha and self.started) and runtime._git("merge-base", "--is-ancestor", sha, self.started).returncode == 0
+            inside = all(has(shas.get("#" + t.split("#")[-1])) for t in q["labels"])   # 试用的分支可能是从这次上线之后拉的，已经有了
+            live = livenote.build(q["labels"], later=f"这台 Mac 正在试用 {trying.get('label')}，换回正式版本后生效" if trying and not inside else None)
+            runtime.post_note(caller["process"], caller["chat"], livenote.text(live), live)
         return "这台 Mac 已更新，不用重启" if quiet else ""
 
     def _ship(self, line, run, done):

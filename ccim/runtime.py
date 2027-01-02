@@ -637,16 +637,17 @@ def _notes(path):
 OWNER = "owner"            # post_note 的 chat 写这个：发到主人的私聊（#463）
 
 
-def post_note(path, chat, text):
-    """让 path 这个 ccim 进程往 chat 里发一句话（它每秒取一次；没在运行就等下次启动）。"""
+def post_note(path, chat, text, live=None):
+    """让 path 这个 ccim 进程往 chat 里发一句话（它每秒取一次；没在运行就等下次启动）。live：上线说明的内容（livenote），网页画成卡片。"""
     import uuid
     f = os.path.join(_notes(path), uuid.uuid4().hex[:10] + ".json")
     with open(f + ".tmp", "w", encoding="utf-8") as fp:
-        json.dump({"chat": chat, "text": text, "at": registry.now()}, fp, ensure_ascii=False)
+        json.dump({"chat": chat, "text": text, "at": registry.now(), **({"live": live} if live else {})}, fp, ensure_ascii=False)
     os.replace(f + ".tmp", f)
 
 
 def take_notes(path):
+    """取走要说的话：[(对话, 文字)]，上线说明多带一项 live。"""
     out = []
     d = os.path.join(registry.pdir(path), "notes")
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
@@ -656,7 +657,7 @@ def take_notes(path):
         try:
             with open(f, encoding="utf-8") as fp:
                 n = json.load(fp)
-            out.append((n["chat"], n["text"]))
+            out.append((n["chat"], n["text"], *([n["live"]] if n.get("live") else [])))
         except (OSError, ValueError, KeyError):
             pass
         try:
@@ -763,9 +764,16 @@ def after_restart_note(path):
                 break
             time.sleep(3)
         ok = {p for p, _ in up}
-        lines = [f"- {proc_label(p)}" + (f"在线，运行的是{describe(s.get('python'))}{'（新版本没起来，先用它顶上）' if s.get('fallback') else ''}"
-                                                if p in ok else "还没起来，用 ccim show 看看") for p, s in rows]
-        out.append((rep["chat"], f"已{rep.get('label') or '重启'}：\n" + "\n".join(lines)))
+        procs = [{"name": proc_label(p), "ok": p in ok and not s.get("fallback"),
+                  "text": f"在线，运行的是{describe(s.get('python'))}{'（新版本没起来，先用它顶上）' if s.get('fallback') else ''}"
+                          if p in ok else "还没起来，用 ccim show 看看"} for p, s in rows]
+        from . import livenote
+        tags = livenote.tags(rep.get("label"))
+        if tags:                              # 上线后的重启（#1208）：列出是哪些需求
+            live = livenote.build(tags, procs=procs)
+            out.append((rep["chat"], livenote.text(live), live))
+        else:
+            out.append((rep["chat"], f"已{rep.get('label') or '重启'}：\n" + "\n".join(f"- {x['name']}{x['text']}" for x in procs)))
     return resume, out
 
 

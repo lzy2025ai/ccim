@@ -617,7 +617,7 @@ class Mentions:
         async def say(s):
             out.append(s)
         sender = b.owner() if not person or person["id"] == OWNER else person["id"]
-        if not await commands.handle(b, chat, text.strip(), None, sender, say=say):
+        if not await commands.handle(b, chat, text.strip(), None, sender, say=say, mine=sender == b.owner()):
             return None
         rid = f"{mid}:{aid}"
         self._settle(cid, {"type": "mention", "id": rid, "msg": mid, "agent": aid, "chat": sub, "state": "done",

@@ -825,6 +825,9 @@ class WebChannel(Channel):
         t = c.current[0] if c and c.current else None
         return of if getattr(t, "group", None) else None
 
+    def model_changed(self, chat_id, was):
+        self.platform.model_changed(chat_id, was)
+
     def _job(self, chat_id):
         """正在做的是按编号等结果的活（派来的任务、群里 @ 的）：回答、文件都记上它的编号，交结果时按编号取（#1169）。"""
         c = self.platform.mentions._chat(chat_id) if getattr(self, "platform", None) else None
@@ -1784,12 +1787,22 @@ class Platform:
             woke = self._wake_one(cid) or woke
         return now if woke else None
 
-    def _wake_one(self, cid):
+    def model_changed(self, cid, was):
+        """主人给这个对话换了模型（网页上选的、发 /model 的都到这里）。was：换之前用的。停在额度上的马上接着做，不等刷新；
+        换了还是撞上限额的，和平常一样回到等待。访客的对话不算。"""
+        from .session import same_model
+        if not isinstance((self.chats_view().get(cid) or {}).get("limit"), dict) or share.chat_owner(self, cid):
+            return
+        if not same_model(self._bridge(cid).chat(cid, "p2p").effective()[0], was):
+            self._wake_one(cid, switched=True)
+
+    def _wake_one(self, cid, switched=False):
+        """switched：不是额度刷新了，是换了模型。正在做别的也先排上，做完手头这一轮就轮到。"""
         try:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:                       # Agent 删掉了
             c = None
-        if c and c.busy:                      # 正在做别的，做完再说
+        if c and c.busy and not switched:     # 正在做别的，做完再说
             return False
         b = owed.book(self)
         if not c:
@@ -1799,13 +1812,14 @@ class Platform:
         self.store.write(chats)
         if not c:
             return False
-        log.info("[%s] 额度刷新了，接着做", cid[-6:])
+        why = "换了模型" if switched else "额度刷新了"
+        log.info("[%s] %s，接着做", cid[-6:], why)
         own = lim.get("own")
         if own is None:                       # 升级前停下的
             own = not chats[cid].get("mention_of") and not owed.opened(chats[cid])
             if chats[cid].get("mention_of"):
                 self.mentions.lose_old(cid)
-        if not b.resume(cid, c, limits.RESUME, own=own, note="额度刷新了，接着做刚才没做完的事"):
+        if not b.resume(cid, c, limits.SWITCHED if switched else limits.RESUME, own=own, note=f"{why}，接着做刚才没做完的事"):
             return False
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
@@ -3530,7 +3544,8 @@ class Platform:
             await self.channel.update_card(mid, card)
         return {"toast": toast}
 
-    async def set_chat(self, cid, key, value, member=None):
+    async def set_chat(self, cid, key, value, member=None, acct=None):
+        """acct：改的人是共享电脑上的哪个账号，主人自己是 None。"""
         if key not in ("model", "effort", "perm", "perm_once", "turn_free", "fast"):
             raise Problem("只能改模型、思考深度、速度和权限。")
         if member:                            # 群成员在这个群里用的模型、思考深度：记在它的子会话上（#855）
@@ -3543,7 +3558,7 @@ class Platform:
                 raise Problem("这个成员的设置不能在这里改。")
             if agents.get(member):
                 sub = self.mentions._ensure(cid, member, self.chat_view(cid).get("dir"), m.get("title") or "群聊")
-                await self.set_chat(sub, key, value)
+                await self.set_chat(sub, key, value, acct=acct)
             elif self.mentions.far_agent(member):     # 别的电脑上的成员：记在群聊这边，@ 它时随任务带过去
                 chats = self.chats()
                 ms = dict(chats[cid].get("member_set") or {})
@@ -3564,6 +3579,7 @@ class Platform:
             return dict(self.chat_view(cid), member_cfg=self.member_cfg(cid))
         b = self._bridge(cid)
         c = b.chat(cid, "p2p")
+        was = c.effective()[0] if key == "model" else None
         if key.startswith("perm") or key == "turn_free":     # 权限（#396）
             if c.agent != "claude" or not c.perm_ok():
                 raise Problem("这个对话不能改权限。")
@@ -3584,6 +3600,8 @@ class Platform:
             c.set(**{key: value})
         else:
             c.follow(key)
+        if key == "model" and not acct:
+            self.model_changed(cid, was)
         return self.chat_view(cid)
 
     def _scratch(self, cid, m):
@@ -5655,7 +5673,7 @@ def _handler(pf):
                 "/api/chat/skip": lambda: {"skipped": pf.run(pf.skip_step(b("id")))},
                 "/api/chat/action": lambda: pf.run(pf.action(b("id"), b("mid"), b("value"))),
                 "/api/chat/ship_back": lambda: ship_back(pf, str(b("id") or ""), str(b("mid") or ""), b("note") or "", acct),
-                "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"), b("member"))),
+                "/api/chat/set": lambda: pf.run(pf.set_chat(b("id"), b("key"), b("value"), b("member"), acct)),
                 # 带了 have（网页手上的对话编号）就连列表首页的变化一起回，网页不用再整份取（#789）
                 "/api/chat/delete": lambda: with_head(pf, acct, b("have"), pf.call(pf.delete_terminal, b("id")) if str(b("id")).startswith("x:")
                                                       else pf.run(pf.delete_chat(b("id")))),

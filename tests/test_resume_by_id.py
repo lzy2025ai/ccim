@@ -627,6 +627,97 @@ class QuotaTests(JobsCase):
         self.touch("go-A")
         await self.back(pf, self.ok(a, "A"))
 
+    # ----- 等的时候换了模型：马上接着做，不等刷新 -----
+
+    async def test_switch_on_the_page(self):
+        """网页上换模型：几件都在等的，按原来的顺序一件一轮，各自交回。换思考深度、选的还是同一个，不算。"""
+        pf = self.platform()
+        cid, a, b = await self.parked(pf, "A", "B")
+        self.touch("fresh")
+        await pf.set_chat(cid, "effort", "low")
+        await pf.set_chat(cid, "model", None)
+        await self.quiet(.5)
+        self.assertEqual(len(self.chat(pf, cid).parked), 2)
+        await pf.set_chat(cid, "model", "opus")
+        self.assertFalse(pf.meta(cid).get("limit"))
+        await self.on("A")
+        await self.finish(pf, a, b)
+        self.assertEqual([r["text"] for r in self.log(pf, "note", cid) if "接着做" in r["text"]], ["换了模型，接着做刚才没做完的事"])
+
+    async def test_switch_by_command(self):
+        """发 /model 也一样；重启过也一样。"""
+        pf = self.platform()
+        cid, a, b = await self.parked(pf, "A", "B")
+        pf = await self.reboot(pf)
+        self.touch("fresh")
+        await pf.send(cid, "/effort low")
+        await pf.send(cid, "/model 不是模型名")
+        await self.quiet(.5)
+        self.assertEqual(len(self.chat(pf, cid).parked), 2)
+        await pf.send(cid, "/model opus")
+        await self.on("A")
+        await self.finish(pf, a, b)
+
+    async def test_switch_but_still_used_up(self):
+        """换了还是撞上限额：回到等待，只试这一次；刷新后照样接着做。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        was = len(self.log(pf, "answer", cid))
+        await pf.set_chat(cid, "model", "opus")
+        await self.until(lambda: pf.meta(cid).get("limit") and len(self.chat(pf, cid).parked) == 1 and not self.chat(pf, cid).busy)
+        await self.quiet()
+        self.assertEqual(len(self.log(pf, "answer", cid)), was + 1)
+        self.assertEqual(self.answers(pf), [])
+        self.touch("fresh")
+        self.assertTrue(pf._wake_one(cid))
+        await self.on("A")
+        self.touch("go-A")
+        await self.back(pf, self.ok(a, "A"))
+
+    async def test_switch_while_busy(self):
+        """正在做别的时候换的：做完手头这一轮就接着做。"""
+        pf = self.platform()
+        cid, a = await self.parked(pf, "A")
+        await pf.send(cid, self.job("U"))
+        await self.on("U")
+        self.touch("fresh")
+        await pf.set_chat(cid, "model", "opus")
+        await self.quiet(.5)
+        self.assertFalse(self.ran("A"))
+        self.touch("go-U")
+        await self.on("A")
+        self.touch("go-A")
+        await self.back(pf, self.ok(a, "A"))
+
+    async def test_switch_goes_on_with_own_turn(self):
+        """用户自己说的那一轮停在额度上：换了模型也接着做，只做一次。"""
+        pf = self.platform()
+        await pf.send("w-g", self.limited("U"))
+        await self.until(lambda: pf.meta("w-g").get("limit") and not self.chat(pf, "w-g").busy)
+        self.touch("fresh")
+        got, real = [], session.Chat.submit
+        with patch.object(session.Chat, "submit", lambda c, p, *x, **k: (got.append(str(p)), real(c, p, *x, **k))[1]):
+            await pf.send("w-g", "/model opus")
+            await pf.set_chat("w-g", "model", "sonnet")
+        self.assertEqual(len(got), 1)
+        self.assertIn("换了模型", got[0])
+
+    async def test_others_switch_does_not_count(self):
+        """群里别的人、共享电脑上的账号换模型：照旧等刷新。"""
+        pf = self.platform()
+        chats = pf.chats()
+        chats["w-g"]["people"] = [{"id": "guest1", "name": "小王", "state": "in"}]
+        pf.store.write(chats)
+        await pf.send("w-g", self.limited("U"), call=True)
+        await self.until(lambda: pf.meta("w-g").get("limit") and not self.chat(pf, "w-g").busy)
+        with patch.object(session.Chat, "submit") as went:
+            await pf.send("w-g", "/model opus", who="guest1", call=True)
+            await pf.set_chat("w-g", "model", "haiku", acct="guest1")
+            went.assert_not_called()
+            self.assertTrue(pf.meta("w-g")["limit"]["own"])
+            await pf.send("w-g", "/model sonnet", call=True)
+            went.assert_called_once()
+
     async def test_no_longer_waits(self):
         """等太久、对话标为已完成、Agent 删掉：等着的都有明确结果。"""
         for why, mess in ((owed.LATE, lambda m: m["limit"].update(at=1)), (owed.SHUT, lambda m: m.update(archived=True)), (owed.GONE, None)):
@@ -869,6 +960,30 @@ class GroupTests(ResumeCase):
         await self.until(lambda: self.said(pf)[b][0] == "done")
         self.assertEqual(self.said(pf), {a: ("stopped", ""), b: ("done", "B 的结果")})
         self.assertFalse(pf.meta(sub).get("limit"))
+
+    async def test_switch_members_model(self):
+        """成员停在额度上，在群里给它换模型（设置里换、@ 它发 /model）：马上接着答那一条。别的人换的不算。"""
+        for how in ("set", "command"):
+            with self.subTest(how):
+                pf = self.platform()
+                a = await self.at(pf, self.limited("A"))
+                sub = self.sub(pf)
+                await self.until(lambda: sub in pf.chats() and pf.chats()[sub].get("limit") and not self.chat(pf, sub).busy)
+                self.touch("fresh")
+                await pf.mentions.send("w-g", "/model haiku", [self.dev], person={"id": "guest1", "name": "小王"})
+                await self.quiet(.5)
+                self.assertFalse(self.ran("A"))
+                if how == "set":
+                    await pf.set_chat("w-g", "model", "opus", self.dev)
+                else:
+                    await self.at(pf, "/model opus")
+                await self.on("A")
+                self.touch("go-A")
+                await self.until(lambda: self.said(pf)[a] == ("done", "A 的结果"))
+                self.assertFalse(next(r for r in self.log(pf, "mention") if r["id"] == a)["limit"])
+                await pf.set_chat("w-g", "model", None, self.dev)
+                os.remove(self.f("fresh")), os.remove(self.f("go-A"))
+                await pf.shutdown()
 
     async def test_own_words_do_not_take_over(self):
         """断的是用户在成员对话里直接说的那一轮：不去改群里早就停下的那条。"""

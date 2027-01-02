@@ -84,7 +84,7 @@ class BoardPaintTests(unittest.TestCase):
         row = html[html.index("function boardRow("):html.index("let boardReply = null;")]
         run = subprocess.run(["node", "-e", r"""
 const REASON = {}, boardReply = null, BSEL = null, ICON = {}, q = JSON.stringify, esc = s => s;
-const agentOf = id => ({name: id}), iconOf = () => "", boardHref = c => "#/" + c.id, shipOf = () => null, when = () => "16:23";
+const agentOf = id => ({name: id}), iconOf = () => "", boardHref = c => "#/" + c.id, shipOf = () => null, when = () => "16:23", ansAt = () => "", issueTag = () => "";
 const waitView = "flat", openAge = () => "开了 4 小时", runFor = () => [5, "分钟"], busyNow = c => c.busy, activeNow = c => c.busy, crewIds = () => [], bgRun = () => null;
 """ + row + r"""
 const assert = require("node:assert/strict"), c = {id: "a", title: "标题", brief: "汇报", agent: "x", rounds: 18};

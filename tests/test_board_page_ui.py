@@ -21,7 +21,7 @@ def judge_js():
     defs = [re.search(p, HTML, re.S | re.M).group(0) for p in
             (r"^const inSpace = .*?;$", r"^const joinedOf = .*?;$", r"^const working = .*?;$", r"^const isTop = .*?;$",
              r"^const onBoard = .*?;", r"^const schedTurn = .*?;$", r"^const bgRun = .*?;", r"^const activeNow = .*?;",
-             r"^const quotaPending = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$", r"^const openAt = .*?;$")]
+             r"^const quotaPending = .*?;", r"^const busyNow = .*?;", r"^const isOpen = .*?\)\)\)\);$", r"^const openAt = .*?;$", r"^const ansAt = .*?;")]
     return ("\n".join(defs) + "\n" + block("function boardWait(", "async function renderBoard(")
             + block("function waitItems(", "function waitHtml(")
             + "\n" + "\n".join(re.search(r"^const " + k + r" = \d+;", HTML, re.M).group(0) for k in ("WAIT_SHOW", "STACK_PAGE", "WAIT_PAGE")) + "\n")
@@ -197,6 +197,16 @@ finishOpen(["l", "f"]).then(() => {
 
     def test_request_carries_order_and_view(self):
         self.assertIn("api(`/api/board?wait=${waitOrder}&view=${waitView}`, undefined, m.id)", HTML)
+
+    def test_order_by_answer_time(self):
+        """「最近回答」按最后一条回答的时间排（#1205）：先问、做得久、刚答完的在前；旧版本的电脑不给回答时间，用最后发消息的时间。"""
+        self.check(judge_js() + r"""
+const assert = require("node:assert/strict");
+let waitView = "flat", waitOrder = "new", BSEL = null, boardReply = null;
+const agentOf = id => null, C = (id, last, ans) => ({id, answered: true, last_active: last, answered_at: ans});
+assert.deepEqual(boardWait([C("quick", "2026-01-01 21:07:00", "2026-01-01 21:08:00"), C("long", "2026-01-01 21:02:00", "2026-01-01 21:20:00"),
+  C("old", "2026-01-01 21:10:00")]).map(c => c.id), ["long", "old", "quick"]);
+""")
 
 
 if __name__ == "__main__":

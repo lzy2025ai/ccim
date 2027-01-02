@@ -723,6 +723,10 @@ class Dev:
         chats = {(x.get("chat") or {}).get("id") for x in notes} | {((q or {}).get("caller") or {}).get("chat")}
         labels = (q or {}).get("labels") or ["#" + str(x.get("issue") or x.get("pr")) for x in notes]
         out = {"phase": "queue" if q else "restart", "labels": labels, "chats": sorted(c for c in chats if c)}
+        # 标题取自等待中的推送，包含已关闭和排在前五条之外的需求。保留 labels 兼容旧网页。
+        out["items"] = [{"number": x.get("issue") or x.get("pr"), "title": x.get("title") or "",
+                         "chat": (x.get("chat") or {}).get("id"), "revert": x["state"] == "revert"}
+                        for x in notes if x.get("issue") or x.get("pr")]
         more = len(_left(load_line())) if self._shipping() else 0
         if more:                              # 全部合好才一起重启
             return dict(out, phase="line", more=more)

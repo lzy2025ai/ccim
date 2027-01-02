@@ -1059,17 +1059,51 @@ body.doc-only .docpane{left:0;width:auto;border-left:0;box-shadow:none}
 .steps.open ol{display:block}
 .steps li{padding:2px 0}
 .steps.bg li .t{color:var(--faint)}
-/* 上线后等重启的等待条（#1079）：不定进度的细条，只在等的时候出现 */
-.rw{background:var(--sunk);border-radius:14px;margin:4px 0 14px;padding:11px 16px 12px;font-size:13.5px;color:var(--ink-2)}
-.rw-row{display:flex;align-items:center;gap:10px;min-width:0}
-.rw-t{font-weight:600;min-width:0}
-.rw-n{color:var(--faint);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.rw-row .btn{margin-left:auto;flex:none}
-.rw-bar{position:relative;height:3px;margin-top:10px;border-radius:2px;background:var(--line-strong);overflow:hidden}
-.rw-bar i{position:absolute;top:0;bottom:0;left:0;width:32%;border-radius:2px;background:var(--yellow);animation:rw-slide 1.6s ease-in-out infinite;will-change:transform}
-@keyframes rw-slide{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
-@media (prefers-reduced-motion:reduce){.rw-bar i{animation:none;width:100%;opacity:.6}}
-.rw.ok .rw-t{color:var(--ok)} .rw.ok svg{width:16px;height:16px;color:var(--ok);flex:none}
+/* 同批上线共用一个状态，每项直达桌面助理的需求（#1187） */
+.rw{position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;max-width:600px;container-type:inline-size;border-radius:18px;background:var(--panel);border:1px solid var(--line);box-shadow:0 1px 2px rgb(45 38 20 / 3%),0 5px 18px -8px rgb(45 38 20 / 12%);color:var(--ink);padding:15px 18px;margin:0 0 15px;flex-wrap:wrap}
+.rw a{text-decoration:none;color:inherit}
+.rw-primary{min-width:0;display:flex;align-items:center;gap:15px;flex:1 1 230px}
+a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
+.rw-primary:focus-visible{outline:none}
+.rw-primary:focus-visible::after{outline:2px solid var(--ink)}
+.rw-tile{position:relative;width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:13px;color:var(--panel);background:linear-gradient(135deg,var(--ink-2),var(--ink));box-shadow:0 2px 3px rgb(0 0 0 / 7%)}
+.rw-tile svg{width:22px;height:22px}
+.rw-tile:before{content:"";position:absolute;inset:-2px 0 2px;background:var(--yellow);transform:rotate(-12deg) translate(-2px,-1px);border-radius:13px;z-index:-1;transition:transform .22s}
+.rw.ok .rw-tile:before{background:var(--ok)}
+.rw-primary:hover .rw-tile:before{transform:rotate(-18deg) translate(-4px,-2px)}
+.rw-info{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.rw-title{font-weight:600;font-size:15px;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rw-sub{font-size:12.5px;line-height:1.5;display:flex;align-items:center;color:var(--muted);gap:8px;flex-wrap:wrap}
+.rw-sub em{font:500 12.5px var(--num);font-style:normal}
+.rw-sub i{width:3px;height:3px;border-radius:50%;background:var(--faint)}
+.rw.ok .rw-sub{color:var(--ok)}
+.rw-pop{z-index:1;position:relative;flex:none}
+.rw-pop summary{cursor:pointer;display:flex;align-items:center;gap:4px;color:var(--muted);list-style:none;font-size:12.5px;padding:5px 6px;border-radius:8px}
+.rw-pop summary::-webkit-details-marker{display:none}
+.rw-pop summary svg{transform:rotate(90deg);width:12px}
+.rw-pop[open] summary svg{transform:rotate(-90deg)}
+.rw-pop summary:hover,.rw-pop[open] summary,.rw-more a:hover{background:var(--sunk);color:var(--ink)}
+.rw-more{position:absolute;right:0;bottom:calc(100% + 6px);z-index:1;padding:5px;overscroll-behavior:contain;border-radius:13px;border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 20px rgb(34 18 0 / 8%);max-height:min(190px,30vh);overflow:auto;width:min(330px,60cqi)}
+.rw-more :is(a,div){display:flex;align-items:center;padding:9px 10px;gap:10px;border-radius:9px;font-size:13px}
+.rw-more a small{font:12px var(--num);color:var(--muted)}
+.rw-more span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rw-more svg{flex:none;margin-left:auto}
+.rw-out{flex:none;display:grid;place-items:center;width:29px;height:29px;color:var(--ink-2);background:var(--sunk);border-radius:50%;transition:background .18s,color .18s;pointer-events:none}
+.rw:has(.rw-primary:is(:hover,:focus-visible)) .rw-out{background:var(--ink);color:var(--panel)}
+.rw .btn{position:relative;flex:none;z-index:1}
+.rw-sub span{min-width:0}
+@media(prefers-reduced-motion:reduce){.rw-tile:before,.rw-out{transition:none}}
+@container (max-width:465px){
+.rw-primary{gap:10px;flex-basis:195px}
+.rw-tile{height:32px;width:32px;border-radius:11px}
+.rw-tile:before{border-radius:11px}
+.rw-title{font-size:14px}
+.rw-sub{font-size:12px;gap:4px}
+.rw-out{display:none}
+.rw-pop{margin-left:auto;position:static}
+.rw-more{bottom:calc(100% - 4px);right:4px;width:calc(100% - 8px)}
+.rw .btn{margin-left:auto}
+}
 .answer.said{margin-bottom:12px}
 /* 中英翻译（#966）：对照时整段原文在上，小一号、浅一点，译好的中文隔一条线补在下面 */
 .tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
@@ -9824,30 +9858,71 @@ function bgHtml(){
     <ol>${b.map(x => `<li>${esc(x.desc || "后台任务")} <span class="t">· <span data-bg="${x.start || 0}">${bgAge(x.start)}</span>${BG_STEP[x.step] ? ` · 正在${BG_STEP[x.step]}` : ""}</span></li>`).join("")}</ol></div></div>`;
 }
 setInterval(() => { for (const el of document.querySelectorAll("[data-bg]")) el.textContent = bgAge(+el.dataset.bg); }, 30000);
-// 上线后等重启（#1079）：发起上线的对话、需求所在的对话最后贴一条等待条；好了变成「已生效」，几秒后收起
-const RW_DONE_MS = 6000, rwDone = new Map();   // 对话 → 「已生效」显示到什么时候
-let rwLast = new Set(), rwSig = "";
+// 等待结束后仍保留几秒可点的需求，方便直接查看已上线的卡片。
+const RW_DONE_MS = 6000, rwDone = new Map();
+let rwLast = null, rwSig = "";
 function rwNow(){ const mid = devMachine(); return mid && !EMBED ? (verOf(machineOf(mid)) || {}).restart_wait || null : null; }
+function rwItems(w, chat){
+  const items = new Map((w.items || []).map(x => [String(x.number), x]));
+  const rows = (w.labels || []).map(label => {
+    const m = /^(撤回 )?#([1-9]\d*)$/.exec(label);
+    if (!m) return {title:label};
+    const x = items.get(m[2]) || {};
+    return {number:m[2], title:(m[1] || x.revert ? "撤回 · " : "") + (x.title || "查看需求"), here:x.chat === chat};
+  });
+  return rows.sort((a,b) => Number(!!b.here) - Number(!!a.here));
+}
 function rwHtml(){
   if (EMBED || !detail) return "";
-  const w = rwNow(), mine = w && (w.chats || []).includes(detail.id), done = (rwDone.get(detail.id) || 0) > Date.now();
-  if (!mine && !done) return "";
-  const what = mine ? (w.labels || []).join("、") : "";
-  const text = !mine ? "已生效" : w.phase === "line" ? `已合并，等另外 ${w.more} 个上线完一起重启` : w.phase === "restart" ? "正在重启，网页会断开一会儿"
-    : w.left ? `已合并，等 ${w.left} 个对话做完这一轮再重启` : "已合并，马上重启";
-  const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
-  return `<div class="msg"><div class="rw${mine ? "" : " ok"}" role="status">
-    <div class="rw-row">${mine ? "" : ICON.check}<span class="rw-t">${esc(text)}</span>${what ? `<span class="rw-n">${esc(what)}</span>` : ""}${btn}</div>
-    ${mine ? `<div class="rw-bar" aria-hidden="true"><i></i></div>` : ""}</div></div>`;
-}
-function rwTick(){                        // 整体状态回来时：等的状态变了才重画消息区
-  if (!devMachine()) return;              // 开发机暂时连不上：不当成好了
-  const w = rwNow(), cur = new Set(w ? w.chats || [] : []);
-  for (const c of rwLast) if (!cur.has(c)) {
-    rwDone.set(c, Date.now() + RW_DONE_MS);
-    setTimeout(() => { rwDone.delete(c); if (detail && detail.id === c && $("#thread")) drawThread(); }, RW_DONE_MS + 50);
+  const now = rwNow(), mine = now && (now.chats || []).includes(detail.id), done = rwDone.get(detail.id);
+  const w = mine ? now : done && done.until > Date.now() && done.wait;
+  if (!w) return "";
+  const rows = rwItems(w, detail.id), desk = !TOUCH && /Mac/.test(navigator.platform);
+  const dest = desk ? "桌面助理" : "开发页";
+  function link(cls, x, body){
+    if (!x?.number) return `<div class="${cls}">${body}</div>`;
+    const href = desk ? "ccim-pocket://dev?number=" + x.number : "#/settings/dev";
+    const label = `在${dest}打开 #${x.number} ${x.title}`;
+    return `<a class="${cls}" href="${href}" aria-label="${esc(label)}" title="${esc(label)}">${body}</a>`;
   }
-  rwLast = cur;
+  const [x, ...others] = rows;
+  if (!x) return "";
+  const state = !mine ? "已生效" : w.phase === "restart" ? "正在重启" : "已合并";
+  const hint = !mine ? "" : w.phase === "line" ? `再合并 ${w.more} 项后重启` : w.phase === "restart" ? "网页将短暂断开"
+    : w.left ? `等 ${w.left} 个对话结束本轮后重启` : "即将重启";
+  const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
+  const arrow = '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15 15 5M5 5h10v10"/></svg>';
+  const main = link("rw-primary", x, `<span aria-hidden="true" class="rw-tile">${mine ? ICON.branch : ICON.check}</span>
+    <span class="rw-info"><span class="rw-title">${esc(x.title)}</span>
+      <span class="rw-sub" role="status">${x.number ? `<em>#${x.number}</em><i></i>` : ""}${state}${hint ? `<i></i><span>${esc(hint)}</span>` : ""}</span>
+    </span>`);
+  const links = others.map(r => link("rw-extra", r, `${r.number ? `<small>#${r.number}</small>` : ""}
+    <span>${esc(r.title)}</span>${r.number ? arrow : ""}`)).join("");
+  const extra = links ? `<details class="rw-pop" onkeydown="rwEscape(event,this)" onfocusout="if(!this.contains(event.relatedTarget))this.open=false">
+    <summary>同批 +${others.length}${ICON.chev}</summary><div class="rw-more">${links}</div></details>` : "";
+  const action = btn || (x.number ? `<span class="rw-out" aria-hidden="true">${arrow}</span>` : "");
+  return `<div class="msg"><div class="rw${mine ? "" : " ok"}">${main}${extra}${action}</div></div>`;
+}
+function rwEscape(e, pop){
+  if (e.key !== "Escape" || !pop.open) return;
+  e.stopPropagation();
+  pop.open = false;
+  pop.querySelector("summary").focus();
+}
+function rwTick(){
+  if (!devMachine()) return;
+  const w = rwNow(), cur = new Set(w ? w.chats || [] : []);
+  for (const c of cur) rwDone.delete(c);
+  for (const c of rwLast?.chats || []) if (!cur.has(c)) {
+    const done = {until:Date.now() + RW_DONE_MS, wait:rwLast};
+    rwDone.set(c, done);
+    setTimeout(() => {
+      if (rwDone.get(c) !== done) return;
+      rwDone.delete(c);
+      if (detail && detail.id === c && $("#thread")) drawThread();
+    }, RW_DONE_MS + 50);
+  }
+  rwLast = w;
   const sig = JSON.stringify(w) + [...rwDone.keys()].join();
   if (sig !== rwSig) { rwSig = sig; if (detail && detail.log && $("#thread")) drawThread(); }
 }

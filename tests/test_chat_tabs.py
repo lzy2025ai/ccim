@@ -46,39 +46,28 @@ assert.ok(!chatTabBody(rows,"").includes("[old]"));
         run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)
 
-    def test_recent_directories_follow_machine(self):
+    def test_recent_directories_follow_explicit_picks(self):
         html = (Path(__file__).resolve().parents[1] / "ccim/web.html").read_text(encoding="utf-8")
-        code = html[html.index("async function newRecent("):html.index("function renderNewChat(")]
+        self.assertNotIn("/api/recent", html[html.index("function renderNewChat("):html.index("function dirLabel(")])
+        code = html[html.index("function workDirHistory("):html.index("function pickDir(")]
         script = r"""
 const assert = require("node:assert/strict");
-const draft = {machine:"a"}, sharedM = m => m === "guest", ICON = {clock:"",folder:"",chev:""};
-const esc = s => s.replaceAll("<","&lt;"), q = esc;
-const calls = [], el = {isConnected:true, innerHTML:""};
-const api0 = async (path, _, machine) => {
-  calls.push([path,machine]);
-  if (machine === "offline") throw Error("offline");
-  return {folders:["one","two","<three>","four"].map(name => ({name,path:"/demo/"+name}))};
-};
-(async () => {
-  await newRecent(el, "guest");
-  assert.deepEqual(calls, []);
-  const stale = newRecent(el, "a");
-  draft.machine = "b";
-  await stale;
-  assert.equal(el.innerHTML, "");
-  await newRecent(el, "b");
-  assert.deepEqual(calls.at(-1), ["/api/recent","b"]);
-  assert.equal(el.innerHTML.split("<button ").length-1, 3);
-  assert.ok(el.innerHTML.includes("&lt;three>") && !el.innerHTML.includes("<three>"));
-  el.innerHTML = "";
-  el.isConnected = false;
-  await newRecent(el, "b");
-  assert.equal(el.innerHTML, "");
-  el.isConnected = true;
-  draft.machine = "offline";
-  await newRecent(el, "offline");
-  assert.equal(el.innerHTML, "");
-})().catch(e => {console.error(e); process.exitCode=1});
+const store = new Map(), sharedM = m => m === "guest";
+const myRead = key => store.get(key), myWrite = (key, value) => store.set(key, value);
+assert.deepEqual(workDirHistory("a"), []);
+for (let i=0; i<8; i++) updateWorkDirs("a", "/"+i);
+updateWorkDirs("a", "/3");
+assert.deepEqual(workDirHistory("a"), ["/3","/7","/6","/5","/4","/2"]);
+assert.deepEqual(workDirHistory("b"), []);
+updateWorkDirs("b", "/3");
+updateWorkDirs("a", "/3", true);
+assert.deepEqual(workDirHistory("a"), ["/7","/6","/5","/4","/2"]);
+assert.deepEqual(workDirHistory("b"), ["/3"]);
+updateWorkDirs("b", "");
+assert.deepEqual(workDirHistory("b"), ["/3"]);
+updateWorkDirs("guest", "/private");
+assert.equal(store.size, 2);
+assert.deepEqual(workDirHistory("guest"), []);
 """
         run = subprocess.run(["node", "-e", code + script], capture_output=True, text=True, timeout=10)
         self.assertEqual(run.returncode, 0, run.stderr)

@@ -1205,8 +1205,7 @@ a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
 .pop hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .pop svg{width:15px;height:15px;flex:none}
 
-/* 最近目录异步出现时，输入框留在原位。 */
-.newchat{margin:clamp(0px,50dvh - 350px,28dvh) auto auto;width:min(804px,100%);padding:22px 22px 36px;flex:none}
+.newchat{margin:auto;width:min(804px,100%);padding:22px 22px 12dvh;flex:none}
 .newchat h2{font:600 26px/1.3 var(--song);margin:0 0 16px}
 .seg.mini{padding:2px}
 .seg.mini button{padding:3px 9px;font-size:12px}
@@ -1214,6 +1213,7 @@ a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
 .or{margin-top:22px;font-size:13px;color:var(--muted)}
 .link{color:var(--qing);text-decoration:underline;text-underline-offset:3px}
 .pop{max-height:60vh;overflow:auto}
+.pop.chip-menu{max-width:360px;overflow-wrap:anywhere}
 .pop.in-box{position:absolute;top:auto;bottom:calc(100% + 6px)}
 
 .select{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:7px 10px;border-radius:8px;
@@ -3884,7 +3884,7 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .new-top strong{white-space:nowrap}
 .new-top button{display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted);height:40px;font-size:13px}
 .new-top button:hover{color:var(--ink)}
-.new-top button span,.new-folders b,.new-folders small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.new-top button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .new-top button svg{width:18px;height:18px;flex:none}
 .new-top button svg:last-child{width:13px}
 .newchat .plane{display:block;width:144px;height:auto;margin:0 auto 16px;color:var(--ink)}
@@ -3892,41 +3892,39 @@ html.ws-dark .pop:not(.at-menu) button .ck{background:var(--ink) url("data:image
 .newchat #box{background:var(--panel);border:1px solid var(--line-strong);border-radius:28px;box-shadow:0 3px 5px #49351608,0 9px 30px #49351609}
 .newchat #box:focus-within{border-color:color-mix(in srgb,var(--muted) 36%,var(--line));box-shadow:0 3px 6px #4935160a,0 10px 34px #49351610}
 .newchat #box .bar .chip{background:var(--sunk)}
+.newchat #box .new-attach{flex:none;background:transparent;color:var(--ink)}
+.newchat #box .new-attach:active svg{background:var(--track)}
+@media(hover:hover){.newchat #box .new-attach:hover svg{background:var(--sunk);border-color:var(--muted)}}
+.newchat #box .new-attach svg{width:34px;height:34px;padding:6px;border:1px solid var(--line-strong);border-radius:50%;stroke-width:1.7}
 .newchat .where-row{margin:14px 0 0;align-items:center;gap:10px}
 .newchat .wchip{border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:600;padding:8px 14px;gap:7px;box-shadow:0 1px 3px #4935160a;min-height:38px}
-.newchat .wchip:hover,.new-folders button:hover{border-color:var(--line-strong);background:var(--sunk)}
+.newchat .wchip:hover{border-color:var(--line-strong);background:var(--sunk)}
 .newchat .wchip svg{width:17px;height:17px;color:var(--muted)}
 .newchat .wchip span+svg{width:12px;height:12px}
+.newchat .hint:empty{display:none}
 .newchat .hint{text-align:left;font-weight:500;font-size:12px;line-height:1.6;color:var(--muted);margin:10px 4px 0}
-.new-recent{margin-top:34px}
-.new-recent:empty{display:none}
-.new-recent h3{display:flex;align-items:center;color:var(--muted);font:600 13px var(--sans);margin:0 0 12px 4px}
-.new-recent h3 svg{width:16px;height:16px}
-.new-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:12px}
-.new-folders button{background:var(--panel);border:1px solid var(--line);border-radius:21px;padding:15px;display:grid;grid-template-columns:40px minmax(0,1fr) 14px;align-items:center;gap:4px 11px;text-align:left;box-shadow:0 2px 5px #49351608}
-.new-folders button>svg:first-child{grid-row:1/3;width:40px;height:40px;padding:9px;border-radius:14px;color:var(--link);background:color-mix(in srgb,currentColor 11%,var(--panel))}
-.new-folders button:nth-child(2)>svg:first-child{color:var(--lu)}
-.new-folders button:nth-child(3)>svg:first-child{color:var(--stuck-ink)}
-.new-folders b{font-size:14px}
-.new-folders small{grid-column:2;font-size:12px;color:var(--muted)}
-.new-folders .chev{grid-area:1/3/3/4;color:var(--faint)}
+.pop .work-dirs{width:min(354px,calc(100vw - 40px))}
+.pop .work-dir{display:flex;align-items:center;gap:2px}
+.pop .work-dir .dir-use{min-width:0;flex:1}
+.pop .work-dir .dir-use .ml{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.pop .work-dir .dir-use .ml>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop .work-dir .dir-drop{width:36px;height:36px;flex:none;border-radius:50%;justify-content:center;padding:0;color:var(--muted)}
+.pop .work-dir .dir-drop:hover{color:var(--ink)}
 @media(max-width:760px){
   .new-top{padding:0 16px 0 48px;min-height:52px;font-size:16px}
-  .newchat{margin-top:clamp(0px,50dvh - 390px,10dvh)}
   .newchat .plane{width:112px}
   .newchat h2{margin-bottom:22px}
   .newchat .wchip{min-height:44px}
-  .new-recent{margin-top:24px}
-}
-@media(max-width:1000px){
-  .new-folders{grid-template-columns:1fr;gap:8px}
-  .new-folders button{padding:10px 14px}
+  .newchat #box .bar{padding-left:2px}
+  .newchat #box .new-attach{width:44px;height:44px}
+  .newchat #box .new-attach svg{width:30px;height:30px;padding:4px}
+  .pop .work-dirs{width:100%}
+  .pop .work-dir .dir-drop{width:44px;height:44px}
 }
 @media(max-height:680px){
   .newchat .plane{width:92px;margin-bottom:8px}
   .newchat h2{margin-bottom:16px}
   .newchat{padding-block:12px 24px}
-  .new-recent{margin-top:16px}
 }
 .new-cfg{display:contents}
 .new-cfg .chip .seal{width:20px;height:20px;border-radius:50%;margin-left:-6px}
@@ -7199,8 +7197,12 @@ function pop(e, html, below){
   closePop();
   const p = document.createElement("div"); p.className = "pop"; p.innerHTML = html; document.body.append(p);
   p.addEventListener("click", ev => ev.stopPropagation());
-  const r = e.currentTarget.getBoundingClientRect();
-  const box = !below && e.currentTarget.closest && e.currentTarget.closest("#box, #side-box");
+  const r = src.getBoundingClientRect();
+  // 桌面点选和选底座一样贴着按钮弹出。键入 @、/ 时来源是输入框，仍在输入框上方展开。
+  const chip = src.matches?.("#new-cfg > .chip, #chip-model, #chip-effort, #chip-at")
+    && !EMBED && !narrow() && matchMedia("(hover: hover)").matches;
+  if (chip) p.classList.add("chip-menu");
+  const box = !below && !chip && src.closest?.("#box, #side-box");
   if (src && src.nodeType === 1 && src !== box) p._src = src;   // 打字弹出的列表挂在整个输入框上，不记：在输入框里点一下不该当成「再点一次按钮」
   if (box) {   // 输入框上的列表挂在输入框里往上展开：iPad、手机弹出键盘时 Safari 推页面，按屏幕坐标放会和输入框错开（#163）
     box.append(p); p.classList.add("in-box");
@@ -7217,10 +7219,10 @@ function pop(e, html, below){
   const fl = EMBED && matchMedia("(hover: hover)").matches;
   if (fl) p.classList.add("float");
   const set = (k, v) => fl ? p.style.setProperty(k, v, "important") : p.style.setProperty(k, v);
-  if (below) set("min-width", r.width + "px");
+  if (below && !chip) set("min-width", r.width + "px");
   set("left", Math.max(fl ? 6 : 10, Math.min(r.left, innerWidth - p.offsetWidth - (fl ? 6 : 10))) + "px");
   const h = p.offsetHeight, above = r.top - 16, under = innerHeight - r.bottom - 16;
-  let goUp = below ? under < h && above > under : above >= h || above > under;   // 放不下就放空间大的那边，里面滚动
+  const goUp = below || chip ? under < h && above > under : above >= h || above > under;   // 放不下就放空间大的那边，里面滚动
   const room = goUp ? above : under;
   if (h > room) set("max-height", room + "px");
   set("top", (goUp ? r.top - 6 - Math.min(h, room) : r.bottom + 6) + "px");
@@ -13130,18 +13132,6 @@ function dropZone(el){
 
 // ================= 新对话 =================
 let draft = {base:"claude", model:"", effort:"", dir:""};
-// 与目录选择器取同一台电脑的最近目录。切换电脑或离开页面后丢弃旧请求。
-async function newRecent(el, machine){
-  if (!el || !machine || sharedM(machine)) return;
-  let folders;
-  try { folders = (await api0("/api/recent", undefined, machine)).folders; } catch { return; }
-  if (!el.isConnected || machine !== draft.machine || !folders?.length) return;
-  el.innerHTML = `<h3>${ICON.clock}最近用过的目录</h3><div class="new-folders">` +
-    folders.slice(0, 3).map(r => {
-      const path = r.home || r.path, i = path.lastIndexOf("/");
-      return `<button title="使用 ${esc(path)}" onclick="draft.dir=${q(r.path)};renderNewChat()">${ICON.folder}<b>${esc(r.name || path.slice(i+1))}</b><small>${esc(path.slice(0,i) || "/")}</small>${ICON.chev}</button>`;
-    }).join("") + "</div>";
-}
 function renderNewChat(){
   detail = null;
   $("#main").classList.remove("with-panel");   // 刚看的是群聊：给成员面板留的位置收回来
@@ -13171,7 +13161,7 @@ function renderNewChat(){
           <div class="pending" id="pending"></div>
           <textarea id="input" rows="3" placeholder="输入任务描述，或添加文件…" aria-label="输入消息"></textarea>
           <div class="bar"><div class="opts">
-            <button class="icon-btn" aria-label="添加图片或文件" onclick="pickFiles(event)">${ICON.clip}</button>
+            <button class="icon-btn new-attach" aria-label="添加图片或文件" title="添加图片或文件" onclick="pickFiles(event)">${ICON.plus}</button>
             <input type="file" id="fileinput" multiple hidden onchange="addFiles(this.files);this.value=''">
             <span class="new-cfg" id="new-cfg"></span>
             <button class="chip" id="chip-at" onclick="chatAt(event)">@ Agent${ICON.down}</button></div>
@@ -13183,12 +13173,9 @@ function renderNewChat(){
       </div>
       <div class="where-row">
         <button class="wchip" onclick="pickDir(event)" title="工作目录">${ICON.folder}<span class="${d.dir ? "path" : ""}">${d.dir ? esc(dirLabel(d.dir, d.machine)) : "选择工作目录"}</span>${ICON.down}</button>
-        <button class="wchip" onclick="pickAgent(event)">${ICON.chat}与 Agent 单聊</button>
       </div>
       <div class="hint" id="new-hint"></div>
-      <div class="new-recent"></div>
     </div>`;
-  if (!d.dir) newRecent($(".new-recent"), d.machine);
   useFiles("new"); drawChatRcpt();
   const i = $("#input"); i.value = draftText; draftText = draftText || loadDraft("new"); draftKeys.input = "new"; setupAt(i); drawNewCfg(); atFocus(i);
   i.addEventListener("input", e => { draftText = i.value; atTyped(e); slashTyped(); });
@@ -13218,10 +13205,8 @@ function drawNewCfg(){
     + (x.many || noModel(x.base) ? "" : `<button class="chip" onclick="draftPick(event,'model')"${x.a ? ` title="${esc(x.a.name)}用的模型"` : ""}>${x.a ? seal(x.a, "sm", false) : ""}${esc(modelName(d.model || x.model))}${d.model ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>
             <button class="chip" onclick="draftPick(event,'effort')">思考 ${esc(effName(d.effort || x.effort))}${d.effort ? "" : "<span class='dflt'>默认</span>"}${ICON.down}</button>`);
   if (el.drawn !== html) { el.innerHTML = html; el.drawn = html; }
-  const recent = $(".new-recent");
-  if (recent) recent.hidden = !!x.a;
   $("#new-hint").textContent = draft.dir && (!x.a || x.machine === (draft.machine || S.me)) ? "它会在这个目录里读写文件、跑命令。"
-    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "未选目录时使用临时文件夹，适合问答、写作和调研。";
+    : x.many ? "它们各自在自己的工作目录里干活。" : x.a ? "它在自己的工作目录里干活。" : "";
 }
 function draftPick(e, k){
   const x = newCfg(), d = x.cfg;
@@ -13268,15 +13253,61 @@ function popKeys(p){   // 弹出列表能用键盘选：上下移动、回车选
 function pickMachine(e){
   pop(e, `<div class="sec">在哪台电脑上</div>` + S.machines.map(m => `<button class="bopt" ${m.online ? "" : "disabled"} onclick="draft.machine=${q(m.id)};draft.dir='';draft.model='';closePop();renderNewChat()">${machineIcon(m)}<span><div>${esc(m.name)}${m.me ? "（这台）" : ""}</div>${m.online ? "" : `<div class="desc">离线</div>`}</span>${draft.machine === m.id ? `<span class="ck">✓</span>` : ""}</button>`).join(""), true);
 }
-async function pickDir(e){
-  const anchor = e.currentTarget, ev = {currentTarget: anchor, stopPropagation(){}};
+// 只记在新对话里明确选过的目录。按浏览器账号和目标电脑分开，移除记录不改变草稿。
+function workDirHistory(machine){
+  if (!machine || sharedM(machine)) return [];
+  const rows = myRead("workDirs." + machine);
+  return Array.isArray(rows) ? rows.filter(p => typeof p === "string" && p).slice(0, 6) : [];
+}
+function updateWorkDirs(machine, path, remove = false){
+  if (!machine || !path || sharedM(machine)) return false;
+  const rows = workDirHistory(machine).filter(p => p !== path);
+  if (!remove) rows.unshift(path);
+  return myWrite("workDirs." + machine, rows.slice(0, 6));
+}
+function pickDir(e){
+  const anchor = e.currentTarget, machine = draft.machine;
   e.stopPropagation();
-  if (sharedM(draft.machine)) return pickSharedDir(ev);
-  let recent = [];
-  try { recent = (await api("/api/recent", undefined, draft.machine)).folders; } catch {}
-  pop(ev, `<div class="sec">工作目录</div><button onclick="draft.dir='';closePop();renderNewChat()">不选${!draft.dir ? `<span class="ck">✓</span>` : ""}</button>`
-    + (recent.length ? `<div class="sec">最近用过</div>` + recent.map(r => `<button onclick="draft.dir=${q(r.path)};closePop();renderNewChat()"><span class="path" style="color:var(--ink)">${esc(r.home)}</span>${draft.dir === r.path ? `<span class="ck">✓</span>` : ""}</button>`).join("") : "")
-    + `<button onclick="closePop();chooseFolder(p => {draft.dir = p; renderNewChat();}, draft.machine)">${ICON.folder}选择其他文件夹…</button>`);
+  const ev = {currentTarget:anchor, stopPropagation(){}};
+  if (sharedM(machine)) return pickSharedDir(ev);
+  const select = path => {
+    if (!anchor.isConnected || draft.machine !== machine || sharedM(machine)) return;
+    if (path) updateWorkDirs(machine, path);
+    draft.dir = path;
+    closePop();
+    renderNewChat();
+  };
+  const check = path => draft.dir === path ? '<span class="ck">✓</span>' : "";
+  function show(){
+    const paths = workDirHistory(machine);
+    const rows = paths.map(path => {
+      const label = tilde(path, machine), i = label.lastIndexOf("/");
+      const name = label.slice(i + 1) || label, parent = i > 0 ? label.slice(0, i) : "";
+      return `<div class="work-dir">
+        <button class="dir-use" title="${esc(path)}">${ICON.folder}<span class="ml"><span>${esc(name)}</span>${parent ? `<span class="path">${esc(parent)}</span>` : ""}</span>${check(path)}</button>
+        <button class="dir-drop" title="从最近选择中移除" aria-label="从最近选择中移除 ${esc(label)}">${ICON.x}</button>
+      </div>`;
+    }).join("");
+    const panel = pop(ev, `<div class="work-dirs">
+      <div class="sec">工作目录</div>
+      <button class="dir-none-option">不选${check("")}</button>
+      <button class="dir-browse">${ICON.folder}选择文件夹…</button>
+      ${rows ? `<hr><div class="sec">最近选择</div>${rows}` : ""}
+    </div>`);
+    panel.querySelector(".dir-none-option").onclick = () => select("");
+    panel.querySelector(".dir-browse").onclick = () => { closePop(); chooseFolder(select, machine); };
+    panel.querySelectorAll(".work-dir").forEach((row, i) => {
+      row.querySelector(".dir-use").onclick = () => select(paths[i]);
+      row.querySelector(".dir-drop").onclick = () => {
+        if (!updateWorkDirs(machine, paths[i], true)) return;
+        const next = show(), buttons = next.querySelectorAll(".dir-drop");
+        (buttons[i] || buttons[i-1] || next.querySelector(".dir-browse")).focus();
+      };
+    });
+    popKeys(panel);
+    return panel;
+  }
+  show();
 }
 function dirLabel(p, mid){   // 共享给我的电脑：共享文件夹里的显示成「共享文件夹/…」
   const root = sharedM(mid) && (guestOf(mid).root || "").replace(/\/$/, "");
@@ -13322,10 +13353,6 @@ function layer(title, body, foot){
   s.innerHTML = `<div class="dialog" role="dialog" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class="icon-btn" aria-label="关闭" onclick="this.closest('.scrim').remove()">${ICON.x}</button></header>
     <div class="body">${body}</div><footer>${foot}</footer></div>`;
   document.body.append(s);
-}
-function pickAgent(e){
-  if (!S.agents.length) return toast("还没有 Agent，先去 Agent 页新建一个。");
-  pop(e, `<div class="sec">和 Agent 对话</div>` + S.agents.map(a => `<button onclick="closePop();startAgent(${q(a.id)})">${seal(a, "sm", false)}<span><div>${esc(a.name)}</div><div class="desc">${baseName(a.base || "claude")}</div></span></button>`).join(""), true);
 }
 let starting = false;
 async function startTemp(){

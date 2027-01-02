@@ -1210,7 +1210,8 @@ class Mentions:
             self.pf.background.add(t)
             t.add_done_callback(self.pf.background.discard)
 
-    async def stop(self, rid):
+    async def stop(self, rid, who=None):
+        """who：只停这个人叫的。它的会话正在做的要是别人那一轮，不去打断。"""
         hit = self.tasks.get(rid, (None, None))
         if hit[0] == "remote":                # 别的电脑上的：在那边停；还在等它上线的不等了
             import json
@@ -1235,6 +1236,8 @@ class Mentions:
                 c.queue._queue.remove(waiting[0])
                 task.finish("stopped")
             elif c.turn:
+                if who and c.as_who != who:
+                    return False
                 await c._interrupt()
             return True
         return False
@@ -1244,7 +1247,7 @@ class Mentions:
         hit = False
         mine = lambda r: (self.tasks[r][1][1] if self.tasks[r][0] == "remote" else self.tasks[r][0]).startswith(f"m-{cid}-")
         for rid in [r for r in list(self.tasks) if r.startswith("u-") and mine(r) and (not who or getattr(self.tasks[r][1], "who", None) == who)]:
-            hit = await self.stop(rid) or hit
+            hit = await self.stop(rid, who) or hit
         return hit
 
     def unseen(self, cid, exclude=None):

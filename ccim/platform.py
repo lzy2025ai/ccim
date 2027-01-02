@@ -1802,6 +1802,7 @@ class Platform:
         if not c or c.busy:                   # 已经有人接着在做了
             return False
         if not people.still(self, cid, by):
+            getattr(c, "unpark_gone", lambda: None)()
             self._say_again(cid, "额度刷新了，刚才没做完的事没有接着做。要继续的话，请再说一次。")
             return False
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
@@ -3249,7 +3250,7 @@ class Platform:
         far = far_group(sm)
         om = self.chats().get(of) or {}
         title = " ".join((title or text).split())[:30] or "新任务"
-        cid = self.new_chat(agent=aid, title=title, account=od.get("account"),
+        cid = self.new_chat(agent=aid, title=title, account=share.chat_owner(self, src),
                             parent=of if om.get("agent") == aid else None)
         chats = self.chats()
         chats[cid]["dispatched_from"] = of
@@ -3275,7 +3276,7 @@ class Platform:
         task = Task(head + text)
         task.depth = 1
         start = time.time()
-        self._bridge(cid).chat(cid, "p2p").submit(task)
+        self._bridge(cid).chat(cid, "p2p").submit(self._on_behalf(src, cid, task))
         self.works.add(wid)
         chats = self.chats()
         if outer in chats:
@@ -3458,7 +3459,7 @@ class Platform:
             where = history.open_elsewhere(sid)
             if where:
                 return "open", where
-            target = self.new_chat(agent=r["agent"], link=sid, title=r["title"], source=r["source"])
+            target = self.new_chat(agent=r["agent"], link=sid, title=r["title"], source=r["source"], account=share.chat_owner(self, src))
         elif sm.get("agent") and self.chats()[target].get("agent") != sm.get("agent"):
             raise Problem("只能转交给同一个 Agent 的对话；要和别的 Agent 协作，请用户拉群聊。")
         elif self._linked(self.meta(target)) and history.open_elsewhere(sid):   # 接着终端对话聊的网页对话，那边又开着
@@ -3482,6 +3483,13 @@ class Platform:
             return "waiting", target
         return {"ok": "done"}.get(state, state), answer
 
+    def _on_behalf(self, src, cid, task):
+        """对话 src 的 Agent 派到 cid 的活：还算叫它做这一轮的人的，权限也按他在那边的来（#1186）。"""
+        from .session import said_by
+        c = self._bridge(src).chats.get(src)
+        by = c.by() if c else {}
+        return said_by(task, people.speaker(self, cid, by["who"]) or by) if by.get("who") else task
+
     def dispatch_self(self, src, text, depth):
         """对话里的助手给自己派活（ask_agent 发给自己，#179）：新开一个同样设置的对话去做，挂在发起的对话下面。
         返回 (新对话, Task)。在主循环里调。"""
@@ -3491,7 +3499,7 @@ class Platform:
         om = self.chats().get(outer) or {}
         aid, t = sm.get("agent"), sm.get("temp")
         cid = self.new_chat(agent=aid, temp=dict(t) if t else None, title=" ".join(text.split())[:30] or "派出的任务",
-                            account=sm.get("account"), parent=outer if om.get("agent") == aid else None)
+                            account=share.chat_owner(self, src), parent=outer if om.get("agent") == aid else None)
         chats = self.chats()
         chats[cid]["dispatched_from"] = outer
         chats[cid]["dispatched_by"] = aid
@@ -3503,7 +3511,7 @@ class Platform:
                                                                "files": [], "from_chat": outer, "dispatch": True}))
         task = Task(f"[你在另一个对话「{title}」里给自己派了这件事，新开这个对话来做；做完把结果写清楚，会交回那边] {text}")
         task.depth = depth
-        self._bridge(cid).chat(cid, "p2p").submit(task)
+        self._bridge(cid).chat(cid, "p2p").submit(self._on_behalf(src, cid, task))
         return cid, task
 
     def to_main(self, sub, text, depth):
@@ -3560,7 +3568,7 @@ class Platform:
             raise Problem("找不到这个对话。")
         if task and who and people.role(self, cid, who) == "member" and getattr(task, "who", None) != who:
             raise Problem("只能停下你自己叫它做的。")
-        return await self.mentions.stop(rid)
+        return await self.mentions.stop(rid, who if who and people.role(self, cid, who) == "member" else None)
 
     def _stall(self, cid):
         """这个对话（群聊连同里面被 @ 的成员）卡住的那一步：{step, secs, chat}。"""
@@ -3569,8 +3577,9 @@ class Platform:
                 if (k == cid or k.startswith(f"m-{cid}-")) and v.get("stall")]
         return max(hits, key=lambda x: x["secs"]) if hits else None
 
-    async def stop_chat(self, cid):
-        who = people.ACTOR.get()
+    async def stop_chat(self, cid, who=None):
+        """停止按钮、/stop 都走这里。who 是谁要停的，不写就是发起请求的人。"""
+        who = who or people.ACTOR.get()
         if who and people.role(self, cid, who) == "member":   # 只停他叫的（#1186）：自己这一轮、排着的、@ 成员的
             c = self._bridge(cid).chats.get(cid)
             hit = await self.mentions.stop_all(cid, who)
@@ -3590,8 +3599,13 @@ class Platform:
 
     async def action(self, cid, mid, value):
         cid = self.channel.card_owner(cid, mid)
-        b = self._bridge(cid)
-        self._only_his(cid, b.chats.get(cid), "这一步要叫它做的人或建群的人来批。")
+        b, who = self._bridge(cid), people.ACTOR.get()
+        p = b.approvals.pending.get((value or {}).get("id")) if isinstance(value, dict) else None
+        if p:                                 # 按卡片自己的对话、哪一轮、谁叫的核对，不看请求里报的（#1186）
+            if p.chat_id != cid or p.message_id != mid:
+                raise Problem("这张卡片已经处理过了。")
+            if who and people.role(self, cid, who) == "member" and not b.approvals.may(p, who):
+                raise Problem("这一步要叫它做的人或建群的人来批。")
         card, toast = await b.on_action(CardAction(chat_id=cid, message_id=mid, operator_id=people.ACTOR.get() or OWNER, value=value or {}, vouched=True))
         if card:
             await self.channel.update_card(mid, card)
@@ -4753,16 +4767,16 @@ class Platform:
         return {"sig": history.sig(base, sid, agents.cwd(a) if a else None),
                 "open_elsewhere": history.open_elsewhere(sid) if base == "claude" else None}
 
-    def continue_chat(self, cid, text, files):
+    def continue_chat(self, cid, text, files, acct=None):
         """在网页里接着别处的对话聊：另开一个网页对话。终端、桌面端里的接着原来的会话聊，内容回得去；
         飞书、微信里的从那个对话分支出来，原来那边不受影响。"""
         check_message(self, text, files)
         r = self._external(cid)
         if r["source"] == "终端" and r["base"] == "claude":     # 终端、桌面端里的：接着原来的会话聊（#94）
-            new = self.call(self.new_chat, agent=r["agent"], link=r["sid"], title=r["title"], source=r["source"])
+            new = self.call(self.new_chat, agent=r["agent"], link=r["sid"], title=r["title"], source=r["source"], account=acct)
         else:                                 # 飞书、微信那边的进程一直连着会话，两边一起写会乱：分支
-            new = self.call(self.new_chat, agent=r["agent"], fork_from=r["sid"], title=r["title"], source=r["source"])
-        send(self, new, text, files)
+            new = self.call(self.new_chat, agent=r["agent"], fork_from=r["sid"], title=r["title"], source=r["source"], account=acct)
+        send(self, new, text, files, acct=acct)
         return {"id": new}
 
     @staticmethod
@@ -5721,7 +5735,7 @@ def _handler(pf):
                 "/api/chat/side/out": lambda: pf.call(pf.side_out, b("id")),
                 "/api/chat/side/close": lambda: pf.run(pf.side_close(b("id"), b("closed") is not False)),
                 "/api/side_tabs": lambda: set_side_tabs(b("value")),
-                "/api/chat/continue": lambda: pf.continue_chat(b("id"), b("text") or "", b("files") or []),
+                "/api/chat/continue": lambda: pf.continue_chat(b("id"), b("text") or "", b("files") or [], acct),
                 "/api/chat/stop": lambda: {"stopped": pf.run(pf.stop_chat(b("id")))},
                 "/api/chat/skip": lambda: {"skipped": pf.run(pf.skip_step(b("id")))},
                 "/api/chat/action": lambda: pf.run(pf.action(b("id"), b("mid"), b("value"))),

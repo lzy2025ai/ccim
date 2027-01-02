@@ -371,6 +371,7 @@ class LateTests(SpeakerCase):
                 await self.say(pf, who, ["bash", "echo"], ["wait", self.f("go")], ["done", "好了"])
                 await self.until(lambda: len(self.steps(pf)) == 1)
                 c = self.chat(pf)
+                await self.until(lambda: not c.turn.flight)   # 工具结果到了会清掉没看到的补充，等它过去
                 c.turn.unseen.append((session.WRONG_SEND_HINT, None))
                 c.turn.unseen.append((session.Speaker("补一句", c.as_fence, who), None))
                 self.touch("go")

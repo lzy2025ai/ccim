@@ -166,6 +166,7 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
                      "w-old": {"limit": {"until": now - 200, "at": now - limits.KEEP - 10}},
                      "w-busy": {"busy": True, "limit": {"until": now - 200, "at": now - 9000}}}
         self.pf = pf = object.__new__(Platform)
+        pf.home = self.dir.name
         pf.channel = SimpleNamespace(logs=self.logs, _emit=lambda cid, rec: None)
         pf.chats = lambda: self.meta
         pf.meta = lambda cid: self.meta[cid]

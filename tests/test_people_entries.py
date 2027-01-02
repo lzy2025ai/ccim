@@ -74,6 +74,7 @@ class Case(unittest.TestCase):
     def group(self, creator=None):
         """creator 建的群，另外两个人都在里面，成员是「校对」。"""
         cid = self.post("/api/chat/new", guest=creator, agent=self.owner_agent)["id"]
+        self.put(cid, title="群")             # 不拿第一句当标题：派活时标题会写进话里，里面有脚本就串了
         self.post("/api/chat/members", guest=creator, id=cid, add=[self.helper])
         other = ["a1", "a2"] if creator is None else [OWNER]
         self.post("/api/chat/people", guest=creator, id=cid, add=other)
@@ -477,6 +478,253 @@ class HaltTests(Case):
                 self.assertEqual((r.get("hookSpecificOutput") or {}).get("permissionDecision"), want)
                 self.post("/api/chat/stop", guest=None, id=cid)
                 self.idle()
+
+
+class ReviewTests(Case):
+    """派活、旧记录、补充、接着别处聊、移出群、批准：都按那一轮说话的人核对。"""
+
+    def leave(self, cid, who):
+        self.post("/api/chat/people", guest=None, id=cid, remove=[who])
+
+    def notes(self, cid):
+        return [r.get("text") or "" for r in self.pf.channel.logs.read(cid) if r.get("type") == "note"]
+
+    def test_work_for_itself(self):
+        """Agent 给自己另开对话做：归这个群的主人，按叫它那一轮的人的权限。"""
+        for creator, who, want in (("a1", "a1", SHUT), ("a1", None, OPEN), (None, None, OPEN)):
+            for to in (self.helper, self.owner_agent):
+                with self.subTest(creator=creator, who=who, to=to):
+                    cid, n, had = self.group(creator), len(self.seen), set(self.pf.chats())
+                    name = agents.get(to)["name"]
+                    self.post("/api/chat/mention", guest=who, id=cid, to=[to],
+                              text=self.script(["tool", "ask_agent", {"to": [name], "text": "另开一个做"}], ["done", "好了"]))
+                    self.turn(n + 2)
+                    self.idle()
+                    new = next(c for c in self.pf.chats() if c not in had and self.pf.chats()[c].get("dispatched_from"))
+                    self.assertEqual(share.chat_owner(self.pf, new), creator)
+                    self.assertEqual([x[1] for x in self.seen[n:n + 2]], [want, want])
+                    self.assertTrue(people.still(self.pf, new, self.chat(new).by()))
+
+    def test_member_opens_work(self):
+        """成员用 start_work 另开的也一样。"""
+        for creator, who, want in (("a1", "a1", SHUT), ("a1", None, OPEN)):
+            with self.subTest(who=who):
+                cid, had = self.group(creator), set(self.pf.chats())
+                n = len(self.seen)
+                self.post("/api/chat/mention", guest=who, id=cid, to=[self.helper],
+                          text=self.script(["tool", "start_work", {"text": "改一下", "title": "改"}], ["done", "好了"]))
+                self.turn(n + 2)
+                self.idle()
+                new = next(c for c in self.pf.chats() if c not in had and self.pf.chats()[c].get("dispatched_from"))
+                self.assertEqual(share.chat_owner(self.pf, new), creator)
+                got = next(x[1] for x in self.seen[n:] if "动手做这件事" in x[0])
+                self.assertEqual(got, want)
+
+    def resume(self, cid):
+        return self.pf.run(self.pf.resume_cut(cid))
+
+    def test_old_side_record(self):
+        """侧边、成员的旧记录没写是谁说的：人走了也不接着做；平台自己派的活照旧。"""
+        for kind in ("side", "member"):
+            with self.subTest(kind):
+                cid = self.group()
+                at = self.side(cid) if kind == "side" else self.put(f"m-{cid}-x", agent=self.helper, mention_of=cid)
+                for who in ("a1", "a2"):
+                    self.leave(cid, who)
+                n = len(self.seen)
+                for by in (None, {}, {"fence": None, "who": None}):
+                    self.put(at, turn_by=by)
+                    self.assertFalse(self.resume(at), by)
+                    self.put(at, limit={"until": 1, "at": 1, "by": by})
+                    self.assertFalse(self.pf.call(self.pf._wake_one, at))
+                self.assertEqual(len(self.seen), n)
+                self.assertTrue(any("再说一次" in x for x in self.notes(at)))
+                self.put(at, turn_by={"fence": None, "who": None, "own": True})
+                self.assertEqual(self.one(self.resume, at), (OPEN, True))
+
+    def test_was_group_is_remembered(self):
+        """群聊的记录里看不出谁说过话：拉过人这件事本身记着。"""
+        cid = self.group()
+        for who in ("a1", "a2"):
+            self.leave(cid, who)
+        self.put(cid, turn_by=None)
+        self.assertFalse(self.resume(cid))
+
+    def test_own_turn_is_marked(self):
+        cid = self.group()
+        self.one(lambda: self.pf.call(lambda: self.chat(cid).submit(session.Task("派的活"))))
+        self.assertTrue(self.chat(cid).by().get("own"))
+        self.one(self.post, "/api/chat/send", guest=None, id=cid, text="看看", call=True)
+        self.assertFalse(self.chat(cid).by().get("own"))
+
+    def test_others_words_not_joined(self):
+        """别人补充的不并进这一轮，权限一样也另开一轮；自己补充的照旧并进来。"""
+        cid = self.group()
+        c = self.stuck(cid, "a1", path="/api/chat/mention", to=[self.helper])
+        r = self.post("/api/chat/mention", guest="a2", id=cid, text="二号补充", to=[self.helper])
+        self.until(lambda: c.queue.qsize() == 1)
+        self.assertEqual(c.turn.unseen, [])
+        self.post("/api/chat/mention", guest="a1", id=cid, text="一号补充", to=[self.helper])
+        self.until(lambda: len(c.turn.unseen) == 1)
+        self.assertTrue(self.post("/api/chat/mention/stop", guest="a2", rid=r["rids"][0])["stopped"])
+        self.assertEqual((c.queue.qsize(), c.stopping), (0, False))
+        self.post("/api/chat/stop", guest=None, id=cid)
+        self.idle()
+
+    def test_codex_followup(self):
+        """Codex 的补充走自己的一套：同样看是谁说的，没写的当场补上。"""
+        from types import SimpleNamespace
+        from ccim.codex import CodexChat
+        cid = self.group()
+        fence, sent = people.FENCE + cid, []
+
+        async def call(method, params):
+            sent.append(params["input"])
+
+        async def go():
+            c = CodexChat(self.pf._bridge(cid), cid, "p2p")
+            c.turn = session.Turn()
+            c.turn.ready = time.monotonic()
+            c.as_fence, c.as_who = fence, "a1"
+            c.srv = SimpleNamespace(turn_id="t", thread="x", call=call)
+            out = [await c.inject(session.Speaker("别人的", fence, "a2")), await c.inject("没写是谁"), await c.inject(session.Speaker("自己的", fence, "a1"))]
+            people.ACTOR.set("a1")
+            return out + [await c.inject("自己的")]
+        self.assertEqual(self.pf.run(go()), [False, False, True, True])
+        self.assertEqual(len(sent), 2)
+
+    def test_go_on_elsewhere(self):
+        """接着别处的对话聊：第一句也是请求的人说的。"""
+        mine = agents.create(name="访客的", account="a1")["id"]
+        row = {"agent": mine, "sid": "s1", "title": "旧的", "source": "飞书", "base": "claude"}
+        got = []
+
+        async def handle(bridge, chat, text, reply_to, sender=None, say=None):
+            got.append((text, sender))
+            return True
+        with patch.object(self.pf, "_external", lambda cid: dict(row)), patch("ccim.commands.handle", handle):
+            r = self.post("/api/chat/continue", id="x:s1", text="/help")
+            self.until(lambda: got)
+        self.assertEqual(got, [("/help", "a1")])
+        self.assertEqual(share.chat_owner(self.pf, r["id"]), "a1")
+
+    def test_left_while_waiting(self):
+        """排着的时候被移出群：轮到时不做，说一声；别人排着的照做。"""
+        cid = self.group()
+        c = self.stuck(cid, None, call=True)
+        for who in ("a1", None):
+            self.post("/api/chat/send", guest=who, id=cid, text=f"/queue 排着的 {who}", call=True)
+        self.stuck(cid, "a2", path="/api/chat/mention", to=[self.helper])
+        m = self.chat(self.pf.mentions.sub(cid, self.helper))
+        rid = self.post("/api/chat/mention", guest="a1", id=cid, text="/queue 排着", to=[self.helper])["rids"][0]
+        self.until(lambda: c.queue.qsize() == 2 and m.queue.qsize() == 1)
+        self.leave(cid, "a1")
+        n = len(self.seen)
+        for x in (c, m):
+            self.pf.run(x._interrupt())
+        self.turn(n + 1)
+        self.idle()
+        self.assertEqual([x[1] for x in self.seen[n:]], [OPEN])
+        self.assertTrue(any("不在群里" in x for x in self.notes(cid)))
+        self.until(lambda: next(r for r in self.pf.channel.logs.read(cid) if r.get("id") == rid).get("state") == "stopped")
+
+    def test_left_schedule(self):
+        """建定时任务的人已经不在群里：到点不跑，运行记录里写明。"""
+        cid = self.group()
+        self.leave(cid, "a1")
+        for target in ({"kind": "chat", "id": cid}, {"kind": "group", "id": cid, "agents": [self.helper]}):
+            with self.subTest(target["kind"]), patch.object(schedules, "PROJECT_WAIT", 1):
+                n, s = len(self.seen), {"name": "日报", "prompt": "看看", "target": target, "account": "a1", "session": "same"}
+                self.pf.run(self.pf.schedules._run("x1", "x1:r1", s))
+                self.assertEqual(len(self.seen), n)
+                run = [r for r in self.pf.channel.logs.read(self.pf.schedules._log("x1")) if r.get("id") == "x1:r1"][-1]
+                self.assertEqual(run["state"], "error")
+                self.assertIn("不在群里", run["text"])
+
+    def test_approve_by_record(self):
+        """批准看那张卡片自己是哪个对话、哪一轮、谁叫的，不看点的时候报的是哪个对话。"""
+        cid = self.group()
+        own = self.post("/api/chat/new", guest=None, agent=self.owner_agent)["id"]
+        ap = self.pf._bridge(own).approvals
+        self.assertIs(ap, self.pf._bridge(cid).approvals)
+        self.post("/api/chat/send", guest=None, id=own, text=self.script(["perm", "rm x"], ["done", "好了"]))
+        pid = self.until(lambda: next(iter(ap.pending), None))
+        mid = self.until(lambda: ap.pending[pid].message_id)
+        value = {"ccim": "approve", "id": pid, "choice": "allow"}
+        c = self.stuck(cid, "a1", call=True)
+        for m in (mid, "别的"):
+            self.req("POST", "/api/chat/action", {"id": cid, "mid": m, "value": value})
+            self.assertFalse(ap.pending[pid].future.done())
+        self.req("POST", "/api/chat/action", {"id": own, "mid": "别的", "value": value}, guest=None)
+        self.assertFalse(ap.pending[pid].future.done())
+        self.post("/api/chat/action", guest=None, id=own, mid=mid, value=value)
+        self.until(lambda: not ap.pending)
+        self.post("/api/chat/stop", guest=None, id=cid)
+        self.idle()
+
+    def test_approve_other_turn(self):
+        """卡片是主人那一轮留下的，现在做的是他自己的一轮：也批不了那张。"""
+        cid = self.group()
+        ap = self.pf._bridge(cid).approvals
+        self.post("/api/chat/send", guest=None, id=cid, text=self.script(["perm", "rm x"], ["done", "好了"]), call=True)
+        pid = self.until(lambda: next(iter(ap.pending), None))
+        mid = self.until(lambda: ap.pending[pid].message_id)
+        c = self.chat(cid)
+        was, c.as_who = c.as_who, "a1"
+        self.refused("/api/chat/action", id=cid, mid=mid, value={"ccim": "approve", "id": pid, "choice": "allow"})
+        self.pf.run(self.pf._bridge(cid).on_message(session_inc(cid, "a1")))
+        self.assertFalse(ap.pending[pid].future.done())
+        c.as_who = was
+        self.post("/api/chat/stop", guest=None, id=cid)
+        self.idle()
+
+    def test_stop_command_same_as_button(self):
+        """发 /stop 和点停止一样：别人在做时，自己排着的照样能撤掉。"""
+        for cmd in (True, False):
+            with self.subTest(cmd=cmd):
+                cid = self.group()
+                c = self.stuck(cid, None, call=True)
+                self.post("/api/chat/send", id=cid, text="/queue 排着的", call=True)
+                self.until(lambda: c.queue.qsize() == 1)
+                if cmd:
+                    self.post("/api/chat/send", id=cid, text="/stop", call=True)
+                else:
+                    self.post("/api/chat/stop", id=cid)
+                self.until(lambda: c.queue.empty())
+                self.assertFalse(c.stopping)
+                self.stuck(cid, None, path="/api/chat/mention", to=[self.helper])
+                m = self.chat(self.pf.mentions.sub(cid, self.helper))
+                self.assertTrue(m.turn)
+                if cmd:
+                    self.post("/api/chat/send", guest=None, id=cid, text="/stop", call=True)
+                else:
+                    self.post("/api/chat/stop", guest=None, id=cid)
+                self.until(lambda: not m.turn and not c.turn)
+
+    def test_waiting_for_quota(self):
+        """停在额度上的那一条：人移出群后刷新，它有结果、群里那条也更新；停自己等着的，不碰别人正在做的。"""
+        cid = self.group()
+        sub = self.pf.mentions.sub(cid, self.helper)
+        state = lambda rid: next(r for r in self.pf.channel.logs.read(cid) if r.get("id") == rid).get("state")
+
+        def limited():
+            r = self.post("/api/chat/mention", id=cid, to=[self.helper], text=self.script(["limit", os.path.join(self.home, "no")]))
+            self.until(lambda: self.chat(sub).parked and not self.chat(sub).turn)
+            return r["rids"][0]
+        rid = limited()
+        c = self.stuck(cid, None, path="/api/chat/mention", to=[self.helper])
+        self.req("POST", "/api/chat/mention/stop", {"rid": rid})
+        self.req("POST", "/api/chat/stop", {"id": cid})
+        self.assertFalse(c.stopping)
+        self.post("/api/chat/stop", guest=None, id=cid)
+        self.idle()
+        cid = self.group()
+        sub = self.pf.mentions.sub(cid, self.helper)
+        rid = limited()
+        self.leave(cid, "a1")
+        self.assertFalse(self.pf.call(self.pf._wake_one, sub))
+        self.until(lambda: state(rid) == "stopped")
+        self.assertEqual(self.chat(sub).parked, [])
 
 
 def session_inc(cid, who):

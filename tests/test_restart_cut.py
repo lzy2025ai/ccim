@@ -64,7 +64,7 @@ class FakeChat:
 
 def fake_platform(home, chats):
     pf = object.__new__(Platform)
-    pf.meta_, pf.objs = chats, {}
+    pf.meta_, pf.objs, pf.home = chats, {}, home
     pf.chats = pf.chats_view = lambda: pf.meta_
     pf.meta = lambda cid: pf.meta_.get(cid) or {}
     pf.store = types.SimpleNamespace(write=lambda c: None)

@@ -126,7 +126,7 @@ class PeopleTests(unittest.TestCase):
         async def go():
             chat = b.chat(cid, "p2p")
             self.assertIsNone(chat._guest())
-            chat.as_fence = fence                                      # 访客叫的这一轮
+            chat.as_fence, chat.as_who = fence, "a1"                   # 访客叫的这一轮
             self.assertEqual(chat._guest(), fence)
             self.assertTrue(chat.fenced())
             names = [t.name for t in chat._tool_list()]
@@ -144,7 +144,7 @@ class PeopleTests(unittest.TestCase):
                     self.sent.append(p)
             chat.turn, chat.client = T(), C()
             self.assertFalse(await chat.inject(Speaker("主人插一句", "")))   # 权限不一样：不补进这一轮
-            self.assertTrue(await chat.inject(Speaker("访客补一句", fence)))
+            self.assertTrue(await chat.inject(Speaker("访客补一句", fence, "a1")))
             chat.as_fence = ""
             self.assertFalse(chat.fenced())
             self.assertIn("run_as_admin", [t.name for t in chat._tool_list()])

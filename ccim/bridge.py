@@ -49,6 +49,7 @@ class Bridge:
     def attach(self, channel):
         self.channel = channel
         self.approvals = Approvals(channel, self.name)
+        self.approvals.chats = self.chats
 
     def handlers(self):
         return {"on_message": self.on_message, "on_action": self.on_action, "on_bot_added": self.on_bot_added}
@@ -203,8 +204,8 @@ class Bridge:
         log.info("← [%s%s] %s%s", "私聊" if inc.chat_type == "p2p" else "群聊", "·话题" if inc.thread_id else "", text[:80],
                  f"（附件 {len(paths)} 个）" if paths else "")
 
-        if text and not paths and self.approvals.has_pending(addr) and self._may_answer(chat, inc):
-            if await self.approvals.answer_by_text(addr, text):
+        if text and not paths and self.approvals.has_pending(addr):
+            if await self.approvals.answer_by_text(addr, text, self._only(chat, inc)):
                 return
         if text.startswith("/") and not queued:
             from . import space
@@ -254,11 +255,11 @@ class Bridge:
         react = asyncio.create_task(self.channel.add_reaction(inc.message_id))   # 表示收到了，这一轮做完去掉
         t.on_end.append(lambda: self._bg(chat._unreact(react)))
 
-    def _may_answer(self, chat, inc):
-        """网页的群里：别人叫的那一轮要批准的，被拉进来的人回一句「同意」不算（#1186）。"""
+    def _only(self, chat, inc):
+        """网页的群里：被拉进来的人回一句「同意」，只能批他自己叫的那一轮的（#1186）。不限制的返回 None。"""
         from . import people
         pf = getattr(self.channel, "platform", None)
-        return not pf or people.role(pf, chat.chat_id, inc.sender_id) != "member" or people.his(chat, inc.sender_id)
+        return inc.sender_id or "?" if pf and people.role(pf, chat.chat_id, inc.sender_id) == "member" else None
 
     def _bg(self, coro):
         task = asyncio.create_task(coro)

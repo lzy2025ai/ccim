@@ -138,14 +138,37 @@ def his(chat, who):
 
 def still(pf, cid, by):
     """另开一轮接着做之前再核对一次（#1186）：by 是那一轮开始时记下的（session.by_of）。说话的人还在群里、权限和那时一样才接着做。
-    两样都是 None 的不是谁说的（平台自己交给它的、没拉过人的对话），照旧。by 是 None：没记下来（升级前留下的），有别人说过话就分不清是谁的。"""
-    rid = root(pf, cid)
-    if by is None:
-        return len(humans(pf, rid)) < 2 and not any(r.get("person") for r in pf.channel.logs.read(rid))
+    own 是平台自己交给它的活，照旧。没写是谁、也没标 own 的是没记下来（升级前留下的），只有肯定没有别人说过话的对话才接着做。"""
+    by = by or {}
     fence, who = by.get("fence"), by.get("who") or (OWNER if by.get("fence") == "" else None)
     if who is None:
-        return fence is None
-    return who in humans(pf, rid) and fence_for(pf, rid, who) == fence
+        return fence is None and (bool(by.get("own")) or _alone(pf, cid))
+    return belongs(pf, cid, who) and fence_for(pf, cid, who) == fence
+
+
+def _alone(pf, cid):
+    """这个对话肯定没有别人说过话。子对话、侧边对话以前不记是谁说的，访客来过这台电脑就说不准。"""
+    from . import registry
+    rid = root(pf, cid)
+    if len(humans(pf, rid)) > 1 or (_view(pf).get(rid) or {}).get("had_people"):
+        return False
+    if any(r.get("person") for r in pf.channel.logs.read(rid)):
+        return False
+    return rid == cid or not registry.read_state(pf.home).get("guests")
+
+
+def belongs(pf, cid, who):
+    """这个人现在还在不在这个对话里。从群里派出去的任务、定时任务另开的会话，看原来那个对话。"""
+    chats = _view(pf)
+    for _ in range(4):
+        cid = root(pf, cid, chats)
+        if who in humans(pf, cid):
+            return True
+        m = chats.get(cid) or {}
+        cid = m.get("dispatched_from") or m.get("shown_in")
+        if not cid or cid not in chats:
+            return False
+    return False
 
 
 _vis = {"at": 0, "ver": None, "map": {}}
@@ -197,6 +220,8 @@ def _write(pf, cid, ps):
     if rid not in chats:
         raise Denied("找不到这个对话。")
     chats[rid]["people"] = ps
+    if ps:
+        chats[rid]["had_people"] = True       # 人都走了也留着：看得出这里有别人说过话（#1186）
     pf.store.write(chats)
 
 

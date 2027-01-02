@@ -20,6 +20,8 @@ LABELS = {"run_as_admin": ("执行", "不执行")}  # 按钮上的字（默认 �
 
 
 class Pending:
+    who = turn = None                         # 是谁叫的哪一轮要批准的（#1186）：批的时候按这张卡片自己的来核对
+
     def __init__(self, chat_id, name, inp, ctx, denied=False):
         self.id = f"a{next(_ids)}"
         self.chat_id, self.name, self.inp, self.ctx, self.denied = chat_id, name, inp, ctx, denied
@@ -58,6 +60,7 @@ class Approvals:
     def __init__(self, channel, project):
         self.channel, self.project = channel, project
         self.pending = {}                     # id → Pending
+        self.chats = {}                       # 对话 → 会话（Bridge.chats）
 
     async def ask(self, chat_id, name, inp, ctx):
         choice = await self._wait(Pending(chat_id, name, inp, ctx))
@@ -72,7 +75,15 @@ class Approvals:
         """被 auto 模式拦下的操作：返回 allow / turn / deny / timeout / cancel。"""
         return await self._wait(Pending(chat_id, name, inp, None, denied=True))
 
+    def may(self, p, who):
+        """这个人能不能批这张：是他叫的那一轮，而且那一轮还在做。"""
+        c = self.chats.get(p.chat_id)
+        return bool(who and p.who == who and p.turn and c and c.turn is p.turn)
+
     async def _wait(self, p):
+        c = self.chats.get(p.chat_id)
+        if c is not None:
+            p.who, p.turn = getattr(c, "as_who", None), getattr(c, "turn", None)
         self.pending[p.id] = p
         try:
             p.message_id = await self.channel.send_card(p.chat_id, p.card(self.project))
@@ -104,14 +115,14 @@ class Approvals:
         p.future.set_result(choice)
         return p.resolved_card(self.project, choice)
 
-    async def answer_by_text(self, chat_id, text):
-        """主人直接回复 y / n：处理这个聊天里最早的一张待审批卡片。返回是否处理了。"""
+    async def answer_by_text(self, chat_id, text, who=None):
+        """主人直接回复 y / n：处理这个聊天里最早的一张待审批卡片。返回是否处理了。who：只能批这个人自己叫的那一轮的。"""
         t = text.strip().lower().rstrip("。.!！")
         choice = "allow" if t in YES else "deny" if t in NO else None
         if not choice:
             return False
         for p in self.pending.values():
-            if p.chat_id == chat_id and not p.future.done():
+            if p.chat_id == chat_id and not p.future.done() and (not who or self.may(p, who)):
                 p.future.set_result(choice)
                 await self._update(p, choice)
                 return True

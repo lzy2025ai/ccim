@@ -27,6 +27,9 @@ class FakeChat:
     def submit(self, task):
         self.queue.append(task)
 
+    def by(self):
+        return {"fence": None, "who": None}
+
 
 class TaskChatTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):

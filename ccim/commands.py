@@ -233,14 +233,18 @@ async def handle(bridge, chat, text, reply_to, sender=None, say=None):
         if member and cmd not in people.MEMBER_COMMANDS:
             await say("这个命令只有建群的人能用。")
             return True
-        if member and cmd != "/help" and cmd != "/status" and chat.turn and not people.his(chat, sender):
+        if member and cmd in ("/skip", "/跳过") and chat.turn and not people.his(chat, sender):
             await say(HIS_ONLY)
             return True
         if cmd == "/resume" and bridge.entry.get("lent"):   # 别人共享来的 Agent：那个目录里的对话不是他的
             await say("这个命令只有 Agent 的主人能用。")
             return True
-        if member and cmd == "/stop":
-            await say("正在停下。" if await chat.stop_his(sender) else "现在没有在做的事。")
+        if cmd == "/stop":                    # 和点停止是同一件事
+            from .platform import Problem
+            try:
+                await say("正在停下。" if await pf.stop_chat(chat.chat_id, sender) else "现在没有在做的事。")
+            except Problem as e:
+                await say(str(e))
             return True
     agent = getattr(chat, "agent", None)
     codex = agent in ("codex", "dsh") or agent in registry.ACP_BASES

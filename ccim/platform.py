@@ -32,7 +32,7 @@ from . import multichat
 from . import remote as remote_mod
 from . import diary as diary_mod
 from . import desk as desk_mod
-from . import jobs
+from . import jobs, owed
 from . import appcard, appconn
 from . import tags as tags_mod
 from .schedules import feed_hidden, is_quiet as schedules_quiet, listed
@@ -1780,21 +1780,16 @@ class Platform:
         except Problem:                       # Agent 删掉了
             c = None
         chats = self.chats()
-        chats[cid].pop("limit", None)
+        lim = chats[cid].pop("limit", None) or {}
         self.store.write(chats)
         if not c or c.busy:                   # 已经有人接着在做了
             return False
         log.info("[%s] 额度刷新了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "额度刷新了，接着做刚才没做完的事"}))
-        task = Task(limits.RESUME)
-        task.free = self._nobody_waits(cid) and not getattr(c, "parked", None)
-        c.submit(task)
-        m = chats[cid]
-        if (m.get("mention_of") and not (m.get("side_at") or m.get("remote_project"))
-                and not board_mod.summary(self.channel.logs, cid).get("direct")):
-            # 重启会丢掉内存里等结果的任务。只把原群接到这次唤醒上，已有的监听由 resumed 跳过。
-            self.mentions.resumed(cid, task)
-        jobs.resumed(self, cid, task)
+        if lim.get("own") or not any(p.job for p in getattr(c, "parked", None) or []):
+            self._go_on(cid, c, limits.RESUME, own=lim.get("own") is not False)
+        if getattr(c, "parked", None):
+            c.again(limits.RESUME)            # 停在额度上的派活：一件一轮，各自交回
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
                 g = self.mentions.where[rid][0]
@@ -1808,25 +1803,64 @@ class Platform:
         return not m.get("mention_of") and all(j.get("state") for j in (m.get("jobs_in") or {}).values())
 
     async def resume_cut(self, cid):
-        """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了、已经有人接着聊了就不动。"""
-        from .runtime import resume_text
-        from .session import Task
+        """重启打断的对话（#644）：和额度刷新后一样，留一条说明、接着做。对话或 Agent 删掉了就不动；
+        已经有人接着聊了，只把欠着结果的活排到后面。"""
         if cid not in self.chats():
             return False
         try:
             c = self._bridge(cid).chat(cid, "p2p")
         except Problem:
             return False
-        if c.busy:
+        if c.busy and not self._left(cid) or self.chats()[cid].get("limit"):   # limit：停在额度上，刷新后自己会接着做
             return False
         log.info("[%s] 重启打断了，接着做", cid[-6:])
         self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "ccim 重启好了，接着做刚才没做完的事"}))
-        task = Task(resume_text(self.chats().get(cid) or {}))
-        task.free = self._nobody_waits(cid)
-        c.submit(task)
-        self.mentions.resumed(cid, task)      # 群成员的对话：群里那条也接上（#825）
-        jobs.resumed(self, cid, task)         # 派来的任务：做完照样交回（#960）
+        self._go_on(cid, c)
         return True
+
+    def resume_left(self, cid):
+        """没记到「被打断」名单里的对话：欠着结果的活，能接着做的接着做，不能的记成没做完（#1169）。"""
+        try:
+            c = self._bridge(cid).chat(cid, "p2p")
+        except Problem:                       # Agent 删掉了
+            c = None
+        jobs.give_up(self, cid, every=not c)
+        self.mentions.give_up(cid, every=not c)
+        if c:
+            self._go_on(cid, c, own=False)
+
+    def _left(self, cid):
+        """这个对话里欠着结果、还没人接着做的活：[(记录, 怎么把接着做的那一轮交给它)]（见 owed.py）。"""
+        m = self.chats().get(cid) or {}
+        return (self.mentions.left(cid) if m.get("mention_of") else []) + (jobs.left(self, cid) if m.get("jobs_in") else [])
+
+    def _go_on(self, cid, c, head=None, own=True):
+        """接着做这个对话里没做完的（#1169）：被打断的那件、停在额度上的、排着还没轮到的，各开一轮，按编号交回各自的结果。
+        head：为什么停的，不写就是重启。own：被打断的不是派来的活（用户自己说的那一轮）时，也接着做。"""
+        from .runtime import RESUME, resume_text
+        from .session import Task
+        m, todo = self.chats().get(cid) or {}, self._left(cid)
+        unsent = {} if head else m.get("unsent") or {}
+        later = unsent.get("later") or []
+        if own and not c.busy and not (todo and owed.doing(todo[0][0])):
+            task = Task(head or resume_text(m))
+            task.free = self._nobody_waits(cid) and not getattr(c, "parked", None)
+            c.submit(task)
+            later = []
+        for e, bind in todo:
+            what = e.get("prompt") or ""
+            if not owed.doing(e) and not e.get("paused"):
+                task = Task(what)             # 还没轮到过：原话就是
+            elif what and unsent.get("now") == what:
+                task = Task(resume_text({"unsent": {"now": what}}))   # 刚轮到、还没交给 Agent 就重启了
+            else:                             # 群里的带着一大段之前的内容，Agent 已经看过，只说是哪句；有权限限制的拿不准交没交过去，带全
+                task = Task(owed.again(head or RESUME, what if "fence" in e else e.get("text") or what, e.get("more") or ()))
+            task.brief = e.get("text") or what
+            bind(task)
+            c.submit(task)
+            if later and owed.doing(e):       # 被打断的那件后面，用户自己排着的话：单独一轮，不混进它的结果
+                c.submit(resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
+                later = []
 
     async def adopt(self):
         """平台刚起来：把重启前留给托管进程的会话接回来（#1151）。返回接上了的对话。要在开始收消息之前做。"""

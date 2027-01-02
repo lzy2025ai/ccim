@@ -9,7 +9,7 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               StreamEvent, SystemMessage, TextBlock, ToolResultBlock, ToolUseBlock, UserMessage,
                               HookMatcher, PermissionResultAllow, create_sdk_mcp_server, tool)
 
-from . import appcard, appconn, approval, devices, keep, limits, perf, registry, translate, usage
+from . import appcard, appconn, approval, devices, keep, limits, owed, perf, registry, translate, usage
 from .channels.base import chatlog_as_text
 from .progress import clock, describe_tool, short
 
@@ -153,9 +153,24 @@ class Task(str):
         o.future = asyncio.get_running_loop().create_future()
         return o
 
+    job = None                                # 有人按编号等结果的活（#1169）：派来的任务、群里 @ 的，是它的编号
+    brief = None                              # 接着做时用来说清是哪一件的话，不写就是原话
+
     def finish(self, state, answer=""):
         if not self.future.done():
             self.future.set_result((state, answer or ""))
+
+    def follow(self, text):
+        """还是这件活，换一段话再开一轮：结果交给同一个人，编号、权限都不变。"""
+        t = Task(text)
+        t.__dict__.update({k: v for k, v in self.__dict__.items() if k not in ("carried", "came", "tr", "on_start")})
+        return t
+
+    def again(self, head):
+        """停在半路，接着做的那一轮。"""
+        t = self.follow(owed.again(head, str(self) if self.brief is None else self.brief))
+        t.brief = str(self) if self.brief is None else self.brief
+        return t
 
 
 class Speaker(str):
@@ -537,6 +552,27 @@ class Chat:
         if state == "stopped" and not keep and self.b.saved(self.chat_id).get("limit"):
             self.b.save(self.chat_id, limit=None)
 
+    def again(self, head):
+        """停在额度上的派活各开一轮接着做，各自交各自的结果（#1169）。返回有没有这样的。"""
+        todo = [p for p in self.parked if p.job]
+        self.parked = [p for p in self.parked if not p.job]
+        for p in todo:
+            self.submit(p.again(head))
+        return bool(todo)
+
+    def _parked_done(self, prompt):
+        """这一轮做完了，之前停在额度上的派活怎么算（#563、#1169）：人自己接着聊的，算替最早停下的那件做完了；
+        这一轮是另一件派来的活，就和它们无关。还没着落的各开一轮接着做。"""
+        state, answer = self.outcome or ("stopped", "")
+        mine = [p for p in self.parked if p.job]
+        if mine and not getattr(prompt, "job", None) and state != "stopped":
+            mine.pop(0).finish(state, answer)
+        for p in self.parked:
+            if not p.job:
+                p.finish(state, answer)
+        self.parked = mine
+        self.again(limits.RESUME)
+
     # ----- 平台重启时接着干（#1151） -----
 
     def _keeps(self):
@@ -690,10 +726,10 @@ class Chat:
             text += "\n\n这期间用户补充了：\n" + "\n".join("- " + x for x in extra)
         prompt, reply_to = cur
         if isinstance(prompt, Task):          # 派来的任务：结果交给接着做的这一轮
-            nxt = Task(text)
-            nxt.future = prompt.future
+            text = prompt.follow(text)
+            if text.brief is None:
+                text.brief = str(prompt)
             prompt.carried = True
-            text = nxt
         self.skipping = True
         await self.interrupt_with(text, reply_to)
         return True
@@ -944,6 +980,11 @@ class Chat:
                     except Exception:
                         log.exception("[%s] 认领自己开的一轮出错", self.chat_id[-6:])
                 self.current = (adopted or prompt, reply_to)
+                if getattr(self.current[0], "on_turn", None):   # 轮到这件活了：按编号记下来，重启后知道断的是哪一件（#1169）
+                    try:
+                        self.current[0].on_turn(self.current[0])
+                    except Exception:
+                        log.exception("[%s] 没记下轮到了哪件活", self.chat_id[-6:])
                 self.b.caffeinate.acquire()
                 try:
                     await self._turn(prompt, reply_to)
@@ -962,7 +1003,7 @@ class Chat:
                     if adopted is not None and not getattr(adopted, "carried", False):
                         adopted.finish(*(self.outcome or ("stopped", "")))
                     if self.parked and not self.limited:    # 额度用完前派来的活：这一轮接着做完了，结果交过去
-                        self.unpark(*(self.outcome or ("stopped", "")))
+                        self._parked_done(prompt)
                     self.turn = self.current = None
                     self.b.caffeinate.release()
                     await self._unreact(react)
@@ -1606,8 +1647,9 @@ class Chat:
             error = limits.text(until, auto)
             if auto:
                 self.limited = True
-                self.b.save(self.chat_id, limit={"until": until, "at": time.time()})
                 prompt = (self.current or (None,))[0]
+                # own：停下的这一轮不是派来的活，刷新后它自己也要接着做（#1169）
+                self.b.save(self.chat_id, limit={"until": until, "at": time.time(), "own": not getattr(prompt, "job", None)})
                 if isinstance(prompt, Task) and not getattr(prompt, "carried", False):
                     prompt.carried = True     # 派来的活不先报出错，等接着做完再交结果
                     self.parked.append(prompt)
@@ -1619,7 +1661,8 @@ class Chat:
                         continue
                     told.add(id(p))
                     try:
-                        p.on_limit(until, snap)
+                        # 这一轮是另一件活的，做过的步骤不算在早先停下的那几件头上
+                        p.on_limit(until, snap if p is prompt or not getattr(prompt, "job", None) else None)
                     except Exception:
                         log.exception("[%s] 额度用完的提示没交到群里", self.chat_id[-6:])
             log.info("[%s] 额度用完，%s", self.chat_id[-6:], error)

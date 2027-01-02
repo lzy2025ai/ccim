@@ -111,6 +111,8 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
 
         # 进程要退出：这一轮记下来，_finish 不再记「已停止」
         c, t = self.chat(["改 platform.py", "跑完整测试"], [[1, "改好了，开始跑测试"]])
+        task.on_turn(task)
+        self.pf.quitting, self.pf.home = True, self.tmp.name
         session.Chat._cut(c)
         await session.Chat._finish(c, t, None, None, None)
         self.assertEqual(c.outcome, ("stopped", ""))
@@ -124,6 +126,7 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
         card = self.card()
         self.assertEqual((card["state"], card["steps"], card["text"]), ("lost", ["改 platform.py", "跑完整测试"], ""))
 
+        self.pf.quitting = False
         # 重启好了：接着做，群里那条改回干活中，做完后前后两段步骤接起来
         with patch("ccim.jobs.resumed", lambda *a: None):
             self.assertTrue(await Platform.resume_cut(self.pf, "m-w-g-dev"))
@@ -146,6 +149,7 @@ class CutTurnTests(unittest.IsolatedAsyncioTestCase):
         task = session.Task("x")
         run = asyncio.create_task(self.pf.mentions._run("w-g", "u-2:dev", "m-w-g-dev", None, None, "", task=task))
         await asyncio.sleep(0)
+        task.on_turn(task)
         logs.append("m-w-g-dev", {"type": "answer", "text": "已停止。", "steps": ["读文件"], "state": "stopped", "elapsed": 1})
         task.finish("stopped")
         await run

@@ -1746,29 +1746,32 @@ class Chat:
                                  lambda: bool(self.b.saved(self.chat_id).get("busy")))
             except Exception:
                 log.warning("上线确认卡片出错", exc_info=True)
-            m = GH_ISSUE.search(cmd)
-            if not m:
-                return {}
-            out = str((data or {}).get("tool_response") or "")
-            refs = []
-            for g in GH_REF.finditer(out):
-                repo, kind, n = (g.group(1), g.group(2), g.group(3)) if g.group(1) else (g.group(4), "issues", g.group(5))
-                refs.append((repo, "pr" if kind == "pull" else "issue", int(n)))
-            if m.group(1).startswith("pr"):   # 开 PR：它关掉的 issue 写在描述里（Closes #编号）
-                repo = refs[0][0] if refs else None
-                refs += [(repo, "issue", int(n)) for n in __import__("re").findall(r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)", cmd)]
-            if not refs:
-                return {}
-            have = list(self.b.saved(self.chat_id).get("issues") or [])
-            for repo, kind, n in refs[:4]:
-                if not repo:
-                    continue
-                have = [x for x in have if not (x.get("repo") == repo and x.get("n") == n)]
-                have.append({"repo": repo, "kind": kind, "n": n, "at": time.time()})
-            self.b.save(self.chat_id, issues=have[-30:])
+            self._note_issues(cmd, str((data or {}).get("tool_response") or ""))
         except Exception:
             log.warning("记 issue 出错", exc_info=True)
         return {}
+
+    def _note_issues(self, cmd, out):
+        """跑完的命令里建了、重开了 issue 或开了 PR：记到对话上。Codex 也走这里（codex._step）。"""
+        m = GH_ISSUE.search(cmd)
+        if not m:
+            return
+        refs = []
+        for g in GH_REF.finditer(out):
+            repo, kind, n = (g.group(1), g.group(2), g.group(3)) if g.group(1) else (g.group(4), "issues", g.group(5))
+            refs.append((repo, "pr" if kind == "pull" else "issue", int(n)))
+        if m.group(1).startswith("pr"):       # 开 PR：它关掉的 issue 写在描述里（Closes #编号）
+            repo = refs[0][0] if refs else None
+            refs += [(repo, "issue", int(n)) for n in __import__("re").findall(r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)", cmd)]
+        if not refs:
+            return
+        have = list(self.b.saved(self.chat_id).get("issues") or [])
+        for repo, kind, n in refs[:4]:
+            if not repo:
+                continue
+            have = [x for x in have if not (x.get("repo") == repo and x.get("n") == n)]
+            have.append({"repo": repo, "kind": kind, "n": n, "at": time.time()})
+        self.b.save(self.chat_id, issues=have[-30:])
 
     def _tools(self):
         return create_sdk_mcp_server("ccim", tools=self._tool_list())

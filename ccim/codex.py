@@ -550,6 +550,11 @@ class CodexChat(Chat):
             d = describe(item)
             if d:
                 self.turn.steps.append(d)
+        if done and kind == "command_execution":   # 建 issue、开 PR 记到对话上（#157）；输出的字段名两种跑法不一样
+            try:
+                self._note_issues(_command(item.get("command")), item.get("aggregatedOutput") or item.get("aggregated_output") or "")
+            except Exception:
+                log.warning("记 issue 出错", exc_info=True)
 
     async def _run_app(self, t, exe, prompt, guest, env):
         """用 app-server 跑这一轮（#1057），返回 (回答, 出错, 是否答完)。"""

@@ -13,7 +13,8 @@ log = logging.getLogger("ccim.keep")
 
 NOTE, CAUGHT = "ccim_note", "ccim_caught_up"  # 重放时夹在 Claude 的消息里：平台记的事、重放完了
 REPLAY = "ccim-replay-"                       # 重放 MCP 握手用的请求编号，答了不用告诉 Claude
-MAX_TRIES = 5                                 # 同一轮接手了这么多次还没做完：多半是一接手就出错，不再接
+MAX_TRIES = 5                                 # 平台接手后很快就崩，连着这么多次：不再接
+STEADY = 60                                   # 接手后好好跑了这么多秒，就不算「一接手就崩」
 # 断开时没答完的工具调用：只读的重连后再跑一遍；其余的可能已经生效，不能重来，交给 Claude 自己看
 SAFE = {"list_chats", "read_chat", "platform_agents", "search_chats", "open_chat", "review_material", "overview", "diary_read",
         "diary_search", "app_list", "app_query", "app_tools", "skill_list", "skill_read", "read_group_reply"}
@@ -129,9 +130,9 @@ class Link(Transport):
         self.r = self.w = None
         self._process = None                  # 看命令进程在不在干活的那段按这个名字取（Chat._watch）
         self.backlog = []                     # 断开期间和这一轮之前存着的：[(第几行, 内容)]
-        self.answered = set()
+        self.sent = 0                         # 到第几行为止以前的平台收到过
         self.begun = None                     # 还没做完的那一轮：开始时记的事
-        self.snap, self.queued = None, []     # 这一轮开始前的快照、排在后面的消息
+        self.snap = None                      # 这一轮开始前的快照
         self.seq = 0
         self.results = {}                     # 每个「一轮结束」的编号 → 第几行
         self.calls = {}                       # 正在答的、不能重来的工具调用：请求编号 → 工具名
@@ -155,7 +156,7 @@ class Link(Transport):
         if not line:
             raise CLIConnectionError("托管进程没有回应")
         st = json.loads(line)
-        self.info, self.answered = st["info"], set(st["answered"])
+        self.info, self.sent = st["info"], st["sent"]
         self._process = types.SimpleNamespace(pid=st["pid"])
         for n in st["seqs"]:
             self.backlog.append((n, await asyncio.wait_for(self.r.readline(), 60)))
@@ -169,8 +170,6 @@ class Link(Transport):
                 self.begun, self.snap = m, m.get("snap")
             elif kind == "snap":
                 self.snap = m["snap"]
-            elif kind == "queue":
-                self.queued = m["items"]
         self.ready = True
 
     def is_ready(self):
@@ -272,14 +271,14 @@ class Link(Transport):
             return None
 
     def _replay(self):
-        """存着的输出里还用得上的：答过的、撤回了的请求，和以前那些请求的应答都去掉。"""
+        """存着的输出里还用得上的：撤回了的请求去掉（答过的托管进程已经去掉了）。"""
         rows = [(m, n) for n, x in self.backlog for m in [self._parse(x)] if m]
-        gone = self.answered | {m.get("request_id") for m, _ in rows if m.get("type") == "control_cancel_request"}
+        gone = {m.get("request_id") for m, _ in rows if m.get("type") == "control_cancel_request"}
         for m, n in rows:
             if not self.kept:
                 yield m, n
             elif m.get("ccim") == "note":
-                if m.get("kind") not in ("begin", "snap", "queue"):
+                if m.get("kind") not in ("begin", "snap"):
                     yield {"type": "system", "subtype": NOTE, **{k: v for k, v in m.items() if k != "ccim"}}, n
             elif m.get("type") in ("control_response", "control_cancel_request"):
                 continue
@@ -306,7 +305,7 @@ class Link(Transport):
                 self.info["mcp"] = old + [req]
                 self._say("info", info={"mcp": self.info["mcp"]})
             elif msg.get("method") == "tools/call" and (msg.get("params") or {}).get("name") not in SAFE:
-                if self.backlog and self.kept:    # 断开时还没答完的，不能重来
+                if self.backlog and self.kept and n <= self.sent:   # 以前的平台收到过、没答完：可能做了一半，不能重来
                     await self._send(json.dumps({"type": "control_response", "response": {
                         "subtype": "success", "request_id": m["request_id"], "response": {"mcp_response": {
                             "jsonrpc": "2.0", "id": msg.get("id"),
@@ -337,6 +336,11 @@ class Link(Transport):
 
     # ----- 给 Chat 用的 -----
 
+    @property
+    def queued(self):
+        """排在后面、还没轮到的消息（Chat._note_queue 记的）。"""
+        return self.info.get("queue") or []
+
     def _say(self, op, **kw):
         if self.w and not self.frozen and not self.closing:
             self.w.write((json.dumps({"ccim": op, **kw}, ensure_ascii=False) + "\n").encode())
@@ -348,6 +352,10 @@ class Link(Transport):
     def keep(self, **info):
         self.info.update(info)
         self._say("info", info=info)
+
+    def keep_if_open(self, info):
+        if self.ready and not self.frozen and not self.closing:
+            self.keep(**info)
 
     def trim(self, uid, **info):
         """一轮收尾了（uid 是它那条「一轮结束」的编号）：之前的不用再留。"""

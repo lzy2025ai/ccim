@@ -3,7 +3,7 @@
 import asyncio, json, os, shutil, socket, sys, tempfile, time, types, unittest
 from unittest.mock import patch
 
-from ccim import acp, agents, cli, devpanel, dsh, keep, registry, runtime, session, share
+from ccim import acp, agents, cli, devpanel, dsh, keep, keeper, registry, runtime, session, share
 from tests.test_appconn import TmpHome
 
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
@@ -55,8 +55,9 @@ class KeepCase(TmpHome, unittest.IsolatedAsyncioTestCase):
         if crash:
             for b in pf.bridges.values():
                 for c in b.chats.values():
-                    if c.link:
-                        c.link.frozen, c.left_to_keeper = True, True
+                    link = c.link or c.taking
+                    if link:
+                        link.frozen, c.left_to_keeper = True, True
                     c.worker and c.worker.cancel()
             await asyncio.sleep(0.3)
         else:
@@ -228,8 +229,6 @@ class KeepTests(KeepCase):
         await self.until(lambda: self.chat(new).kept_on)
         self.chat(new).link.note("stop")
         again, _ = await self.restart(new)
-        await self.until(lambda: self.chat(again).stopping)
-        await self.chat(again).client.interrupt()
         await self.until(lambda: not self.chat(again).busy)
         self.assertEqual([r["state"] for r in self.rows(again)], ["stopped", "stopped"])
 
@@ -292,6 +291,210 @@ class KeepTests(KeepCase):
         await self.until(lambda: any("出错了" in r["text"] for r in self.rows(new, "note")))
         await self.until(lambda: not self.chat(new).busy)
         await self.until(lambda: not keep.found(self.h))
+
+
+class ReviewTests(KeepCase):
+    """Review 时找到的几种情况。"""
+
+    async def begin(self, *steps):
+        pf = self.platform()
+        await pf.send("c-1", self.script(*steps))
+        await self.until(lambda: self.chat(pf).kept_on)
+        return pf
+
+    async def test_many_restarts(self):
+        """一轮里上线很多次：每次都接得上。"""
+        pf = await self.begin(["bash", "echo"], ["wait", self.f("a")], ["done", "好了"])
+        for _ in range(keep.MAX_TRIES + 2):
+            pf, taken = await self.restart(pf)
+            self.assertEqual(taken, {"c-1"})
+            await self.until(lambda: len(self.steps(pf)) == 1)
+        self.touch("a")
+        await self.until(lambda: self.rows(pf))
+        self.assertEqual([r["text"] for r in self.rows(pf)], ["好了"])
+
+    async def test_crash_loop_gives_up(self):
+        """一接手就崩，连着好几次：不再接，收掉它。"""
+        pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+        for _ in range(keep.MAX_TRIES):
+            pf, taken = await self.restart(pf, crash=True)
+            self.assertEqual(taken, {"c-1"})
+            await self.until(lambda: self.chat(pf).link and self.chat(pf).client)
+        pf, taken = await self.restart(pf, crash=True)
+        self.assertEqual(taken, set())
+        await self.until(lambda: not keep.found(self.h))
+
+    async def test_stop_while_reconnecting(self):
+        """还没接上时点了停止：接上后真的停下，后面的事没有做。"""
+        pf = await self.begin(["bash", "echo"], ["wait", self.f("a")], ["touch", self.f("bad")], ["done", "好了"])
+        new, _ = await self.restart(pf)
+        self.assertTrue(self.chat(new).busy)
+        self.assertIsNone(self.chat(new).client)          # 还没接上
+        self.assertTrue(await self.chat(new).stop())
+        await self.until(lambda: not self.chat(new).busy)
+        self.assertEqual([(r["text"], r["state"], len(r["steps"])) for r in self.rows(new)], [("已停止。", "stopped", 1)])
+        self.touch("a")
+        await asyncio.sleep(0.5)
+        self.assertFalse(os.path.exists(self.f("bad")))
+
+    async def test_restart_while_taking_over(self):
+        """正在接手时又重启、又崩：Claude 不受影响；这时点的停止、发的消息也都带过去。"""
+        pf = await self.begin(["bash", "echo"], ["wait", self.f("a")], ["done", "好了"])
+        real = session.Chat._connect
+
+        async def slow(chat, kept=None):
+            if kept and busy:
+                await asyncio.sleep(60)
+            return await real(chat, kept)
+        busy = [1]
+        with patch.object(session.Chat, "_connect", slow):
+            pf, _ = await self.restart(pf)
+            self.chat(pf).submit("第二件")
+            pf, _ = await self.restart(pf)
+            pf, _ = await self.restart(pf, crash=True, between=busy.clear)
+        self.touch("a")
+        await self.until(lambda: len(self.rows(pf)) == 2)
+        self.assertEqual([r["text"] for r in self.rows(pf)], ["好了", "收到：第二件"])
+
+    async def test_stop_then_restart_while_taking_over(self):
+        pf = await self.begin(["wait", self.f("a")], ["touch", self.f("bad")], ["done", "好了"])
+
+        real, busy = session.Chat._connect, [1]
+
+        async def slow(chat, kept=None):
+            if busy:
+                await asyncio.sleep(60)
+            return await real(chat, kept)
+        with patch.object(session.Chat, "_connect", slow):
+            pf, _ = await self.restart(pf)
+            await self.chat(pf).stop()
+            pf, _ = await self.restart(pf, between=busy.clear)
+        await self.until(lambda: not self.chat(pf).busy)
+        self.assertEqual([r["text"] for r in self.rows(pf)], ["已停止。"])
+        self.touch("a")
+        await asyncio.sleep(0.4)
+        self.assertFalse(os.path.exists(self.f("bad")))
+
+    async def test_stop_after_it_was_done(self):
+        """停机时其实已经做完了，还没接上时点的停止：回答照常发出来。"""
+        pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+        new, _ = await self.restart(pf, between=lambda: self.touch("a"))
+        await self.chat(new).stop()
+        await self.until(lambda: not self.chat(new).busy)
+        self.assertEqual([(r["text"], r["state"]) for r in self.rows(new)], [("好了", "done")])
+
+    async def test_stop_then_lost(self):
+        """点了停止、偏偏又没接上：不再唤醒它接着做。"""
+        pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+        with patch.object(self.P.Platform, "resume_cut") as woke, patch.object(session.Chat, "_connect", side_effect=OSError("断了")):
+            new, _ = await self.restart(pf)
+            await self.chat(new).stop()
+            await self.until(lambda: not self.chat(new).busy)
+            woke.assert_not_called()
+        await self.until(lambda: not keep.found(self.h))
+
+    async def test_queue_survives_crash(self):
+        """平台突然没了：排着的消息不丢，也不会做两遍。"""
+        pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+        self.chat(pf).submit("第二件")
+        self.chat(pf).submit("第三件")
+        await asyncio.sleep(0.1)
+        pf, _ = await self.restart(pf, crash=True)
+        pf, _ = await self.restart(pf, crash=True)
+        self.touch("a")
+        await self.until(lambda: len(self.rows(pf)) == 3)
+        await self.until(lambda: not self.chat(pf).busy)
+        self.assertEqual([r["text"] for r in self.rows(pf)], ["好了", "收到：第二件", "收到：第三件"])
+
+    async def test_queue_between_turns(self):
+        """上一轮刚收尾、下一条还没交过去时断了：排着的照样做。"""
+        pf = await self.begin(["done", "好了"])
+        await self.until(lambda: not self.chat(pf).busy)
+        self.chat(pf).link.keep(queue=[{"text": "第二件", "reply_to": None}])
+        await asyncio.sleep(0.1)
+        pf, taken = await self.restart(pf, crash=True)
+        self.assertEqual(taken, set())
+        await self.until(lambda: len(self.rows(pf)) == 2)
+        self.assertEqual(self.rows(pf)[1]["text"], "收到：第二件")
+
+    async def test_turn_perms_stay(self):
+        """「这一轮都允许」、只用这一轮的逐条确认、刚批准的那一条：重启后还在，这一轮做完才收回。"""
+        pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+        c = self.chat(pf)
+        await c.set_perm("ask", once=True, turn_free=True)
+        c.allow_once.append("Bash\n{}")
+        c._note_allow()
+        for crash in (False, True):
+            pf, _ = await self.restart(pf, crash=crash)
+            c = self.chat(pf)
+            await self.until(lambda: c.client and c.link and c.link.opened.is_set())
+            self.assertEqual((c.perm, c.perm_once, c.turn_free, c.allow_once), ("ask", True, True, ["Bash\n{}"]))
+        self.touch("a")
+        await self.until(lambda: not c.busy)
+        self.assertEqual((c.perm, c.turn_free, c.allow_once), (None, False, []))
+
+    async def test_tool_called_while_away(self):
+        """停机期间才发起的工具调用，以前的平台没收到过：接上后照常执行。"""
+        calls = []
+
+        def tools(chat):
+            async def go(args):
+                calls.append(args["n"])
+                return {"content": [{"type": "text", "text": "发好了"}]}
+            return [session.tool("go", "发", {"n": int})(go)]
+        with patch.object(session.Chat, "_tool_list", tools):
+            pf = await self.begin(["wait", self.f("a")], ["tool", "go", {"n": 1}], ["done", "好了"])
+            new, _ = await self.restart(pf, between=lambda: self.touch("a"))
+            r = (await self.until(lambda: self.rows(new)))[0]
+        self.assertEqual(calls, [1])
+        self.assertEqual([x[1] for x in r["said"]], ["工具说：发好了", "好了"])
+
+    async def test_stopped_not_said_twice(self):
+        """「已停止」发出去了、还没收尾时断了：不再说一遍。"""
+        with patch.object(keep.Link, "trim", lambda self, *a, **kw: None):
+            pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+            await self.chat(pf).stop()
+            await self.until(lambda: not self.chat(pf).busy)
+            pf, taken = await self.restart(pf, crash=True)
+        self.assertEqual(taken, {"c-1"})
+        await self.until(lambda: not self.chat(pf).busy)
+        self.assertEqual([r["text"] for r in self.rows(pf)], ["已停止。"])
+
+    async def test_old_version_takes_over(self):
+        """换上的版本不会接（试用老分支、退回老稳定版）：收掉托管进程，记成被打断的，起来后照老办法唤醒。"""
+        pf = await self.begin(["wait", self.f("a")], ["done", "好了"])
+        self.assertEqual(runtime._wait_idle(self.h, 0, keeps=False), ["c-1"])    # 这种重启要照旧先等它
+        await pf.shutdown()
+        with patch.object(registry, "HOME", self.short):
+            os.symlink(self.short, os.path.join(self.short, "run"))
+        real = registry.HOME
+        with patch.object(runtime.registry, "HOME", self.short), patch.object(registry, "read_state", lambda p, f=registry.read_state: self.at(real, f, p)), \
+                patch.object(registry, "write_state", lambda p, f=registry.write_state, **kw: self.at(real, f, p, **kw)):
+            runtime._hand_back(self.h)
+        self.assertEqual(registry.read_state(self.h)["restart_cut"]["chats"], ["c-1"])
+        await self.until(lambda: not keep.found(self.h))
+
+    def at(self, home, f, *a, **kw):
+        with patch.object(registry, "HOME", home):
+            return f(*a, **kw)
+
+    def test_can_keep(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(runtime, "launch_env", lambda p: {"PYTHONPATH": d}), \
+                patch.object(runtime, "_in_stable", lambda p: False):
+            self.assertFalse(runtime._can_keep("py"))
+            os.makedirs(os.path.join(d, "ccim"))
+            open(os.path.join(d, "ccim", "keeper.py"), "w").close()
+            self.assertTrue(runtime._can_keep("py"))
+
+    def test_big_output_not_kept(self):
+        """存着的那份不留大段的工具输出，别的原样。"""
+        m = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "长" * 30000}]},
+             "uuid": "u1", "tool_use_result": {"stdout": "长" * 30000}}
+        got = json.loads(keeper.Keeper.slim(json.dumps(m, separators=(",", ":")).encode() + b"\n"))
+        self.assertEqual(got, {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": ""}]},
+                               "uuid": "u1"})
+        for line in (b'{"type":"user","message":{"content":"x"}}\n', b'{"type":"assistant","message":"' + b"tool_result" * 9000 + b'"}\n'):
+            self.assertEqual(keeper.Keeper.slim(line), line)
 
 
 class AdoptTests(KeepCase):

@@ -522,12 +522,11 @@ class WebChannel(Channel):
     def turn_restore(self, chat_id, pending):
         self.snaps[chat_id] = dict(pending, others=set(pending.get("others") or []))
 
-    def answered(self, chat_id, at):
-        """这一轮（最后一条回答是 at）的回答是不是已经记下了：重启正好卡在发完回答、还没收尾的时候（#1151）。"""
-        if not at:
-            return False
+    def answered(self, chat_id, at, end):
+        """这一轮收尾的话（回答、已停止、出错）是不是已经记下了：重启正好卡在发完、还没收尾的时候（#1151）。
+        at 是最后一条回答的编号，end 是这一轮结束的编号。"""
         for r in self.logs.read(self.shown_in(chat_id))[-20:]:
-            if r.get("type") == "answer" and (r.get("fork") or {}).get("at") == at:
+            if r.get("type") == "answer" and (end and r.get("end") == end or at and (r.get("fork") or {}).get("at") == at):
                 self.progress_of.pop(chat_id, None)
                 self.snaps.pop(chat_id, None)
                 return True
@@ -565,8 +564,9 @@ class WebChannel(Channel):
                 rec["said"] = done["said"]       # 中间说过的话（#203）；只有最后那句回答就不用记
             if done.get("fork"):
                 rec["fork"] = done["fork"]
-            if done.get("prompt"):
-                rec["prompt"] = done["prompt"]
+            for k in ("prompt", "end"):
+                if done.get(k):
+                    rec[k] = done[k]
             if any(done.get("said_zh") or []):
                 rec["said_zh"] = done["said_zh"]
             if self.tr_on(chat_id) and translate.english(rec["text"]):   # 先显示原文，译好了再换上（#966）
@@ -1823,13 +1823,13 @@ class Platform:
                     raise RuntimeError("接了几次都没做完")
                 chat = self._bridge(cid).chat(cid, "p2p")
                 if not link.begun and not link.info.get("tasks"):
-                    link.end()                # 重启时这一轮还没开始，也没有后台任务：下一句照常重新接上会话
-                    await link.close()
+                    await link.close()        # 没有接得上的一轮，也没有后台任务：会话重新接，只把排着的消息接着做
+                    for x in link.queued:
+                        chat.submit(x["text"], x.get("reply_to"))
                     return
             except Exception:
                 log.warning("[%s] 重启前的会话没接上", cid[-6:], exc_info=True)
                 if link.ready:
-                    link.end()
                     await link.close()
                 return
             # 正在做的那一轮没接上：和以前一样，唤醒它接着做
@@ -2465,7 +2465,7 @@ class Platform:
         多人群聊（#419）：who 是谁说的（账号编号，主人是 OWNER），call 是 @ 了这个对话的 Agent，at 是 @ 了群里哪些人；
         logged：这句话已经记过了（同时 @ 了别的 Agent，由 mentions 记的），只交给助手。"""
         if self.quitting:
-            raise Problem("ccim 正在重启，过几秒再发。")
+            raise Problem("ccim 正在重启，过几秒再试。")
         m = self.meta(cid)
         crowd = not m.get("mention_of") and not m.get("side_of") and cid in people.visible_map(self)
         person = people.label(self, cid, who or people.OWNER) if crowd else None
@@ -5051,7 +5051,8 @@ class Platform:
             self.peers.stop()
         self.quitting = True
         if not registry.read_state(self.home).get("quit"):   # 重启：正在干活的对话留给托管进程（#1151）；关停就照旧停下
-            await asyncio.gather(*(c.detach() for b in self.bridges.values() for c in b.chats.values() if getattr(c, "link", None)))
+            await asyncio.gather(*(c.detach() for b in self.bridges.values() for c in b.chats.values()
+                                   if getattr(c, "link", None) or getattr(c, "taking", None)))
         for b in list(self.bridges.values()):
             await b.shutdown()
 
@@ -5427,6 +5428,9 @@ def _handler(pf):
                             d.expire()
 
         def _post(self):
+            if getattr(pf, "quitting", False):    # 正在退出：这时答应下来的（发消息、停止）都做不到
+                self.close_connection = True
+                return self._send(503, {"error": "ccim 正在重启，过几秒再试。"})
             u = urlparse(self.path)
             if u.path.startswith(USER_ONLY) and u.path not in AGENT_OK and not appconn.by_key(self.headers.get("X-CCIM-App")) \
                     and self._from_agent():

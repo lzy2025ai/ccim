@@ -13,6 +13,7 @@
 import asyncio, hmac, json, os, signal, sys, time
 
 LIMIT = 1 << 28                               # 一行最长多少（Claude 读图片、大文件时一条消息有几十 MB）
+SLIM = 20000                                  # 比这长的工具输出，存的时候去掉内容
 GRACE = 300                                   # 平台断开这么久还没回来就收掉 Claude
 
 
@@ -24,7 +25,7 @@ class Keeper:
         self.buf = []                         # 还没收尾的这一轮：[(第几行, 内容)]
         self.seq = 0                          # Claude 一共输出了多少行
         self.streams = 0                      # buf 里有几条流式片段
-        self.answered = set()                 # Claude 来问的、平台已经答了的请求编号
+        self.sent = 0                         # 到第几行为止交给过平台（平台没收到过的工具调用一定没执行过）
         self.conn = None                      # 连着的平台
         self.left = time.monotonic()          # 平台什么时候断开的
         self.proc = None
@@ -48,16 +49,35 @@ class Keeper:
                 line += b"\n"
             self.seq += 1
             head = line[:60]
+            if b'"control_response"' in head:     # 答平台的，只有当时在问的那个平台用得上
+                await self.tell(line)
+                continue
             if b'"stream_event"' in head:
                 self.streams += 1
             elif self.streams and b'"assistant"' in head:    # 这段写完了：前面那些片段不用留，补发时用不上
                 self.buf = [x for x in self.buf if b'"stream_event"' not in x[1][:60]]
                 self.streams = 0
-            self.buf.append((self.seq, line))
-            await self.tell(line)
+            self.buf.append((self.seq, self.slim(line)))
+            if await self.tell(line):
+                self.sent = self.seq
         self.code = await self.proc.wait()
         self.add({"ccim": "exit", "code": self.code})
         self.told = await self.tell(self.buf[-1][1])
+
+    @staticmethod
+    def slim(line):
+        """存着的那份：大段的工具输出（读的文件、图片、命令输出）去掉内容，重放时只看哪一步有结果了。一轮做得再久也不会越占越多。"""
+        if len(line) < SLIM or b'"tool_result"' not in line or b'"user"' not in line[:60]:
+            return line
+        try:
+            m = json.loads(line)
+            for b in m["message"]["content"]:
+                if b.get("type") == "tool_result":
+                    b["content"] = ""
+            m.pop("tool_use_result", None)
+            return json.dumps(m, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return line
 
     async def errors(self):
         while line := await self.proc.stderr.readline():
@@ -125,9 +145,10 @@ class Keeper:
         if old:
             old.close()
         w.write(self.line({"ccim": "state", "info": self.info, "pid": self.proc.pid, "seq": self.seq,
-                           "seqs": [n for n, _ in self.buf], "answered": sorted(self.answered)}))
+                           "seqs": [n for n, _ in self.buf], "sent": self.sent}))
         for _, line in self.buf:
             w.write(line)
+        self.sent = self.seq
         if self.code is not None:
             self.told = True
         try:
@@ -138,10 +159,7 @@ class Keeper:
                     self.control(json.loads(line))
                     continue
                 if b'"control_response"' in line[:60]:
-                    try:
-                        self.answered.add(json.loads(line)["response"]["request_id"])
-                    except (ValueError, KeyError, TypeError):
-                        pass
+                    self.answered(line)
                 try:
                     self.proc.stdin.write(line)
                     await self.proc.stdin.drain()
@@ -152,6 +170,14 @@ class Keeper:
         finally:
             self.drop(w)
 
+    def answered(self, line):
+        """平台答了 Claude 的一个请求：那个请求不用再留。"""
+        try:
+            rid = json.loads(line)["response"]["request_id"].encode()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return
+        self.buf = [x for x in self.buf if b'"control_request"' not in x[1][:60] or rid not in x[1]]
+
     def control(self, m):
         op = m.get("ccim")
         if op == "note":                          # 平台记的事，按先后和 Claude 的输出排在一起
@@ -161,8 +187,6 @@ class Keeper:
             if op == "trim":                      # 一轮收尾了：到这一行为止的不用留
                 self.buf = [x for x in self.buf if x[0] > m["seq"]]
                 self.streams = sum(b'"stream_event"' in x[1][:60] for x in self.buf)
-                self.answered &= {i for _, x in self.buf if b'"control_request"' in x[:60]
-                                  for i in [json.loads(x).get("request_id")]}
         elif op == "end":
             self.finish()
 

@@ -122,6 +122,7 @@ fun ListScreen(onOpen: (ChatRow) -> Unit, onNew: () -> Unit, onAccount: () -> Un
                             Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).padding(12.dp),
                                 color = C.red, fontSize = 13.5.sp)
                         }
+                        UpdateBanner()
                     }
                 }
                 val shown = found

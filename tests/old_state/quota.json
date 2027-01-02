@@ -1,0 +1,94 @@
+{
+ "cut": [],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 21:49:35",
+   "last_active": "2027-01-02 21:49:38",
+   "busy": true,
+   "asked": "[派出去的任务交回了结果。能自己判断的直接接着做（验收、合并、派下一件……），需要用户拍板的在回答里问清楚，然后停下来等用户回复。那边的原话用户在这里看不到，…",
+   "since": "2027-01-02 21:49:38",
+   "steps": [],
+   "limit": null
+  },
+  "w-f3582887e6": {
+   "type": "p2p",
+   "created": "2027-01-02 21:49:35",
+   "last_active": "2027-01-02 21:49:35",
+   "agent": "$DEV",
+   "title": "任务",
+   "dispatched_from": "w-g",
+   "dispatched_by": "$BOSS",
+   "jobs_in": {
+    "k-8d4f06bc1f": {
+     "start": 1798897775.8456872,
+     "state": "stopped",
+     "done_at": 1798897778.028102
+    }
+   },
+   "busy": false,
+   "asked": null,
+   "since": null,
+   "steps": [],
+   "limit": {
+    "until": 1798910400.0,
+    "at": 1798897777.952277
+   },
+   "live": false,
+   "session_id": "11111111-2222-4333-8444-555555555555"
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "work",
+    "id": "k-8d4f06bc1f",
+    "chat": "w-f3582887e6",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "stopped",
+    "task": true,
+    "at": 1798897775.853649,
+    "stuck": null,
+    "done_at": 1798897778.033463
+   },
+   {
+    "type": "report",
+    "chat": "w-f3582887e6",
+    "agent": "$DEV",
+    "title": "任务",
+    "task": true,
+    "state": "stopped",
+    "work": "k-8d4f06bc1f",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "id": "t-144f6c5bc5",
+    "at": 1798897778.038325
+   }
+  ],
+  "w-f3582887e6": [
+   {
+    "type": "user",
+    "id": "u-3fe63006ca",
+    "text": "脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798897775.846879
+   },
+   {
+    "type": "answer",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "steps": [],
+    "state": "error",
+    "elapsed": 2.1,
+    "prompt": "31957ba2-aa3e-4d13-a92b-13d40539d735",
+    "at": 1798897778.017432
+   }
+  ]
+ }
+}

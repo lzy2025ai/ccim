@@ -1,0 +1,116 @@
+{
+ "cut": [
+  "w-08f6d3e9c4"
+ ],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 21:49:43",
+   "last_active": "2027-01-02 21:49:45",
+   "jobs": {
+    "k-f7da084820": {
+     "chat": "w-08f6d3e9c4",
+     "agent": "$DEV",
+     "title": "任务",
+     "machine": null,
+     "depth": 1
+    },
+    "k-f6d7aef6c1": {
+     "chat": "w-08f6d3e9c4",
+     "agent": "$DEV",
+     "title": "任务",
+     "machine": null,
+     "depth": 1
+    }
+   }
+  },
+  "w-08f6d3e9c4": {
+   "type": "p2p",
+   "created": "2027-01-02 21:49:43",
+   "last_active": "2027-01-02 21:49:45",
+   "agent": "$DEV",
+   "title": "任务",
+   "dispatched_from": "w-g",
+   "dispatched_by": "$BOSS",
+   "jobs_in": {
+    "k-f7da084820": {
+     "start": 1798897783.1875021
+    },
+    "k-f6d7aef6c1": {
+     "start": 1798897785.372813
+    }
+   },
+   "busy": true,
+   "asked": "[对话「群」接着交代，还是之前这件事；做完把结果写清楚（做了什么、怎么验收、要对方做什么），会自动交回那个对话] 先导出数据再脚本：[[\"limit\",\"fr…",
+   "since": "2027-01-02 21:49:45",
+   "steps": [],
+   "limit": null,
+   "live": false,
+   "session_id": "11111111-2222-4333-8444-555555555555",
+   "unsent": {
+    "now": "[对话「群」接着交代，还是之前这件事；做完把结果写清楚（做了什么、怎么验收、要对方做什么），会自动交回那个对话] 先导出数据再脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "later": []
+   }
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "work",
+    "id": "k-f7da084820",
+    "chat": "w-08f6d3e9c4",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "working",
+    "task": true,
+    "at": 1798897783.194125,
+    "stuck": "额度用完了，明天 01:20 后自动继续"
+   },
+   {
+    "type": "work",
+    "id": "k-f6d7aef6c1",
+    "chat": "w-08f6d3e9c4",
+    "agent": "$DEV",
+    "title": "任务",
+    "state": "working",
+    "task": true,
+    "at": 1798897785.3777752,
+    "stuck": "额度用完了，明天 01:20 后自动继续"
+   }
+  ],
+  "w-08f6d3e9c4": [
+   {
+    "type": "user",
+    "id": "u-c58783127d",
+    "text": "脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798897783.188437
+   },
+   {
+    "type": "answer",
+    "text": "额度用完了，明天 01:20 后自动继续",
+    "steps": [],
+    "state": "error",
+    "elapsed": 2.1,
+    "prompt": "10b87c56-c3cd-45da-9efe-1e46ba6265f7",
+    "at": 1798897785.359079
+   },
+   {
+    "type": "user",
+    "id": "u-f20fcee5a7",
+    "text": "先导出数据再脚本：[[\"limit\",\"fresh\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "from_chat": "w-g",
+    "dispatch": true,
+    "at": 1798897785.3739011
+   }
+  ]
+ }
+}

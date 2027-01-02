@@ -1,6 +1,6 @@
 """重启后按编号接着做（#1169）：每件派来的任务、群里 @ 的每一条，各自交回自己的回答和文件，只交一次；用户停掉的不再做。
 真的平台和会话，Claude 换成 fake_claude.py，不联网。「重启」照 cli 的真实顺序：列出被打断的 → 停 → 新平台 recover → 接托管的 → 唤醒。"""
-import asyncio, logging, os, time, unittest
+import asyncio, json, logging, os, signal, time, unittest
 from unittest.mock import patch
 
 from ccim import agents, cli, jobs, owed, people, registry, runtime, session
@@ -55,14 +55,14 @@ class ResumeCase(KeepCase):
 
     async def up(self, wake=True):
         """照 cli._serve 的顺序起来。wake=False：还没唤醒被打断的（真实里可能等几秒到两分钟）。"""
+        new = self.platform()
+        jobs.recover(new)                     # attach 里做的，在读状态之前
         chats, kept = registry.read_state(self.h)["chats"], []
         for m in chats.values():
             if m.get("busy"):
                 m.update(busy=False, asked=None, since=None, steps=[])
-        kept = [c for c, m in chats.items() if m.get("unsent")]
+        kept = cli.unsaid(chats)
         registry.write_state(self.h, chats=chats)
-        new = self.platform()
-        jobs.recover(new)                     # attach 里做的
         await cli._adopt(self.h, new, kept, log)
         if wake:
             await self.wake(new)
@@ -1133,6 +1133,349 @@ class KeptTests(JobsCase):
             self.assertTrue(self.chat(pf, cid).kept_on)
             self.touch("go-" + name)
             await self.until(lambda: not self.chat(pf, cid).busy)
+
+
+class LaterTests(JobsCase):
+    """还没轮到的都有着落：换了模型、补进来的、重启前排着的，开工之前再怎么重启都不丢，也不做两遍。"""
+
+    async def own_waits(self, pf):
+        """任务对话里用户自己那一轮停在额度上。返回 (任务对话, 做完的那件)。"""
+        cid, a = self.give(pf, self.script(["done", "先做完了"]))
+        await self.back(pf, (a, "done", "先做完了", []))
+        await pf.send(cid, self.limited("U"))
+        await self.until(lambda: pf.meta(cid).get("limit") and not self.chat(pf, cid).busy)
+        return cid, a
+
+    def none_left(self, pf, cid):
+        self.assertFalse([k for k in ("hit", "unsent", "own", "limit") if pf.meta(cid).get(k)])
+
+    async def test_switch_then_restart_before_it_starts(self):
+        """换了模型，用户那一轮排上了、还没开工就重启，连着两次：还在，只做一遍。"""
+        pf = self.platform()
+        cid, _ = await self.own_waits(pf)
+        got = self.spy()
+        for n in range(2):
+            if not n:
+                await pf.set_chat(cid, "model", "opus")
+            else:
+                self.assertTrue(await pf.resume_cut(cid))
+            self.assertEqual(self.chat(pf, cid).queue.qsize(), 1)
+            await self.chat(pf, cid).stop(quitting=True)
+            pf = await self.reboot(pf, listed=False, wake=False)
+        self.assertEqual(got, [])
+        with patch.object(owed, "SWEEP", .5):
+            pf = await self.reboot(pf, listed=False)
+            await self.until(lambda: got)
+            await self.quiet(1)
+        await self.still(pf, cid, got, [None])
+        self.assertIn("换了模型", got[0][2])
+        self.none_left(pf, cid)
+
+    async def test_switch_behind_a_job_then_restart(self):
+        """前面还有一件派活在做，用户那一轮排在它后面，这时重启（正常停、突然没了）：先接着做那件，再做用户的。"""
+        for crash in (False, True):
+            with self.subTest(crash=crash):
+                pf = self.platform()
+                was = len(self.answers(pf))
+                cid, a = self.give(pf, self.script(["done", "先做完了"]))
+                await self.until(lambda: len(self.answers(pf)) == was + 1)
+                await pf.send(cid, self.limited("U"))
+                await self.until(lambda: pf.meta(cid).get("limit") and not self.chat(pf, cid).busy)
+                _, b = self.give(pf, self.job("B"), cid)
+                await self.on("B")
+                self.assertTrue(pf.meta(cid)["limit"]["own"])
+                await pf.set_chat(cid, "model", "opus")
+                self.assertEqual(self.chat(pf, cid).queue.qsize(), 1)
+                got = self.spy()
+                with patch.object(owed, "SWEEP", 2):
+                    pf = await self.reboot(pf, crash=crash)
+                    await self.on("B")
+                    self.touch("go-B")
+                    await self.until(lambda: len(got) == 2)
+                    await self.quiet(2)
+                    await self.still(pf, cid, got, [b, None])
+                self.assertIn("换了模型", got[1][2])
+                self.assertEqual(self.answers(pf)[was + 1:], [self.ok(b, "B")])
+                self.none_left(pf, cid)
+                os.remove(self.f("go-B"))
+                await pf.shutdown()
+
+    async def test_switch_then_stop_then_restart(self):
+        """换了模型排上了，停掉，再重启：不做。"""
+        pf = self.platform()
+        cid, _ = await self.own_waits(pf)
+        got = self.spy()
+        await pf.set_chat(cid, "model", "opus")
+        self.assertTrue(await pf.stop_chat(cid))
+        self.none_left(pf, cid)
+        with patch.object(owed, "SWEEP", .2):
+            pf = await self.reboot(pf)
+            await self.quiet()
+        self.assertEqual(got, [])
+
+    async def test_switch_before_wake_keeps_queued_words(self):
+        """A 等额度、B 在做、用户还排着一句，重启后还没恢复就换了模型：三样都做，各一遍；中间再重启一次也一样。"""
+        for again in (False, True):
+            with self.subTest(again=again):
+                pf = self.platform()
+                was = len(self.answers(pf))
+                cid, a = self.give(pf, self.limited("A"))
+                await self.until(lambda: self.chat(pf, cid).parked and not self.chat(pf, cid).busy)
+                _, b = self.give(pf, self.job("B"), cid)
+                await self.on("B")
+                await pf.send(cid, "/queue 独立排队的消息")
+                pf = await self.reboot(pf, wake=False)
+                got = self.spy()
+                self.touch("fresh")
+                await pf.set_chat(cid, "model", "opus")
+                await self.on("A")
+                if again:                     # A 已经开工了，用户那句还没恢复，又重启
+                    self.assertEqual(pf.meta(cid)["unsent"]["later"], ["独立排队的消息"])
+                    pf = await self.reboot(pf)
+                    await self.on("A")
+                else:
+                    await self.wake(pf)
+                with patch.object(owed, "SWEEP", 0):
+                    await pf.owed._sweep()
+                self.touch("go-A"), self.touch("go-B")
+                await self.until(lambda: len(self.answers(pf)) == was + 2)
+                await self.until(lambda: [1 for _, _, x in got if "独立排队的消息" in x])
+                await self.quiet()
+                self.assertEqual(len([1 for _, _, x in got if "独立排队的消息" in x]), 1)
+                self.assertEqual(sorted(str(j) for _, j, _ in got), sorted(map(str, [a, b, None] + ([a] if again else []))))
+                self.assertEqual(sorted(self.answers(pf)[was:]), sorted([self.ok(a, "A"), self.ok(b, "B")]))
+                self.none_left(pf, cid)
+                for x in ("fresh", "go-A", "go-B"):
+                    os.remove(self.f(x))
+                await pf.set_chat(cid, "model", None)
+                await pf.shutdown()
+
+    async def test_new_words_do_not_drop_old_ones(self):
+        """重启前排着两句（一句是命令），起来后用户先说了新的：新的先做，排着的照样各做一次。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        await pf.send(cid, "/queue 排着的一")
+        await pf.send(cid, "/queue 排着的二")
+        pf = await self.reboot(pf, wake=False)
+        got = self.spy()
+        self.chat(pf, cid).submit("新说的") if cid in pf._bridge(cid).chats else pf._bridge(cid).chat(cid, "p2p").submit("新说的")
+        await self.until(lambda: got and not self.chat(pf, cid).busy)
+        self.assertEqual(pf.meta(cid)["unsent"]["later"], ["排着的一", "排着的二"])
+        await self.wake(pf)
+        await self.on("A")
+        self.touch("go-A")
+        await self.back(pf, self.ok(a, "A"))
+        await self.until(lambda: len(got) == 3)
+        await self.still(pf, cid, got, [None, a, None])
+        self.assertIn("排着的一", got[2][2])
+        self.assertIn("排着的二", got[2][2])
+
+    async def test_hand_back_does_not_drop_the_cut_turn(self):
+        """主对话里用户那一轮断了，起来后先轮到别的任务交回来的结果：用户那一轮照样接着做。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        await pf.send("w-g", self.job("U"))
+        await self.on("U")
+        pf = await self.reboot(pf, wake=False)
+        got = self.spy(True)
+        pf._bridge("w-g").chat("w-g", "p2p").submit(session.Task("别的任务交回来了"))
+        await self.until(lambda: got and not self.chat(pf, "w-g").busy)
+        self.assertTrue(await pf.resume_cut("w-g"))
+        await self.until(lambda: [1 for c, _, x in got if c == "w-g" and x.startswith(runtime.RESUME)])
+
+    async def test_restart_again_before_wake(self):
+        """主对话里用户那一轮断了，还没轮到唤醒、先跑着别的任务交回来的结果，又重启：用户那一轮还在。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        await pf.send("w-g", self.job("U"))
+        await self.on("U")
+        pf = await self.reboot(pf, wake=False)
+        pf._bridge("w-g").chat("w-g", "p2p").submit(session.Task(self.job("R")))
+        await self.on("R")
+        registry.write_state(self.h, restart_cut=None)   # 名单已经被上个进程取走了
+        got = self.spy(True)
+        with patch.object(owed, "SWEEP", 2):
+            pf = await self.reboot(pf)
+            await self.quiet(3)
+        self.assertEqual(len([1 for c, _, x in got if c == "w-g" and x.startswith(runtime.RESUME)]), 2)   # 它和 R 各接着做一次
+
+    async def test_restart_twice_merges_words(self):
+        """接着做的还没开工、用户又排了一句，再重启：前后两句都在。"""
+        pf = self.platform()
+        cid, a = self.give(pf, self.job("A"))
+        await self.on("A")
+        await pf.send(cid, "/queue 第一句")
+        pf = await self.reboot(pf)
+        await self.on("A")
+        await pf.send(cid, "/queue 第二句")
+        await self.down(pf)
+        self.assertEqual(registry.read_state(self.h)["chats"][cid]["unsent"]["later"], ["第一句", "第二句"])
+
+
+class OldStateTests(JobsCase):
+    """升级：旧代码真实跑出来的状态（old_state/，怎么造的见 make.py）给新代码读。"""
+
+    def load(self, name):
+        """装好旧状态，返回 (成员或任务对话, 编号按先后)。"""
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "old_state", name + ".json")) as f:
+            s = f.read()
+        for a, b in (("$DEV", self.dev), ("$BOSS", self.boss), ("$WORK", self.work), ("$HOME", self.home)):
+            s = s.replace(a, b)
+        d = json.loads(s)
+        pf = self.platform()                  # 只用来写对话记录
+        for cid, rows in d["logs"].items():
+            for r in rows:
+                pf.channel.logs.append(cid, r)
+        registry.write_state(self.h, chats=d["chats"], restart_cut={"at": registry.now(), "chats": d["cut"]})
+        cid = next(c for c in d["chats"] if c != "w-g")
+        es = d["chats"][cid].get("jobs_in") or {}
+        return cid, *sorted(es, key=lambda w: es[w]["start"])
+
+    def notes(self, pf, cid):
+        return [r["text"] for r in self.log(pf, "note", cid) if r["text"] == owed.RESAY]
+
+    async def run_old(self, name):
+        cid, *ids = self.load(name)
+        got = self.spy()
+        with patch.object(owed, "SWEEP", 1):
+            pf = await self.up()
+            await self.quiet(3)
+            for _ in range(2):                # 再重启也不会冒出来
+                pf = await self.reboot(pf)
+                await self.quiet()
+        return pf, cid, ids, got
+
+    async def test_stopped_while_connecting(self):
+        """显示已停止的那件，原话不会当成用户说的又做一遍。"""
+        pf, cid, (a,), got = await self.run_old("connecting")
+        self.assertEqual(got, [])
+        self.assertEqual(pf.meta(cid)["jobs_in"][a]["state"], "stopped")
+        self.assertFalse(pf.meta(cid).get("unsent"))
+        self.assertEqual(self.notes(pf, cid), [])   # 派它的对话已经知道了
+
+    async def test_stopped_while_running(self):
+        """在做的、排着的都显示已停止：不另开一轮没有编号的；用户自己排着的那句照做。"""
+        pf, cid, ids, got = await self.run_old("running")
+        self.assertEqual([(c, j) for c, j, _ in got], [(cid, None)])
+        self.assertIn("顺便看看日志", got[0][2])
+        self.assertNotIn(runtime.RESUME, got[0][2])
+
+    async def test_one_ends_with_the_other(self):
+        """B 的话以 A 的话结尾：各做各的。"""
+        pf, cid, (a, b), got = await self.run_old("suffix")
+        self.assertEqual([j for _, j, _ in got][:2], [b, a])
+        said = {j: x for _, j, x in got}
+        self.assertIn("先导出数据再", said[b])
+        self.assertNotIn("先导出数据再", said[a])
+
+    async def test_same_words_twice(self):
+        """两件的话一模一样、分不清是哪件：都记成没做完。"""
+        pf, cid, (a, b), got = await self.run_old("same")
+        self.assertEqual(got, [])
+        self.assertEqual(sorted(self.answers(pf)), sorted([(a, "lost", owed.LOST, []), (b, "lost", owed.LOST, [])]))
+
+    async def test_stopped_while_waiting_for_quota(self):
+        """停在额度上的那件已经显示停止了：到点刷新、换模型也不再做。"""
+        cid, a = self.load("quota")
+        got = self.spy()
+        pf = await self.up()
+        self.touch("fresh")
+        pf._wake_one(cid)
+        await pf.set_chat(cid, "model", "opus")
+        await self.quiet()
+        self.assertEqual(got, [])
+        self.assertFalse(pf.meta(cid).get("limit"))
+
+    async def test_users_own_words(self):
+        """任务对话里用户自己说的、还没交过去的：照做一次。"""
+        pf, cid, _, got = await self.run_old("user")
+        self.assertEqual([(c, j) for c, j, _ in got], [(cid, None)])
+        self.assertTrue(got[0][2].endswith("再核对一遍"))
+
+    async def test_users_turn_cut(self):
+        """任务对话里用户直接说的那一轮断在半路：不自动接，请他重新发，只说一次。"""
+        pf, cid, _, got = await self.run_old("user_running")
+        self.assertEqual(got, [])
+        self.assertEqual(self.notes(pf, cid), [owed.RESAY])
+
+    async def test_member(self):
+        """群成员子对话里没处理完的：不自动做，在子对话里说一次；外面的群里不露出来。"""
+        pf, sub, _, got = await self.run_old("member")
+        self.assertEqual(got, [])
+        self.assertEqual(self.notes(pf, sub), [owed.RESAY])
+        self.assertFalse(pf.meta(sub).get("unsent"))
+        self.assertNotIn("只说给你听的", json.dumps(pf.channel.logs.read("w-g"), ensure_ascii=False))
+        self.assertEqual(self.notes(pf, "w-g"), [])
+
+    async def test_real_start(self):
+        """真的走一遍 cli._serve：派活的原话不再做，用户排着的那句照做，连着起两次也只做一次。"""
+        cid, *ids = self.load("running")
+        got = self.spy()
+        entry, made, real = {"kind": "platform", "channel": "web", "port": 0}, [], self.P.Platform.attach
+
+        def attach(pf, ch):
+            made.append(pf)
+            self.now = pf
+            return real(pf, ch)
+
+        async def start(ch):
+            pass
+        stops = []
+        with patch.object(self.P.Platform, "attach", attach), patch.object(self.P.WebChannel, "start", start), patch.object(owed, "SWEEP", .5), \
+                patch.object(asyncio.get_running_loop(), "add_signal_handler", lambda sig, fn, *a: stops.append(fn) if sig == signal.SIGTERM else None):
+            for n in range(2):
+                t = asyncio.ensure_future(cli._serve(self.h, entry, None, "bg"))
+                await self.until(lambda: len(stops) > n or t.done())
+                await self.quiet(3)
+                stops[-1]()
+                await t
+        self.assertEqual(len(made), 2)
+        self.assertEqual([(c, j) for c, j, _ in got], [(cid, None)])
+        self.assertIn("顺便看看日志", got[0][2])
+        self.assertNotIn(runtime.RESUME, got[0][2])
+        self.assertEqual({e["state"] for e in registry.read_state(self.h)["chats"][cid]["jobs_in"].values()}, {"stopped"})
+
+
+class KeptLaterTests(JobsCase):
+    ON = "all"
+
+    async def test_queued_behind_a_kept_turn(self):
+        """用户在聊的一轮由托管进程接着做，后面排着换了模型要接着做的那一轮：重启后轮到它，只做一遍。"""
+        for crash in (False, True):
+            with self.subTest(crash=crash):
+                pf = self.platform()
+                await pf.send("w-g", self.limited("U"))
+                await self.until(lambda: pf.meta("w-g").get("limit") and not self.chat(pf, "w-g").busy)
+                lim = pf.meta("w-g")["limit"]
+                await pf.send("w-g", self.job("V"))
+                await self.on("V")
+                await self.until(lambda: self.chat(pf, "w-g").kept_on)
+                chats = pf.chats()
+                chats["w-g"]["limit"] = lim   # 正在做的时候换的
+                pf.store.write(chats)
+                await pf.set_chat("w-g", "model", "opus")
+                self.assertEqual(self.chat(pf, "w-g").queue.qsize(), 1)
+                got = self.spy(True)
+                with patch.object(owed, "SWEEP", 1):
+                    if crash:
+                        pf, taken = await self.restart(pf, crash=True)
+                        pf.owed.start()
+                    else:
+                        pf = await self.reboot(pf)
+                    self.assertIn("w-g", pf._bridge("w-g").chats)
+                    self.assertTrue(pf.meta("w-g").get("own"))
+                    await self.quiet(1.5)
+                    self.touch("go-V")
+                    await self.until(lambda: len(got) >= 2 and not self.chat(pf, "w-g").busy)
+                    await self.quiet()
+                self.assertEqual(len([1 for _, _, x in got if "换了模型" in x]), 1)
+                self.assertFalse(pf.meta("w-g").get("own"))
+                os.remove(self.f("go-V"))
+                await pf.set_chat("w-g", "model", None)
+                await pf.shutdown()
 
 
 class RecordTests(JobsCase):

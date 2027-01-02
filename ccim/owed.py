@@ -15,27 +15,34 @@
 
 为什么结束在发生的那一刻就定（Task.finish → Claim.end），不事后看平台是不是正在退出。
 每件在一个进程里只能认领一次（Book.claim），正常恢复、补扫、额度刷新都从 Book.resume 走；认领了就要排进会话（hand），排不进去当场给结果。
-对话 meta 里另有两项：now 正在跑的这一轮是哪件（没有编号的是 None）；hit 上个进程停的时候断在哪一轮，sure 是确定要接着做，
-接着做的那一轮开始了就清掉。断在哪件（hit.job）只用来排先后，要不要另开一轮没有编号的看 own_cut。
+对话 meta 里另有几项：now 正在跑的这一轮是哪件（没有编号的是 None）；下面四样是没有编号、但还没做完的，都是用户自己的：
+  hit     上个进程停的时候断在哪一轮，sure 是确定要接着做（执行重启的记下了它被打断）。断在哪件（hit.job）只用来排先后，要不要另开一轮没有编号的看 own_cut
+  unsent  停的时候还没交给 Agent 的话：now 轮到了没发过去的，later 排着的
+  limit   停在额度上；own 是用户自己那一轮也停着
+  own     额度刷新、换了模型，用户自己那一轮排上了、还没开工；head 是接着做时说的话
+什么时候能删，只有三种：带着它的那一轮开工了（轮子上的 carries 写着带了哪几样，Chat._starting 删）；用户停掉了；用户又说了新的，
+断掉的、等额度的那一轮不用再接（已经排上的不算，unsent 也不算：那些话还没人看过）。别的一轮开工不能顺手删。
+有没有已经排上也看 carries（Chat.carrying），不另外记，所以再重启、唤醒几次都不会丢、也不会做两遍。
 """
 import asyncio
 import logging
 import time
 
 from . import limits, registry
-from .runtime import RESUME
+from .runtime import FRESH, LATER, RESUME, resume_text
 
 log = logging.getLogger("ccim")
 
 WAIT, SENT, QUOTA = "wait", "sent", "quota"
 KEYS = ("jobs_in", "ats")
-HEAD = "[对话「"                              # 派来的活交给 Agent 时的开头（jobs._head）
+HEAD, TAIL = "[对话「", "会自动交回那个对话] "   # 派来的活交给 Agent 时的开头（jobs._head），后面就是原话
 FIRST = "刚才在做的是这件：\n"
 MORE = "做的时候还补充了：\n"
 LOST = "ccim 重启过，这件没做完。"
 GONE = "等额度刷新的时候 Agent 被删掉了，这件没做完。"
 LATE = "等额度刷新等得太久，这件没做完。"
 SHUT = "等额度刷新的时候这个对话标成了已完成，这件没做完。"
+RESAY = "升级前有没处理完的消息，请重新发送。"
 FAILED = "这件没能接着做，还要的话重新交代一次。"
 SWEEP = 150                                   # 重启后这么久还没人接着做的，自己找出来
 KEEP = 10                                     # 做完、交回了的留最近几件
@@ -70,6 +77,11 @@ def own_cut(m):
     return bool(hit.get("sure")) and not hit.get("job")
 
 
+def pending(m):
+    """除了有编号的，还有没有要接着做的。"""
+    return own_cut(m) or bool(m.get("own") or m.get("unsent"))
+
+
 def hand(c, task):
     """认领了的一件（或用户自己的话）排进会话 c，返回排上没有。没排上的当场给个结果，不能一直挂着；已经排上了的不算失败，不能再交一次。"""
     try:
@@ -81,6 +93,11 @@ def hand(c, task):
                 task.finish("error", FAILED)
             return False
     return True
+
+
+def _bare(text):
+    """去掉重启时套在外面的那一层。"""
+    return str(text or "").removeprefix(FRESH).lstrip()
 
 
 def trim(es):
@@ -151,16 +168,13 @@ class Book:
         self.pf = pf
         self.live = {}                        # 认领了、还没着落的：编号 → 这一轮的 Task
         self.out = {}                         # 这个进程里做完的：编号 → 回答
-        self.own, self.said = set(), set()    # 用户自己那一轮、他排着的话，已经接着做了的对话
-        self.old = set()                      # 升级前留下的群成员对话：分不清里面是谁说的，一句都不自动做
+        self.old = set()                      # 升级前留下的、不按老办法接着做的对话
         chats, hit = pf.chats(), False
-        for cid, m in chats.items():          # 上个进程停的时候断在哪一轮。要在这个进程开任何一轮之前取出来
+        for m in chats.values():              # 上个进程停的时候断在哪一轮。要在这个进程开任何一轮之前取出来
             if m.get("now"):
+                if own_cut(m):                # 上上次断的那一轮还没接着做，又断在另一轮：两样都要接
+                    m["own"] = m.get("own") or {"head": RESUME}
                 m["hit"], m["now"], hit = m["now"], None, True
-            elif m.get("mention_of") and not any(k in m for k in ("now", "hit", "ats")):
-                self.old.add(cid)
-                if m.get("unsent"):
-                    m["unsent"], hit = None, True
         if hit:
             pf.store.write(chats)
 
@@ -243,10 +257,6 @@ class Book:
         顺手把不该接着做的结掉：用户停掉的、群里已经有结果的、缺了必要信息的。"""
         m = self.pf.chats().get(cid) or {}
         todo = [x for x in opened(m) if x[1] not in self.live]
-        if any("stage" not in e for _, _, e in todo):
-            self._migrate(cid, m)
-            m = self.pf.chats().get(cid) or {}
-            todo = [x for x in opened(m) if x[1] not in self.live]
         out, ends = [], self.pf.mentions.ended(cid) if any(k == "ats" for k, _, _ in todo) else {}
         for key, wid, e in todo:
             if key == "ats" and wid in ends:  # 退回过老版本、那边已经做完的：老版本不认识这份记录
@@ -260,44 +270,80 @@ class Book:
         hit = (m.get("hit") or {}).get("job")
         return sorted(out, key=lambda x: (x[1] != hit, x[2]["stage"] == WAIT, x[2].get("start") or 0))
 
-    def _migrate(self, cid, m):
-        """升级前留下的派活记录只有开始时间：去对话记录里把原话对上，存下来。先交代的那件当作断在半路的。
-        对不上的、派它的对话已经不等了的（别的电脑派来的看不到还等不等，也算）不接着做。
-        老版本把刚取出来、还没发过去的那件的原话也记在 unsent 里：对上是哪件就用它，从 unsent 里拿走，不然会做两遍。"""
-        es, first = m.get("jobs_in") or {}, True
-        now, fresh = str((m.get("unsent") or {}).get("now") or ""), None
-        rows = [r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user" and r.get("dispatch")]
-        starts = sorted(e.get("start") or 0 for e in es.values())
-        new, waits = {}, (self.pf.chats().get(m.get("dispatched_from")) or {}).get("jobs") or {}
-        for w, e in sorted(es.items(), key=lambda x: x[1].get("start") or 0):
-            if e.get("state") or "stage" in e or w in self.live:
-                continue
-            at = e.get("start") or 0
-            end = next((x for x in starts if x > at), float("inf"))
-            said = [r.get("text") for r in rows if at <= r.get("at", 0) < end]
-            if at and len(said) == 1 and said[0] and w in waits:
-                new[w] = {"v": 1, "prompt": said[0], "stage": (QUOTA if m.get("limit") else SENT) if first else WAIT}
-                if not fresh and HEAD in now and now.endswith(said[0]):
-                    fresh = w
-            first = False
-        chats = self.pf.chats()
-        if fresh:
-            new[fresh].update(prompt=now[now.find(HEAD):], stage=WAIT)
-        if now and (fresh or not self._users(cid, now)):
-            chats[cid]["unsent"] = dict(m["unsent"], now=None)
-        if "hit" not in m and "now" not in m:
-            chats[cid]["hit"] = {"job": fresh, "sure": True} if fresh else None
-        for w, e in (chats[cid].get("jobs_in") or {}).items():
-            if w in new:
-                e.update(new[w])
-            elif not e.get("state") and "stage" not in e and w not in self.live:
-                _close(e, "lost", LOST)
-        self.pf.store.write(chats)
+    # ----- 升级 -----
 
-    def _users(self, cid, text):
-        """text 是不是用户自己说的：不是派来的活，也不是「接着做」那种话，记录里找得到他说过。"""
-        return HEAD not in text and any(r.get("type") == "user" and not r.get("dispatch") and r.get("text") and r["text"] in text.replace(RESUME, "")
-                                        for r in self.pf.channel.logs.read(cid))
+    def _upgrade(self):
+        """升级前的老版本留下的，启动时认一遍，只认这一次。群成员的分不清是谁说的、派来的活老版本退出时就记成停下了，
+        都不另开一轮没有编号的去接；宁可记成没做完、请对方重说，也不猜。普通对话和以前一样接着做。"""
+        chats, say = self.pf.chats(), []
+        for cid, m in chats.items():
+            es = m.get("jobs_in") or {}
+            if any(k in m for k in ("now", "hit", "ats")) or any("v" in e for e in es.values()) or not (m.get("mention_of") or es):
+                continue
+            self.old.add(cid)
+            try:
+                if self._old_member(m) if m.get("mention_of") else self._old_jobs(cid, m, chats):
+                    say.append(cid)
+            except Exception:
+                log.exception("[%s] 升级前的记录没认出来", cid[-6:])
+            m["hit"] = m.get("hit")           # 认过了
+        if self.old:
+            self.pf.store.write(chats)
+        for cid in say:
+            self._resay(cid)
+
+    def _old_member(self, m):
+        had, m["unsent"] = m.get("unsent"), None
+        return had
+
+    def _old_jobs(self, cid, m, chats):
+        """老版本的任务对话：没做完的去对话记录里把原话对上，先交代的那件当作断在半路的；对不上的、派它的对话已经不等了的
+        （别的电脑派来的看不到还等不等，也算）不接着做。unsent.now 里可能是某一件的原话：只认一字不差、而且只有一件对得上的，
+        它还没结束就按编号接；不管对没对上都从 unsent 里拿走，不能当成用户说的再做一遍。返回有没有用户的话丢下了。"""
+        es, un, lim = m.get("jobs_in") or {}, m.get("unsent") or {}, m.get("limit")
+        todo = [w for w, e in es.items() if not e.get("state")]
+        if not todo and not un and not lim:
+            return False
+        at = sorted(es, key=lambda w: es[w].get("start") or 0)
+        rows = [r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user" and r.get("dispatch")]
+        said = {}
+        for w, after in zip(at, [*at[1:], None]):
+            end = es[after].get("start") or 0 if after else float("inf")
+            mine = [r.get("text") for r in rows if es[w].get("start") and es[w]["start"] <= r.get("at", 0) < end]
+            said[w] = mine[0] if len(mine) == 1 else None
+        now, fresh, lost = _bare(un.get("now")), None, False
+        if now.startswith(HEAD):
+            same = [w for w in at if said[w] and said[w] == now.partition(TAIL)[2]]
+            if len(same) == 1:
+                fresh = same[0] if same[0] in todo else None
+            else:                             # 分不清是哪件：没结束的都不做
+                said = {}
+            un = dict(un, now=None)
+        elif now.startswith(RESUME):          # 老版本替某一件说的「接着做」
+            lost, un = LATER in now, dict(un, now=None)
+        un = dict(un, later=[x for x in un.get("later") or [] if not _bare(x).startswith((HEAD, RESUME))])
+        m["unsent"] = un if un.get("now") or un["later"] else None
+        waits, first = (chats.get(m.get("dispatched_from")) or {}).get("jobs") or {}, True
+        for w in at:
+            if w not in todo:
+                continue
+            if said.get(w) and w in waits:
+                es[w].update(v=1, prompt=now if w == fresh else said[w],
+                             stage=WAIT if w == fresh or not first else QUOTA if lim else SENT)
+            else:
+                _close(es[w], "lost", LOST)
+            first = False
+        if fresh and not es[fresh].get("state"):
+            m["hit"] = {"job": fresh, "sure": True}
+        if lim:                               # 停在额度上的是派来的活
+            m["limit"] = dict(lim, own=False) if opened(m) else None
+        return lost
+
+    def _resay(self, cid):
+        """用户在这里说的话没有接着做：说一声，请他重新发。只说一次。"""
+        logs = self.pf.channel.logs
+        if not any(r.get("type") == "note" and r.get("text") == RESAY for r in logs.read(cid)):
+            self.pf.channel._emit(cid, logs.append(cid, {"type": "note", "text": RESAY}))
 
     def _end(self, cid, key, wid, state, out=None):
         """没人认领的一件，直接定下结果；群里的写到群里那条上。"""
@@ -308,7 +354,11 @@ class Book:
     # ----- 接着做 -----
 
     def start(self):
-        """平台起来了：停在额度上的放回去等着，和没重启过一样；上次没来得及写到群里的写上；过一会儿再补扫一遍。"""
+        """平台起来了：先认一遍升级前留下的；停在额度上的放回去等着，和没重启过一样；上次没来得及写到群里的写上；过一会儿再补扫一遍。"""
+        self._upgrade()
+        st = registry.read_state(self.pf.home) if getattr(self.pf, "home", None) else {}
+        for cid in (st.get("restart_cut") or {}).get("chats") or []:   # 唤醒是一个个错开的：先都记下，轮到之前又重启也不丢
+            self.was_cut(cid)
         for cid, m in list(self.pf.chats().items()):
             try:
                 for wid, e in list((m.get("ats") or {}).items()):
@@ -362,7 +412,7 @@ class Book:
         if self.leaving():
             return
         todo = [cid for cid, m in self.pf.chats_view().items()
-                if any(w not in self.live for _, w, _ in opened(m)) or own_cut(m)]
+                if any(w not in self.live for _, w, _ in opened(m)) or pending(m)]
         for cid in todo:
             try:
                 m = self.pf.chats().get(cid) or {}
@@ -372,72 +422,89 @@ class Book:
                         self._end(cid, key, wid, "lost", LOST)
                 c = self._chat(cid)
                 if c:
-                    self.resume(cid, c, own=own_cut(self.pf.chats().get(cid) or {}))
+                    self.resume(cid, c)
                 else:
                     self.give_up(cid, LOST, every=True)
             except Exception:
                 log.exception("[%s] 重启前没做完的没能接着做", cid[-6:])
 
     def was_cut(self, cid):
-        """重启说它被打断了。返回用户自己说的那一轮要不要接着做；断在派来的活上的由那一件自己接着做，不另开一轮没有编号的。"""
+        """重启说它被打断了：用户自己说的那一轮记下确定要接着做；断在派来的活上的由那一件自己接着做，不另开一轮没有编号的。"""
         chats = self.pf.chats()
-        m = chats.get(cid) or {}
-        if any("stage" not in e for _, _, e in opened(m)):
-            self._migrate(cid, m)
-            chats = self.pf.chats()
-            m = chats.get(cid) or {}
-        if "hit" not in m and "now" not in m:    # 上个进程是老版本，没记断在哪一轮
-            old = cid in self.old
-            if old:
+        m = chats.get(cid)
+        if m is None:
+            return
+        if cid in self.old:
+            if m.get("mention_of"):
                 self.pf.mentions.lose_old(cid)
-            m["hit"] = None if old or opened(m) else {"job": None, "sure": True}
+            said = [r for r in self.pf.channel.logs.read(cid) if r.get("type") == "user"][-1:]
+            if said and not said[0].get("from_chat") and not m.get("unsent") and not opened(m):
+                self._resay(cid)              # 断在用户在这里直接说的那一轮上
+            return
+        if "hit" not in m and "now" not in m:    # 上个进程是老版本，没记断在哪一轮；或者一轮都还没开始过
+            m["hit"] = None if m.get("mention_of") or opened(m) else {"job": None, "sure": True}
             self.pf.store.write(chats)
-        hit = m.get("hit")
-        if hit and not hit.get("sure"):
-            hit["sure"] = True                # 又赶上重启、这一轮还没开始的，下次照样接着做
+        elif m.get("hit") and not m["hit"].get("sure"):
+            m["hit"]["sure"] = True           # 又赶上重启、这一轮还没开始的，下次照样接着做
             self.pf.store.write(chats)
-        if (m.get("unsent") or {}).get("now"):   # 刚从队列里取出来、还没开始就停了
-            return True
-        return own_cut(m)
 
-    def resume(self, cid, c, head=None, own=False, note=None):
+    def resume(self, cid, c, head=None, note=None):
         """接着做这个对话里没做完的，唯一的入口：各开一轮，按编号交回各自的结果。返回有没有接着做的。
-        head：为什么停的，不写就是重启。own：用户自己说的那一轮也接着做，一个进程里只接一次（额度刷新的由 limit 记着，不算）。"""
-        from .runtime import resume_text
-        from .session import Task
-        m = self.pf.chats().get(cid) or {}
-        unsent = {} if head else m.get("unsent") or {}
-        later = [] if cid in self.said else unsent.get("later") or []
-        own = own and (cid not in self.own or bool(head) and not m.get("hit"))   # 接着做的那一轮已经排上了、还没开始的，不再排一轮
+        head：为什么停的，不写就是重启。额度刷新、换了模型的只管停在额度上的和有编号的，重启前没说完的等重启那次来接。
+        已经排上、还没开工的不再排（Chat.carrying），记录留着：再重启还靠它。"""
+        from .session import Carry, Task
+        m, up = self.pf.chats().get(cid) or {}, c.carrying()
+        own = None if "own" in up else m.get("own")
+        un = {} if head else m.get("unsent") or {}
+        now = None if "now" in up else un.get("now")
+        later = [x for x in un.get("later") or [] if x not in up.get("later", ())]
+        cut = not head and own_cut(m) and "hit" not in up
         held = bool(head) and any(p.job for p in c.waiting())
         todo = self.left(cid)
-        if not own and not todo and not later and not held:
+        if not (own or now or later or cut or held or todo):
             return False
         if note:
             self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "note", "text": note}))
-        if later:
-            self.said.add(cid)
+
+        def mine(text, **carries):
+            t = Task(text)
+            t.carries, t.free = carries, self.pf._nobody_waits(cid) and not c.waiting()
+            return t
+
+        def some():                           # 排着的话一起交过去；命令要单独发
+            n = next((i for i, x in enumerate(later) if x.startswith("/")), len(later)) or 1
+            out, later[:] = later[:n], later[n:]
+            return out
+        first, rest = [], []
+        if cut or now:                        # 断掉的那一轮，排在它后面的话一起带上
+            with_ = some() if later and not later[0].startswith("/") and not (now or "").startswith("/") else []
+            first.append(mine(resume_text({"unsent": {"now": now, "later": with_}}), **({"hit": True} if cut else {}), **({"now": True} if now else {}),
+                              **({"later": with_} if with_ else {})))
         if own:
-            self.own.add(cid)
-            t = Task(head or resume_text(m))
-            t.free = self.pf._nobody_waits(cid) and not c.waiting()
-            if not hand(c, t):
-                self.pf.channel._emit(cid, self.pf.channel.logs.append(cid, {"type": "note", "text": "刚才那一轮没能接着做，还要的话跟它说一声"}))
-            later = []
+            rest.append(mine(own["head"], own=True))
+        while later:                          # 用户自己排着的话，单独一轮，不混进任务的结果
+            x = some()
+            rest.append(Carry(resume_text({"unsent": {"now": x[0], "later": x[1:]}}), {"later": x}))
+        # 断在哪件就先接哪件，再是用户排着的，再是排着的任务
+        lead = todo[:1] if todo and not head and not first and todo[0][1] == (m.get("hit") or {}).get("job") else []
+        for t in first:
+            hand(c, t)
+        for x in lead:
+            self._again(cid, c, x, head)
+        for t in rest:
+            hand(c, t)
         if held:
             c.again(head)                     # 停在额度上、这个进程里一直等着的
-        hit = (m.get("hit") or {}).get("job")
-        if later and (not todo or todo[0][1] != hit):   # 用户自己排着的话，单独一轮，不混进任务的结果
-            hand(c, resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
-            later = []
-        for key, wid, e in todo:
-            t = Task(e["prompt"] if e["stage"] == WAIT else again(head or RESUME, e.get("text") or e["prompt"], e.get("more") or ()))
-            if self._bind(cid, key, wid, e, t):
-                hand(c, t)
-            if later:
-                hand(c, resume_text({"unsent": {"now": later[0], "later": later[1:]}}))
-                later = []
+        for x in todo[len(lead):]:
+            self._again(cid, c, x, head)
         return True
+
+    def _again(self, cid, c, x, head):
+        from .session import Task
+        key, wid, e = x
+        t = Task(e["prompt"] if e["stage"] == WAIT else again(head or RESUME, e.get("text") or e["prompt"], e.get("more") or ()))
+        if self._bind(cid, key, wid, e, t):
+            hand(c, t)
 
     # ----- 停掉、不等了 -----
 
@@ -448,10 +515,10 @@ class Book:
             self._end(cid, key, wid, "stopped")
         chats = self.pf.chats()
         m = chats.get(cid) or {}
-        keys = ("hit", "unsent", "limit") if limit else ("hit", "unsent")
+        keys = ("hit", "unsent", "own", "limit") if limit else ("hit", "unsent", "own")
         if only or not any(m.get(k) for k in keys):
             return bool(todo)
-        hit = bool(todo or own_cut(m) or any(m.get(k) for k in keys[1:]))
+        hit = bool(todo or pending(m) or limit and m.get("limit"))
         m.update({k: None for k in keys})
         self.pf.store.write(chats)
         return hit

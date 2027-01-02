@@ -292,10 +292,10 @@ class AcpChat(CodexChat):
     async def _interrupt(self):
         if not self.turn:
             return False
-        self.stopping = True
+        self.stopping, t = True, self.turn
         if self.rpc and self.session_id:
             await self.rpc.notify("session/cancel", {"sessionId": self.session_id})
-        asyncio.create_task(self._kill_later(self.turn))
+        asyncio.create_task(self._kill_later(t))
         return True
 
     async def _kill_later(self, t):

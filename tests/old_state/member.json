@@ -1,0 +1,103 @@
+{
+ "cut": [
+  "m-w-g-$DEV"
+ ],
+ "chats": {
+  "w-g": {
+   "type": "p2p",
+   "agent": "$BOSS",
+   "members": [
+    "$DEV"
+   ],
+   "title": "群",
+   "created": "2027-01-02 21:49:33",
+   "last_active": "2027-01-02 21:49:33",
+   "ctx_upto": {
+    "$DEV": 1798897773.365918
+   }
+  },
+  "m-w-g-$DEV": {
+   "type": "p2p",
+   "agent": "$DEV",
+   "mention_of": "w-g",
+   "cwd": "$WORK",
+   "title": "群",
+   "created": "2027-01-02 21:49:33",
+   "last_active": "2027-01-02 21:49:35",
+   "seen_upto": 1798897773.365918,
+   "busy": false,
+   "asked": null,
+   "since": null,
+   "steps": [],
+   "limit": null,
+   "live": false,
+   "session_id": "11111111-2222-4333-8444-555555555555",
+   "unsent": {
+    "now": null,
+    "later": [
+     "[用户在你于群聊「群」的子会话里直接跟你说的，群里其他人看不到这段]\n只说给你听的"
+    ]
+   }
+  }
+ },
+ "logs": {
+  "w-g": [
+   {
+    "type": "user",
+    "id": "u-10706c58bb",
+    "text": "脚本：[[\"touch\",\"on\"],[\"wait\",\"go\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "to": [
+     "$DEV"
+    ],
+    "at": 1798897773.365918
+   },
+   {
+    "type": "mention",
+    "id": "u-10706c58bb:$DEV",
+    "msg": "u-10706c58bb",
+    "agent": "$DEV",
+    "chat": "m-w-g-$DEV",
+    "state": "lost",
+    "at": 1798897773.370492,
+    "text": "",
+    "ctx": null,
+    "steps": [],
+    "said": null,
+    "elapsed": 2.2,
+    "done_at": 1798897775.608463,
+    "limit": null
+   }
+  ],
+  "m-w-g-$DEV": [
+   {
+    "type": "user",
+    "text": "脚本：[[\"touch\",\"on\"],[\"wait\",\"go\"],[\"done\",\"好了\"]]",
+    "files": [],
+    "from_chat": "w-g",
+    "at": 1798897773.377302
+   },
+   {
+    "type": "user",
+    "id": "u-3d5286add4",
+    "text": "/queue 只说给你听的",
+    "files": [],
+    "at": 1798897775.595663
+   },
+   {
+    "type": "note",
+    "text": "收到，前面还有 1 条在处理，轮到它再开始。",
+    "at": 1798897775.598678
+   },
+   {
+    "type": "answer",
+    "text": "这一轮被 ccim 重启打断了，还没做完。",
+    "steps": [],
+    "state": "lost",
+    "elapsed": 2.2,
+    "prompt": "06d21651-57ae-4c08-8f9b-ce8af239d174",
+    "at": 1798897775.5999382
+   }
+  ]
+ }
+}

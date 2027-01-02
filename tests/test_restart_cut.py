@@ -64,6 +64,9 @@ class FakeChat:
     def waiting(self):
         return []
 
+    def carrying(self):
+        return {}
+
 
 def fake_platform(home, chats):
     pf = object.__new__(Platform)
@@ -179,7 +182,7 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
         for k, v in turn.items():
             setattr(t, k, v)
         c = types.SimpleNamespace(turn=t, current=(current, None), queue=q, chat_id="w-1",
-                                  b=types.SimpleNamespace(save=lambda cid, **kw: saved.update(kw)))
+                                  b=types.SimpleNamespace(save=lambda cid, **kw: saved.update(kw), saved=lambda cid: saved))
         session.Chat._note_unsent(c)
         return saved
 
@@ -205,6 +208,21 @@ class UnsentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runtime.resume_text(await self.quit(first)), first)
         self.assertEqual(runtime.resume_text(await self.quit(runtime.RESUME)), runtime.RESUME)
         self.assertEqual(runtime.resume_text(await self.quit("/compact")), "/compact")
+
+    async def test_who_may_drop_the_words(self):
+        """没交过去的话：网页上别的一轮开工不能删，带着它的才能；飞书、微信没人来补，新的一轮开工就不留了。"""
+        for resumes, left in ((True, True), (False, False)):
+            saved = {"unsent": {"now": "改代码", "later": ["再加个测试"]}}
+            c = object.__new__(session.Chat)
+            c.chat_id, c.queue, c.parked = "w-1", asyncio.Queue(), []
+            c.b = types.SimpleNamespace(saved=lambda cid: saved, channel=types.SimpleNamespace(resumes=resumes))
+            self.assertEqual("unsent" not in c._starting("新说的"), left)
+            self.assertEqual("unsent" not in c._starting(session.Task("交回来的")), left)
+        c.b.channel.resumes = True
+        self.assertEqual(c._starting(session.Carry("x", {"later": ["再加个测试"]}))["unsent"], {"now": "改代码", "later": []})
+        t = session.Task("x")
+        t.carries = {"now": True, "later": ["再加个测试"]}
+        self.assertIsNone(c._starting(t)["unsent"])
 
     async def test_others_words_left_out(self):
         saved = await self.quit(session.Speaker("访客的话", "guest"), [session.Speaker("访客又说", "guest"), session.Task("派来的活")])

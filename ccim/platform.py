@@ -1813,9 +1813,9 @@ class Platform:
         if not c:
             b.give_up(cid, owed.GONE, every=True)
         chats = self.chats()
-        lim = chats[cid].pop("limit", None) or {}
-        self.store.write(chats)
+        lim = chats[cid].pop("limit", None) or {}   # 换成 own：排上了、还没开工就重启，靠它接着做
         if not c:
+            self.store.write(chats)
             return False
         why = "换了模型" if switched else "额度刷新了"
         log.info("[%s] %s，接着做", cid[-6:], why)
@@ -1824,7 +1824,11 @@ class Platform:
             own = not chats[cid].get("mention_of") and not owed.opened(chats[cid])
             if chats[cid].get("mention_of"):
                 self.mentions.lose_old(cid)
-        if not b.resume(cid, c, limits.SWITCHED if switched else limits.RESUME, own=own, note=f"{why}，接着做刚才没做完的事"):
+        head = limits.SWITCHED if switched else limits.RESUME
+        if own:
+            chats[cid]["own"] = {"head": head}
+        self.store.write(chats)
+        if not b.resume(cid, c, head, note=f"{why}，接着做刚才没做完的事"):
             return False
         for rid, (sub, _) in list(self.mentions.tasks.items()):   # 群里等着它的那条：不再写「几点后继续」
             if sub == cid and rid in self.mentions.where:
@@ -1848,7 +1852,8 @@ class Platform:
         except Problem:
             return False
         b = owed.book(self)
-        done = b.resume(cid, c, own=b.was_cut(cid), note="ccim 重启好了，接着做刚才没做完的事")
+        b.was_cut(cid)
+        done = b.resume(cid, c, note="ccim 重启好了，接着做刚才没做完的事")
         if done:
             log.info("[%s] 重启打断了，接着做", cid[-6:])
         return done
@@ -1874,7 +1879,7 @@ class Platform:
                 if not link.begun and not link.info.get("tasks"):
                     await link.close()        # 没有接得上的一轮，也没有后台任务：会话重新接，只把排着的消息接着做
                     for x in link.queued:
-                        chat.submit(x["text"], x.get("reply_to"))
+                        chat.submit(chat.back(x), x.get("reply_to"))
                     return
             except Exception:
                 log.warning("[%s] 重启前的会话没接上", cid[-6:], exc_info=True)

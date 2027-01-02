@@ -173,7 +173,7 @@ class WakeTests(unittest.IsolatedAsyncioTestCase):
         pf.mentions = SimpleNamespace(tasks={}, where={})
         self.sub = []
         pf._bridge = lambda cid: SimpleNamespace(chat=lambda c, t: SimpleNamespace(
-            busy=False, waiting=lambda: [], submit=lambda task: self.sub.append((c, task))))
+            busy=False, waiting=lambda: [], carrying=lambda: {}, submit=lambda task: self.sub.append((c, task))))
         pf.bridges = {}
 
     def tearDown(self):

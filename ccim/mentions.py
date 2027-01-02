@@ -571,7 +571,7 @@ class Mentions:
     def call_main(self, cid, mid, text, files, names, who=None, more=""):
         # 复用主会话和同一条用户消息，成员各自的任务已提交，互不等待。
         note = (f"（这条同时 @ 了{'、'.join(names)}，有分工时只做自己的部分，没分工时各自独立回答。）" if names else "") + more
-        self.pf.bg(self.pf.send(cid, text, files, who=who, call=True, logged=mid, hidden=note))
+        self.pf.bg(self.pf.send(cid, text, files, who=who, call=True, logged=mid, hidden=note), mail=True)
 
     def _last_said(self, cid):
         """群里最近一条回答的结尾：译用户的话时用来看懂「这个」指什么。代码块不带。"""
@@ -1082,6 +1082,7 @@ class Mentions:
                 if hasattr(prompt, "fence"):  # 多人群聊（#419）：按 @ 它的人的权限跑
                     task.fence = prompt.fence
                 task.depth = depth
+                task.job = rid
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）
                 chat.submit(task)
@@ -1160,6 +1161,9 @@ class Mentions:
                         raise RuntimeError("那台电脑一直没上线。")
                     await asyncio.sleep(15)
                     continue
+                if status == 503:             # 那台正在重启，没接：过几秒再交（#1170）
+                    await asyncio.sleep(5)
+                    continue
                 if status != 200:
                     raise RuntimeError(r.get("error") or f"出错了（{status}）")
                 token = r["token"]
@@ -1171,6 +1175,8 @@ class Mentions:
                 try:
                     status, r = await call("/api/peer/result", {"token": token})
                 except Offline:
+                    continue
+                if status == 503:             # 那台正在重启：起来了再问
                     continue
                 if status != 200:
                     raise RuntimeError("那台电脑重启过，没做完。")

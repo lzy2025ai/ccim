@@ -321,6 +321,15 @@ class Hub:
             registry.write_state(self.home, notice=res.pop("text"))
         return res
 
+    def unsettled(self, keeps=True):
+        return [r for b in list(self.bridges.values()) for r in b.unsettled(keeps)]
+
+    def take_held(self, skip=(), only=None, live=None):
+        chats = registry.read_state(self.home).get("chats") or {}
+        for path, settings in self.projects():
+            if any(isinstance(m, dict) and m.get("handover") for m in (chats.get(path) or {}).values()):
+                self.bridge(path, settings).take_held(live=live)
+
     async def shutdown(self):
         for b in list(self.bridges.values()):
             await b.shutdown()

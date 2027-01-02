@@ -371,7 +371,7 @@ class ChatPageTests(unittest.TestCase):
         seen = []
         async def fake(cid, text, *args, **kw):
             seen.append((cid, kw.get("hush"), kw.get("call")))
-        with patch.object(pf, "send", fake), patch.object(pf, "bg", lambda c: asyncio.run_coroutine_threadsafe(c, pf.loop).result(5)):
+        with patch.object(pf, "send", fake), patch.object(pf, "bg", lambda c, **k: asyncio.run_coroutine_threadsafe(c, pf.loop).result(5)):
             P.send(pf, g, "你们怎么看", [], typed=True)
             P.send(pf, g, "@群主 你说", [], typed=True, call=True)
             P.send(pf, g, "定时任务", [])

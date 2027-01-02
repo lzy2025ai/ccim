@@ -51,7 +51,7 @@ class AfterRestartTests(unittest.TestCase):
         resume, notes = runtime.after_restart_note(self.path)
         self.assertEqual(resume, ["c-caller", "c-other"])
         self.assertEqual([c for c, _ in notes], ["c-caller"])
-        self.assertEqual(registry.read_state(self.path).get("restart_cut"), None)
+        self.assertEqual(registry.read_state(self.path)["restart_cut"]["chats"], ["c-caller", "c-other"])     # 真的接着做了才划掉（drain.Gate.resumed）
 
 
 class FakeChat:

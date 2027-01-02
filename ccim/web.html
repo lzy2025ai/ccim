@@ -1070,6 +1070,12 @@ a.rw-primary::after{content:"";position:absolute;inset:0;border-radius:18px}
 .rw-more{bottom:calc(100% - 4px);right:4px;width:calc(100% - 8px)}
 .rw .btn{margin-left:auto}
 }
+/* 在等哪几个对话（#1170）：卡片第二行，点了过去看 */
+.rw-who{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:6px;flex:1 0 100%;min-width:0}
+.rw-i{display:flex;align-items:center;gap:6px;max-width:min(100%,300px);padding:4px 10px;border-radius:8px;background:var(--sunk);font-size:12.5px}
+.rw-i b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0} .rw-i span{color:var(--muted);white-space:nowrap;flex:none}
+a.rw-i:hover{background:var(--line)} .rw-i.plain{background:none;padding:4px 2px;color:var(--muted)}
+@media (max-width:760px){.rw-i:not(.plain){min-height:44px} .rw-i.plain{align-self:center}}
 .answer.said{margin-bottom:12px}
 /* 中英翻译（#966）：对照时整段原文在上，小一号、浅一点，译好的中文隔一条线补在下面 */
 .tr-src{color:var(--muted);font-size:.88em;line-height:1.6}
@@ -4665,6 +4671,7 @@ html.embed .msg-acts button:focus-visible,html.embed .app-bar button:focus-visib
 #dev-usage{max-width:1000px}
 .dv-upd{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:14px;font-size:14px;font-weight:700}
 .dv-upd .btn{margin-left:auto}
+.dv-upd small a{color:var(--ink-2);text-decoration:underline;text-underline-offset:2px}
 .dv-upd small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 /* 性能、功能使用的表格 */
 .dev-pg .perf{width:100%;border-collapse:collapse;font-size:13px}
@@ -9909,7 +9916,7 @@ function rwHtml(){
   const now = rwNow(), mine = now && (now.chats || []).includes(detail.id), done = rwDone.get(detail.id);
   const w = mine ? now : done && done.until > Date.now() && done.wait;
   if (!w) return "";
-  const rows = rwItems(w, detail.id), desk = !TOUCH && /Mac/.test(navigator.platform);
+  const rows = w.label ? [{title: w.label === "重启" ? "重启 ccim" : w.label}] : rwItems(w, detail.id), desk = !TOUCH && /Mac/.test(navigator.platform);
   const dest = desk ? "桌面助理" : "开发页";
   function link(cls, x, body){
     if (!x?.number) return `<div class="${cls}">${body}</div>`;
@@ -9919,10 +9926,10 @@ function rwHtml(){
   }
   const [x, ...others] = rows;
   if (!x) return "";
-  const state = !mine ? "已生效" : w.phase === "restart" ? "正在重启" : "已合并";
-  const hint = !mine ? "" : w.phase === "line" ? `再合并 ${w.more} 项后重启` : w.phase === "restart" ? "网页将短暂断开"
-    : w.left ? `等 ${w.left} 个对话结束本轮后重启` : "即将重启";
-  const btn = mine && w.phase === "queue" && w.left ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
+  const state = !mine ? "已生效" : w.phase === "restart" ? "正在重启" : w.label ? "等待重启" : "已合并";
+  const hint = !mine ? "" : w.problem ? w.problem : w.phase === "line" ? `再合并 ${w.more} 项后重启` : w.phase === "restart" ? "网页将短暂断开"
+    : w.left ? `等 ${w.left} 个对话做完再重启` : "即将重启";
+  const btn = mine && w.phase === "queue" && (w.left || w.problem) ? `<button class="btn sm" onclick="rwRestart()">立即重启</button>` : "";
   const arrow = '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15 15 5M5 5h10v10"/></svg>';
   const main = link("rw-primary", x, `<span aria-hidden="true" class="rw-tile">${mine ? ICON.branch : ICON.check}</span>
     <span class="rw-info"><span class="rw-title">${esc(x.title)}</span>
@@ -9933,7 +9940,17 @@ function rwHtml(){
   const extra = links ? `<details class="rw-pop" onkeydown="rwEscape(event,this)" onfocusout="if(!this.contains(event.relatedTarget))this.open=false">
     <summary>同批 +${others.length}${ICON.chev}</summary><div class="rw-more">${links}</div></details>` : "";
   const action = btn || (x.number ? `<span class="rw-out" aria-hidden="true">${arrow}</span>` : "");
-  return `<div class="msg"><div class="rw${mine ? "" : " ok"}">${main}${extra}${action}</div></div>`;
+  return `<div class="msg"><div class="rw${mine ? "" : " ok"}">${main}${extra}${action}${mine && w.phase === "queue" && !w.problem ? rwWho(w.who, w.left) : ""}</div></div>`;
+}
+const RW_FROM = {sched: "定时任务", at: "群聊", task: "派的任务", bg: "后台任务"};
+function rwWho(who, left){               // 在等哪几个（#1170）：点了过去看；就是这个对话自己的不用点
+  if (!who || !who.length) return "";
+  const show = who.slice(0, 4), more = left - show.length;
+  return `<div class="rw-who">${show.map(x => {
+    const own = x.open && detail && x.open === detail.id, sub = own ? "" : [x.agent, RW_FROM[x.from]].filter(Boolean).join(" · ");
+    const body = `<b>${esc(own ? "这个对话" : clip(x.title || "没有标题的对话", 40))}</b>${sub ? `<span>${esc(sub)}</span>` : ""}`;
+    return x.open && !own ? `<a class="rw-i" href="${boardHref(rowOf(x.open) || {id: x.open})}">${body}</a>` : `<span class="rw-i">${body}</span>`;
+  }).join("")}${more > 0 ? `<span class="rw-i plain">另外 ${more} 个</span>` : ""}</div>`;
 }
 function rwEscape(e, pop){
   if (e.key !== "Escape" || !pop.open) return;
@@ -9960,7 +9977,7 @@ function rwTick(){
 }
 async function rwRestart(){
   if (!await confirmBox("立即重启", `正在做的对话会被打断，${devMac()}重启好后自动接着做。网页断开十几秒。`, "重启")) return;
-  await act(() => api("/api/dev/update", {}, devMachine()));
+  await act(() => api("/api/dev/update", {web: true}, devMachine()));
 }
 // 群里 @ 别的 Agent 的消息（带 to）连同它们的回答自成一组；主 Agent 回完的内容挪回它回的那条消息下面，
 // 不夹在之后 @ 的消息和回答中间（#129）。liveAt 是主 Agent 干活进度该插的位置
@@ -11077,7 +11094,7 @@ function shipCard(r){
 }
 function shipCardsRedraw(){ if (detail && detail.log && detail.log.some(r => r.type === "ship") && $("#thread")) drawThread(); }
 async function shipTry(pr){
-  if (!await confirmBox(`试用 PR ${pr}`, `${devMac()}上的网页和测试机器人会重启，网页断开十几秒；正在干活的对话会等手头这一步做完。`, "试用", "primary")) return;
+  if (!await confirmBox(`试用 PR ${pr}`, `${devMac()}上的网页和测试机器人会重启，网页断开十几秒；正在干活的对话都做完了才重启。`, "试用", "primary")) return;
   await act(() => api("/api/dev/try", {what: pr}, devMachine()), "正在切换，好了刷新网页");
 }
 function shipBack(mid, pr){
@@ -16187,16 +16204,24 @@ function channelHtml(a, k){
   const label = k === "feishu" ? "飞书" : "微信";
   const ch = a.channels.find(c => (k === "weixin") === (c.kind === "weixin"));
   if (!ch) return `<button class="channel add" style="width:100%" onclick="connectAgent(${q(a.id)},'${k}')"><span class="ci img"><img src="/src-${k}.png" alt=""></span><span class="grow" style="text-align:left">接到${label}</span>${ICON.plus}</button>`;
-  const st = {online: `<span class="status on"><i></i>在线</span>`, connecting: `<span class="status busy"><i></i>连接中</span>`,
+  const wait = ch.restart_left !== undefined;   // 等手头的对话做完再重启（#1170）
+  const st = wait ? `<span class="status busy"><i></i>${ch.restart_left ? `等 ${ch.restart_left} 个对话做完再重启` : "正在重启"}</span>` : {online: `<span class="status on"><i></i>在线</span>`, connecting: `<span class="status busy"><i></i>连接中</span>`,
               error: `<span class="status err"><i></i>${esc(ch.error || "出错了")}</span>`, retrying: `<span class="status err"><i></i>没连上，正在重试</span>`,
               stopped: `<span class="status"><i></i>已停止</span>`}[ch.state] || "";
   const name = k === "weixin" ? `微信「${ch.bot}」` : ch.bot;
   const shared = ch.shared_with && ch.shared_with.length ? `<span class="muted" style="font-size:12px">，这个微信还管着 ${ch.shared_with.length} 个别的 Agent</span>` : "";
   return `<div class="channel"><span class="ci img"><img src="/src-${k}.png" alt=""></span><div class="grow"><div>${esc(name)}</div><div>${st}${shared}</div></div>
     ${ch.state === "stopped" ? `<button class="btn" onclick="chanAct('start',${q(ch.proc)},'已启动')">启动</button>`
-      : `<button class="btn ghost" onclick="chanAct('restart',${q(ch.proc)},'已重启')">重启</button><button class="btn ghost" onclick="chanAct('stop',${q(ch.proc)},'已停止')">停止</button>`}
+      : `${wait && !ch.restart_left ? "" : `<button class="btn ghost" onclick="chanRestart(${q(ch.proc)},${wait})">${wait ? "立即重启" : "重启"}</button>`}<button class="btn ghost" onclick="chanAct('stop',${q(ch.proc)},'已停止')">停止</button>`}
     <button class="btn ghost" onclick="showLogs(${q(ch.proc)},${q(name)})">日志</button>
     <button class="btn ghost danger" onclick="disconnect(${q(a.id)},${q(ch.path)},'${ch.kind === "weixin" ? "weixin" : "feishu"}',${q(ch.proc)},${q(name)})">断开</button></div>`;
+}
+async function chanRestart(proc, now){
+  if (now && !await confirmBox("立即重启", "正在做的对话会被打断，重启好后自动接着做。", "重启")) return;
+  const r = await act(() => api("/api/channel/restart", {proc, now}));
+  toast(r.left ? `等 ${r.left} 个对话做完就重启` : r.left === 0 ? "正在重启" : "已重启");
+  const id = current.id, again = async () => { await loadState(); if (current.id === id && $(".channel")) renderAgent(id); };
+  await again(); if (!r.left) setTimeout(again, 15000);
 }
 async function chanAct(what, proc, ok){ await act(() => api(`/api/channel/${what}`, {proc}), ok); await loadState(); renderAgent(current.id); }
 async function disconnect(aid, path, kind, proc, name){
@@ -17699,7 +17724,7 @@ function drawDev(){
   const tryLine = d.trying ? `<span class="dv-try"><span class="dv-st y">试用中</span>${esc(trialTitle)}<a href="${esc(d.local_url)}" target="_blank" rel="noopener">在${mac}上打开</a></span>` : "";
   const banner = (jobLine || tryLine) ? `<div class="dv-banner">${jobLine}${tryLine}</div>` : "";
   const body = devTab === "perf" ? `<div id="dev-turns"></div><div id="dev-perf"></div>` : devTab === "use" ? `<div class="dv-card" id="dev-usage"></div>`
-    : `${d.queue && !busy && !updating ? `<div class="dv-card dv-upd"><span>${d.queue.labels.length} 个改动等重启生效${d.queue.chats ? `<small>等 ${d.queue.chats} 个对话做完手头这一轮</small>` : ""}</span><button class="btn primary" onclick="devRestartNow()">立即重启</button></div>`
+    : `${d.queue && !busy && !updating ? `<div class="dv-card dv-upd"><span>${d.queue.labels.length ? `${d.queue.labels.length} 个改动等重启生效` : "等着重启"}${devWaits(d.queue)}</span><button class="btn primary" onclick="devRestartNow()">立即重启</button></div>`
       : behind && !busy && !updating ? `<div class="dv-card dv-upd"><span>${(d.merged || []).length ? `已上线的 ${d.merged.length} 个改动` : "已上线的改动"}还没装到${mac}上</span><button class="btn primary" onclick="devUpdate()">更新${mac}</button></div>` : ""}
       <div class="dv-grid"><div class="dv-card"><div class="dv-h">等你验收<small>${review.length || ""}</small></div>${rows || `<p class="dv-none">没有等验收的需求。</p>`}
         ${shipPick.size ? `<div class="dv-foot"><span>已选 ${shipPick.size} 个</span>${shipPick.size > 1 ? `<button class="btn primary" onclick="devShip([...shipPick])">一起上线 ${shipPick.size} 个</button>` : ""}</div>` : ""}</div>
@@ -17865,7 +17890,7 @@ function devToggle(pr){ shipPick.has(pr) ? shipPick.delete(pr) : shipPick.add(pr
 async function devTry(what){
   const r = what === "main" ? null : (DEVP.review || []).find(x => x.pr === what);
   const ok = await confirmBox(what === "main" ? "换回正式版本" : `试用 #${r.issue || r.pr}`,
-    `${devMac()}上的网页和测试机器人会重启，网页断开十几秒；正在干活的对话会等手头这一步做完。`, what === "main" ? "换回来" : "试用");
+    `${devMac()}上的网页和测试机器人会重启，网页断开十几秒；正在干活的对话都做完了才重启。`, what === "main" ? "换回来" : "试用");
   if (!ok) return;
   await act(() => api("/api/dev/try", {what}, devMachine()), "正在切换，好了刷新网页");
 }
@@ -17891,6 +17916,11 @@ async function devShip(prs){
     if (current.view === "settings" && current.id === "dev") renderDev(true); };
 }
 async function devUnship(pr){ await act(() => api("/api/dev/unship", {pr}, devMachine())); if (current.view === "settings" && current.id === "dev") renderDev(true); }
+function devWaits(q){                    // 哪个进程在等哪几个对话（#1170）
+  if (!q.procs) return q.chats ? `<small>等 ${q.chats} 个对话做完</small>` : "";
+  const one = x => x.open ? `<a href="${boardHref(rowOf(x.open) || {id: x.open})}">${esc(clip(x.title || "没有标题的对话", 24))}</a>` : esc(clip(x.title || "没有标题的对话", 24));
+  return q.procs.filter(p => (p.rows.length || p.silent) && !p.after).map(p => p.silent ? `<small>${esc(p.name)}没有响应</small>` : `<small>${esc(p.name)}等 ${p.rows.slice(0, 4).map(one).join("、")}${p.rows.length > 4 ? ` 等 ${p.rows.length} 个` : ""}做完</small>`).join("");
+}
 async function devRestartNow(){
   if (!await confirmBox("立即重启", `正在做的对话会被打断，${devMac()}重启好后自动接着做。网页断开十几秒。`, "重启")) return;
   await act(() => api("/api/dev/update", {}, devMachine()));
@@ -18063,7 +18093,7 @@ function upgradeBox(m){
   const v = verOf(m);
   if (!v) return m.online ? `<span class="upg new" title="在那台电脑的终端里运行：uv tool upgrade ccim，再运行 ccim restart 网页">版本较旧，在那台电脑上运行 uv tool upgrade ccim</span>` : "";
   const j = v.job || {};
-  if (j.state === "running" && Date.now() / 1000 - j.at < 900) { if (!window._upw) setTimeout(watchUpgrade); return `<span class="upg busy"><span class="spin"></span>正在升级：${esc(j.step || "")}</span>`; }
+  if (j.state === "running" && Date.now() / 1000 - j.at < 900) { if (!window._upw) setTimeout(watchUpgrade); return `<span class="upg busy"><span class="spin"></span>正在升级：${esc(j.step || "")}</span>${j.waiting ? `<button class="btn sm" onclick="upgradeNow(${q(m.id)},${q(m.name)})">立即重启</button>` : ""}`; }
   const recent = j.at && Date.now() / 1000 - j.at < 86400;
   const note = recent && j.state === "done" && j.to !== j.from ? `<span class="upg ok">已升级到 ${esc(j.to)}</span>`
     : recent && j.state === "done" && j.note && Date.now() / 1000 - j.at < 600 ? `<span class="upg ok">${esc(j.note)}</span>`
@@ -18086,8 +18116,13 @@ async function upgradeMachine(mid, name, force, known){
     if (!await confirmBox(`升级「${name}」？`, `有新版本的话要重启它上面的 ccim，正在干活的对话会被打断：${r.busy.slice(0, 3).join("、")}${r.busy.length > 3 ? ` 等 ${r.busy.length} 个` : ""}。`, "仍然升级")) return;
     return upgradeMachine(mid, name, true, known);
   }
-  toast(known ? `「${name}」开始升级，装好后会自动重启` : `「${name}」正在检查更新`);
+  toast(known ? `「${name}」开始升级，手头的对话做完后重启` : `「${name}」正在检查更新`);
   await loadState(); if (onMachinesPage()) renderMachines(); watchUpgrade();
+}
+async function upgradeNow(mid, name){    // 下好了，在等手头的对话做完（#1170）
+  if (!await confirmBox("立即重启", `「${name}」上正在做的对话会被打断，重启好后自动接着做。`, "重启")) return;
+  await act(() => api("/api/upgrade", {force: true}, mid));
+  await loadState(); if (onMachinesPage()) renderMachines();
 }
 // 现在显示的是不是电脑列表页（服务器上设置页默认就是它）
 const onMachinesPage = () => current.view === "settings" && !current.sub && (current.id === "machines" || S.hub && !["models", "dev", "chats", "accounts", "apps"].includes(current.id));

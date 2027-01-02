@@ -115,16 +115,15 @@ class ShipTests(unittest.TestCase):
         self.assertNotIn("收尾", out)
 
     def test_set_try_caller_env(self):
-        """平台代为重启时，发起的对话随重启进程的环境带过去，_before_restart 认它。"""
+        """平台代为重启时，发起的对话记在重启请求里，重启好了在那里说。"""
         seen = []
         with patch.object(runtime, "_is_dev_install", lambda: True), patch.object(runtime, "_save_channel", lambda **k: None), \
                 patch.object(runtime, "dev_projects", lambda: ["/p"]), patch("ccim.daemon.running", lambda p: (1, "bg")), \
-                patch.object(runtime, "schedule_restart", lambda p, **k: seen.append(k["env"])), \
+                patch.object(runtime, "schedule_restart", lambda p, **k: seen.append(k) or {"id": "r"}), \
                 patch.object(runtime, "proc_label", lambda p: "网页平台"), patch.dict("os.environ", {"CCIM_PROCESS": "/p"}):
             runtime.set_try("main", caller={"process": "/p", "chat": "c1"}, label="上线 #226")
-        self.assertEqual(seen[0]["CCIM_CHAT"], "c1")
-        self.assertEqual(seen[0]["CCIM_PROCESS"], "/p")
-        self.assertEqual(seen[0]["CCIM_RESTART_LABEL"], "上线 #226")
+        self.assertEqual(seen[0]["caller"], {"process": "/p", "chat": "c1"})
+        self.assertEqual((seen[0]["label"], seen[0]["steps"]), ("上线 #226", {"try": None}))   # 停掉之后才切
 
     def test_ship_failure(self):
         check = {"items": [{"pr": 227, "issue": 226, "title": "b", "problem": None}]}

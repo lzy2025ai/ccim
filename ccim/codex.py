@@ -590,6 +590,7 @@ class CodexChat(Chat):
                                               **({"serviceTier": tier} if tier else {})})
             srv.turn_id = (r.get("turn") or {}).get("id")
             t.ready = time.monotonic()
+            self.handed(t)                    # 有回执才算交过去了：重启后不再把原话交一遍（#1170）
             if self.stopping:
                 await self._interrupt()
             while True:
@@ -668,6 +669,8 @@ class CodexChat(Chat):
             except ValueError:
                 continue
             kind, item = ev.get("type"), ev.get("item") or {}
+            if kind == "turn.started":        # 它收下这句了（#1170）
+                self.handed(t)
             if kind == "thread.started" and ev.get("thread_id"):
                 self._got_thread(ev["thread_id"])
             elif kind in ("item.started", "item.completed"):

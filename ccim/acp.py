@@ -344,6 +344,8 @@ class AcpChat(CodexChat):
                 return
             kind = u.get("sessionUpdate")
             t.last = time.monotonic()
+            if kind in ("user_message_chunk", "agent_thought_chunk", "agent_message_chunk", "tool_call", "tool_call_update", "plan"):
+                t.unsure = False
             if kind == "agent_message_chunk":
                 c = u.get("content") or {}
                 if c.get("type") == "text":
@@ -421,7 +423,15 @@ class AcpChat(CodexChat):
                     self.b.save(self.chat_id, fork_from=None, **{self.SID_KEY: sid})
             mark_auth(base, True)
             text = self._opening(await self._to_model(prompt), fresh)   # 中英翻译（#966）只译用户的话
-            r = {} if self.stopping else await rpc.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]})
+            r = {}
+            if not self.stopping:             # 要等它做完才有回执：写过去了就算交过去了，有了第一个动静才确定它收下了（#1170）
+                ask = asyncio.ensure_future(rpc.call("session/prompt", {"sessionId": sid, "prompt": [{"type": "text", "text": text}]}))
+                try:
+                    await asyncio.sleep(0)
+                    self.handed(t, unsure=True)
+                    r = await ask
+                finally:
+                    ask.cancel()
             last = flush()
             raw = agent_error(last)
             if raw:                           # Agent 把自己的报错当回复发了（agy）：标明是它报的

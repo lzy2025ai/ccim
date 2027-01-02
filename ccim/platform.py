@@ -14,11 +14,11 @@ Agent 的对话用 Agent 的 Bridge（工作目录、角色、默认模型）；
 
 安全：只监听 127.0.0.1；Host 必须是本机地址（挡 DNS rebinding）；接口要带 X-CCIM 头（别的网站跨域发不过来）。
 """
-import asyncio, base64, copy, glob, hashlib, json, logging, marshal, os, queue, re, shutil, subprocess, sys, threading, time, uuid
+import asyncio, base64, contextlib, copy, glob, hashlib, json, logging, marshal, os, queue, re, shutil, subprocess, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import agents, registry
+from . import agents, drain, registry
 from .peers import Server, post_changes_state
 from .lazy import Lazy
 from . import appupdate, bases, devices, docs, storage, filesend, limits, multichat, origin, people, perf, profile, rewind, rowpush, share, textapi, tokens, translate, uselog, voice, workspace
@@ -1283,6 +1283,7 @@ def viewable_copy(key, name):
 
 class Platform:
     quitting = False                          # 进程正在退出
+    home = None
 
     def __init__(self, home, entry):
         self.home, self.entry = home, entry
@@ -1295,6 +1296,7 @@ class Platform:
         self.ask_done = {}                    # 别的电脑上的群成员 ask_agent 找的人答完了：编号 → 结果（#593）
         self.background = set()
         self.works = set()                    # 派出去、还在做的（work 卡片的 id，#290）
+        self.remote_runs = {}                 # 别的电脑正让这台执行的命令（重启会断，#1170）：编号 → 谁让执行的
         self.job_runs = {}                    # 这台在做的任务（jobs.py）：任务编号 → {chat, task, start, wait, state, text}
         self.born = time.time()
         self.inbox = {}                       # 交回主对话、还没轮到处理的结果（#586）：对话 → [(记录, 交给 Agent 的话, 层数)]
@@ -1760,6 +1762,8 @@ class Platform:
         last = 0
         while True:
             await asyncio.sleep(20)
+            if drain.closed(self.home):       # 正要重启：起来后再唤醒（#1170）
+                continue
             try:
                 last = self.wake_limited(last) or last
             except Exception:
@@ -2520,7 +2524,7 @@ class Platform:
         """hidden：接在用户这句话后面交给助手、不进记录的内容（复盘的材料）；mark：记在用户这条记录上的标记。
         多人群聊（#419）：who 是谁说的（账号编号，主人是 OWNER），call 是 @ 了这个对话的 Agent，at 是 @ 了群里哪些人；
         logged：这句话已经记过了（同时 @ 了别的 Agent，由 mentions 记的），只交给助手。"""
-        if self.quitting:
+        if self.quitting and not drain.leaving(self.home):   # 说好要停的：收下存好，起来后处理（#1170）
             raise Problem("ccim 正在重启，过几秒再试。")
         m = self.meta(cid)
         crowd = not m.get("mention_of") and not m.get("side_of") and cid in people.visible_map(self)
@@ -3295,27 +3299,36 @@ class Platform:
     HAND_BACK = ("[{what}。能自己判断的直接接着做（验收、合并、派下一件……），需要用户拍板的在回答里问清楚，然后停下来等用户回复。"
                  "那边的原话用户在这里看不到，由你把结果告诉他：结论、要他做的事说全，不用逐字复述；想看细节可以点任务卡片进去。]\n\n")
 
-    def hand_back(self, cid, rec, prompt, depth, still=None):
+    def hand_back(self, cid, rec, prompt, depth, still=None, done=None):
         """派出去的任务（或别的对话用 from_chat 发来的话）交回对话 cid：记一条 type=report（署名、Markdown、能点过去），
         对话的 Agent 跑一轮接着处理。它正在跑就排在这一轮后面；排着还没轮到时又到的，合成一轮（记录也在那一轮开始时才写，
         排在它的回答前面）。depth 是这是第几层自动接力，超过 MAX_DEPTH 只记下不自动跑，等用户开口时带上，免得两边来回停不下来。
-        still：任务卡住的提醒（#960）带的，轮到时已经不卡了就不说了；排着时被停掉的也不留到以后说。在主循环里调。"""
+        done：存着盘的那条（交接时收下的），这一轮交给 Agent 之后叫；自己一轮，不和没存盘的合，不然这一轮断在半路时说不清盘上有没有。still：任务卡住的提醒（#960）带的，轮到时已经不卡了就不说了；排着时被停掉的也不留到以后说。在主循环里调。"""
         from .session import MAX_AUTO, MAX_DEPTH, Task
         if cid not in self.chats():
             return False
         rec = dict(rec, id=rec.get("id") or "t-" + uuid.uuid4().hex[:10])
+        gate = drain.of(self.home)
+        if gate and not gate.release("有结果交回来"):   # 马上要停了：存好，起来后再交（take_held，#1170）
+            if still is None:
+                drain.store(self._bridge(cid), cid, {"text": prompt, "by": None, "back": rec, "depth": depth})
+            return True
         if depth > MAX_DEPTH or self.auto_turns(cid) >= MAX_AUTO:
             self.channel._emit(cid, self.channel.logs.append(cid, rec))
             self.held.setdefault(cid, []).append(prompt)
             self._touch(cid)
+            done and done()
             return True
-        pend = self.inbox.get(cid)
+        pend = None if done else self.inbox.get(cid)
         if pend and not pend["task"].future.done():   # 已经有一轮排着了，到时一起处理
             pend["items"].append((rec, prompt, depth, still))
             return True
         task = Task("")
         task.depth = depth
-        pend = self.inbox[cid] = {"task": task, "items": [(rec, prompt, depth, still)]}
+        pend = {"task": task, "items": [(rec, prompt, depth, still)]}
+        task.on_sent = done
+        if not done:
+            self.inbox[cid] = pend
 
         def take():
             if self.inbox.get(cid) is pend:
@@ -3341,6 +3354,7 @@ class Platform:
             t.depth = max(x[2] for x in items)
             t.future = task.future
             t.handed = True
+            t.on_sent = done
             return t
 
         def dropped(_):                       # 排着时被停下了（/stop 清掉队列）：记录照样写上，等用户开口时带上
@@ -5057,6 +5071,7 @@ class Platform:
             raise Problem("这台电脑上没有这个 Agent。")
         if not re.fullmatch(r"m-[\w-]+", cid or ""):
             raise Problem("对话编号不对。")
+        taken(self, "别的电脑派来了任务")       # 这边只在内存里记着编号，重启就没了：能放开才接（#1170）
         self.store.deleted.discard(cid)
         chats = self.chats()
         if cid not in chats:
@@ -5128,6 +5143,7 @@ class Platform:
         text = str(text or "").strip()
         if not text:
             raise Problem("text 是空的。")
+        taken(self, "别的电脑上的群成员来找人")
         main = m["agent"]
         to = [a for a in dict.fromkeys(to or []) if a and a != by]
         out = {"rids": [], "main": ""}
@@ -5202,10 +5218,13 @@ class Platform:
             return fn(*args, **kw)
         return self.run(go())
 
-    def bg(self, coro):
-        """不等结果的（发消息：回答通过 SSE 推过去）。"""
+    def bg(self, coro, mail=False):
+        """不等结果的（发消息：回答通过 SSE 推过去）。mail：是用户发来的消息，收好之前不重启（#1170）。"""
+        done = drain.post(self.home) if mail else None
         fut = asyncio.run_coroutine_threadsafe(coro, self.loop)
         fut.add_done_callback(lambda f: f.exception() and log.error("处理出错", exc_info=f.exception()))
+        if done:
+            fut.add_done_callback(done)
 
     def ask(self, req):
         pass
@@ -5219,6 +5238,95 @@ class Platform:
                                    if getattr(c, "link", None) or getattr(c, "taking", None) or c.starting()))
         for b in list(self.bridges.values()):
             await b.shutdown()
+        await drain.seal(self.home)           # 这期间发来的消息收完、存好（#1170）
+
+    # ----- 重启前的等待和交接（#1170） -----
+
+    def unsettled(self, keeps=True):
+        """现在重启会打断、会丢的：正在跑、排着的对话，还有在它们外面的——跑着的定时任务、在别的电脑上做的 @、正在合的需求、还没交回去的结果。
+        给 drain.Gate：[{chat 点过去的对话, title, agent, base, from, since}]；soft 是收尾的事，只等一小会儿。"""
+        out, chats, seen = [], self.chats_view(), set()
+
+        def row(cid, **kw):
+            m = chats.get(cid) or {}
+            top = m.get("mention_of") or m.get("side_of") or m.get("shown_in") or cid   # 群成员、侧边对话：点过去是外面那个对话
+            tm = chats.get(top) or m
+            a = agents.get(m.get("agent")) if m.get("agent") else None
+            kind = "sched" if m.get("schedule") else "at" if m.get("mention_of") else "task" if m.get("dispatched_from") else "chat"
+            seen.add(cid)
+            out.append({"chat": cid, "open": top if top in chats else None, "title": tm.get("title") or m.get("title") or "",
+                        "agent": (a or {}).get("name"), "from": kind, **kw})
+        for b in list(self.bridges.values()):
+            for cid, c in list(b.chats.items()):
+                c.reap()
+                busy = c.unsettled(keeps)
+                if busy:
+                    row(cid, **c.wait_row(busy, chats.get(cid) or {}))
+        limited = {cid for cid, m in chats.items() if m.get("limit")} | {
+            cid for b in list(self.bridges.values()) for cid, c in list(b.chats.items()) if getattr(c, "parked", None)}
+        parked = lambda cid: cid in limited or any(x.startswith(f"m-{cid}-") for x in limited)   # 自己或群成员在等额度刷新：几个小时的事，不等它
+        for rid in list(self.mentions.running):
+            sub, task = self.mentions.tasks.get(rid) or (None, None)
+            cid = (self.mentions.where.get(rid) or (None,))[0]
+            if sub == "remote":               # 在别的电脑上做：那台不在线的等不到，不等
+                if self._reachable(task[0]):
+                    row(task[1] if task[1] in chats else cid, base=None, since=rid, **{"from": "at"})
+            elif cid and sub not in seen and not parked(sub):   # 刚交过去还没进队列，或者做完了正在记结果
+                row(sub or cid, key=rid, soft=True)
+        for rid in list(self.schedules.running):
+            sid, _, run = rid.partition(":")
+            s = self.schedules.all().get(sid) or {}
+            own = [c for c in (f"s-{sid}-{run}", f"s-{sid}-{(s.get('target') or {}).get('id')}", (s.get("target") or {}).get("id")) if c in chats]
+            if not any(c in seen for c in own) and not any(parked(c) for c in own):
+                out.append({"chat": own[0] if own else None, "open": own[0] if own else None, "title": s.get("name") or "定时任务",
+                            "from": "sched", "since": rid})
+        for wid in list(self.works):          # 任务做完了，结果正要交回去
+            run = self.job_runs.get(wid) or {}
+            if run.get("state") and run.get("chat") not in seen:
+                row(run["chat"], key=wid, soft=True)
+        for token, r in list(self.peer_results.items()):   # 替别的电脑做完的，那边还没来取
+            if r is not None:
+                row((self.peer_runs.get(token) or (None,))[0], key=token, soft=True)
+        for x in list(self.remote_runs.values()):    # 别的电脑让这台执行的命令
+            out.append({"chat": None, "title": f"{x}执行的命令", "from": "remote"})
+        if self.dev and self.dev._shipping():
+            out.append({"chat": None, "title": f"正在上线 {'、'.join(self.dev.job.get('names') or [])}", "from": "ship"})
+        return out
+
+    def _reachable(self, mid):
+        try:
+            return any(x["id"] == mid and x.get("online") for x in self.peers.machines())
+        except Exception:
+            return False
+
+    def waiting_changed(self):
+        """在等的对话变了：网页重新取整体状态，等待条换上。一串变化合成一次。"""
+        if not getattr(self, "_wait_push", False) and self.loop and self.loop.is_running():
+            self._wait_push = True
+
+            def go():
+                self._wait_push = False
+                self._sys_changed("dev")
+            self.loop.call_later(2, go)
+
+    def take_held(self, skip=(), only=None, live=None):
+        """交接时收下的接着处理，照来的先后：用户的话、交回的结果、最后那一两秒到的任务。重启好了，或者没停成（live，见 drain.restore）。
+        派来的任务和重启打断的一样，接上等结果的那一方；没停成的话那一方还在等，不用接。"""
+        for cid, m in list(self.chats().items()):
+            if not m.get("handover") or cid in skip or only not in (None, cid):
+                continue
+            try:
+                b = self._bridge(cid)
+                for task in drain.restore(b, cid, b.chat(cid, "p2p"), live, lost=lambda c=cid: self._not_done(c),
+                                          back=lambda x, done, c=cid: self.hand_back(c, x["back"], x["text"], x.get("depth") or 0, done=done)):
+                    task.free = self._nobody_waits(cid)
+                    self.mentions.resumed(cid, task)
+                    jobs.resumed(self, cid, task)
+            except Exception:
+                log.warning("[%s] 重启前收下的消息没接上", cid[-6:], exc_info=True)
+
+    def _not_done(self, cid):
+        self.channel._emit(cid, self.channel.logs.append(cid, {"type": "note", "text": "重启前的一条消息没记下是谁说的，没有执行。要做的话请再说一次。"}))
 
     # ----- HTTP -----
 
@@ -5384,7 +5492,7 @@ def _handler(pf):
                 body = fn() or {}
             except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, storage.Problem, LogKept, skills_mod.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
-                self._send(400, {"error": str(e)})
+                self._send(getattr(e, "status", 400), {"error": str(e)})
             except SystemExit as e:
                 self._send(400, {"error": str(e.code)})
             except textapi.Failed as e:
@@ -5583,7 +5691,8 @@ def _handler(pf):
 
         def do_POST(self):
             try:
-                self._timed(self._post)
+                with drain.mail(pf.home) if self.path in ("/api/chat/send", "/api/chat/mention") else contextlib.nullcontext():
+                    self._timed(self._post)
             finally:
                 if post_changes_state(self.path):
                     pf.shared.changed()
@@ -5596,7 +5705,8 @@ def _handler(pf):
                             d.expire()
 
         def _post(self):
-            if getattr(pf, "quitting", False):    # 正在退出：这时答应下来的（发消息、停止）都做不到
+            if (getattr(pf, "quitting", False) or drain.leaving(pf.home)) and not (self.path == "/api/chat/send" and drain.taking(pf.home)):
+                # 就要停了：只收能存好、起来后处理的（发给对话的消息，#1170）；@、派任务、远程命令、停止这些做不到，请对方过几秒再试
                 self.close_connection = True
                 return self._send(503, {"error": "ccim 正在重启，过几秒再试。"})
             u = urlparse(self.path)
@@ -5801,11 +5911,11 @@ def _handler(pf):
                 "/api/chat/handoff": lambda: handoff_chat(pf, b("id"), b("channel"), b("fresh")),
                 "/api/channel/start": lambda: console.start(b("proc")),
                 "/api/channel/stop": lambda: console.stop(b("proc")),
-                "/api/channel/restart": lambda: console.restart(b("proc")),
+                "/api/channel/restart": lambda: console.restart(b("proc"), bool(b("now"))),
                 "/api/channel/disconnect": lambda: console.disconnect(b("path"), b("kind"), b("proc")),
                 "/api/global": lambda: save_global(body),
                 "/api/remote/allow": lambda: remote_mod.set_allow(b("on")),   # 别的电脑能不能在这台执行命令（#546）
-                "/api/remote/exec": lambda: remote_mod.execute(body, self.headers),
+                "/api/remote/exec": lambda: remote_exec(pf, body, self.headers),
                 "/api/remote/job": lambda: remote_mod.job(body, self.headers),
                 "/api/dev/try": lambda: pf._dev().try_(str(b("what") or "main")),
                 "/api/dev/check": lambda: pf._dev().check(b("prs") or []),
@@ -5815,7 +5925,7 @@ def _handler(pf):
                 "/api/dev/resolve": lambda: pf._dev().resolve(b("prs") or []),                       # 有冲突没合上的，一次交给 Agent 处理（#1117）
                 "/api/dev/revert": lambda: pf._dev().revert(str(b("key") or "")),        # 撤回已上线的需求（#862）
                 "/api/dev/dismiss": lambda: pf._dev().dismiss(str(b("key") or "")),      # 关掉顶部的推送
-                "/api/dev/update": lambda: pf._dev().update(),
+                "/api/dev/update": lambda: pf._dev().update(bool(b("web"))),
                 "/api/pick": lambda: {"path": console.pick_folder()},
                 "/api/reveal": lambda: console.reveal(b("path")),
                 "/api/fs/mkdir": lambda: devices.mkdir(registry.pdir(pf.home), b("path"), b("name")),
@@ -6139,8 +6249,17 @@ def send(pf, cid, text, files, ctx=None, refs=None, acct=None, call=False, at=()
         hidden = f"{hidden}\n\n{note}" if hidden else note
     # typed：网页上用户自己在输入框里发的。定时任务、上线卡片等也走这里，它们不受个人空间群「没 @ 不回」的约束
     hush = typed and space_group(m)
-    pf.bg(pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at,
-                  hidden=hidden, mark=mark, hush=hush, came=came))
+    coro = pf.send(cid, (text or "").strip(), files, ctx=ctx, refs=refs, who=people.me(acct), call=call, at=at,
+                   hidden=hidden, mark=mark, hush=hush, came=came)
+    if drain.closed(pf.home):                 # 正要重启：存好了才说收到，没存好就照实报错（#1170）
+        fut = asyncio.run_coroutine_threadsafe(coro, pf.loop)
+        try:
+            fut.result(20)
+        except TimeoutError:
+            fut.cancel()                      # 已经要告诉对方没成：别在后面又悄悄存下、做了
+            raise Problem("ccim 正在重启，过几秒再试。")
+    else:
+        pf.bg(coro, mail=True)
     return {"ok": True, "chat": cid}
 
 
@@ -6211,6 +6330,29 @@ def install_skill(pf, body):
     else:
         raise Problem("选一个来源。")
     return {"names": names}
+
+
+class Busy(Problem):
+    """就要重启，接不了这件事：对方过几秒再试。"""
+    status = 503
+
+
+def taken(pf, why):
+    """接一件存不下来、只能现在做的事（别的电脑派来的任务、@、命令）之前叫，在主循环里：正要重启就放开接着等；
+    已经被认领、放不开了就不接，照实让对方再试。"""
+    gate = drain.of(pf.home)
+    if gate and not gate.release(why):
+        raise Busy("ccim 正在重启，过几秒再试。")
+
+
+def remote_exec(pf, body, headers):
+    key = uuid.uuid4().hex
+    pf.call(taken, pf, "要执行别的电脑的命令")
+    pf.remote_runs[key] = " ".join(x for x in (str(body.get("from") or "")[:30], str(body.get("by") or "")[:30]) if x) or "别的电脑"
+    try:
+        return remote_mod.execute(body, headers)
+    finally:
+        pf.remote_runs.pop(key, None)
 
 
 def leave_hub(pf):
@@ -6653,14 +6795,10 @@ def handoff_chat(pf, cid, kind, fresh=False):
 
 
 def start_upgrade(force):
-    """网页上点了升级（#37）：有对话在干活先问一句。"""
+    """网页上点了升级（#37）：手头的对话做完才重启，不用先问；force 是不等了（#1170）。"""
     from . import upgrade
-    if not force:
-        b = upgrade.busy()
-        if b:
-            return {"busy": b}
     try:
-        return {"job": upgrade.start()}
+        return {"job": upgrade.start(force)}
     except ValueError as e:
         raise Problem(str(e))
 

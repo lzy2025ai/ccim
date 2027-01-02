@@ -57,7 +57,7 @@ class SoloTests(unittest.TestCase):
 
         async def fake(cid, text, *args, **kw):
             seen.append((cid, kw.get("mark"), kw.get("hidden") or "", kw.get("hush")))
-        with patch.object(pf, "send", fake), patch.object(pf, "bg", lambda c: asyncio.run(c)):
+        with patch.object(pf, "send", fake), patch.object(pf, "bg", lambda c, **k: asyncio.run(c)):
             P.send(pf, a, "> 原话\n\n你看看", [], typed=True, fwd={"where": "群聊「搞钱群」", "who": "群主"})
             P.send(pf, g, "> 原话", [], typed=True, fwd={"where": "和成员的单聊", "who": "我"})
         self.assertEqual(seen[0][1], {"fwd": {"where": "群聊「搞钱群」", "who": "群主"}})

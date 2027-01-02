@@ -265,7 +265,7 @@ def begin(pf, wid, aid, title, text, head, depth, of, by, again=None, account=No
     pf.channel._emit(cid, pf.channel.logs.append(cid, {"type": "user", "id": "u-" + uuid.uuid4().hex[:10], "text": text,
                                                        "files": [], "from_chat": of, "dispatch": True}))
     task = Task(head + text)
-    task.depth = depth
+    task.depth, task.job = depth, wid
     pf._bridge(cid).chat(cid, "p2p").submit(task)
     _watch(pf, wid, cid, task, start)
     return cid
@@ -285,6 +285,8 @@ def begin_far(pf, b):
     again = b.get("again") or None
     if again and (pf.chats().get(again) or {}).get("dispatched_machine") != machine:
         raise _problem("找不到之前那个任务对话，可能已经删掉了，新派一件吧。")
+    from .platform import taken
+    taken(pf, "别的电脑派来了任务")
     head = str(b.get("head") or "") + pf._far_note(machine)
     cid = begin(pf, wid, b["agent"], _title(str(b.get("title") or ""), text), text, head, int(b.get("depth") or 1), of,
                 str(b.get("by") or ""), again=again,

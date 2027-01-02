@@ -17,7 +17,7 @@ precheck（#1060，precheck.py）：到点先跑这条命令，没输出就这�
 """
 import asyncio, datetime as dt, logging, os, re, time, uuid
 
-from . import agents, notewrite, precheck, registry
+from . import agents, drain, notewrite, precheck, registry
 
 log = logging.getLogger("ccim.schedules")
 
@@ -659,6 +659,8 @@ class Schedules:
                 log.warning("没清掉跑完的定时任务 %s", sid, exc_info=True)
 
     async def _tick(self):
+        if drain.closed(self.pf.home):        # 正要重启：到点的不取，下一次的时间没动，起来后马上跑（#1170）
+            return
         now = time.time()
         data = self.all()
         due = []
@@ -687,6 +689,8 @@ class Schedules:
     def run_now(self, sid):
         if any(r.startswith(sid + ":") for r in self.running):
             raise Problem("它正在跑，等这次跑完。")
+        if drain.leaving(self.pf.home):
+            raise Problem("ccim 正在重启，过几秒再试。")
         self.fire(sid, self.get(sid), force=True)   # 手动跑的：预检没发现什么也照样交给 Agent
         return {}
 

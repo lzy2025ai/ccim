@@ -7,24 +7,23 @@ GitHub 上的数据用 gh 取，后台每 2 分钟刷新一次放在内存里，
 """
 import json, logging, os, re, subprocess, sys, threading, time, uuid
 
-from . import conflicts, registry, runtime
+from . import conflicts, drain, registry, runtime
 
 log = logging.getLogger("ccim.dev")
 
 REFRESH = 120
-QUEUE_TICK = 10                               # 排队等重启（#672）：隔多久看一次手头的对话做完没有
-QUEUE_REMIND = 2 * 3600                       # 排了这么久还没重启，在飞书提醒一次
+QUEUE_TICK = 10                               # 后台隔多久看一次：上线生效了没有、等重启等久了没有
+QUEUE_REMIND = 2 * 3600                       # 等了这么久还没重启（#672），在飞书提醒一次
 DEPLOY_GIVEUP = 30 * 60                       # 上线后服务器还没换上这一版（#701）：等这么久再提醒
 DEPLOY_TICK = 60                              # 隔多久问一次服务器的版本
 # Agent 自己上线（#862，ccim ship --auto）：小改动、不碰要人把关的部分、不改界面、带着测试的才放行
 AUTO_LINES = 300                              # 改动的代码行数（加的 + 删的，测试和文档不算）上限
 AUTO_RISKY = ("ccim/session.py", "ccim/codex.py", "ccim/acp.py", "ccim/bridge.py", "ccim/runtime.py", "ccim/upgrade.py",
-              "ccim/daemon.py", "ccim/devpanel.py", "ccim/onboard.py", "ccim/join.sh", "ccim/peers.py", "ccim/hubserver.py",
+              "ccim/daemon.py", "ccim/drain.py", "ccim/launcher.py", "ccim/devpanel.py", "ccim/onboard.py", "ccim/join.sh", "ccim/peers.py", "ccim/hubserver.py",
               "ccim/share.py", "ccim/remote.py", "ccim/admin.py", "ccim/approval.py", "ccim/toolsock.py", "ccim/keep.py", "ccim/keeper.py", "ccim/registry.py",
               "pyproject.toml", "deploy/", ".github/", "hooks/", ".claude-plugin/")
 CONFLICT = "和已经上线的改动有冲突"
 NOTE_KEEP = 86400                             # 推送（#862）：已上线、撤回了的留一天
-RESTART_HOLD = 600                            # 上线的更新要重启网页平台时（#1104）：先不接着合排着的，等重启；这么久还没重启就照常接着合
 LINE_KEEP = 3600                              # 上线队列里做完的、没合上的留多久
 CONFLICT_KEEP = 86400                         # 因为冲突没合上的留一天（#1117）：还要从那里交给 Agent 处理
 RESTART_SHOW = 1800                           # 对话里的等待条（#1079）：排完队还没换上新版本的，最多显示这么久
@@ -209,75 +208,33 @@ def issue_of(pf, cid, meta, since=0):
     return {"repo": repo, "n": n, "title": pf.titles.get(repo, n) or "", "more": len(rs) - 1}
 
 
-def _restarting():
-    """排着等重启的开发版进程（safe-restart-run 还在：等手头的对话做完、重启、看新进程起没起来）。"""
-    r = _run(["ps", "-axo", "command="], timeout=10)
-    paths = set(runtime.dev_projects())
-    out = []
-    for line in (r.stdout or "").splitlines():
-        if " ccim.cli safe-restart-run " in line:
-            p = line.split(" safe-restart-run ", 1)[1].split(" --", 1)[0].strip()
-            if p in paths:
-                out.append(p)
-    return out
-
-
 def _phase():
-    """这台 Mac 更新到哪一步了（#156）：装新版本 → 等手头的对话做完 → 重启。做完了返回空。
-    网页平台自己也在重启的进程里，所以重启做完之前一律算「正在更新」。"""
-    waiting = _restarting()
-    if waiting:
-        busy = any(c.get("busy") for p in waiting for c in (registry.read_state(p).get("chats") or {}).values())
-        return f"等手头的对话做完就重启（最多 {runtime.WAIT_IDLE // 60} 分钟）" if busy else "正在重启，网页会断开十几秒"
+    """这台 Mac 更新到哪一步了（#156）：装新版本、重启。等手头的对话做完不算（那时有等待条和「立即重启」）。做完了返回空。"""
+    if any(drain.doing(p) for p in runtime.dev_projects()):
+        return "正在重启，网页会断开十几秒"
     return "正在装新版本" if runtime.promoting() else ""
 
 
-def _busy_now():
-    """各个在跑的 ccim 进程里正在干活、重启会打断的对话：{进程: {对话: 这一轮开始的时间}}。
-    用这一轮的开始时间认「是不是同一轮」：做完又起了新的一轮不算排队时在跑的那一轮（#672）。"""
-    from . import daemon
-    out = {}
-    for p in registry.all_projects():
-        if not daemon.running(p):
-            continue
-        cs = {cid: c.get("since") or "" for cid, c in (registry.read_state(p).get("chats") or {}).items()
-              if c.get("busy") and not c.get("kept")}   # kept：重启不会断，不用等（#1151）
-        if cs:
-            out[p] = cs
-    return out
+def load_queue(path=None):
+    """等着重启生效的（#672、#1170）：各个进程的请求合起来看。{labels, at, callers, asks: {进程: 请求}}，没有返回 None。
+    path：只看这一个进程的。"""
+    asks = {p: a for p, a in drain.pending().items() if path is None or os.path.realpath(p) == os.path.realpath(path)}
+    if not asks:
+        return None
+    return {"labels": list(dict.fromkeys(x for a in asks.values() for x in a.get("labels") or [])), "at": min(a["at"] for a in asks.values()),
+            "callers": [c for a in asks.values() for c in a.get("callers") or []], "asks": asks}
 
 
-def _still(waiting, now):
-    """排队时记下的那几轮里还没做完的。"""
-    return {p: {cid: s for cid, s in cs.items() if (now.get(p) or {}).get(cid) == s}
-            for p, cs in waiting.items() if any((now.get(p) or {}).get(cid) == s for cid, s in cs.items())}
-
-
-def _queue_file():
-    return os.path.join(runtime._stable(), "restart-queue.json")
-
-
-def load_queue():
+def _old_queue():
+    """以前的版本排着的（#672）：取出来按现在的办法排上。"""
+    f = os.path.join(runtime._stable(), "restart-queue.json")
     try:
-        with open(_queue_file(), encoding="utf-8") as f:
-            q = json.load(f)
+        with open(f, encoding="utf-8") as fp:
+            q = json.load(fp)
+        os.unlink(f)
         return q if isinstance(q, dict) and q.get("labels") else None
     except (OSError, ValueError):
         return None
-
-
-def _save_queue(q):
-    f = _queue_file()
-    if not q:
-        try:
-            os.unlink(f)
-        except OSError:
-            pass
-        return
-    os.makedirs(runtime._stable(), exist_ok=True)
-    with open(f + ".tmp", "w", encoding="utf-8") as fp:
-        json.dump(q, fp, ensure_ascii=False)
-    os.replace(f + ".tmp", f)
 
 
 def _line_file():
@@ -349,8 +306,12 @@ def _save_deploy(d):
 
 def _remind(q, pf=None):
     """排了很久还没重启：在飞书提醒主人一次。"""
-    return _tell_owner(f"{'、'.join(q.get('labels') or [])} 已经合并，这台 Mac 等手头的对话做完再重启，已经等了 {QUEUE_REMIND // 3600} 小时。"
-                       "要马上生效，到网页「设置 → 开发」点「立即重启」；不急就不用管，对话都做完会自动重启。", q.get("caller"), pf)
+    names = [x["title"] for x in q.get("rows") or [] if x.get("title")]
+    who = f"还在等：{'、'.join(f'「{x}」' for x in names[:3])}{f' 等 {len(names)} 个' if len(names) > 3 else ''}。" if names else ""
+    head = f"{'、'.join(q['labels'])} 已经合并，这台 Mac" if q.get("labels") else "这台 Mac"
+    return _tell_owner(f"{head}等手头的对话做完再重启，已经等了 {QUEUE_REMIND // 3600} 小时。{who}"
+                       "要马上生效，到网页「设置 → 开发」点「立即重启」；不急就不用管，对话都做完会自动重启。",
+                       (q.get("callers") or [None])[-1], pf)
 
 
 def _tell_owner(text, caller=None, pf=None):
@@ -582,7 +543,7 @@ class Dev:
         promote = bool(main) and runtime.stable_behind(main)
         restart = not trying and (not runtime._is_dev_install() or   # 跑着稳定版顶上的：「更新这台 Mac」换回开发版（#694）
                                   bool(main and self.started) and runtime.needs_restart(self.started, main, live=True))
-        if main and not updating and not promote and not restart and not trying and not load_queue():
+        if main and not updating and not promote and not restart and not trying and not load_queue() and not self._shipping():
             # 只改了文档、网页这类不用重启的（#228）：代码目录直接跟上，不提示「更新这台 Mac」
             if not runtime._git("rev-parse", "HEAD").stdout.strip().startswith(main):
                 _run(["git", "-C", runtime._repo(), "pull", "-q", "--ff-only"], timeout=120)
@@ -601,8 +562,10 @@ class Dev:
         q = load_queue()
         if not q:
             return None
-        left = _still(q.get("wait") or {}, _busy_now())
-        return {"labels": q["labels"], "at": q.get("at"), "chats": sum(len(cs) for cs in left.values())}
+        procs = [{"name": runtime.proc_label(p), "rows": drain.rows_of(p, a), **({"after": True} if drain.parked(a) else {}),
+                  **({"silent": True} if drain.problem(p, a) else {})}
+                 for p, a in q["asks"].items()]
+        return {"labels": q["labels"], "at": q["at"], "chats": sum(len(x["rows"]) for x in procs if not x.get("after")), "procs": procs}
 
     def _shipped(self, repo):
         """已上线的需求（#201）：最近合并的 PR 按 issue 合起来，一个 issue 改过几轮只列一条（最后那次的标题和时间）。"""
@@ -710,18 +673,22 @@ class Dev:
                 for x in sorted(out, key=lambda x: -x.get("at", 0))[:5]]
 
     def restart_wait(self):
-        """上线后等重启（#1079），给对话里的等待条：phase 是 queue（排队等对话做完）或 restart（正在重启、还没换上）；
-        chats 是要显示的对话（发起上线的、需求所在的），left 是还在等的对话数。没有在等的返回 None。
-        后面还有在合的（#1104）phase 是 line，more 是还有几个。
+        """等重启（#1079、#1170），给对话里的等待条：phase 是 queue（等对话做完）或 restart（正在重启、还没换上）；
+        chats 是要显示的对话（发起的、需求所在的），left 是还在等几个，who 是哪几个（点得过去的带 open）。没有在等的返回 None。
+        后面还有在合的（#1104）phase 是 line，more 是还有几个。只看网页平台自己：别的机器人还没换上不影响网页用新的。
         关掉的推送也算；排完队超过 RESTART_SHOW 还没换上的不再显示，免得一直挂着。"""
-        q, now = load_queue(), time.time()
+        q, now = load_queue(self.pf.home), time.time()
+        going = drain.doing(self.pf.home)     # 正在停我：起来之前都算在重启
+        going = going if going and going.get("pid") == os.getpid() else None
         notes = [x for x in (load_notes() or {}).get("items") or [] if x.get("wait") and x.get("state") in ("ship", "revert")]
         if not q:
             notes = [x for x in notes if now - x.get("at", 0) < RESTART_SHOW]
-            if not notes:
+            if not notes and not going:
                 return None
-        chats = {(x.get("chat") or {}).get("id") for x in notes} | {((q or {}).get("caller") or {}).get("chat")}
-        labels = (q or {}).get("labels") or ["#" + str(x.get("issue") or x.get("pr")) for x in notes]
+        here = os.path.realpath(self.pf.home)
+        callers = (q or going or {}).get("callers") or []
+        chats = {(x.get("chat") or {}).get("id") for x in notes} | {c["chat"] for c in callers if c["process"] == here}
+        labels = ((q or {}).get("labels") if q else None) or ["#" + str(x.get("issue") or x.get("pr")) for x in notes]
         out = {"phase": "queue" if q else "restart", "labels": labels, "chats": sorted(c for c in chats if c)}
         # 标题取自等待中的推送，包含已关闭和排在前五条之外的需求。保留 labels 兼容旧网页。
         out["items"] = [{"number": x.get("issue") or x.get("pr"), "title": x.get("title") or "",
@@ -730,8 +697,14 @@ class Dev:
         more = len(_left(load_line())) if self._shipping() else 0
         if more:                              # 全部合好才一起重启
             return dict(out, phase="line", more=more)
+        if going and not notes:
+            out["label"] = going.get("label") or "重启"
+        out["problem"] = {"silent": "网页平台没有响应", "stuck": "网页平台停不下来"}.get(drain.problem(self.pf.home))
         if q:
-            out["left"] = sum(len(cs) for cs in _still(q.get("wait") or {}, _busy_now()).values())
+            a = q["asks"][next(iter(q["asks"]))]
+            rows = drain.rows_of(self.pf.home, a)
+            out.update(left=len(rows), who=[{k: x.get(k) for k in ("open", "title", "agent", "from") if x.get(k)} for x in rows[:8]],
+                       **({} if notes else {"label": a.get("label") or "重启"}))
         return out
 
     def pr_states(self):
@@ -780,7 +753,7 @@ class Dev:
         """准备上线、撤回的那几条：这个进程跑的代码已经包含（或者不用重启就用上了）就改成已上线。"""
         d = load_notes()
         waiting = [x for x in (d or {}).get("items") or [] if x.get("wait") and x.get("sha")]
-        if not waiting or load_queue() or not self.started:
+        if not waiting or load_queue(self.pf.home) or not self.started:
             return
         done = [x["key"] for x in waiting
                 if runtime._git("merge-base", "--is-ancestor", x["sha"], self.started).returncode == 0
@@ -851,7 +824,7 @@ class Dev:
             if not p or not p["local"]:
                 raise ValueError("这台电脑上没有这个需求的工作目录。")
             what = p["branch"]
-        label, results = runtime.set_try(what)
+        label, results = runtime.set_try(what, steps=self._drop_step() if what == "main" else None)
         self.refresh()
         return {"label": label, "results": results}
 
@@ -978,7 +951,7 @@ class Dev:
         """队列里有没做完的、现在没有在做的就开始。更新要重启网页平台时先等重启，起来后 _tick 接着做。"""
         with self.llock:
             left = _left(load_line())
-            if not left or (self.job or {}).get("state") == "running" or time.time() < getattr(self, "hold", 0):
+            if not left or (self.job or {}).get("state") == "running" or drain.closed(self.pf.home):
                 return
             self._start(left[0]["kind"], self._run_line, prs=[x["pr"] for x in left if x["kind"] == "ship"], names=[_tag(x) for x in left])
 
@@ -1133,42 +1106,55 @@ class Dev:
         self._note(note["key"], state="revert", wait=True, sha=runtime._git("rev-parse", "origin/main").stdout.strip())
         self._set(note, state="merged")
 
-    def update(self):
-        """已经合并了（比如 Agent 在对话里合的）、这台 Mac 还没用上：只做更新。排着队等重启的（#672）就是「立即重启」：
-        照旧最多等 3 分钟，没做完的对话重启后接着做。"""
-        if (self.job or {}).get("state") == "running" and self.job.get("kind") == "update":
+    def update(self, web=False):
+        """已经合并了（比如 Agent 在对话里合的）、这台 Mac 还没用上：只做更新。已经在等着重启的就是「立即重启」：
+        不等了，没做完的对话重启后接着做。web：只管网页平台（等待条上点的，那里只列了它在等谁）。"""
+        q = load_queue(self.pf.home if web else None)
+        if q:
+            if self._shipping():
+                raise ValueError("正在上线，全部合好后会一起重启。")
+            for p in q["asks"]:
+                drain.force(p)
+            self._publish()
             return {"ok": True}
-        return self._start("update", self._run_queue)
+        if (self.job or {}).get("state") == "running" and self.job.get("kind") == "update":
+            return {"ok": True}               # 正在算要重启哪些，马上就排上
+        return self._start("update", lambda: self._enqueue([]) and "这台 Mac 已更新，不用重启" or "")
 
-    # ----- 上线后排队等重启（#672）-----
+    # ----- 上线后等重启（#672、#1170）-----
 
     def _enqueue(self, done):
-        """合并完：要重启的先不重启，排到上线这一刻正在干活的对话都做完。返回 None 表示排上了；
-        不用重启的直接更新（True / False 同 _update）。排着时又上线了别的，合到同一次。"""
-        runtime._git("fetch", "-q", "origin", "main")
-        new = runtime._git("rev-parse", "origin/main").stdout.strip()
-        q = load_queue()
-        if not q and not runtime.stable_behind(new) and not self._dev_restart(new):
-            caller, self.caller = getattr(self, "caller", None), None
-            return self._update(label="上线 " + "、".join(done), caller=caller)
-        q = q or {"at": time.time(), "labels": [], "wait": {}}
-        q["labels"] = q["labels"] + [t for t in done if t not in q["labels"]]
-        now = _busy_now()
-        for p, cs in now.items():
-            q["wait"].setdefault(p, {}).update(cs)
+        """合并完：要重启的各自等手头的对话做完，代码到停掉之前才换（runtime._steps）。返回 None 表示排上了；不用重启的直接更新，返回 True。
+        等着时又上线了别的，合到同一次。"""
         caller, self.caller = getattr(self, "caller", None), None
-        if caller:
-            q["caller"] = caller              # 重启好了在最后一次发起上线的对话里说版本
-        if not now:                           # 都空着：不用排，直接更新
-            _save_queue(None)
-            return self._update(label="上线 " + "、".join(q["labels"]), caller=q.get("caller"))
-        _save_queue(q)
-        return None
+        r = runtime._git("fetch", "-q", "origin", "main")
+        new = runtime._git("rev-parse", "origin/main").stdout.strip()
+        if r.returncode or not new:           # 本地记着的可能是旧的：拿它重启，会说成已经换好了
+            raise RuntimeError(("已经合并，但" if done else "") + "这台 Mac 取不到最新的代码（可能断网了），还没有更新。稍后再点「更新这台 Mac」。")
+        label = "上线 " + "、".join(done) if done else None
+        promote, dev, trying = runtime.stable_behind(new), self._dev_restart(new), runtime.trying()
+        if promote:
+            runtime.start_promote()           # 独立进程：先装好新版本，跑稳定版的各自等手头的活做完再重启
+        if dev:                               # 本机跑开发版的进程（网页平台也是）
+            runtime.set_try("main", caller=caller, label=label, labels=done, steps={"pull": new, **(self._drop_step() or {})})
+        elif not load_queue(self.pf.home):    # 网页平台不用重启，代码目录现在就能跟上；在等重启的到时候一起
+            _run(["git", "-C", runtime._repo(), "pull", "-q", "--ff-only"], timeout=120)
+        if caller and label and not dev:      # 本机跑开发版的进程不重启（set_try 那条路不会回报）：发起上线的对话还在等结果
+            runtime.post_note(caller["process"], caller["chat"], f"已{label}。" + (
+                f"这台 Mac 正在试用 {trying.get('label')}，换回 main 时用上。" if trying else "这台 Mac 已更新。"))
+        self._publish()
+        return None if dev or promote else True
+
+    def _drop_step(self):
+        """切回 main 后，试用过的工作目录（已经合并的）可以清掉。"""
+        t = runtime.trying()
+        return {"drop": {"src": t["src"], "branch": t.get("branch")}} if t and t.get("branch") else None
 
     def _dev_restart(self, new):
         """本机跑开发版的进程要不要重启：试用的需求已经合并（或删了）要切回 main；没在试用就看代码有没有要重启的改动。
         正在试用还没合并的需求：它跑的是那个工作目录，main 的改动等换回来时再用上（#672）。"""
-        t = runtime.trying()
+        steps = (drain.load(self.pf.home) or {}).get("steps") or {}
+        t = steps["try"] if "try" in steps else runtime.trying()     # 正等着切过去的也算在试用
         if t:
             branch = t.get("branch")
             members = _trial_members(branch)
@@ -1208,22 +1194,15 @@ class Dev:
         except Exception:
             log.warning("看上线推送出错", exc_info=True)
         self._kick()                          # 平台重启前没上完的、等过重启的，接着上线
-        q = load_queue()
-        if not q or (self.job and self.job.get("state") == "running"):
+        old = _old_queue() if not (self.job or {}).get("state") == "running" else None
+        if old:                               # 以前的版本排着的
+            self.caller = old.get("caller")
+            self._start("update", lambda: self._enqueue(old["labels"]) and "" or "")
             return
-        now = _busy_now()
-        left = _still(q.get("wait") or {}, now)
-        if left:                              # 还有排队时在跑的那几轮没做完（有它们在，整台电脑也就不空闲）
-            changed = left != q.get("wait")
-            if not q.get("reminded") and time.time() - q.get("at", time.time()) > QUEUE_REMIND:
-                _remind(q, self.pf)
-                q["reminded"] = changed = True
-            if changed:
-                q["wait"] = left
-                _save_queue(q)
-                self._publish()
-            return
-        self._start("update", self._run_queue)
+        for p, a in drain.pending().items():
+            if not a.get("reminded") and not drain.parked(a) and time.time() - a["at"] > QUEUE_REMIND:
+                _remind(dict(a, rows=drain.rows_of(p, a)), self.pf)
+                drain.edit(p, reminded=True)
 
     # ----- 上线后盯着服务器换上新版本（#701）-----
 
@@ -1271,20 +1250,6 @@ class Dev:
         if c.get("process") and c.get("chat"):
             runtime.post_note(c["process"], c["chat"], text)
         _tell_owner(text, c, self.pf)
-
-    def _run_queue(self):
-        q = load_queue()
-        _save_queue(None)                     # 先清掉：重启之后不再来一遍
-        caller = (q or {}).get("caller")
-        label = "上线 " + "、".join(q["labels"]) if q else None
-        trying = runtime.trying()
-        runtime._git("fetch", "-q", "origin", "main")
-        dev = self._dev_restart(runtime._git("rev-parse", "origin/main").stdout.strip())
-        quiet = self._update(label=label, caller=caller)
-        if not dev and caller and label:      # 本机跑开发版的进程没重启（set_try 那条路不会回报）：发起上线的对话还在等结果
-            runtime.post_note(caller["process"], caller["chat"], f"已{label}。" + (
-                f"这台 Mac 正在试用 {trying.get('label')}，换回 main 时用上。" if trying else "这台 Mac 已更新。"))
-        return "这台 Mac 已更新，不用重启" if quiet else ""
 
     def _ship(self, line, run, done):
         """上线一次点的几个（line 是队列里的那几项）。run 在几次之间共用：heads 合进去的 PR → 它合之前的最后一次提交，failed 没合上的。
@@ -1437,36 +1402,10 @@ class Dev:
             time.sleep(10)
         main = runtime._repo()
         _run(["git", "-C", main, "fetch", "-q", "--prune", "origin"], timeout=60)   # 顺带清掉远端已经没有的分支记录（#927）
-        _run(["git", "-C", main, "pull", "-q", "--ff-only"], timeout=120)
-        trying = runtime.trying()
+        trying = runtime.trying()             # 代码目录不在这里更新：网页每次现读它，等重启的时候后台还是旧的（#1170）
         if wt and not (trying and trying.get("branch") == p["branch"]):   # 正在试用它的：工作目录还在用，更新时切回 main 后再清
             _run(["git", "-C", main, "worktree", "remove", wt], timeout=60)
             _run(["git", "-C", main, "branch", "-D", p["branch"]], timeout=30)
-
-    def _update(self, label=None, caller=None):
-        """拉最新代码；有要重启的改动才打稳定版、重启（#228）。什么都没重启返回 True。"""
-        main = runtime._repo()
-        self._step("更新这台 Mac")
-        _run(["git", "-C", main, "pull", "-q", "--ff-only"], timeout=120)
-        new = runtime._git("rev-parse", "HEAD").stdout.strip()
-        trying = runtime.trying()
-        promote = runtime.stable_behind(new)
-        if promote:
-            runtime.start_promote()           # 独立进程：装新版本、等各项目手头的活做完再重启
-        if not self._dev_restart(new):
-            return not promote
-        if trying:                            # 切回 main 后，试用的工作目录（已合并的）可以清掉
-            merged = trying.get("branch")
-            # 直接问远端这个分支还在不在（#927）：本地记着的远端分支不会自己消失，照它看永远清不掉。问不到（断网）就当还在，不清
-            r = _run(["git", "-C", main, "ls-remote", "--heads", "origin", merged], timeout=30)
-            if r.returncode == 0 and not r.stdout.strip():   # 分支已经合并删掉了：等平台重启好（不再用这个目录）再清，平台重启也不影响
-                from . import daemon
-                subprocess.Popen(daemon.detach(["sh", "-c", 'sleep 300; git -C "$1" worktree remove "$2" && git -C "$1" branch -D "$3"', "sh",
-                                  main, trying["src"], merged]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True, cwd="/")
-        self.hold = time.time() + RESTART_HOLD   # 平台自己也要重启：这时再点的上线先排着，起来后接着做（#1104）
-        runtime.set_try("main", caller=caller, label=label)   # 本机跑开发版的进程（网页平台也是）用上最新代码；平台会重启，网页断开一会儿
-        return False
 
     # 平台重启后还能看到上一次上线的结果
     def _job_file(self):

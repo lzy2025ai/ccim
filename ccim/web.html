@@ -10213,7 +10213,7 @@ function runRows(){
   log.forEach((r, i) => {
     if (r.type === "answer" && !r.run_chat) put("__main__", {i, id: "main:" + r.at, at: r.at, state: r.state in RUN_TEXT ? r.state : "done"});
     if (r.type !== "mention" || r.report || r.pass) return;
-    const t = r.multi && r.target || {agent: r.agent};
+    const t = r.multi && r.target || {agent: r.agent, name: r.agent_name};
     const first = r.state === "queued" && log.find(x => x.type === "mention" && x.chat === r.chat && x.state === "queued");
     put(t.agent ? "a:" + t.agent : mmId(t), {i, id: r.id, t, state: first ? r.limit ? "limit" : first === r ? "busy" : "queued" : r.state});
   });
@@ -10226,6 +10226,12 @@ function runPick(list, wait){
   const busy = list.find(x => x.state === "busy") || list.find(x => !RUN_OVER.has(x.state) && x.state !== "stopped");
   const at = fresh || busy || list[list.length - 1];
   return {...at, state: (busy || at).state, fresh: !!fresh};
+}
+const runBusy = x => x.state === "busy" || x.state === "queued" || x.state === "limit";
+// 只列在做的和做完没看的；当前助手自己在做，页面上本来就看得到，没有别的 Agent 陪着就不用列
+function runShown(all, wait){
+  const rows = all.map(({key, list}) => ({key, ...runPick(list, wait)})).filter(x => runBusy(x) || x.fresh);
+  return rows.some(x => x.key !== "__main__") ? rows : [];
 }
 const RUN_OVER = new Set(["done", "error", "lost"]);
 const RUN_TEXT = {busy: "在做", queued: "排队中", limit: "等额度恢复", done: "做完", error: "出错了", stopped: "停下了", lost: "没做完"};
@@ -10263,30 +10269,29 @@ function drawRuns(){
     if (wait.has(x.id) && (x.state === "stopped" || RUN_OVER.has(x.state) && look && runInView(x))) wait.delete(x.id);
   }
   if (wait.size !== old.length || old.some(id => !wait.has(id))) try { localStorage.setItem(RUN_WAIT, JSON.stringify([...wait].slice(-200))); } catch {}
-  const rows = all.map(({key, list}) => ({key, ...runPick(list, wait)}));
-  const busy = rows.filter(x => x.state === "busy" || x.state === "queued" || x.state === "limit").length, fresh = rows.filter(x => x.fresh).length;
+  const rows = runShown(all, wait);
+  const busy = rows.filter(runBusy).length, fresh = rows.filter(x => x.fresh).length;
   // 一行行的回答 760 宽，并排看时放宽到 1180：两边剩下的地方够不够放列表
   const gap = (t.clientWidth - (t.querySelector(".msg.wide") ? 1180 : 760)) / 2 + 22, pill = narrow() || gap < 126, tight = !pill && gap < 210;
   el.classList.toggle("pill", pill); el.classList.toggle("tight", tight);
   el.style.maxWidth = pill ? "" : Math.min(240, Math.floor(gap) - (tight ? 14 : 24)) + "px";
-  el.hidden = pill && !busy && !fresh;
+  el.hidden = !rows.length;
   const say = [busy ? `${busy} 个在做` : "", fresh ? `${fresh} 个做完没看` : ""].filter(Boolean).join(" · ");
   const h = el.hidden ? "" : pill ? `<button class="rl-pill" aria-haspopup="menu" onclick="runMenu(event)">${busy ? `<span class="spin"></span>` : "<i></i>"}${say}</button>`
     : `<div class="rl-box"><h3><span>任务</span>${busy ? `<small>${busy} 个在做</small>` : ""}</h3>${rows.map(runRow).join("")}</div>`;
   if (h !== runHtml || !el.firstChild) { const y = el.firstChild?.scrollTop || 0; el.innerHTML = runHtml = h; if (y && el.firstChild) el.firstChild.scrollTop = y; }
 }
 function runRow(x){
-  const t = x.t, temp = t && !t.agent;
-  const name = !t ? mainRecipient().name : temp ? mmName({...t, effort: ""}) : mmName({agent: t.agent, name: agentOf(t.agent)?.name || t.name});
+  const t = x.t, temp = t && !t.agent, a = t ? t.agent && agentFor(t.agent, t.name) : detail.agent && agentOf(detail.agent);
+  const name = !t ? mainRecipient().name : temp ? mmName({...t, effort: ""}) : a.name;
   const sub = (temp && t.effort ? effName(t.effort) + " · " : "") + RUN_TEXT[x.state];
   // 临时 Agent 共用一个机器人头像，分不清谁是谁，这里用底座标志
-  const a = t ? t.agent && agentOf(t.agent) : detail.agent && agentOf(detail.agent);
   const av = a ? seal(a, "sm", false) : `<span class="rl-logo">${baseLogo(t ? t.base : detail.base)}</span>`;
-  return `<button class="rl-row is-${x.state}${x.fresh ? " is-fresh" : ""}" title="${esc(name)}" onclick="runGo(${q(x.key)})"><span class="rl-av">${av}${x.state === "busy" ? `<span class="rl-i"><span class="spin"></span></span>` : ""}</span><span class="rl-t"><b>${esc(name)}</b><small>${esc(sub)}</small></span></button>`;
+  return `<button class="rl-row is-${x.state}${x.fresh ? " is-fresh" : ""}" title="${esc(name)}" onclick="runGo(${q(x.key)})"><span class="rl-av">${av}${x.state === "busy" ? `<span class="rl-i"><span class="spin"></span></span>` : ""}</span><span class="rl-t"><b>${a ? agName(a) : esc(name)}</b><small>${esc(sub)}</small></span></button>`;
 }
 function runMenu(e){
-  const wait = new Set(runWait());
-  pop(e, runRows().map(({key, list}) => runRow({key, ...runPick(list, wait)})).join(""), true);
+  const rows = runShown(runRows(), new Set(runWait()));
+  if (rows.length) pop(e, rows.map(runRow).join(""), true); else drawRuns();
 }
 function runGo(key){
   closePop();

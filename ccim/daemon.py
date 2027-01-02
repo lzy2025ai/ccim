@@ -30,10 +30,12 @@ def _is_ccim(pid):
     return "ccim" in hit[1]
 
 
-def _runs(args, path):
-    """这条命令行跑的是不是 path（后台起的都写着「run 路径」，终端前台的没有）。"""
-    return " run " not in args or path in args or os.path.realpath(path) in args
-
+def _runs(args, path, mode=None):
+    """这条命令行跑的是不是 path：后台起的写着「run 路径 --channel」，要整段对上，路径只是开头一样的不算。
+    终端前台的命令行里没有路径，只有状态里记着是前台的才认，别的子命令（等着重启的那些）不算。"""
+    if " run " in args:
+        return any(f" run {p} --channel " in args for p in {path, os.path.realpath(path)})
+    return mode == "fg" and not any(x in args for x in (" safe-restart-run", " promote", " ccim.upgrade", "/launcher-"))
 
 
 _libc = None
@@ -89,13 +91,13 @@ def running(path):
     """在跑就返回 (pid, 运行方式 fg/bg)，否则 None。"""
     s = registry.read_state(path)
     pid = s.get("pid")
-    if pid and _is_ccim(pid) and _runs(_ps_seen.get(pid, (0, ""))[1], path):     # 进程号会被别的 ccim 进程用掉
+    if pid and _is_ccim(pid) and _runs(_ps_seen.get(pid, (0, ""))[1], path, s.get("mode", "fg")):     # 进程号会被别的 ccim 进程用掉
         return pid, s.get("mode", "fg")
     return None
 
 
 def _is_mine(pid, path):
-    """这个进程是不是在跑 path 的那个 ccim：停之前、等它退的时候现查，不看缓存（进程号会被别的进程用掉）。"""
+    """这个进程是不是在跑 path 的那个 ccim：停之前、等它退的时候现查，不看缓存。"""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -103,24 +105,95 @@ def _is_mine(pid, path):
     except PermissionError:
         pass
     args = _cmdline(pid)
-    return "ccim" in args and _runs(args, path)
+    return "ccim" in args and _runs(args, path, registry.read_state(path).get("mode", "fg"))
 
 
-def halt(path, pid, wait=None, sig=signal.SIGTERM):
-    """请这个进程退出，等它真的退了。返回退了没有；没退什么都不改，也不强杀。
-    不动系统托管：为重启停下的系统会再拉起一个等着（cli.run、drain.boot），换好之后由 start_always 换上新的。"""
-    if not _is_mine(pid, path):
-        return True
-    try:
-        os.kill(pid, sig)
-    except ProcessLookupError:
-        return True
+def _gone(alive, wait=None):
     end = time.monotonic() + (STOP_WAIT if wait is None else wait)
-    while _is_mine(pid, path):
+    while alive():
         if time.monotonic() > end:
             return False
         time.sleep(0.1)
     return True
+
+
+def halt(path, pid, wait=None):
+    """请这个 ccim 进程退出，等它真的退了。返回退了没有；没退什么都不改，也不强杀。启动器不动：它看有没有重启要做，决定接着起还是一起退。"""
+    if _is_mine(pid, path):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    return _gone(lambda: _is_mine(pid, path), wait)
+
+
+# ---------- 启动器（launcher.py，#1170）：后台的 ccim 进程只由它启动 ----------
+
+def launcher():
+    """启动器放在代码目录外面，按内容命名：更新代码碰不到它，正在跑的那份也不会被改掉。返回 (Python 本体, 文件)。"""
+    import hashlib
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.py"), "rb") as f:
+        code = f.read()
+    dest = os.path.join(registry.HOME, "launcher", f"launcher-{hashlib.sha256(code).hexdigest()[:12]}.py")
+    if not os.path.exists(dest):
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest + f".{os.getpid()}", "wb") as f:
+            f.write(code)
+        os.replace(dest + f".{os.getpid()}", dest)
+    return os.path.realpath(getattr(sys, "_base_executable", None) or sys.executable), dest
+
+
+def launcher_argv(path):
+    py, f = launcher()
+    return [py, "-I", "-S", f, registry.pdir(path), path]
+
+
+def launching(path):
+    """这个项目的启动器的进程号，没在跑是 None。"""
+    from . import drain
+    f = drain._flock(path, ".launcher.lock")
+    if f:
+        f.close()
+        return None
+    try:
+        with open(os.path.join(registry.pdir(path), ".launcher.lock"), encoding="utf-8") as f:
+            return int(f.read().strip() or 0) or None
+    except (OSError, ValueError):
+        return None
+
+
+def recipe(path, channel, mode, python=None, src=None):
+    """一种跑法，记给启动器。src：开发版用哪个目录的代码，不写就是现在该用的。"""
+    argv = _argv(path, channel, mode, python)
+    from . import runtime
+    env = _launch_env(argv[0]) if src is None else {"PYTHONPATH": src} if src else {}
+    return {"argv": argv, "env": {"PYTHONUNBUFFERED": "1", **env}, "desc": runtime.describe(argv[0])}
+
+
+def remember(path, run):
+    """平时跑什么：开机、崩溃后都跑它。换上稳定版用的那个一起记。"""
+    from . import drain, runtime
+    spare = runtime.stable_python()
+    f = os.path.join(registry.pdir(path), "launch.json")
+    old = drain._read(f) or {}
+    mode, channel = run["argv"][-1], run["argv"][-3]
+    drain._write(f, dict(old, run=run, spare=recipe(path, channel, mode, spare, "") if spare else None))
+
+
+def ours():
+    """我是不是启动器起的：它的子进程。不是的不接单，也就不会有两个同时在做。"""
+    return os.environ.pop("CCIM_LAUNCH", None) == str(os.getppid())
+
+
+def adopt(path, channel, mode):
+    """ccim run 被直接跑起来（旧的托管配置、旧版本的重启）：换成由启动器来跑。同一个进程号，系统照样管着。
+    已经有启动器的，新来的等在它后面，不改它记着的。"""
+    if not launching(path):
+        remember(path, recipe(path, channel, mode, sys.executable, os.environ.get("PYTHONPATH") or ""))
+    if mode == "always" and is_always(path):
+        _write_service(path)                  # 下次开机直接跑启动器，不再依赖要更新的代码
+    argv = launcher_argv(path)
+    os.execv(argv[0], argv)
 
 
 def run_lock(path, wait=30):
@@ -129,6 +202,9 @@ def run_lock(path, wait=30):
     f = drain._flock(path, ".run.lock", wait)
     if not f:
         raise SystemExit("已经有一个在运行，还没退出。")
+    f.truncate(0)
+    f.write(str(os.getpid()))                 # 启动器要是没了，新的启动器靠它认出还在跑的
+    f.flush()
     return f
 
 
@@ -150,14 +226,12 @@ def _launch_env(python):
     return runtime.launch_env(python)
 
 
-def start_background(path, channel, python=None):
-    """脱离终端在后台跑：关掉终端、关掉 Claude 桌面版都不影响。"""
-    log = open(log_path(path), "ab")
+def start_background(path, channel, python=None, ready=False):
+    """脱离终端在后台跑：关掉终端、关掉 Claude 桌面版都不影响。ready：要跑什么已经记好了（ready()）。"""
+    ready or remember(path, recipe(path, channel, "bg", python))
     started = registry.now()
-    argv = _argv(path, channel, "bg", python)
-    from . import runtime
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd=path,
-                            env=dict(os.environ, **runtime.launch_env(argv[0])))
+    with open(log_path(path), "ab") as log:
+        proc = subprocess.Popen(launcher_argv(path), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, cwd="/")
     return _wait_online(path, started, exited=lambda: proc.poll() is not None)
 
 
@@ -199,35 +273,56 @@ def _domain():
     return f"gui/{os.getuid()}"
 
 
-def start_always(path, channel, python=None, trial=False):
-    """常驻：macOS 交给 launchd，Linux 交给用户级 systemd，都没有就后台跑（开机不会自动启动）。
-    trial：换版本时用。先不动开机启动的那份（还是原来的版本），确认起来了再 settle；这中间电脑重启，起来的是原来那个能用的。"""
+def ready(path, run):
+    """要交给启动器跑的先全写好，都写成了才能去停现在这个：写不进去（磁盘满了）就抛错，什么都没动。"""
+    remember(path, run)
+    if run["argv"][-1] == "always" and (sys.platform == "darwin" or systemd_ok()):
+        _write_service(path)
+
+
+def start_always(path, channel, python=None, ready=False):
+    """常驻：macOS 交给 launchd，Linux 交给用户级 systemd，都没有就后台跑（开机不会自动启动）。"""
+    if sys.platform != "darwin" and not systemd_ok():
+        print("（这台电脑没有可用的 systemd，先在后台跑；重启电脑后要再运行一次 ccim start）")
+        return start_background(path, channel, python, ready)
+    ready or remember(path, recipe(path, channel, "always", python))
+    return _launchd_start(path) if sys.platform == "darwin" else _systemd_start(path)
+
+
+def _put(f, data):
+    """先写好再换上：写到一半磁盘满了，原来那份还在。"""
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    try:
+        with open(f) as old:
+            if old.read() == data:
+                return
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(f + ".new", "w", encoding="utf-8") as fp:
+            fp.write(data)
+        os.replace(f + ".new", f)
+    finally:
+        if os.path.exists(f + ".new"):
+            os.unlink(f + ".new")
+
+
+def _write_service(path):
+    """系统托管的配置：跑的是启动器，和跑哪个版本无关，所以换版不用动它。"""
     if sys.platform == "darwin":
-        return _launchd_start(path, channel, python, trial)
-    if systemd_ok():
-        return _systemd_start(path, channel, python)
-    print("（这台电脑没有可用的 systemd，先在后台跑；重启电脑后要再运行一次 ccim start）")
-    return start_background(path, channel, python)
+        _put(plist_path(path), plistlib.dumps(_plist(path)).decode())
+    else:
+        _put(unit_path(path), unit_text(path))
+        _systemctl("daemon-reload")
 
 
-def _trial_path(path):
-    return os.path.join(registry.pdir(path), "service.plist")
-
-
-def settle(path):
-    """trial 起来的确认能用了：开机启动也换成它。"""
-    if sys.platform == "darwin" and os.path.exists(_trial_path(path)):
-        os.replace(_trial_path(path), plist_path(path))
-
-
-def _launchd_start(path, channel, python=None, trial=False):
-    """写 LaunchAgent 并加载：登录后自动启动，异常退出 30 秒后重启；ccim stop 才真正停。"""
+def _plist(path):
     home = os.path.expanduser("~")
     env_path = ":".join([os.path.join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin",
                          "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
-    plist = {
+    return {
         "Label": label(path),
-        "ProgramArguments": (argv := _argv(path, channel, "always", python)),
+        "ProgramArguments": launcher_argv(path),
         "WorkingDirectory": path,
         "RunAtLoad": True,
         "KeepAlive": {"SuccessfulExit": False},   # 正常退出（ccim stop）不拉起，崩溃、启动失败才拉起
@@ -235,25 +330,22 @@ def _launchd_start(path, channel, python=None, trial=False):
         "ProcessType": "Interactive",
         "StandardOutPath": log_path(path),
         "StandardErrorPath": log_path(path),
-        "EnvironmentVariables": {"PATH": env_path, "HOME": home, "LANG": "zh_CN.UTF-8", "PYTHONUNBUFFERED": "1", **_launch_env(argv[0])},
+        "EnvironmentVariables": {"PATH": env_path, "HOME": home, "LANG": "zh_CN.UTF-8", "PYTHONUNBUFFERED": "1"},
     }
-    os.makedirs(os.path.dirname(plist_path(path)), exist_ok=True)
+
+
+def _launchd_start(path):
+    """写 LaunchAgent 并加载：登录后自动启动，异常退出 30 秒后重启；ccim stop 才真正停。新配置写好了才撤旧的。"""
+    _write_service(path)
     _launchctl("bootout", f"{_domain()}/{label(path)}")
-    with open(_trial_path(path), "wb") as f:
-        plistlib.dump(plist, f)
-    file = _trial_path(path)
-    if not trial:
-        settle(path)
-        file = plist_path(path)
     started = registry.now()
     for _ in range(10):                       # 刚撤掉的同名服务系统还没清理完时会报 Input/output error，等一下再试
-        r = _launchctl("bootstrap", _domain(), file)
+        r = _launchctl("bootstrap", _domain(), plist_path(path))
         if r.returncode == 0:
             break
         time.sleep(1)
     if r.returncode != 0:
-        os.remove(file)
-        raise SystemExit(f"交给系统托管失败：{(r.stderr or r.stdout).strip()}")
+        raise SystemExit(f"交给系统托管失败：{(r.stderr or r.stdout).strip()}（配置留着，重新登录后会再试）")
     # 有的电脑上 RunAtLoad 不会马上启动（launchctl print 里是 pended nondemand spawn = speculative），主动启动一次
     _launchctl("kickstart", f"{_domain()}/{label(path)}")
     try:
@@ -346,12 +438,12 @@ def _quote(arg):
     return '"' + str(arg).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
 
 
-def unit_text(path, channel, python=None):
-    argv = _argv(path, channel, "always", python)
+def unit_text(path):
+    argv = launcher_argv(path)
     home = os.path.expanduser("~")
     env = {"PATH": ":".join([os.path.join(home, ".local/bin"), "/usr/local/bin", "/usr/bin", "/bin",
                              "/usr/local/sbin", "/usr/sbin", "/sbin"]),
-           "HOME": home, "LANG": "C.UTF-8", "PYTHONUNBUFFERED": "1", **_launch_env(argv[0])}
+           "HOME": home, "LANG": "C.UTF-8", "PYTHONUNBUFFERED": "1"}
     log = log_path(path).replace("%", "%%")
     return "\n".join([
         "[Unit]",
@@ -374,21 +466,13 @@ def unit_text(path, channel, python=None):
     ])
 
 
-def _systemd_start(path, channel, python=None):
-    os.makedirs(os.path.dirname(unit_path(path)), exist_ok=True)
+def _systemd_start(path):
+    _write_service(path)
     _systemctl("stop", unit_name(path))
-    with open(unit_path(path), "w", encoding="utf-8") as f:
-        f.write(unit_text(path, channel, python))
-    _systemctl("daemon-reload")
     started = registry.now()
     r = _systemctl("enable", "--now", unit_name(path))
     if r.returncode != 0:
-        try:
-            os.remove(unit_path(path))
-        except FileNotFoundError:
-            pass
-        _systemctl("daemon-reload")
-        raise SystemExit(f"交给系统托管失败：{(r.stderr or r.stdout).strip()}")
+        raise SystemExit(f"交给系统托管失败：{(r.stderr or r.stdout).strip()}（配置留着，重新登录后会再试）")
     try:
         return _wait_online(path, started, exited=lambda: False)
     except SystemExit:
@@ -425,13 +509,21 @@ def _last_line(p):
 
 
 def stop(path):
-    """关停。常驻的会同时撤掉系统托管，以后登录也不再自动启动。没停下来抛 SystemExit，它的进程号留着，不当成停了。"""
-    was_always, r = is_always(path), running(path)
+    """关停。常驻的会同时撤掉系统托管，以后登录也不再自动启动。没停下来抛 SystemExit，它的进程号留着，不当成停了。
+    停的是启动器，它带着 ccim 一起退；旧版本的、终端前台的没有启动器，直接停。"""
+    from . import drain
+    was_always, boss, r = is_always(path), launching(path), running(path)
+    if boss:
+        try:
+            os.kill(boss, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
     if was_always:
         _stop_always(path)
-    if not r:
+    if not boss and not r:
         return was_always
-    if not halt(path, r[0]):
-        raise SystemExit(f"没停下来（进程 {r[0]} 还在，已经等了 {STOP_WAIT} 秒）。")
+    if boss and not _gone(lambda: launching(path) == boss) or r and not halt(path, r[0]):
+        raise SystemExit(f"没停下来（进程 {r[0] if r else boss} 还在，已经等了 {STOP_WAIT} 秒）。")
+    drain.drop(path, "已关停。")               # 正换到一半的重启也不做了
     registry.write_state(path, online=False, pid=None)
     return True

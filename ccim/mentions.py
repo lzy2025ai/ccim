@@ -1082,6 +1082,7 @@ class Mentions:
                 if hasattr(prompt, "fence"):  # 多人群聊（#419）：按 @ 它的人的权限跑
                     task.fence = prompt.fence
                 task.depth = depth
+                task.job = rid
                 task.group = cid              # 群里 @ 它的这一轮：发的东西群聊里也记（#409）
                 task.came = None if depth or extra or by else upto   # 用户自己 @ 的：从他发出来算等了多久（#1164）
                 chat.submit(task)

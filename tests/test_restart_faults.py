@@ -1,5 +1,5 @@
-"""重启做到一半，在每个位置把正在做的进程强行结束（#1170）：真的平台、等待、看护、启动进程，真的拉代码，底座和 launchd 是假的。
-最后都要：只有一个平台在线，请求有结果、不挂着，代码换上了；收下的每条消息按先后正好做一次。
+"""重启做到一半，在每个位置把正在做的进程强行结束（#1170）：真的平台、等待的进程、启动器，真的拉代码，底座和 launchd 是假的。
+最后都要：只有一个启动器、一个平台在线，请求有结果、不挂着，代码换上了；收下的每条消息按先后正好做一次。
 全部在 /tmp 下的临时主目录里，不碰这台电脑真的 ~/.ccim 和 LaunchAgents。"""
 import concurrent.futures, http.client, json, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
 
@@ -7,15 +7,22 @@ import claude_agent_sdk
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAULTS = os.path.join(ROOT, "tests", "faults")
-HOOKS = {"drain.py": 'from . import _faults as _hk\nfor _n in ("take", "finish", "restore"):\n    _hk.wrap(globals(), _n, _n)\n',
-         "daemon.py": 'from . import _faults as _hk\nsys, _launchctl = _hk.mac(), _hk.launchctl\n_hk.wrap(globals(), "halt", "stop")\n_hk.wrap(globals(), "start_always", "start")\n'
-                      '_hk.wrap(globals(), "start_background", "start")\n',
-         "runtime.py": 'from . import _faults as _hk\n_hk.wrap(globals(), "do_steps", "swap")\n',
+HOOKS = {"drain.py": 'from . import _faults as _hk\nfor _n in ("take", "restore"):\n    _hk.wrap(globals(), _n, _n)\n',
+         "daemon.py": 'from . import _faults as _hk\nsys, _launchctl = _hk.mac(), _hk.launchctl\n_hk.wrap(globals(), "halt", "stop")\n',
          "session.py": 'from . import _faults as _hk\n_hk.wrap(Chat, "handed", "handed")\n',
          "origin.py": "agent_request = lambda *a: False\n", "board.py": "async def refresh_brief(*a, **k): pass\n"}
-# 在哪里杀：名字带 - 是做之前，带 + 是做之后；数字是连着杀几个（第二个是看护）
-EXECUTOR = ["none", "take-", "take+", "stop-", "stop+", "swap-", "swap+", "start-", "unload+", "start+", "finish-", "finish+", "stop+2", "swap+2", "unload+2"]
+# 启动器不导入 ccim，自己带上注入的代码
+IN_LAUNCHER = f"""sys.path.insert(0, {FAULTS!r})
+import hooks as _hk
+_hk.wrap(globals(), "step", "swap"), _hk.wrap(Launcher, "up", "start"), _hk.wrap(Launcher, "done", "finish")
+
+
+"""
+# 在哪里杀：名字带 - 是做之前，带 + 是做之后。take、stop 是等待的进程，swap、start、finish 是启动器，逗号隔开是接连杀几个
+EXECUTOR = ["none", "slow", "twice", "take-", "take+", "stop-", "stop+", "swap-", "swap+", "start-", "start+", "finish-", "finish+",
+            "take+,swap+", "stop+,start+", "swap+,start-", "reboot", "bg:none", "bg:stop+", "bg:swap+", "bg:start+"]
 RECEIVER = ["restore-", "restore+", "handed-", "handed+"]
+BROKEN = ["broken", "broken:take+,swap+"]     # 新代码一导入就报错
 GIVEN = "前面要是已经有同样的一句，就是它"
 
 
@@ -79,6 +86,13 @@ class Box:
         except (OSError, ValueError):
             return None
 
+    def killed(self):
+        try:
+            with open(os.path.join(self.h, "killed.log")) as f:
+                return [x.split()[1] for x in f]
+        except OSError:
+            return []
+
     def state(self):
         return self.read("state.json") or {}
 
@@ -121,12 +135,13 @@ class Box:
     def ps(self):
         """这台「电脑」上的 ccim 进程：[(进程号, 命令行)]。"""
         out = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,args="], capture_output=True, text=True).stdout
-        return [(int(x.split(None, 1)[0]), x.split(None, 1)[1]) for x in out.splitlines() if "ccim.cli" in x and self.h + "/" in x]
+        return [(int(x.split(None, 1)[0]), x.split(None, 1)[1]) for x in out.splitlines() if ("ccim.cli" in x or "/launcher-" in x) and self.h + "/" in x]
 
     def send(self, secs=12):
         """从收住开始不停地发，发到它停掉为止。说收到了的记下来。"""
-        n, end = 0, time.time() + secs
-        while time.time() < end and n < 24:
+        n, end = len(self.sent), time.time() + secs
+        most = n + 24
+        while time.time() < end and n < most:
             n += 1
             c, text = self.chats[n % 2], f"话{n}号。"
             try:
@@ -137,10 +152,31 @@ class Box:
                 return
             time.sleep(0.15)
 
-    def restart(self, point, n=1):
+    def fault(self, points=(), slow=0):
         with open(os.path.join(self.h, "fault.json"), "w") as f:
-            json.dump({"point": point, "left": n if point != "none" else 0}, f)
-        self.aid = self.run("from ccim import runtime;print(runtime.schedule_restart(P,delay=0,notify=False,steps={'pull':True,'try':None})['id'])").splitlines()[-1]
+            json.dump({"points": list(points), "slow": slow}, f)
+
+    def off(self):
+        """断电：全都没了。"""
+        self.ld.kill()
+        self.ld.wait()
+        none = 0
+        while none < 4:                       # 刚被拉起来、还没换成自己命令行的，一眼看不到：连着几次都没有才算
+            left = self.ps()
+            none = 0 if left else none + 1
+            for pid, _ in left:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            time.sleep(0.3)
+
+    def cli(self, *a):
+        r = subprocess.run([self.py, "-P", "-m", "ccim.cli", *a], env=self.env, capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def restart(self, want):
+        self.aid = self.run(f"from ccim import runtime;print(runtime.schedule_restart(P,delay=0,notify=False,steps={{'pull':'{want}','try':None}})['id'])").splitlines()[-1]
         self.until(lambda: (self.read("restart-say.json") or {}).get("phase") == "hold" or self.read("restart-doing.json"), "收住")
         t = threading.Thread(target=self.send)
         t.start()
@@ -176,12 +212,12 @@ class FaultTests(unittest.TestCase):
         for name, more in HOOKS.items():
             with open(os.path.join(seed, "ccim", name), "a", encoding="utf-8") as f:
                 f.write("\n\n" + more)
-        f = os.path.join(seed, "ccim", "runtime.py")
+        f = os.path.join(seed, "ccim", "launcher.py")
         with open(f, encoding="utf-8") as fp:
             s = fp.read()
-        assert "time.sleep(8)" in s
+        assert "WATCH = 8 " in s and s.count('if __name__ == "__main__":') == 1
         with open(f, "w", encoding="utf-8") as fp:
-            fp.write(s.replace("time.sleep(8)", "time.sleep(3)"))
+            fp.write(s.replace("WATCH = 8 ", "WATCH = 3 ").replace('if __name__ == "__main__":', IN_LAUNCHER + 'if __name__ == "__main__":'))
         git(base, "init", "-q", "-b", "main", seed)
         git(seed, "add", "-A")
         git(seed, "commit", "-qm", "旧")
@@ -190,8 +226,9 @@ class FaultTests(unittest.TestCase):
         site = subprocess.run([os.path.join(base, "venv", "bin", "python"), "-c", "import site;print(site.getsitepackages()[0])"], capture_output=True, text=True).stdout.strip()
         with open(os.path.join(site, "ccim.pth"), "w") as f:
             f.write(f"import os, sys; sys.path.insert(0, os.path.expanduser('~/src'))\n{os.path.dirname(os.path.dirname(claude_agent_sdk.__file__))}\n")
+        cls.seed = seed
         cls.boxes, cls.results = {}, {}
-        names = os.environ.get("FAULTS", "").split() or EXECUTOR + RECEIVER + ["reboot", "bg:stop+", "bg:swap+"]     # FAULTS="take+ stop+"：只跑这几处
+        names = os.environ.get("FAULTS", "").split() or EXECUTOR + RECEIVER + BROKEN     # FAULTS="take+ stop+"：只跑这几处
         with concurrent.futures.ThreadPoolExecutor(4) as ex:
             fs = {n: ex.submit(cls.one, i, n) for i, n in enumerate(names)}
         for n, f in fs.items():
@@ -199,7 +236,9 @@ class FaultTests(unittest.TestCase):
 
     @classmethod
     def one(cls, i, name):
-        bg, point = name.startswith("bg:"), name.split(":")[-1]
+        bg, bad = name.startswith("bg:"), name.startswith("broken")
+        points = [x for x in name.split(":")[-1].split(",") if x[-1] in "+-"] if name != "reboot" else ["swap+"]
+        off = name in ("reboot", "broken:take+,swap+")      # 杀完之后整台断电，再开机登录
         box = cls.boxes[name] = Box(cls.base, f"h{i}", not bg)
         try:
             box.up()
@@ -207,58 +246,92 @@ class FaultTests(unittest.TestCase):
             other = os.path.join(box.h, "other")
             subprocess.run(["git", "clone", "-q", os.path.join(cls.base, "origin.git"), other], check=True)      # 每台各自的新提交，推到自己的 origin
             git(box.src, "remote", "set-url", "origin", other)
-            with open(os.path.join(other, "ccim", "drain.py"), "a") as f:
-                f.write("# 新\n")
+            f = os.path.join(other, "ccim", "cli.py" if bad else "drain.py")
+            with open(f, encoding="utf-8") as fp:
+                s = fp.read()
+            with open(f, "w", encoding="utf-8") as fp:
+                fp.write("raise RuntimeError('新代码坏了')\n" + s if bad else s + "# 新\n")
             git(other, "commit", "-qam", "新")
             new = git(other, "rev-parse", "HEAD")
-            n = int(point[-1]) if point[-1].isdigit() else 1
-            at = "stop+" if point == "reboot" else point.rstrip("2")
-            t = box.restart(at, 2 if point == "reboot" else n)
-            if point == "reboot":             # 停掉之后整台断电：看护也没了，再开机登录
-                box.until(lambda: os.path.exists(os.path.join(box.h, "killed.log")), "杀掉")
-                box.ld.kill()
-                box.ld.wait()
-                for pid, _ in box.ps():
-                    os.kill(pid, signal.SIGKILL)
-                with open(os.path.join(box.h, "fault.json"), "w") as f:
-                    json.dump({"point": "", "left": 0}, f)
-                time.sleep(0.5)
+            box.fault(points, 2 if name == "slow" else 0)
+            t = box.restart(new)
+            if off:
+                box.until(lambda: len(box.killed()) == len(points), "杀掉")
+                box.off()
                 box.login()
             t.join()
-            if point == "unload+2":           # 撤掉旧的、还没交上新的，这一瞬间两个都没了：只有这种要等下次登录（或者手动 ccim start）
-                box.until(lambda: not box.ps(), "都没了")
-                box.ld.terminate()
-                box.ld.wait(20)
-                box.login()
+            if name == "twice":               # 刚有结果、收下的还在一条条做，马上又重启一次
+                box.until(lambda: (box.read("restart-last.json") or {}).get("id") == box.aid, "第一次的结果")
+                box.restart(new).join()
             box.until(box.settled, "收尾")
             box.until(lambda: all(any(x in g for g in box.got()) for _, x in box.sent), "收下的都做了", 60)
             box.until(lambda: not any(c.get("handover") or c.get("busy") for c in box.state()["chats"].values()), "没有剩下的", 60)
             time.sleep(1.5)
             box.until(box.settled, "收尾之后没有再动")
-            killed = []
-            if os.path.exists(os.path.join(box.h, "killed.log")):
-                with open(os.path.join(box.h, "killed.log")) as f:
-                    killed = [x.split()[1] for x in f]
-            box.end = {"killed": killed, "ps": box.ps(), "pid": box.state()["pid"], "head": git(box.src, "rev-parse", "HEAD"), "new": new, "old": old,
+            box.end = {"killed": box.killed(), "ps": box.ps(), "pid": box.state()["pid"], "head": git(box.src, "rev-parse", "HEAD"), "new": new, "old": old,
                        "last": box.read("restart-last.json"), "got": box.got(), "trace": box.trace(), "plists": os.listdir(os.path.join(box.h, "Library", "LaunchAgents")) if box.always else []}
         finally:
             box.close()
 
-    def check(self, name, swapped=True):
+    def test_recover_by_hand(self):
+        """代码目录坏了、断电再开机：自己用稳定版起来；照恢复步骤指定一个稳定版，之后开机也是它；修好了换回开发版。"""
+        box = Box(self.base, "hr")
+        self.addCleanup(box.close)
+        box.up()
+        st, good = os.path.join(box.h, ".ccim", "stable"), os.path.join(box.h, "good")
+        shutil.copytree(self.seed, good)
+        for v in ("1-a", "1-b"):
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", os.path.join(st, v)], check=True)
+            site = subprocess.run([os.path.join(st, v, "bin", "python"), "-c", "import site;print(site.getsitepackages()[0])"], capture_output=True, text=True).stdout.strip()
+            os.symlink(os.path.join(good, "ccim"), os.path.join(site, "ccim"))
+            with open(os.path.join(site, "x.pth"), "w") as f:
+                f.write(os.path.dirname(os.path.dirname(claude_agent_sdk.__file__)) + "\n")
+        with open(os.path.join(st, "channel.json"), "w") as f:
+            json.dump({"current": "1-b", "previous": "1-a", "dev_python": box.py, "dev_src": box.src}, f)
+        box.run("from ccim import registry;registry.update(P,runtime='dev')")
+        code, out = box.cli("restart", "--now", "网页")       # 有了稳定版，记下来起不来时用它
+        self.assertEqual(code, 0, out + box.trace())
+        py, online = lambda: box.state().get("python") or "", lambda: box.state().get("online") and box.api("GET", "/api/state")[0] == 200
+        self.assertEqual(py(), box.py)
+        f = os.path.join(box.src, "ccim", "cli.py")
+        with open(f, encoding="utf-8") as fp:
+            fine = fp.read()
+        with open(f, "w", encoding="utf-8") as fp:
+            fp.write("raise RuntimeError('坏了')\n" + fine)
+        box.off()
+        box.login()
+        box.until(lambda: "/1-b/" in py() and online(), "自己换稳定版")
+        r = subprocess.run([os.path.join(st, "1-a", "bin", "python"), "-P", "-m", "ccim.cli", "start", "--always", "--use", "1-a", "网页"], env=box.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr + box.trace())
+        self.assertTrue("/1-a/" in py() and online(), box.trace())
+        for _ in range(2):
+            self.assertEqual(len([p for p, a in box.ps() if " run " in a]), 1, box.ps())
+            box.off()
+            box.login()
+            box.until(lambda: "/1-a/" in py() and online(), "开机还是它")
+        with open(f, "w", encoding="utf-8") as fp:
+            fp.write(fine)
+        self.assertEqual(box.cli("config", "网页", "runtime=dev")[0], 0)
+        code, out = box.cli("restart", "--now", "网页")
+        self.assertEqual((code, py()), (0, box.py), out + box.trace())
+
+    def check(self, name, swapped=True, back=False):
         if name not in self.results:
             self.skipTest("这次没跑")
         if self.results[name]:
             raise self.results[name]
         box = self.boxes[name]
         e = box.end
-        point = name.split(":")[-1]
-        want = {"none": [], "reboot": ["stop+"]}.get(point, [point.rstrip("2")] * (2 if point[-1] == "2" else 1))
-        self.assertEqual(e["killed"][:len(want)], want, e["trace"])
+        points = [x for x in name.split(":")[-1].split(",") if x[-1] in "+-"] if name != "reboot" else ["swap+"]
+        self.assertEqual(e["killed"][:len(points)], points, e["trace"])
+        self.assertEqual(len([p for p, a in e["ps"] if "/launcher-" in a]), 1, e["trace"])
         run = [p for p, a in e["ps"] if " run " in a]
         self.assertEqual(run, [e["pid"]], e["trace"])                                  # 只有一个，就是在线的那个
         self.assertEqual(len(e["plists"]), 1 if box.always else 0)                     # 开机还会自己起来
         if swapped:
             self.assertEqual((e["head"], e["last"]["ok"], e["last"]["id"]), (e["new"], True, box.aid), e["trace"])
+        if back:                              # 代码退回原来的，平台在线，照实说没换成
+            self.assertEqual((e["head"], e["last"]["ok"], e["last"]["back"], e["last"]["online"], e["last"]["id"]), (e["old"], False, True, True, box.aid), e["trace"])
         self.assertTrue(box.sent, e["trace"])
         for c in box.chats:
             mine = [x for cc, x in box.sent if cc == c]
@@ -266,20 +339,22 @@ class FaultTests(unittest.TestCase):
             self.assertEqual(list(dict.fromkeys(x for x, _ in rows)), mine, e["trace"])     # 都做了，先后不变
             self.assertEqual(len([x for x, again in rows if not again]), len({x for x, again in rows if not again}), e["trace"])
             # 正好一次。只有正在交的那一条拿不准 Agent 收没收到，会再来一次，写明「前面有同样的一句就是它，只做一遍」
-            self.assertLessEqual(len(rows) - len(mine), 1 if point.startswith("handed") else 0, e["trace"])
+            self.assertLessEqual(len(rows) - len(mine), 1 if name.startswith("handed") else 0, e["trace"])
 
 
-def _add(name, swapped=True):
+def _add(name, **kw):
     def t(self):
-        self.check(name, swapped)
+        self.check(name, **kw)
     t.__doc__ = f"在 {name} 这里杀掉。"
-    setattr(FaultTests, "test_" + name.replace("-", "_before").replace("+", "_after").replace(":", "_"), t)
+    setattr(FaultTests, "test_" + "".join({"-": "_before", "+": "_after", ":": "_", ",": "_"}.get(x, x) for x in name), t)
 
 
-for _name in EXECUTOR + ["reboot", "bg:stop+", "bg:swap+"]:
+for _name in EXECUTOR:
     _add(_name)
 for _name in RECEIVER:                        # 刚起来就被杀：换成了、或者当成起不来退回了都算对，消息不能丢
-    _add(_name, False)
+    _add(_name, swapped=False)
+for _name in BROKEN:
+    _add(_name, swapped=False, back=True)
 
 
 if __name__ == "__main__":

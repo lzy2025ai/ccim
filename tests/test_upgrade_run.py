@@ -12,25 +12,28 @@ class RunTests(TmpHome):
         self.did, self.up, self.broken, self.old_up = [], True, None, True
         entries = {"/plat": {"kind": "platform"}, "/bot": {}}
 
-        def finish(path, d):
+        def finish(path, d):              # 请它停、启动器换代码再起来
             self.did.append("停" + path)
-            ok = self.up or self.old_up and d.get("now")
-            try:
-                runtime.do_steps(d)
-            except Exception:
-                ok = False
+            ok, err = self.up or self.old_up and d.get("now"), None
+            for x in d["plan"]:
+                self.did.append(" ".join(x["cmd"][1:4]))
+                self.now = self.now if self.broken else "new1234"
+                ok, err = ok and not self.broken, self.broken
             self.did.append("起" + path)
-            return {"ok": ok, "online": True, "back": False, "msg": "说明"}
+            res = {"ok": bool(ok), "online": True, "back": False, "msg": err or "说明"}
+            drain.finish(path, d, **res)
+            drain._drop(drain._f(path, drain.DOING))
+            return res
 
         def install(uv, what, env):
             self.did.append("换上 " + what)
-            if self.broken:
-                raise RuntimeError(self.broken)
+            self.now = "old1234" if what.endswith("old1234") else "new1234"
+        self.now = "old1234"
         for p in (patch.object(registry, "all_projects", lambda: entries), patch.object(registry, "get", lambda p: entries.get(p)),
                   patch.object(daemon, "running", lambda p: (os.getpid(), "bg")), 
                   patch.object(upgrade, "info", lambda: {"kind": "release", "commit": "old1234", "url": "git+https://x/ccim", "version": "1"}),
                   patch.object(upgrade, "_uv", lambda: "uv"), patch.object(upgrade, "_fetch", lambda *a: self.did.append("下载") or "new1234"),
-                  patch.object(upgrade, "_install", install), patch.object(runtime, "_finish", finish), patch.object(runtime, "_prepare", lambda a: {}), patch.object(upgrade, "_new_commit", lambda py: "old1234"), patch.object(drain.time, "sleep", lambda s: None),
+                  patch.object(upgrade, "_install", install), patch.object(runtime, "_finish", finish), patch.object(runtime, "_plan", lambda p, a: {"plan": runtime._steps(a["steps"])}), patch.object(upgrade, "_new_commit", lambda py: self.now), patch.object(drain.time, "sleep", lambda s: None),
                   patch.object(runtime, "schedule_restart", lambda p, **k: self.did.append("排上" + p))):
             p.start()
             self.addCleanup(p.stop)
@@ -39,7 +42,7 @@ class RunTests(TmpHome):
 
     def test_swap_after_stop(self):
         upgrade.run()
-        self.assertEqual(self.did, ["下载", "停/plat", "换上 git+https://x/ccim", "起/plat", "排上/bot"])     # 别的机器人各自等，不挡着
+        self.assertEqual(self.did, ["下载", "停/plat", "tool upgrade ccim", "起/plat", "排上/bot"])     # 别的机器人各自等，不挡着
         self.assertEqual((upgrade.job()["state"], upgrade.job()["to"]), ("done", "new1234"))
 
     def test_install_failed(self):
@@ -52,7 +55,7 @@ class RunTests(TmpHome):
     def test_new_version_broken(self):
         self.up = False
         upgrade.run()
-        self.assertEqual(self.did, ["下载", "停/plat", "换上 git+https://x/ccim", "起/plat", "换上 git+https://x/ccim@old1234", "停/plat", "起/plat"])
+        self.assertEqual(self.did, ["下载", "停/plat", "tool upgrade ccim", "起/plat", "换上 git+https://x/ccim@old1234", "停/plat", "起/plat"])
         self.assertEqual(upgrade.job()["state"], "rolled_back")
 
     def test_cannot_put_back(self):
@@ -68,7 +71,7 @@ class RunTests(TmpHome):
         with patch.object(upgrade, "info", lambda: {"kind": "release", "commit": "old1234", "url": upgrade.HUB, "version": "1"}), \
                 patch.object(upgrade, "_index_env", lambda: {}), patch.object(upgrade, "_download", lambda: "new.whl"):
             upgrade.run()
-        self.assertEqual(self.did, ["下载", "停/plat", "换上 new.whl", "起/plat"])
+        self.assertEqual(self.did, ["下载", "停/plat", "-c \"$@\" --no-build || \"$@\" sh", "起/plat"])
         self.assertEqual(upgrade.job()["state"], "failed")
         self.assertIn("没有原来版本的安装包", upgrade.job()["error"])
 

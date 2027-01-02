@@ -22,13 +22,11 @@ class UnitTests(unittest.TestCase):
         self.home.stop()
 
     def test_unit_quotes_args(self):
-        with mock.patch.object(daemon, "_launch_env", return_value={"CCIM_X": 'a"b'}):
-            text = daemon.unit_text(self.proj, "web", python="/opt/py 3/bin/python")
+        with mock.patch.object(daemon, "launcher", return_value=("/opt/py 3/bin/python", "/h/launcher-1.py")):
+            text = daemon.unit_text(self.proj)
         exec_line = next(l for l in text.splitlines() if l.startswith("ExecStart="))
         args = shlex.split(exec_line[len("ExecStart="):].replace("%%", "%").replace("$$", "$"))
-        self.assertEqual(args, ["/opt/py 3/bin/python", "-P", "-m", "ccim.cli", "run", self.proj,
-                                "--channel", "web", "--mode", "always"])
-        self.assertIn('Environment="CCIM_X=a\\"b"', text)
+        self.assertEqual(args, ["/opt/py 3/bin/python", "-I", "-S", "/h/launcher-1.py", registry.pdir(self.proj), self.proj])
         self.assertIn("Restart=on-failure", text)
         self.assertIn("WantedBy=default.target", text)
         self.assertIn("WorkingDirectory=" + self.proj.replace("%", "%%"), text)

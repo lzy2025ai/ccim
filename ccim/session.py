@@ -558,7 +558,7 @@ class Chat:
                 self.turn.cut = True
                 fn = getattr(self.current[0], "on_try", None)
                 fn and fn(False)
-                drain.uncut(self.b.home, self.chat_id)
+                self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[])
             self._cut()
             self._note_unsent()
         elif gate:
@@ -1358,7 +1358,8 @@ class Chat:
                 s.cancel()
             pub.cancel()
             seen and seen.cancel()
-            if not self.left_to_keeper:       # 留给托管进程的还在做：状态留着，新的平台据此知道该接谁（#1151）
+            if not self.left_to_keeper and not (self.quitting and drain.leaving(self.b.home)):
+                # 留给托管进程的还在做、为重启停在半路的：状态留着，新的平台据此知道该接谁、该接着做谁（#1151、runtime.note_busy）
                 self.b.save(self.chat_id, busy=False, asked=None, since=None, steps=[], **({"kept": False} if self.link or self.kept_on else {}))
             self.kept_on = False
             try:

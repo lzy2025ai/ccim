@@ -1,5 +1,5 @@
-"""假的 ACP 底座（故障测试用）：收到的每句都记进 got.log，再回一句。"""
-import json, os, sys
+"""假的 ACP 底座（故障测试用）：收到的每句都记进 got.log，过一会儿再回一句。"""
+import json, os, sys, time
 
 
 def send(m):
@@ -20,5 +20,6 @@ for line in sys.stdin:
         text = "".join(b.get("text", "") for b in m["params"]["prompt"])
         with open(os.path.join(os.path.expanduser("~"), "got.log"), "a", encoding="utf-8") as f:
             f.write(json.dumps(text, ensure_ascii=False) + "\n")
+        time.sleep(0.5)
         send({"method": "session/update", "params": {"sessionId": "s-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "好"}}}})
         send({"id": rid, "result": {"stopReason": "end_turn"}})

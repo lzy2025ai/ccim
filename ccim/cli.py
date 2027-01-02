@@ -140,6 +140,7 @@ async def _serve(path, entry, secret, mode):
     channel = load(entry["channel"])(path, entry, secret, bridge.handlers())
     bridge.attach(channel)
     gate = drain.Gate(path, bridge)
+    runtime.note_callers(path), runtime.note_busy(path)      # 这次重启是谁发起的、打断了谁
     chats, kept = registry.read_state(path).get("chats"), []
     if entry.get("kind") == "weixin":         # 一个微信号管好几个项目，多一层
         stale = [c for per in (chats or {}).values() for c in (per or {}).values() if isinstance(c, dict) and c.get("busy")]
@@ -185,6 +186,7 @@ async def _serve(path, entry, secret, mode):
     watch = asyncio.create_task(gate.loop())  # 有人要重启时，由主循环自己回答能不能停（#1170）
 
     stop = asyncio.Event()
+    gate.stop = stop.set                      # 被认领了就自己退出，不等别人来停：认领它的进程没了也一样
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
@@ -237,13 +239,11 @@ def run(path, mode):
     for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):   # 在 Claude Code 的终端里启动时，别让子进程以为自己是嵌套会话
         os.environ.pop(k, None)
     os.chdir(path)
-    if drain.boot(path):                      # 有一次重启正停着换代码，等它换完了（#1170）：代码可能换了，从头来过
-        os.execv(sys.executable, sys.orig_argv)
+    if not daemon.ours() and mode != "fg":    # 后台的只由启动器起（#1170）：不是它起的（旧的托管配置）就变成它，由它来起
+        daemon.adopt(path, entry["channel"], mode)
     lock = daemon.run_lock(path)              # noqa: F841  活着就一直拿着，同一时间只有一个在跑
     os.environ["CCIM_PROCESS"] = os.path.realpath(path)   # 子进程（Agent 跑的命令）知道自己在哪个 ccim 进程里（#70）
     asyncio.run(_serve(path, entry, secret, mode))
-    if drain.leaving(path) and daemon.is_always(path):
-        sys.exit(75)                          # 为重启停下的：不算正常退出，系统马上再拉起一个等着（drain.boot）。换版的都没了，它就自己起来
 
 
 def pair(path, channel, **kw):
@@ -408,7 +408,14 @@ def cmd_start(args):
     name = os.path.basename(path)
     r = daemon.running(path)
     changed = _apply_settings(path, args) if entry.get("kind") != "weixin" else False
-    if (_apply_agent(path, args.agent) or changed) and r:      # 换了助手、模型：正在运行的要重启才生效
+    if args.use:
+        runtime.use_stable(path, args.use)
+        args.always = args.always or daemon.is_always(path)
+        drain.cancel(path)
+        if not r and daemon.launching(path):  # 正在反复试着起来的那个也停掉
+            daemon.stop(path)
+        changed = True
+    if (_apply_agent(path, args.agent) or changed) and r:      # 换了助手、模型、版本：正在运行的要重启才生效
         if r[1] == "fg":
             raise SystemExit(f"「{name}」正在另一个终端前台运行，先在那里按 Ctrl+C 停掉，再运行一次。")
         drain.cancel(path)
@@ -457,6 +464,11 @@ def cmd_restart(args):
     if args.cancel:
         print("不重启了。" if drain.cancel(path) else "现在没有在等的重启。")
         return
+    if args.kill:
+        r = runtime.kill(path)
+        if not r["ok"] and not r.get("online"):
+            raise SystemExit(r["msg"])
+        return print(r["msg"])
     name = runtime.proc_label(path)
     proc, chat = os.environ.get("CCIM_PROCESS"), os.environ.get("CCIM_CHAT")
     if args.safe or runtime.inside(path) or chat:   # 在 ccim 的对话里：停掉它自己会连带停掉这条命令（#70），别的可能要等很久，都不在这里等
@@ -711,7 +723,7 @@ def cmd_handback(args):
 def cmd_safe_restart_run(args):
     quiet = bool(os.environ.get("CCIM_RESTART_QUIET"))      # ccim try：成功不通知，出问题照样在飞书、微信里说
     os.environ.pop("PYTHONPATH", None)        # 只给自己用的（runtime._runner），不能带给要启动的进程
-    r = runtime.safe_restart(os.path.realpath(args.path), delay=args.delay, target=args.target, notify=not quiet, asked=args.asked, guard=args.guard)
+    r = runtime.safe_restart(os.path.realpath(args.path), delay=args.delay, target=args.target, notify=not quiet, asked=args.asked)
     sys.exit(0 if not r or r["ok"] else 1)
 
 
@@ -1384,6 +1396,7 @@ def parser():
         s.add_argument("project", nargs="?", help="项目名或路径，不写就是当前目录")
         if name == "start":
             s.add_argument("--always", action="store_true", help="常驻：开机登录后自动启动，意外退出自动重启")
+            s.add_argument("--use", metavar="版本", help="换成这个稳定版来跑（~/.ccim/stable/ 里的名字），新版本起不来时用它恢复；换回开发版用 ccim config runtime=dev")
         if name in ("start", "restart"):
             s.add_argument("--agent", choices=registry.BASES, help="换用哪个助手：claude、codex、dsh、kimi、agy、hermes、pi、openclaw")
             s.add_argument("--model", default=argparse.SUPPRESS, help="这个项目默认用的模型，等于 ccim config model=…")
@@ -1394,6 +1407,7 @@ def parser():
         if name == "restart":
             s.add_argument("--now", action="store_true", help="不等手头的对话做完，马上重启（被打断的起来后接着做）")
             s.add_argument("--cancel", action="store_true", help="还在等的重启不做了")
+            s.add_argument("--kill", action="store_true", help="强制结束停不下来的那个，再用原来的版本起来")
             s.add_argument("--safe", action="store_true", help="不在这里等：另起进程等手头的对话做完再重启，结果私聊告诉你")
             s.add_argument("--delay", type=int, default=15, help="几秒后重启（默认 15，留时间把当前回复发出去）")
         s.set_defaults(fn=fn)
@@ -1506,7 +1520,6 @@ def parser():
     s.add_argument("--delay", type=float, default=0)
     s.add_argument("--target", choices=("dev", "stable"))
     s.add_argument("--asked", action="store_true")
-    s.add_argument("--guard", action="store_true")
     s.set_defaults(fn=cmd_safe_restart_run)
     s = sub.add_parser("run")                 # 内部用：后台进程的入口
     s.add_argument("path")

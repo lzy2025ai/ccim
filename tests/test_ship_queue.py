@@ -68,12 +68,19 @@ class QueueTests(ShipCase):
         self.d.caller = {"process": "/plat", "chat": "c1"}
         self.assertIsNone(self.d._enqueue(["#1"]))
         a, b = drain.load("/plat"), drain.load("/bot")
-        self.assertEqual((a["steps"], a["labels"], a["callers"][0]["chat"]), ({"pull": True, "try": None}, ["#1"], "c1"))
+        self.assertEqual((a["steps"], a["labels"], a["callers"][0]["chat"]), ({"pull": "abc", "try": None}, ["#1"], "c1"))
         self.assertEqual((b["steps"], b["after"]), ({}, {"path": "/plat", "id": a["id"]}))     # 代码只由网页平台换，它等那一次做完再重启
         self.assertTrue(drain.parked(b))
         self.assertEqual(self.waiters, ["/plat", "/bot"])
         self.assertIsNone(drain.load("/st"))
         self.assertFalse([c for c in self.ran if "pull" in c or "merge" in c])
+
+    def test_fetch_failed_is_said(self):
+        """取不到最新的代码（断网）：不拿本地记着的旧提交去重启，照实说还没更新。"""
+        with patch.object(runtime, "_git", lambda *a: types.SimpleNamespace(stdout="abc\n", returncode=128 if a[0] == "fetch" else 0)), self.assertRaises(RuntimeError) as e:
+            self.d._enqueue(["#1"])
+        self.assertIn("还没有更新", str(e.exception))
+        self.assertEqual((drain.pending(), self.promoted), ({}, 0))
 
     def test_second_ship_merges(self):
         self.d._enqueue(["#1"])
@@ -110,7 +117,7 @@ class QueueTests(ShipCase):
 
     def test_update_without_queue(self):
         self.d.update()
-        self.assertEqual(drain.load("/plat")["steps"], {"pull": True, "try": None})
+        self.assertEqual(drain.load("/plat")["steps"], {"pull": "abc", "try": None})
 
     def test_remind_once_after_long_wait(self):
         self.busy("/plat", "写方案", "t1")
@@ -153,7 +160,7 @@ class QueueTests(ShipCase):
         self.trying = {"label": "#9", "branch": "issue-9-x", "src": "/wt"}
         with patch.object(devpanel, "_run", lambda *a, **k: types.SimpleNamespace(returncode=0, stdout="")):
             self.d._enqueue(["#9"])
-        self.assertEqual(drain.load("/plat")["steps"], {"pull": True, "try": None, "drop": {"src": "/wt", "branch": "issue-9-x"}})
+        self.assertEqual(drain.load("/plat")["steps"], {"pull": "abc", "try": None, "drop": {"src": "/wt", "branch": "issue-9-x"}})
 
     def test_queue_view(self):
         self.busy("/plat", "c1", "t1")
@@ -231,7 +238,7 @@ class RestartWaitTests(ShipCase):
         d = drain.take("/plat", drain.load("/plat"))
         w = self.d.restart_wait()
         self.assertEqual((w["phase"], w["label"], w["chats"]), ("restart", "切到 #9", ["c1"]))
-        drain.mark("/plat", d, pid=1)         # 新起来的平台看：停的不是我，好了
+        drain._write(drain._f("/plat", drain.DOING), dict(d, pid=1))         # 新起来的平台看：停的不是我，好了
         self.assertIsNone(self.d.restart_wait())
 
     def test_silent_shown(self):

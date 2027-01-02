@@ -155,7 +155,7 @@ def status(lazy=False):
     """给网页：版本、有没有新版本、正在升级或上次升级的结果。lazy：版本信息过期了不等 git，先用上次的。
     升级进度、正在试哪个需求每次都现读。"""
     i = _shown.get(wait=not lazy)
-    out = dict(i, job={k: v for k, v in job().items() if k not in ("what", "env", "installed")} or None)
+    out = dict(i, job={k: v for k, v in job().items() if k not in ("what", "env")} or None)
     if i["kind"] == "dev":                    # 开发机在试某个需求（ccim try）：跑的是那个分支，不算没更新（#341）
         t = runtime.trying()
         if t:
@@ -283,31 +283,28 @@ def _fetch(uv, what, env):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _install(uv, what, env):
+def _install_cmd(uv, what):
     """真正换掉正在用的那个环境。what：安装包、带着提交的地址；就是原来的地址时用 upgrade，留着当初安装时选的那些。"""
-    cmd = [uv, "tool", "install", "--force", "--compile-bytecode", "--python", os.path.realpath(sys.executable), what]
     if not what.endswith(".whl") and "@" not in what.rsplit("/", 1)[-1]:
-        cmd = [uv, "tool", "upgrade", "ccim"]
-    r = subprocess.run(cmd[:4] + ["--no-build"] + cmd[4:], capture_output=True, text=True, timeout=900, env=env) if what.endswith(".whl") else None
-    if r is None or r.returncode != 0:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, env=env)
+        return [uv, "tool", "upgrade", "ccim"]
+    cmd = [uv, "tool", "install", "--force", "--compile-bytecode", "--python", os.path.realpath(sys.executable), what]
+    return ["sh", "-c", '"$@" --no-build || "$@"', "sh", *cmd] if what.endswith(".whl") else cmd      # 和 join.sh 一样先只用编译好的包
+
+
+def _install(uv, what, env):
+    r = subprocess.run(_install_cmd(uv, what), capture_output=True, text=True, timeout=900, env=env)
     print(r.stdout, r.stderr, flush=True)
     if r.returncode != 0:
         raise RuntimeError(_err(r))
 
 
-def install():
-    """网页平台停掉之后、起来之前换上新版本（runtime.do_steps，#1170）：早换的话，等着的时候网页是新的、后台还是旧的。"""
+def command():
+    """网页平台停掉之后、起来之前换上新版本的那一步（runtime._steps，#1170）：早换的话，等着的时候网页是新的、后台还是旧的。"""
     j = job()
-    if j.get("state") != "running" or not j.get("what") or j.get("installed"):
-        return
+    if j.get("state") != "running" or not j.get("what"):
+        raise RuntimeError("这次升级已经不做了")
     _save_job(step="重启", waiting=None, at=time.time())
-    try:
-        _install(_uv(), j["what"], dict(os.environ, **(j.get("env") or {})))
-        _save_job(installed=True)
-    except Exception as e:
-        _save_job(error=str(e)[:300])
-        raise
+    return {"cmd": _install_cmd(_uv(), j["what"]), "env": j.get("env") or {}, "timeout": 900}
 
 
 def _beat(path, stop):
@@ -334,7 +331,7 @@ def run():
         if not new or new == old:
             _save_job(state="done", step=None, to=old, note="已经是最新版", at=time.time())
             return
-        _save_job(step="重启", to=new, what=what, env=env, installed=None, at=time.time())
+        _save_job(step="重启", to=new, what=what, env=env, at=time.time())
         pf, res = _platform(), {"ok": True}
         if pf:
             a, stop = drain.ask(pf, steps={"upgrade": True}, notify=False), threading.Event()
@@ -346,9 +343,9 @@ def run():
             if not res["ok"] and res.get("online") is None:      # 取消了、没轮到
                 raise RuntimeError(res["msg"])
         else:
-            install()
-        if not job().get("installed"):        # 没装上：平台已经用原来的版本重新起来了
-            raise RuntimeError(job().get("error") or "升级失败")
+            _install(uv, what, dict(os.environ, **env))
+        if _new_commit(sys.executable) != new:      # 没装上：平台已经用原来的版本重新起来了
+            raise RuntimeError(res.get("msg") or "升级失败")
         if res["ok"]:
             for p in registry.all_projects():     # 别的机器人各自等手头的对话做完再换上，不用等它们
                 if p != pf and daemon.running(p):

@@ -201,7 +201,7 @@ def dev_projects():
 
 
 def set_try(what, caller=None, label=None, steps=None, labels=(), now=False):
-    """what 为 main / None 就切回主目录。返回 [说明]。真正切换在停掉网页平台之后做（do_steps），等着的时候还是原来那一版（#1170）。
+    """what 为 main / None 就切回主目录。返回 [说明]。真正切换在停掉网页平台之后做（_steps），等着的时候还是原来那一版（#1170）。
     caller：{process, chat}，由平台代为执行时（ccim ship，#282）发起的对话；label：重启后说明里的说法；
     steps、labels、now：见 drain.ask。跑稳定版的平台（开发版没起来顶上的）也能调用，按 code_dir 找代码目录（#694）。"""
     if not code_dir():
@@ -222,8 +222,13 @@ def set_try(what, caller=None, label=None, steps=None, labels=(), now=False):
     # 一律交给独立进程重启（#70）：在平台里的 Agent 执行这条命令时，停平台会连带结束这条命令，在这里重启就没人再把它启动了
     from . import daemon
     paths = [p for p in dev_projects() if daemon.running(p)]
-    if not paths:
-        do_steps(steps)
+    if not paths:                             # 没有要重启的：现在就换
+        from .launcher import Failed, step
+        try:
+            for x in _steps(steps):
+                step(x)
+        except (Failed, RuntimeError, OSError) as e:
+            raise SystemExit(f"没切成：{e}")
         return label, ["现在没有跑开发版的项目，下次启动时生效。"]
     inner = bool(os.environ.get("CCIM_PROCESS"))
     if inner and not caller and os.environ.get("CCIM_CHAT"):
@@ -277,14 +282,14 @@ def _runner():
     return sys.executable, ({"PYTHONPATH": SRC} if _is_dev_install() else {})
 
 
-def spawn_waiter(path, *more):
-    """另起一个脱离当前进程的进程去等、去重启，立即返回。已经有一个在等的，它自己会退出。more：--guard 是看护（drain.run）。"""
+def spawn_waiter(path):
+    """另起一个脱离当前进程的进程去等、去重启，立即返回。已经有一个在等的，它自己会退出。"""
     py, extra = _runner()
     env = {k: v for k, v in os.environ.items()
            if k not in ("PYTHONPATH", "CCIM_PROCESS", "CCIM_CHAT")}   # 在试用某个需求的进程里调用时带着那个工作目录；要试哪个由 launch_env 决定（#111）
     from . import daemon
     with open(os.path.join(registry.pdir(path), "restart.log"), "ab") as log:
-        subprocess.Popen(daemon.detach([py, "-P", "-m", "ccim.cli", "safe-restart-run", path, *(more or ["--asked"])]), stdin=subprocess.DEVNULL,
+        subprocess.Popen(daemon.detach([py, "-P", "-m", "ccim.cli", "safe-restart-run", path, "--asked"]), stdin=subprocess.DEVNULL,
                          stdout=log, stderr=log, start_new_session=True, cwd="/", env=dict(env, **extra))
 
 
@@ -311,12 +316,12 @@ def follow(path, aid):
         return None
 
 
-def safe_restart(path, delay=0, target=None, notify=True, asked=False, guard=False):
+def safe_restart(path, delay=0, target=None, notify=True, asked=False):
     """在独立进程里执行：等到没有会被打断的对话，再停、换代码、起（#1170）。返回结果（drain.finish），没轮到它做的返回 None。
-    asked：请求已经记好了（schedule_restart）；不是的由这里记，旧版本的 ccim 发起的也走这里，发起的对话、说法在环境变量里。guard：见 drain.run。"""
-    from . import agents, channels, daemon    # noqa: F401  等的时间可能很长，中途代码目录会换：要用的先都导入
+    asked：请求已经记好了（schedule_restart）；不是的由这里记，旧版本的 ccim 发起的也走这里，发起的对话、说法在环境变量里。"""
+    from . import agents, channels, daemon, launcher, upgrade    # noqa: F401  等的时间可能很长，中途代码目录会换：要用的先都导入
     aid = None
-    if not asked and not guard:
+    if not asked:
         me, chat = os.environ.get("CCIM_PROCESS"), os.environ.get("CCIM_CHAT")
         try:
             paths = json.loads(os.environ.get("CCIM_RESTART_PATHS") or "[]") or None
@@ -326,187 +331,217 @@ def safe_restart(path, delay=0, target=None, notify=True, asked=False, guard=Fal
         old = not drain.answers(path) and "CCIM_RESTART_PATHS" in os.environ
         aid = drain.ask(path, delay=delay, target=target, notify=notify, label=os.environ.get("CCIM_RESTART_LABEL"), paths=paths,
                         caller={"process": me, "chat": chat} if me and chat else None, limit=WAIT_IDLE if old else None)["id"]
-    return restart_here(path, aid, guard)
+    return restart_here(path, aid)
 
 
-def restart_here(path, aid=None, guard=False):
-    """由当前这个进程等到能停、再重启。别的进程在做的，aid 是哪一次就等它的结果。"""
-    return drain.run(path, lambda d: _finish(path, d), prepare=_prepare, guard=guard) or (drain.result(path, aid) if aid else None)
+def restart_here(path, aid=None):
+    """由当前这个进程等到能停、再重启。aid：要哪一次的结果；这边先做完的可能是前一个留下的，它自己的由别的进程接着做。"""
+    r = drain.run(path, lambda d: _finish(path, d), prepare=lambda a: _plan(path, a))
+    return drain.result(path, aid) if aid else r
 
 
-def _prepare(a):
-    """认领之前：把代码取下来、定好换成哪次提交，试一下顶上用的稳定版真的能跑。停掉之后就只有本地的事了。"""
-    out = {}
-    if (a.get("steps") or {}).get("pull"):
-        _run(["git", "-C", _repo(), "fetch", "-q", "origin", "main"], timeout=10)     # 取不到就用上次取到的
-        out["commit"] = _git("rev-parse", "origin/main").stdout.strip()
-    py = stable_python(a.get("old")) or stable_python()
-    if py and _run([py, "-P", "-c", "import ccim.cli"], timeout=20).returncode == 0:
-        out["spare"] = py
+# ----- 停掉之后怎么做：停之前就写好，交给启动器（launcher.py）-----
+
+def _target_commit(want):
+    """要换成的那次提交在本地有没有，没有就去取；取不到抛错，不能拿上次取到的凑数。"""
+    main = _repo()
+    has = lambda: _run(["git", "-C", main, "cat-file", "-e", f"{want}^{{commit}}"]).returncode == 0
+    if not has():
+        _run(["git", "-C", main, "fetch", "-q", "origin", "main"], timeout=20)
+        if not has():
+            raise RuntimeError(f"取不到要换上的代码（{want[:7]}），可能是断网了")
+    return want
+
+
+def _channel_step(t):
+    return {"json": _channel_file(), "lock": os.path.join(_stable(), ".channel.lock"), "set": {"try": t}}
+
+
+def _steps(steps):
+    """换代码的几步（启动器照着做，重复做没关系）。一律写明是主目录：试用时正在跑的是另一个工作目录。"""
+    out = []
+    if steps.get("pull"):
+        main = _repo()
+        out.append({"cmd": ["git", "-C", main, "merge", "-q", "--ff-only", _target_commit(steps["pull"])], "cwd": main})
+    if "try" in steps:
+        os.makedirs(_stable(), exist_ok=True)
+        out.append(_channel_step(steps["try"]))
+    if steps.get("upgrade"):
+        from . import upgrade
+        out.append(upgrade.command())
     return out
 
 
-def do_steps(d):
-    """停掉之后、起来之前换代码（#1170）：早做的话，等着的时候网页是新的、后台还是旧的。重复做没关系。没换成抛 RuntimeError，后面的也不做。"""
-    steps = d.get("steps") or {}
+def _keep_code(path):
+    """留一份现在这份代码（只要 .py），给起旧版本之前收拾用：到那时代码目录可能正是换坏了的那版。"""
+    import shutil
+    dest = os.path.join(registry.pdir(path), "prep")
+    shutil.copytree(os.path.join(SRC, "ccim"), os.path.join(dest, "ccim"), dirs_exist_ok=True,
+                    ignore=lambda d, names: [n for n in names if not (n.endswith(".py") or n == "channels")])
+    return dest
+
+
+def _plan(path, a):
+    """停掉之后：先换代码，再依次试该起的、稳定版、停之前那一版（代码也换回去）。停之前写好，做的时候不用再算。"""
+    from . import daemon
+    steps, entry, st, r = a.get("steps") or {}, registry.get(path), registry.read_state(path), daemon.running(path)
+    always = daemon.is_always(path) or not r and not a.get("fg")
+    mode, was = "always" if always else "bg", _channel().get("try")
+    now = (drain._read(os.path.join(registry.pdir(path), "launch.json")) or {}).get("run") if daemon.launching(path) else None
+    t = steps["try"] if "try" in steps else was
+
+    def run(py, src, **more):
+        x = dict(daemon.recipe(path, entry["channel"], mode, py, src), **more)
+        # 换上的是不认识托管会话、交接记录的旧版本：起它之前先替它收拾好（prepare_old）
+        lacks = [m for m in ("keeper.py", "drain.py") if not (_has(py, m) if _in_stable(py) else os.path.exists(os.path.join(src or code_dir() or SRC, "ccim", m)))]
+        if lacks:
+            x["pre"] = [{"cmd": [daemon.launcher()[0], "-P", "-S", "-c", "import sys; from ccim import runtime; runtime.prepare_old(sys.argv[1], sys.argv[2:])",
+                                 path, *lacks], "env": {"PYTHONPATH": _keep_code(path)}}]
+        return x
+    py, desc = which(path, entry, a.get("target"))
+    runs = [run(py, (t or {}).get("src") or "" if desc == "开发版" else "")]
+    spare, safe = stable_python(a.get("old")) or stable_python(), None
+    if spare and _run([spare, "-P", "-c", "import ccim.cli"], timeout=20).returncode == 0:
+        safe = run(spare, "")                 # 换好以后，平时起不来也换它
+        runs.append(safe)
+    undo = []
     if steps.get("pull"):
-        want = d.get("commit")
-        r = _run(["git", "-C", _repo(), "merge", "-q", "--ff-only", want or "origin/main"], timeout=60)
-        if not want or r.returncode != 0:
-            raise RuntimeError("代码目录没能更新到最新：" + ((r.stderr or r.stdout).strip().splitlines() or ["不知道要更新到哪次提交"])[-1][:200])
+        main = _repo()
+        head = _run(["git", "-C", main, "rev-parse", "HEAD"]).stdout.strip()
+        undo.append({"cmd": ["git", "-C", main, "reset", "-q", "--keep", head], "cwd": main, "want": head})
     if "try" in steps:
-        _save_channel(**{"try": steps["try"]})
-    if steps.get("upgrade"):
-        from . import upgrade
-        upgrade.install()
+        undo.append(_channel_step(was))
+    if now or st.get("python") and os.path.exists(st["python"]):
+        old = now["argv"][0] if now else st["python"]
+        src = (now["env"].get("PYTHONPATH") or "") if now else (was or {}).get("src") or "" if not _in_stable(old) else ""
+        runs.append(run(old, src, undo=undo))
+    plan, boss = {"steps": _steps(steps), "runs": runs, "spare": safe}, bool(daemon.launching(path))
+    if not boss:                              # 现在跑着的还不归启动器管（旧版本、终端前台的），或者没在跑：先写好再停
+        daemon.ready(path, {k: runs[-1][k] for k in ("argv", "env", "desc")})
+    return {"plan": plan, "always": always, "boss": boss}
 
 
-def _undo(d):
-    """新代码起不来、又没有稳定版可以顶：把代码换回停之前的样子，那一版是跑过的。"""
-    back = d.get("back") or {}
-    if (d.get("steps") or {}).get("pull") and back.get("head"):
-        _run(["git", "-C", _repo(), "reset", "-q", "--keep", back["head"]], timeout=60)
-    if "try" in (d.get("steps") or {}):
-        _save_channel(**{"try": back.get("try")})
-
-
-def _note_cut(path, d):
-    """停之前记下：会被打断的对话（起来后接着做），要在哪些对话里说重启的结果。重复做没关系。"""
-    kind = (registry.get(path) or {}).get("kind")
-    left = (registry.read_state(path).get("restart_cut") or {}).get("chats") or []     # 上次打断的还没接着做完
-    cut = [] if kind == "weixin" else list(dict.fromkeys(left + [r["chat"] for r in drain.state_rows(path, d)]))     # 微信主动发的消息可能被丢，不接着做
+def note_callers(path):
+    """刚起来：这次重启是哪些对话发起的，记进状态，结果出来了在那里说（after_restart_note）。"""
+    d = drain.doing(path) or {}
     reps = [{"chat": c["chat"], "since": registry.now(), "paths": d.get("paths") or [path], "label": c.get("label") or d.get("label") or "重启", "id": d["id"]}
             for c in d.get("callers") or [] if c["process"] == os.path.realpath(path)]
-    registry.write_state(path, restart_cut={"at": registry.now(), "chats": cut} if cut else None,
-                         **({"restart_report": reps[-1], "restart_reports": reps} if reps else {}))
+    if reps:
+        registry.write_state(path, restart_report=reps[-1], restart_reports=reps)
+
+
+def note_cut(path, chats):
+    """真的停了才记：被打断的对话，起来后接着做。上次打断的还没接着做完的也在里面。微信主动发的消息可能被丢，不接着做。"""
+    if (registry.get(path) or {}).get("kind") == "weixin" or not chats:
+        return
+    left = (registry.read_state(path).get("restart_cut") or {}).get("chats") or []
+    registry.write_state(path, restart_cut={"at": registry.now(), "chats": list(dict.fromkeys(left + list(chats)))})
+
+
+def note_busy(path):
+    """上一个进程因为重启停掉时，没做完的那几轮还记着 busy（session 退出时不清）：记成被打断的，起来后接着做。
+    留给托管进程的（kept）新平台会接回来，不算。"""
+    if (drain.doing(path) or {}).get("pid") and (registry.get(path) or {}).get("kind") != "weixin":
+        note_cut(path, [cid for cid, c in drain._flat(path) if c.get("busy") and not c.get("kept")])
+
+
+def prepare_old(path, lacks):
+    """要起的是旧版本：它不认识的，改成它认识的。启动器在起它之前叫，只能用标准库。"""
+    note_callers(path)
+    note_busy(path)
+    if "keeper.py" in lacks:
+        _hand_back(path)
+    if "drain.py" in lacks:
+        _held_to_old(path)
+
+
+RESULT_WAIT = 600                             # 停掉之后最多等启动器这么久给结果：几种跑法都试一遍也够
 
 
 def _finish(path, d):
-    """认领了：停、换代码、起。从 d["stage"] 往下做，每过一步记一次，做到一半没了的由看护进程接着做，所以每一步重复做都没关系。
-    停之前出错就不停了；停掉之后不管哪一步出错，都要让它起来：换好的 → 稳定版 → 停之前那一版。返回 {ok 换成了没有, online, back 是不是退回了, msg}。"""
+    """认领了：请它退出，停掉之后的事启动器会做，等结果，说给人听。返回 {ok, online, back, msg}。中途没了也不影响重启，只是没人说结果。"""
     from . import daemon
-    entry, name = registry.get(path), proc_label(path)
-    notify = d.get("notify") and entry.get("kind") != "platform"     # 网页平台没换成、没起来才在飞书说
-    say = lambda ok, online, msg, back=False, loud=True: (_tell(path, entry, msg, notify or loud and not ok), dict(ok=ok, online=online, back=back, msg=msg))[1]
-    if d["stage"] == drain.CLAIMED:
-        try:
-            if d.get("pid"):
-                _note_cut(path, d)
-            registry.write_state(path, quit=None)      # 从这里起用户又关停了它，才算不用起（_start）
-            d.setdefault("always", daemon.is_always(path) or not d.get("pid") and not d.get("fg"))
-            d.setdefault("back", {"python": registry.read_state(path).get("python"), "try": _channel().get("try"),
-                                  "head": _git("rev-parse", "HEAD").stdout.strip() if (d.get("steps") or {}).get("pull") else None})
-            spawn_waiter(path, "--guard")     # 停了之后我要是没了，由它接着做
-        except Exception as e:                # 还没停：不动它
-            return say(False, True, f"{name}没有重启：{e}")
-        drain.mark(path, d, stage=drain.STOPPING)
-    if d["stage"] in (drain.STOPPING, drain.STUCK):
-        if d["stage"] == drain.STOPPING and d.get("pid") and not daemon.halt(path, d["pid"]):
-            res = say(False, True, f"{name}停不下来（进程 {d['pid']} 还在），这次没有换版。它退出后会用原来的版本起来；"
-                                   f"一直不退的话，确认它手头没有要紧的事，再运行 kill -9 {d['pid']} 结束它。")
-            drain.finish(path, d, **res)      # 先把结果说出去，再等它退
-            drain.mark(path, d, stage=drain.STUCK, stuck=True)
-        if d["stage"] == drain.STUCK:
-            while daemon._is_mine(d["pid"], path):
-                time.sleep(2)
-            time.sleep(3)                     # 被强行结束的，常驻的系统会自己拉起来
-        drain.mark(path, d, stage=drain.SWAPPED if d.get("stuck") else drain.STOPPED, at_stop=registry.now())
-    if d["stage"] == drain.STOPPED:
-        try:
-            do_steps(d)
-        except Exception as e:                # 换代码没成：已经停了，照样要起来，如实说没换上
-            d["err"] = f"新代码没换上（{str(e) or type(e).__name__}）"
-        drain.mark(path, d, stage=drain.SWAPPED)
-    return _bring_up(path, d, entry, name, say)
-
-
-def _bring_up(path, d, entry, name, say):
-    """让它起来：先起该起的那个，起不来依次换稳定版、停之前那一版。"""
-    from . import daemon
-    old = d.get("old") if stable_python(d.get("old")) and d.get("old") else None
-    errs, first = [], None
-
-    def target():
-        return which(path, registry.get(path) or entry, d.get("target"))
-
-    def spare():
-        if old:                               # 升级稳定版：新的起不来，这个项目钉回上一个
-            registry.update(path, stable_version=old)
-        py = d.get("spare") or stable_python(old or entry.get("stable_version")) or stable_python()
-        return (py, describe(py)) if py and os.path.exists(py) else None
-
-    def before():
-        _undo(d)
-        py = (d.get("back") or {}).get("python")
-        return (py, "停之前的版本") if py and os.path.exists(py) else None
-    picks = (before, target, spare) if d.get("stuck") else (target, spare, before)      # 停不下来的那次没换版：先用原来的
-    for i, pick in enumerate(picks):
-        try:
-            got = pick()
-            if not got or pick is spare and _env(got[0]) == _env(first or ""):   # 稳定版就是刚才没起来的那个
-                continue
-            py, desc = got
-            first = first or py
-            if _start(path, d, entry, py):
-                return say(True, False, f"{name}已关停。")
-        except (Exception, SystemExit) as e:
-            errs.append(str(e).split("\n")[0] or type(e).__name__)
-            print(f"{registry.now()} {name}没起来：{errs[-1]}", flush=True)
-            continue
-        desc = describe(py) if desc == "开发版" else desc
-        try:
-            registry.write_state(path, fallback=True if i and not old else None)
-        except OSError:
-            pass
-        if d.get("stuck"):
-            return say(False, True, f"{name}退出了，已经重新起来，运行的是{desc}。这次没有换版，需要的话再重启一次。")
-        if i:
-            return say(False, True, f"{name}新版本没起来，已经用{desc} 顶上，现在在线。\n报错：{errs[0]}", back=True)
-        if d.get("err"):
-            return say(False, True, f"{name}在线，但{d['err']}，运行的还是{desc}。")
+    entry, name, pid = registry.get(path), proc_label(path), d.get("pid")
+    if pid and not d.get("stuck"):
+        rows = [] if drain.answers(path) else [r["chat"] for r in drain.state_rows(path, d)]     # 旧版本不会自己记
+        if not daemon.halt(path, pid):
+            msg = f"{name}停不下来（进程 {pid} 还在），这次没有换版。确认它手头没有要紧的事，可以运行 ccim restart --kill {entry.get('bot_name') or path} 结束它，再用原来的版本起来。"
+            res = dict(ok=False, online=True, back=False, msg=msg)
+            with drain._locked(path):
+                if (drain.doing(path) or {}).get("id") == d["id"]:
+                    drain.finish(path, d, **res)
+                    run = (drain._read(os.path.join(registry.pdir(path), "launch.json")) or {}).get("run")
+                    if d.get("boss") and run:     # 启动器还守着：改成不换版，它退了就用原来的起来
+                        drain._write(drain._f(path, drain.DOING), dict(d, stuck=True, plan={"steps": [], "runs": [run]}))
+                    else:
+                        drain._drop(drain._f(path, drain.DOING))
+            _tell(path, entry, msg, True)
+            return res
+        note_cut(path, rows)
+    mine = lambda: (drain.doing(path) or {}).get("id") == d["id"]
+    end, gone, tries = time.monotonic() + RESULT_WAIT, time.monotonic() - (0 if d.get("boss") else 99), 0
+    while mine() and time.monotonic() < end:
+        if daemon.launching(path):
+            gone = time.monotonic()
+        # 还没有启动器（没在跑的、旧版本的、终端前台的），或者它中途没了：起一个，它看到这一次会接着做。常驻的系统 30 秒后会拉，先等它
+        elif time.monotonic() - gone > (45 if d.get("always") else 3) and tries < 3:
+            tries += 1
+            try:
+                (daemon.start_always if d.get("always") else daemon.start_background)(path, entry["channel"], ready=True)
+            except (SystemExit, OSError) as e:    # 起来没有以启动器写的结果为准
+                print(str(e), flush=True)
+            gone = time.monotonic()
+        time.sleep(0.3)
+    r = drain.last(path) or {}
+    if r.get("id") != d["id"]:
+        r = dict(ok=False, online=bool(daemon.running(path)), back=False, err="一直没有结果")
+    msg = drain.words(path, r)
+    try:
+        if r["back"] and d.get("old"):        # 升级稳定版：新的起不来，这个项目钉回上一个
+            registry.update(path, stable_version=d["old"])
+        registry.write_state(path, fallback=True if r["back"] and not d.get("old") else None)
+    except OSError:
+        pass
+    _tell(path, entry, msg, d.get("notify") and entry.get("kind") != "platform" or not r["ok"])     # 网页平台没换成、没起来才在飞书说
+    if r["ok"]:
         _after_swap(d.get("steps") or {})
-        msg = f"{name}已重启，运行的是{desc}。"
         for c in d.get("callers") or []:      # 在别的进程里发起的：它没重启，在这里说一声（几个一起重启的只说一次）
             if not d.get("after") and c["process"] not in [os.path.realpath(p) for p in d.get("paths") or [path]]:
                 post_note(c["process"], c["chat"], (f"已{c['label']}。" if c.get("label") else "") + msg)
-        return say(True, True, msg, loud=False)
-    return say(False, False, f"{name}没起来，现在不在线：{'；'.join(errs)[:500]}。日志：{daemon.log_path(path)}")
+    return dict(ok=r["ok"], online=r["online"], back=r["back"], msg=msg)
 
 
-def _start(path, d, entry, py):
-    """用 py 起来，再看一会儿确认不是马上就崩。起不来抛错，并且确实没有留下进程。返回 True：这期间用户关停了它，不用起了。"""
+def kill(path):
+    """结束一个停不下来的（ccim restart --kill）：核实过是它才动手，再用原来的版本起来。返回说给人听的结果。"""
+    import signal, uuid
     from . import daemon
-    if registry.read_state(path).get("quit"):
-        return True
-    if not _can_keep(py):
-        _hand_back(path)
-    if not _can_keep(py, "drain.py"):
-        _held_to_old(path)
-    st, r = registry.read_state(path), daemon.running(path)
-    up = r and (st.get("started") or "") >= (d.get("at_stop") or "") and _env(st.get("python") or "") == _env(py)
-    drain.mark(path, d, stage=drain.STARTING, python=py)     # 从这一步起，它自己启动时不用再等（drain.boot）
-    try:
-        if not (up and st.get("online")):     # 接着做的时候可能已经起来了
-            if r and not daemon.halt(path, r[0], 20):
-                raise RuntimeError(f"进程 {r[0]} 没退，不能再起一个")
-            if d.get("always"):
-                daemon.start_always(path, entry["channel"], python=py, trial=True)
-            else:
-                daemon.start_background(path, entry["channel"], python=py)
-        time.sleep(8)
-        if not daemon.running(path):
-            if registry.read_state(path).get("quit"):
-                return True
-            raise RuntimeError("启动后很快退出了：" + daemon._last_line(daemon.log_path(path)))
-        if registry.read_state(path).get("quit"):      # 正在退
-            return True
-        if d.get("always"):
-            daemon.settle(path)
-    except (Exception, SystemExit):
-        r = daemon.running(path)              # 从来没连上过的，手头没有活：可以强行结束，不然会两个一起跑
-        if r and not daemon.halt(path, r[0], 10) and not daemon.halt(path, r[0], 10, 9):
-            raise RuntimeError(f"没起来的进程 {r[0]} 结束不掉")
-        raise
+    r, entry, name = daemon.running(path), registry.get(path), proc_label(path)
+    if not r or not daemon._is_mine(r[0], path):
+        raise SystemExit(f"{name}没在运行，不用结束。启动它：ccim start --always {entry.get('bot_name') or path}")
+    drain.cancel(path)
+    if daemon.launching(path):                # 由启动器结束它的子进程，再起来
+        with drain._locked(path):
+            run = (drain._read(os.path.join(registry.pdir(path), "launch.json")) or {}).get("run")
+            d = drain.doing(path) or {"id": uuid.uuid4().hex[:10], "plan": {"steps": [], "runs": [run]}}
+            drain._write(drain._f(path, drain.DOING), dict(d, pid=r[0], kill=True))
+        return drain.result(path, d["id"], RESULT_WAIT) or {"ok": False, "msg": f"{name}一直没有结果，日志：{daemon.log_path(path)}"}
+    always = daemon.is_always(path)
+    os.kill(r[0], signal.SIGKILL)
+    daemon._gone(lambda: daemon._is_mine(r[0], path), 10)
+    pid = (daemon.start_always if always else daemon.start_background)(path, entry["channel"])
+    return {"ok": True, "msg": f"{name}已重新起来（进程 {pid}）。"}
+
+
+def use_stable(path, ver):
+    """以后用这个稳定版跑（ccim start --use）：先确认它在、能导入，再改设置。"""
+    py = stable_python(ver)
+    if not py:
+        have = sorted(d for d in os.listdir(_stable()) if stable_python(d)) if os.path.isdir(_stable()) else []
+        raise SystemExit(f"没有稳定版 {ver}。这台电脑上有：{'、'.join(have) or '无'}。")
+    r = _run([py, "-P", "-c", "import ccim.cli"], timeout=60)
+    if r.returncode != 0:
+        raise SystemExit(f"稳定版 {ver} 用不了：{(r.stderr.strip().splitlines() or ['导入失败'])[-1]}")
+    registry.update(path, runtime="stable", stable_version=ver)
 
 
 def _after_swap(steps):
@@ -964,7 +999,7 @@ def after_restart_note(path, stop=None):
             time.sleep(1)
         res = drain.last(path) or {}
         if rep.get("id") and res.get("id") == rep["id"] and not res.get("ok"):
-            out.append((rep["chat"], f"{rep.get('label') or '重启'}没有成功：{res.get('msg')}"))
+            out.append((rep["chat"], f"{rep.get('label') or '重启'}没有成功：{drain.words(path, res)}"))
             continue
         lines = [f"- {proc_label(p)}{rows[p]}" for p in rep.get("paths") or [path]]
         out.append((rep["chat"], f"已{rep.get('label') or '重启'}：\n" + "\n".join(lines)))
@@ -980,6 +1015,10 @@ def _prune():
     c = _channel()
     used = {os.path.relpath(_env(py), os.path.realpath(_stable())).split(os.sep)[0]        # 等着重启的还跑着更旧的：删了它就坏了（#1170）
             for p in registry.all_projects() if daemon.running(p) for py in [registry.read_state(p).get("python")] if py and _in_stable(py)}
+    for p in registry.all_projects():         # 启动器记着的：平时跑的、起不来时换上的
+        c2 = drain._read(os.path.join(registry.pdir(p), "launch.json")) or {}
+        used |= {os.path.relpath(_env(x["argv"][0]), os.path.realpath(_stable())).split(os.sep)[0]
+                 for x in (c2.get("run"), c2.get("spare")) if x and _in_stable(x["argv"][0])}
     keep = used | {c.get("current"), c.get("previous")} | {e.get("stable_version") for e in registry.all_projects().values()}
     for d in os.listdir(_stable()) if os.path.isdir(_stable()) else []:
         if d not in keep and os.path.isdir(os.path.join(_stable(), d)):

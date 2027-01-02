@@ -3,15 +3,15 @@
 几个文件，都在那个 ccim 进程的状态目录里：
 - restart-ask.json   要重启它的请求（可以合并、取消、改成立即），每改一次 ver 加一。谁要重启都写这里，见 ask()。
 - restart-say.json   那个进程自己的回答：还在等谁（wait）、收住了可以停（hold）。只由它的主循环写，见 Gate。
-- restart-doing.json 已经认领、正在做的那一次，stage 是做到哪一步。做的进程没了它还在：谁拿到执行锁谁接着做（run）。
-- restart-last.json  上一次的结果，past 里是最近几次的。
+- restart-doing.json 已经认领的那一次，plan 是停掉之后怎么做。换代码、起来、写结果都由启动器做（launcher.py），它是唯一的启动者。
+- restart-last.json  上一次的结果，past 里是最近几次的编号。写进去的就是做过了，同一个编号不会再做。
 改前三个都要拿 .restart-ask.lock，所以「它还收着、请求没变、没过期 → 认领」是一步做完的（take），中间插不进别的。
 
-等和重启由另一个独立进程做（ccim safe-restart-run，见 run()）。是谁在做看 .restart-waiter.lock 在谁手里，进程没了锁自己就放；
-文件里的进程号只给人看。停之前再起一个看护进程排在同一把锁后面，前一个没了它马上接着做。
+等由另一个独立进程做（ccim safe-restart-run，见 run()），它只管等、认领、请平台退出，中途没了不影响后面的。
+是谁在等看 .restart-waiter.lock 在谁手里，进程没了锁自己就放；文件里的进程号只给人看。
 能不能停只由被重启的进程自己说：状态文件里的 busy 写得晚，两轮之间也有空档。它是还不会回答的旧版本时，才退回去看 busy（state_rows）。
 """
-import contextlib, fcntl, json, logging, os, sys, threading, time, uuid
+import contextlib, fcntl, json, logging, os, threading, time, uuid
 
 from . import registry
 
@@ -23,13 +23,9 @@ RETRY = 60                                    # 没停成的，隔这么久再�
 SOFT = 60                                     # 收尾的事（结果还没交回去之类）最多等这么久，交不出去的不能一直挡着
 SILENT = 60                                   # 这么久没回答：在等待条上说它没有响应，由用户决定要不要立即重启
 FORCE = 10                                    # 立即重启：它这么久没收住就直接停
-ORPHAN = 3                                    # 做的进程没了、也没有人接着做，过这么久由被重启的进程自己收拾
 SAY_EVERY = 5                                 # 没有变化时隔多久也写一次，让等的一方知道它还在答
 PAST = 20                                     # 结果留最近几次：等着它的别的进程要看
 ASK, DOING, SAY, LAST = "restart-ask.json", "restart-doing.json", "restart-say.json", "restart-last.json"
-# 做到哪一步。STUCK 是停不下来，在等它自己退；BEFORE 是代码还没换好的那几步
-CLAIMED, STOPPING, STUCK, STOPPED, SWAPPED, STARTING = "claimed", "stopping", "stuck", "stopped", "swapped", "starting"
-BEFORE = (CLAIMED, STOPPING, STUCK, STOPPED)
 
 
 # ---------- 存盘 ----------
@@ -94,13 +90,15 @@ def owned(path):
 
 
 def load(path):
-    """还没开始做的重启请求，没有返回 None。"""
+    """还没开始做的重启请求，没有返回 None。已经认领的、做过的不算：认领那一下断在中间，文件会多留一份。"""
     a = _read(_f(path, ASK))
-    return a if a and a.get("id") else None
+    if not a or not a.get("id") or a["id"] == (doing(path) or {}).get("id") or a["id"] in ((last(path) or {}).get("past") or {}):
+        return None
+    return a
 
 
 def doing(path):
-    """已经认领、还没做完的那一次。做的进程在不在看 owned。"""
+    """已经认领、还没做完的那一次。"""
     return _read(_f(path, DOING))
 
 
@@ -132,7 +130,7 @@ def _merge(a, now=False, delay=0, steps=None, labels=(), notify=True, caller=Non
 
 def ask(path, **kw):
     """要重启 path 这个进程：记下来，等着的时候又来一次就合到同一次里。返回请求。
-    now：不等；delay：过几秒再开始；target：dev / stable；notify：结果在飞书、微信里说；steps：停掉之后、启动之前做的事（runtime.do_steps）；
+    now：不等；delay：过几秒再开始；target：dev / stable；notify：结果在飞书、微信里说；steps：停掉之后、启动之前做的事（runtime._steps）；
     label：重启后说明里的说法；labels：这次生效的需求；caller：{process, chat} 在哪个对话里发起的，重启好了在那里说；paths：一起重启的几个；
     after：{path, id} 等那个进程的那一次做完（几个进程跑同一份代码，代码只由它换）；old：新版本起不来时退回的稳定版；
     nokeep：换上的版本接不回托管进程里的会话（#1151），它们也要等；limit：最多等多少秒（只给旧版本发起的用）；fg：在终端前台跑的也重启。"""
@@ -165,8 +163,22 @@ def last(path):
     return _read(_f(path, LAST))
 
 
+def claimed(path):
+    """我这个进程被认领了，就要停。"""
+    return (doing(path) or {}).get("pid") == os.getpid()
+
+
+def drop(path, msg):
+    """认领的那一次不做了（用户关停了它）。"""
+    with _locked(path):
+        d = doing(path)
+        if d:
+            finish(path, d, ok=False, online=False, back=False, msg=msg)
+            _drop(_f(path, DOING))
+
+
 def finish(path, d, **res):
-    """这一次有结果了：{ok 目标版本生效了没有, online 它在不在线, back 是不是退回了, msg}。done：不用再接着做。"""
+    """没走到启动器那里就有了结果的（取消了要等的、停不下来、停之前出错）：{ok, online, back, msg}，和启动器写的一样。"""
     old = last(path) or {}
     past = dict(list((old.get("past") or {}).items())[-PAST:], **{d["id"]: bool(res.get("ok"))})
     _write(_f(path, LAST), dict(res, id=d["id"], at=time.time(), past=past))
@@ -201,7 +213,7 @@ def problem(path, a=None):
     from . import daemon
     d = doing(path)
     if d:
-        return "stuck" if d.get("stage") == STUCK else None
+        return "stuck" if d.get("stuck") else None
     a = a or load(path)
     if not a or not daemon.running(path) or not answers(path):
         return None
@@ -253,9 +265,9 @@ def closed(home):
 
 
 def leaving(home):
-    """已经被认领、不会再反悔了。"""
+    """已经被认领、不会再反悔了。直接看文件：刚认领时主循环可能还没看到。"""
     g = GATES.get(home)
-    return bool(g and g.phase == "go")
+    return bool(g and (g.phase == "go" or claimed(home)))
 
 
 @contextlib.contextmanager
@@ -286,7 +298,7 @@ def post(home):
 def taking(home):
     """正在退出，但来的消息还能收下存好。"""
     g = GATES.get(home)
-    return bool(g and g.phase == "go" and not g.sealed)
+    return bool(g and not g.sealed and leaving(home))
 
 
 async def seal(home, wait=30):
@@ -319,7 +331,8 @@ class Gate:
         self.exiting = False                  # 进程要退出了
         self.cut = set()                      # 上次重启打断的、还没真正接着做的对话
         self.resuming = False                 # 还在一个个唤醒它们
-        self.spawned = self.said = self.orphan = 0
+        self.stop = None                      # 被认领了叫一声：进程自己退出，不等别人来停
+        self.spawned = self.said = 0
         self.told = None
         GATES[home] = self
         _drop(_f(home, SAY))
@@ -338,10 +351,14 @@ class Gate:
                 log.exception("看能不能重启出错")
 
     def tick(self):
-        now, d = time.time(), doing(self.home)
-        if d and self._deal(d, now):
+        now = time.time()
+        if claimed(self.home):                # 不再反悔。认领它的进程没了也一样：停掉之后的事由启动器做
+            if self.phase != "go":
+                self.phase = "go"
+                log.info("要重启了，新消息存好，起来后处理")
+            self.stop and self.stop()
             return
-        if not d and self.phase == "go":      # 认领的那一次作废了（没动手就退回了）
+        if self.phase == "go":      # 认领的那一次作废了（没动手就退回了）
             self.release("那一次不做了")
         a = load(self.home)
         if not a:
@@ -372,22 +389,6 @@ class Gate:
             self.release("又有对话开始干活")
         self._say(a, now)
 
-    def _deal(self, d, now):
-        """有一次已经认领了。是来停我的：不再反悔。返回 True 就不用再看请求。"""
-        mine = d.get("pid") == os.getpid()
-        if mine and self.phase != "go":
-            self.phase = "go"
-            log.info("要重启了，新消息存好，起来后处理")
-        if owned(self.home):
-            self.orphan = 0
-            return mine
-        self.orphan = self.orphan or now      # 做的进程没了。看护进程会接着做；它也没了，就由我收拾
-        if now - self.orphan > ORPHAN:
-            self.orphan = 0
-            settle(self.home, mine)
-            return False
-        return mine
-
     def _say(self, a, now):
         for r in self.rows:
             k = f"{r.get('chat') or r.get('title')}|{r.get('since') or ''}"
@@ -397,7 +398,7 @@ class Gate:
         if sig != self.told or now - self.said > SAY_EVERY:
             changed, self.told, self.said = sig != self.told, sig, now
             with _locked(self.home):
-                if (doing(self.home) or {}).get("pid") != os.getpid():
+                if not claimed(self.home):
                     _write(_f(self.home, SAY), {"pid": os.getpid(), "id": self.id, "ver": self.ver, "phase": self.phase, "hold": self.hold,
                                                 "until": self.until, "rows": self.rows, "waits": list(self.waits.values())[-50:], "at": now})
             f = getattr(self.bridge, "waiting_changed", None)
@@ -421,12 +422,12 @@ class Gate:
 
     def release(self, why=""):
         """放开：收下的照来的顺序开始。返回放开了没有；已经被认领的放不开（和 take 用同一把锁，不会两边都成）。"""
-        if not self.closed:
-            return True
         with _locked(self.home):
-            if (doing(self.home) or {}).get("pid") == os.getpid():
+            if claimed(self.home):
                 self.phase = "go"
                 return False
+            if not self.closed:
+                return True
             self.phase, self.hold, self.told = "wait", None, None
             _drop(_f(self.home, SAY))
         log.info("恢复正常：%s", why)
@@ -476,7 +477,9 @@ def record(prompt, reply_to=None, message_id=None, came=None):
     return {"text": str(prompt), "reply_to": reply_to, "mid": message_id,
             # 谁说的、按谁的权限跑：一定要有这一项。None 是没有单独说话人（按对话本来的）；fence 的 None、空字符串、访客编号各是一种，原样存
             "by": {"fence": prompt.fence, "who": getattr(prompt, "who", None)} if hasattr(prompt, "fence") else None,
-            **({"task": True, "depth": getattr(prompt, "depth", 0), "group": getattr(prompt, "group", None)} if isinstance(prompt, Task) else {}),
+            # job：派来的任务、群里 @ 的那条的编号，结果按它交回（#1169 合进来后由 owed.py 接，见 docs/模块/开发页与重启.md）
+            **({"task": True, "depth": getattr(prompt, "depth", 0), "group": getattr(prompt, "group", None), "job": getattr(prompt, "job", None)}
+               if isinstance(prompt, Task) else {}),
             **({"raw": w.raw, "raw_mid": w.mid} if w else {})}
 
 
@@ -529,7 +532,7 @@ def restore(b, cid, chat, live=None, back=None, lost=None):
                         text = f"{GIVEN}\n\n{text}"
                     if x.get("task"):
                         p = Task(text)
-                        p.depth = x.get("depth") or 0
+                        p.depth, p.job = x.get("depth") or 0, x.get("job")
                         if x.get("group"):
                             p.group = x["group"]
                         if by:
@@ -559,43 +562,6 @@ class Mail(str):
 
 # ---------- 等着重启的独立进程 ----------
 
-def settle(path, mine):
-    """认领的那一次没有人在做了，由被重启的进程自己收拾。mine：要停的就是我，还没停成。
-    没做完的退回成请求，重新等、重新做（换代码的几步重复做没关系）；我就是换上之后起来的，记下结果。"""
-    with _locked(path):
-        d = doing(path)
-        if not d or owned(path):
-            return
-        from . import runtime
-        want = runtime.launch_env(sys.executable).get("PYTHONPATH") or runtime.code_dir()
-        mine = (mine or d.get("stage") != STARTING or runtime._env(d.get("python") or "") != runtime._env(sys.executable)   # 起来的不是它要换上的那个：
-                or runtime._is_dev_install() and bool(want) and os.path.realpath(want) != os.path.realpath(runtime.SRC))    # 版本不对，或者不是那份代码
-        if mine:
-            a = load(path)                    # 这期间又来过一次的，合在一起
-            base = {k: v for k, v in d.items() if k not in ("pid", "hold", "stage", "stuck", "at_stop", "python", "spare", "always", "err", "back", "commit", "waits")}
-            base["callers"] = base["callers"] + [c for c in (a or {}).get("callers") or [] if c not in base["callers"]]
-            base.update(ver=max(base.get("ver", 0), (a or {}).get("ver", 0)) + 1, touched=0, steps={**base["steps"], **((a or {}).get("steps") or {})},
-                        labels=list(dict.fromkeys(base["labels"] + ((a or {}).get("labels") or []))))
-            _write(_f(path, ASK), base)
-            log.info("做重启的进程没了，重新排上")
-        else:
-            from . import daemon
-            if d.get("always"):
-                daemon.settle(path)           # 开机启动也换成它
-            finish(path, d, ok=not d.get("err"), online=True, back=False, msg=d.get("err") or "已重启。")
-        _drop(_f(path, DOING))
-
-
-def mark(path, d, **kw):
-    """记下做到哪一步了。停掉之后的每一步都要能接着往下走，写不进去也不能停在这里。"""
-    d.update(kw)
-    try:
-        with _locked(path):
-            _write(_f(path, DOING), d)
-    except OSError:
-        log.warning("做到哪一步没记下来", exc_info=True)
-
-
 def take(path, a, forced=False, **more):
     """认领：它还收着、请求没改过、没过期、还是那个进程，就从现在起归我停；哪样变了都返回 None，重新等。
     forced：用户点了立即重启、它又一直没收住，不看它的回答。"""
@@ -607,7 +573,7 @@ def take(path, a, forced=False, **more):
         if r and answers(path) and not (forced and cur.get("now")) and not (
                 (s.get("pid"), s.get("id"), s.get("ver"), s.get("phase")) == (r[0], cur["id"], cur.get("ver"), "hold") and time.time() < s.get("until", 0)):
             return None
-        d = dict(cur, **more, pid=r[0] if r else None, hold=s.get("hold"), stage=CLAIMED, waits=s.get("waits") if s.get("id") == cur["id"] else None)
+        d = dict(cur, **more, pid=r[0] if r else None, hold=s.get("hold"), stage="claimed", waits=s.get("waits") if s.get("id") == cur["id"] else None)
         _write(_f(path, DOING), d)
         _drop(_f(path, ASK))
         return d
@@ -615,7 +581,7 @@ def take(path, a, forced=False, **more):
 
 def wait(path, aid, prepare=None):
     """等到能停并且认领下来。返回 (认领的这一次, 重启锁)；中途取消了、要等的那个没换成，返回 (None, 说明)。
-    prepare(请求)：认领之前做的事（取好代码），返回的记进这一次里。"""
+    prepare(请求)：认领之前做的事（取好代码、写好计划），返回的记进这一次里；做不成就不停它，如实说没重启。"""
     from . import daemon
     start, idle, forced = time.time(), 0, None
     while True:
@@ -645,11 +611,33 @@ def wait(path, aid, prepare=None):
         if go:
             lock = _flock(path, ".restart.lock")      # 旧版本的重启也认这把（#694）
             if lock:
-                d = take(path, a, forced=bool(forced) and now - forced > FORCE, **(prepare(a) if prepare else {}))
+                try:
+                    d = take(path, a, forced=bool(forced) and now - forced > FORCE, **(prepare(a) if prepare else {}))
+                except Exception as e:
+                    lock.close()
+                    with _locked(path):
+                        finish(path, a, ok=False, online=bool(r), back=False, msg=f"没有重启：{e}")
+                        _drop(_f(path, ASK))
+                    return None, f"没有重启：{e}"
                 if d:
                     return d, lock
                 lock.close()
         time.sleep(0.2 if go else 1)
+
+
+def words(path, r):
+    """一次重启的结果，说给人听。「换成了没有、在不在线、是不是退回了」分开说。"""
+    from . import runtime
+    if r.get("msg"):
+        return r["msg"]
+    name, now = runtime.proc_label(path), runtime.describe(registry.read_state(path).get("python")) or r.get("desc") or ""
+    if r["ok"]:
+        return f"{name}已重启，运行的是{now}。"
+    if not r["online"]:
+        return f"{name}没起来，现在不在线：{r.get('err')}。"
+    if r["back"]:
+        return f"{name}新版本没起来，已经用{now or r.get('desc')} 顶上，现在在线。\n报错：{r.get('err')}"
+    return f"{name}在线，但新代码没换上（{r.get('err')}），运行的还是{now}。" if r.get("err") else f"{name}重新起来了，这次没有换版，需要的话再重启一次。"
 
 
 def note_wait(path, a, s, rows):
@@ -670,20 +658,21 @@ def note_wait(path, a, s, rows):
         log.debug("等了多久没记下来", exc_info=True)
 
 
-def run(path, work, prepare=None, guard=False):
-    """等到能停，再重启。work(认领的这一次) → {ok, online, back, msg}，真正停、换代码、起（runtime._finish），从记着的那一步往下做。
-    guard：看护，排在别人后面，前一个没做完就没了才接着做。别的进程已经在等、取消了，返回 None。"""
-    own = _flock(path, ".restart-waiter.lock", None if guard else 1)
+def run(path, work, prepare=None):
+    """等到能停，再重启。work(认领的这一次) → {ok, online, back, msg}：请它退出，等启动器的结果（runtime._finish）。
+    别的进程已经在等、取消了，返回 None。"""
+    own = _flock(path, ".restart-waiter.lock", 1)
     if not own:
         return None
     lock = None
     try:
-        d = doing(path)
-        if d:                                 # 前一个做到一半没了
-            lock = _flock(path, ".restart.lock", 30)
-        elif guard:
-            return None
-        else:
+        d = doing(path)                       # 有：前一个认领完就没了，接着请它退出、等结果
+        while d and d.get("stuck"):           # 停不下来、已经说过结果的那次：它退了、原来的版本起来了，才轮到后来的
+            if not load(path):
+                return None
+            time.sleep(1)
+            d = doing(path)
+        if not d:
             a = edit(path, waiter=os.getpid())
             if not a:
                 return None
@@ -693,24 +682,14 @@ def run(path, work, prepare=None, guard=False):
                 return None
             lock = got
             note_wait(path, d, d, state_rows(path, d))
-        res = work(d)
-        finish(path, d, **res)
-        _drop(_f(path, DOING))
-        return res
+        return work(d)
     finally:
         if lock:
             lock.close()
         own.close()
-
-
-def boot(path):
-    """ccim 进程刚启动、什么都还没做时叫：有一次重启正停着换代码（系统把它提前拉起来了），等换完。做的进程没了就不等，照常起来再收拾。
-    返回等过没有。"""
-    waited = False
-    while (doing(path) or {}).get("stage") in BEFORE and doing(path).get("pid") != os.getpid() and owned(path):
-        waited = True
-        time.sleep(0.3)
-    return waited
+        if load(path):                        # 做的时候又来了一次：另起一个接着等，不占着这边
+            from . import runtime
+            runtime.spawn_waiter(path)
 
 
 def result(path, aid, timeout=None, tell=None):
@@ -719,7 +698,7 @@ def result(path, aid, timeout=None, tell=None):
     while True:
         r, a, d = last(path), load(path), doing(path)
         if r and r.get("id") == aid:
-            return r
+            return dict(r, msg=words(path, r))
         if aid in ((r or {}).get("past") or {}):
             return {"ok": r["past"][aid], "msg": "已重启。" if r["past"][aid] else "没换成。"}
         if aid not in ((a or {}).get("id"), (d or {}).get("id")):

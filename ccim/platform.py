@@ -5071,6 +5071,7 @@ class Platform:
             raise Problem("这台电脑上没有这个 Agent。")
         if not re.fullmatch(r"m-[\w-]+", cid or ""):
             raise Problem("对话编号不对。")
+        taken(self, "别的电脑派来了任务")       # 这边只在内存里记着编号，重启就没了：能放开才接（#1170）
         self.store.deleted.discard(cid)
         chats = self.chats()
         if cid not in chats:
@@ -5142,6 +5143,7 @@ class Platform:
         text = str(text or "").strip()
         if not text:
             raise Problem("text 是空的。")
+        taken(self, "别的电脑上的群成员来找人")
         main = m["agent"]
         to = [a for a in dict.fromkeys(to or []) if a and a != by]
         out = {"rids": [], "main": ""}
@@ -5490,7 +5492,7 @@ def _handler(pf):
                 body = fn() or {}
             except (Problem, console.Problem, schedules_mod.Problem, devices.Problem, storage.Problem, LogKept, skills_mod.Problem, desk_mod.Problem, space_mod.Problem,
                     remote_mod.Problem, ValueError) as e:
-                self._send(400, {"error": str(e)})
+                self._send(getattr(e, "status", 400), {"error": str(e)})
             except SystemExit as e:
                 self._send(400, {"error": str(e.code)})
             except textapi.Failed as e:
@@ -6330,10 +6332,22 @@ def install_skill(pf, body):
     return {"names": names}
 
 
+class Busy(Problem):
+    """就要重启，接不了这件事：对方过几秒再试。"""
+    status = 503
+
+
+def taken(pf, why):
+    """接一件存不下来、只能现在做的事（别的电脑派来的任务、@、命令）之前叫，在主循环里：正要重启就放开接着等；
+    已经被认领、放不开了就不接，照实让对方再试。"""
+    gate = drain.of(pf.home)
+    if gate and not gate.release(why):
+        raise Busy("ccim 正在重启，过几秒再试。")
+
+
 def remote_exec(pf, body, headers):
     key = uuid.uuid4().hex
-    if drain.closed(pf.home) and not pf.call(drain.of(pf.home).release, "要执行别的电脑的命令"):
-        raise Problem("ccim 正在重启，过几秒再试。")
+    pf.call(taken, pf, "要执行别的电脑的命令")
     pf.remote_runs[key] = " ".join(x for x in (str(body.get("from") or "")[:30], str(body.get("by") or "")[:30]) if x) or "别的电脑"
     try:
         return remote_mod.execute(body, headers)

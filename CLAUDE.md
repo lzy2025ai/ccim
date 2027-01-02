@@ -18,7 +18,7 @@
 | 文档与文件.md | `docs.py` 文档预览和公众号排版、`workspace.py` 工作区、`filesend.py`、`devices.py` 设备管理 |
 | 多台电脑与账号.md | `peers.py` 多台电脑、`hubserver.py` 服务器总控、`share.py` 账号与共享 |
 | 运行与升级.md | `runtime.py` 稳定版 / 开发版、`upgrade.py`、`onboard.py` + `join.sh` 新电脑接入 |
-| 开发页与重启.md | `devpanel.py` 开发页（试用、上线）、重启前的等待和交接 `drain.py`、部署 |
+| 开发页与重启.md | `devpanel.py` 开发页（试用、上线）、重启前的等待和交接 `drain.py`、启动器 `launcher.py`、部署 |
 | 安卓客户端.md | `android/` 原生安卓 App：登录、对话列表、对话页、通知、分享进来、按住说话 |
 
 **改网页界面**（web.html、嵌入页，以及跟 ccim 同品牌的新界面）前先读 `docs/设计规范.md`，交付前跑它最后一节的截图自查清单。

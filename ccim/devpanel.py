@@ -19,7 +19,7 @@ DEPLOY_TICK = 60                              # 隔多久问一次服务器的�
 # Agent 自己上线（#862，ccim ship --auto）：小改动、不碰要人把关的部分、不改界面、带着测试的才放行
 AUTO_LINES = 300                              # 改动的代码行数（加的 + 删的，测试和文档不算）上限
 AUTO_RISKY = ("ccim/session.py", "ccim/codex.py", "ccim/acp.py", "ccim/bridge.py", "ccim/runtime.py", "ccim/upgrade.py",
-              "ccim/daemon.py", "ccim/drain.py", "ccim/devpanel.py", "ccim/onboard.py", "ccim/join.sh", "ccim/peers.py", "ccim/hubserver.py",
+              "ccim/daemon.py", "ccim/drain.py", "ccim/launcher.py", "ccim/devpanel.py", "ccim/onboard.py", "ccim/join.sh", "ccim/peers.py", "ccim/hubserver.py",
               "ccim/share.py", "ccim/remote.py", "ccim/admin.py", "ccim/approval.py", "ccim/toolsock.py", "ccim/keep.py", "ccim/keeper.py", "ccim/registry.py",
               "pyproject.toml", "deploy/", ".github/", "hooks/", ".claude-plugin/")
 CONFLICT = "和已经上线的改动有冲突"
@@ -1124,17 +1124,19 @@ class Dev:
     # ----- 上线后等重启（#672、#1170）-----
 
     def _enqueue(self, done):
-        """合并完：要重启的各自等手头的对话做完，代码到停掉之前才换（runtime.do_steps）。返回 None 表示排上了；不用重启的直接更新，返回 True。
+        """合并完：要重启的各自等手头的对话做完，代码到停掉之前才换（runtime._steps）。返回 None 表示排上了；不用重启的直接更新，返回 True。
         等着时又上线了别的，合到同一次。"""
         caller, self.caller = getattr(self, "caller", None), None
-        runtime._git("fetch", "-q", "origin", "main")
+        r = runtime._git("fetch", "-q", "origin", "main")
         new = runtime._git("rev-parse", "origin/main").stdout.strip()
+        if r.returncode or not new:           # 本地记着的可能是旧的：拿它重启，会说成已经换好了
+            raise RuntimeError(("已经合并，但" if done else "") + "这台 Mac 取不到最新的代码（可能断网了），还没有更新。稍后再点「更新这台 Mac」。")
         label = "上线 " + "、".join(done) if done else None
         promote, dev, trying = runtime.stable_behind(new), self._dev_restart(new), runtime.trying()
         if promote:
             runtime.start_promote()           # 独立进程：先装好新版本，跑稳定版的各自等手头的活做完再重启
         if dev:                               # 本机跑开发版的进程（网页平台也是）
-            runtime.set_try("main", caller=caller, label=label, labels=done, steps={"pull": True, **(self._drop_step() or {})})
+            runtime.set_try("main", caller=caller, label=label, labels=done, steps={"pull": new, **(self._drop_step() or {})})
         elif not load_queue(self.pf.home):    # 网页平台不用重启，代码目录现在就能跟上；在等重启的到时候一起
             _run(["git", "-C", runtime._repo(), "pull", "-q", "--ff-only"], timeout=120)
         if caller and label and not dev:      # 本机跑开发版的进程不重启（set_try 那条路不会回报）：发起上线的对话还在等结果

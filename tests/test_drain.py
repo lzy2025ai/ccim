@@ -52,7 +52,10 @@ class DrainCase(KeepCase):
         self.pfs.append(pf)
         return pf
 
-    async def down(self, pf):
+    async def down(self, pf, cut=False):
+        """cut：为重启停的，没做完的那几轮起来后接着做。"""
+        if cut:
+            drain._write(drain._f(self.h, drain.DOING), {"id": "r", "pid": os.getpid()})
         if hasattr(pf, "ticking"):
             pf.ticking.cancel()
         await pf.shutdown()
@@ -96,6 +99,11 @@ class DrainCase(KeepCase):
 
     async def boot(self):
         """重启好了：新的平台起来，接着处理收下的。"""
+        runtime.note_busy(self.h)
+        st = registry.read_state(self.h)
+        for c in (st.get("chats") or {}).values():      # 起来时清掉上一个进程留下的（cli._serve）
+            c["busy"] = False
+        registry.write_state(self.h, chats=st.get("chats"))
         self.clear()
         new = self.up()
         await new.adopt()
@@ -368,52 +376,73 @@ class HandshakeTests(DrainCase):
         await pf.send("c-1", "正在停的时候说的")
         self.assertEqual(len(pf.meta("c-1")["handover"]), 1)
 
-    async def test_executor_gone_before_stop(self):
-        """认领了、还没停，做的进程和看护都没了：平台自己退回成请求重新排上，收下的照常开始，不当成取消。"""
+    async def test_leaves_by_itself(self):
+        """认领了、还没停，认领它的进程就没了：平台看到自己被认领就退出，不用等人来停；停掉之后的事由启动器做。"""
         pf = self.up()
-        await self.go(pf)
-        aid = drain.doing(self.h)["id"]
-        await pf.send("c-1", "正在停的时候说的")
+        out = []
+        pf.gate.stop = lambda: out.append(1)
+        await self.held(pf)
+        self.assertEqual(out, [])
+        drain.take(self.h, drain.load(self.h))
         self.own.close()
         self.own = None
-        await self.until(lambda: self.texts(pf) == ["收到：正在停的时候说的"])
-        self.assertEqual((drain.load(self.h)["id"], drain.doing(self.h)), (aid, None))
-        out = {}
-        threading.Thread(target=lambda: out.update(r=drain.run(self.h, lambda d: DONE)), daemon=True).start()
-        await self.until(lambda: "r" in out)
-        self.assertEqual(drain.last(self.h)["id"], aid)
+        await self.until(lambda: out)
+        await pf.send("c-1", "正在停的时候说的")
+        self.assertEqual([x["text"] for x in pf.meta("c-1")["handover"]], ["正在停的时候说的"])
 
-    async def test_new_process_settles_old_claim(self):
-        """停了之后没人接着做、系统把原来的版本拉起来了：没换完的重新排上；我就是换上的那个，记下结果。"""
+    async def test_cut_only_when_really_stopped(self):
+        """立即重启、却一直没停下来：不留「被打断」的名单，那一轮照常做完，下次重启不再叫它接着做。真的停了才记。"""
         pf = self.up()
-        d = dict(drain.ask(self.h, steps={"pull": True}), pid=1, stage=drain.STOPPED)
-        drain.cancel(self.h)
-        drain._write(drain._f(self.h, drain.DOING), d)
-        await self.until(lambda: drain.load(self.h), 8)
-        self.assertEqual((drain.load(self.h)["id"], drain.load(self.h)["steps"]), (d["id"], {"pull": True}))
-        drain.cancel(self.h)
-        drain._write(drain._f(self.h, drain.DOING), dict(d, stage=drain.STARTING, python=sys.executable))
-        await self.until(lambda: not drain.doing(self.h), 8)
-        self.assertEqual((drain.load(self.h), drain.last(self.h)["ok"], pf.gate.phase), (None, True, None))
+        await pf.send("c-1", self.job("a"))
+        await self.until(lambda: self.chat(pf).turn and self.chat(pf).turn.sent)
+        d = {"id": "r", "pid": 1}
+        with patch.object(daemon, "halt", lambda *a: False), patch.object(runtime, "_tell", lambda *a: None):
+            r = runtime._finish(self.h, d)
+        self.assertEqual((r["ok"], r["online"], registry.read_state(self.h).get("restart_cut")), (False, True, None))
+        await self.down(pf, cut=True)
+        runtime.note_busy(self.h)
+        self.assertEqual(registry.read_state(self.h)["restart_cut"]["chats"], ["c-1"])
 
-    async def test_stuck_claim_redone_in_full(self):
-        """停不下来的那次没做完就断电了，重新排上：下次是从头做，代码照换。"""
-        self.up()
-        d = dict(drain.ask(self.h, steps={"pull": True}), pid=1, stage=drain.STUCK, stuck=True, at_stop="2026")
-        drain.cancel(self.h)
-        drain._write(drain._f(self.h, drain.DOING), d)
-        await self.until(lambda: drain.load(self.h), 8)
-        self.assertFalse({"stuck", "at_stop", "stage", "pid"} & set(drain.load(self.h)))
+    def test_same_request_never_twice(self):
+        """认领那一下断在中间、请求的文件多留了一份，或者已经有结果了：都不算还没做的请求。"""
+        registry.write_state(self.h, caps=[])
+        a = drain.ask(self.h)
+        ask = drain._read(drain._f(self.h, drain.ASK))
+        d = drain.take(self.h, a)
+        drain._write(drain._f(self.h, drain.ASK), ask)
+        self.assertIsNone(drain.load(self.h))
+        drain.finish(self.h, d, **DONE)
+        drain._drop(drain._f(self.h, drain.DOING))
+        self.assertIsNone(drain.load(self.h))
+        self.assertIsNone(drain.run(self.h, self.fail))
+        self.assertNotEqual(drain.ask(self.h)["id"], a["id"])
 
-    async def test_other_code_is_not_done(self):
-        """起来的是同一个 Python、但不是要换上的那份代码（开机起来的还是旧的）：不算换成了，重新排上。"""
-        pf = self.up()
-        d = dict(drain.ask(self.h, steps={"try": {"src": "/wt"}}), pid=1, stage=drain.STARTING, python=sys.executable)
-        drain.cancel(self.h)
-        with patch.object(runtime, "launch_env", lambda p: {"PYTHONPATH": "/wt"}):
-            drain._write(drain._f(self.h, drain.DOING), d)
-            await self.until(lambda: drain.load(self.h), 8)
-        self.assertIsNone(drain.last(self.h))
+    def test_later_request_kept_whole(self):
+        """认领了 A，又来了 B，等着的进程没了：接着做完 A，B 的编号、参数都在，另起一个等它。"""
+        registry.write_state(self.h, caps=[])
+        a = drain.ask(self.h, steps={"pull": "x"})
+        drain.take(self.h, a)
+        b = drain.ask(self.h, target="stable", now=True, caller={"process": "/p", "chat": "c-9"})
+        did = []
+
+        def work(d):
+            did.append(d["id"])
+            drain.finish(self.h, d, **DONE)
+            drain._drop(drain._f(self.h, drain.DOING))
+            return DONE
+        drain.run(self.h, work)
+        self.assertEqual((did, self.swaps), ([a["id"]], ["又起了一个"]))
+        self.assertEqual(drain.load(self.h), b)
+        self.runs["up"] = False
+        drain.run(self.h, work)
+        self.assertEqual((did, drain.load(self.h)), ([a["id"], b["id"]], None))
+
+    def test_cannot_prepare_not_stopped(self):
+        """要换的代码取不到：不停，说没有重启。"""
+        self.runs["up"] = False
+        a = drain.ask(self.h)
+        self.assertIsNone(drain.run(self.h, self.fail, prepare=lambda a: (_ for _ in ()).throw(RuntimeError("取不到要换上的代码"))))
+        self.assertEqual((drain.last(self.h)["id"], drain.last(self.h)["ok"], drain.load(self.h), drain.doing(self.h)), (a["id"], False, None, None))
 
     def test_parked_until_really_done(self):
         """等另一个进程换代码：它认领了、还在停都不算完；换成了才放行；取消、没换成的说清楚。立即重启也不能越过。"""
@@ -436,21 +465,6 @@ class HandshakeTests(DrainCase):
         self.assertEqual(drain.parked({"after": {"path": p, "id": c["id"]}}), "wait")
         drain.cancel(p)
         self.assertEqual(drain.parked({"after": {"path": p, "id": c["id"]}}), "gone")
-
-    def test_boot_waits_for_swap(self):
-        """正停着换代码时系统把它提前拉起来了：等换完再起；没有人在做了就不等。"""
-        d = dict(drain.ask(self.h), pid=1, stage=drain.STOPPED)
-        drain._write(drain._f(self.h, drain.DOING), d)
-        drain.boot(self.h)                    # 没有人在做：马上返回
-        own, done = drain._flock(self.h, ".restart-waiter.lock"), []
-        t = threading.Thread(target=lambda: (drain.boot(self.h), done.append(1)), daemon=True)
-        t.start()
-        time.sleep(1)
-        self.assertEqual(done, [])
-        drain.mark(self.h, d, stage=drain.STARTING)
-        t.join(3)
-        self.assertEqual(done, [1])
-        own.close()
 
 
 class HandoverTests(DrainCase):
@@ -607,8 +621,7 @@ class HandoverTests(DrainCase):
         with patch.object(session.Chat, "_connect", slow):
             pf.take_held()
             await self.until(lambda: self.chat(pf).turn)
-            registry.write_state(self.h, restart_cut={"at": "1", "chats": ["c-1"]})     # 停它的那边按 busy 记的
-            await self.down(pf)
+            await self.down(pf, cut=True)
         self.assertEqual(len(registry.read_state(self.h)["chats"]["c-1"]["handover"]), 1)
         self.assertIsNone(registry.read_state(self.h).get("restart_cut"))
         new = await self.boot()
@@ -658,8 +671,7 @@ class HandoverTests(DrainCase):
                     pf.take_held()
                 pf.hand_back("c-1", {"type": "report", "title": "甲", "text": "好了"}, "【甲】好了", 1)
                 await self.until(lambda: self.chat(pf).turn)
-                registry.write_state(self.h, restart_cut={"at": "1", "chats": ["c-1"]})
-                await self.down(pf)
+                await self.down(pf, cut=True)
             new = await self.boot()
             await self.until(lambda: self.texts(new) and not new.unsettled())
             said = "".join(self.texts(new)[-2:])
@@ -735,7 +747,7 @@ class HttpTests(PlatformCase):
         self.cid = self.api("POST", "/api/chat/new", {"temp": {"base": "hermes"}})[1]["id"]
         self.gate.phase = "go"
         with open(drain._f(self.pf.home, drain.DOING), "w") as f:
-            json.dump({"id": "r", "pid": os.getpid(), "stage": drain.STOPPING}, f)
+            json.dump({"id": "r", "pid": os.getpid()}, f)
 
     def test_saved_before_reply(self):
         real = self.pf.send
@@ -759,115 +771,43 @@ class HttpTests(PlatformCase):
         self.gate.sealed = True
         self.assertEqual(self.api("POST", "/api/chat/send", {"id": self.cid, "text": "x"})[0], 503)
 
+    def test_claimed_before_seen(self):
+        """已经被认领、主循环还没看到：别的电脑派来的任务、命令不接；没被认领就放开，接下来照常做。"""
+        from ccim import jobs, platform
+        aid = "a-1"
+        p = patch.object(platform.agents, "get", lambda a: {"id": "a-1", "name": "甲", "base": "hermes"} if a == "a-1" else None)
+        p.start()
+        self.addCleanup(p.stop)
+        job = {"id": "k-0123456789", "of": "w-1", "machine": "m1", "text": "做", "agent": aid}
+        got = []
+        for claimed in (True, False):
+            self.gate.phase = "hold"
+            if not claimed:
+                os.unlink(drain._f(self.pf.home, drain.DOING))
+            n = len(self.pf.chats())
+            with patch.object(session.Chat, "submit", lambda c, t, **k: got.append(getattr(t, "job", None))), patch.object(platform.remote_mod, "execute", lambda *a: "跑了"):
+                fs = [lambda: self.pf.run(self.pf.peer_task("m-x-1", aid, "做", "群", kind="mention", of="w-1")), lambda: self.pf.call(jobs.begin_far, self.pf, job),
+                      lambda: platform.remote_exec(self.pf, {}, {})]
+                for f in fs:
+                    self.gate.phase = "hold"
+                    if claimed:
+                        with self.assertRaises(platform.Busy) as e:
+                            f()
+                        self.assertEqual(e.exception.status, 503)
+                    else:
+                        self.assertTrue(f())
+                        self.assertEqual(self.gate.phase, "wait")
+            self.assertEqual((len(self.pf.chats()) - n, len(got)), (0, 0) if claimed else (2, 2))
+        self.assertEqual(got[1], "k-0123456789")
 
-class FinishTests(TmpHome):
-    """停、换代码、起：每一步出错时，最后都要在线，而且如实说换成了没有。进程用假的。"""
+
+class NoteTests(TmpHome):
     def setUp(self):
         super().setUp()
         self.h = os.path.join(self.tmp.name, "platform")
-        self.did, self.up, self.bad, self.halts = [], 7, {}, True
-        registry.write_state(self.h, pid=7, online=True, python="/dev/py", started="2026")
-
-        def start(path, ch, python=None, **kw):
-            self.did.append("起 " + python)
-            e = self.bad.get(python)
-            if e:
-                raise e
-            self.up = 8
-            registry.write_state(self.h, pid=8, online=True, python=python, started=registry.now())
-
-        def halt(path, pid, *a):
-            self.did.append("停")
-            self.up = None if self.halts else self.up
-            return self.halts
-        for p in (patch.object(registry, "get", lambda p: {"kind": "platform", "channel": "web"}), patch.object(registry, "update", lambda *a, **k: None),
-                  patch.object(runtime, "proc_label", lambda p: "网页平台"), patch.object(runtime, "spawn_waiter", lambda p, *a: self.did.append("看护")),
-                  patch.object(daemon, "running", lambda p: (self.up, "bg") if self.up else None), patch.object(daemon, "halt", halt),
-                  patch.object(daemon, "is_always", lambda p: False), patch.object(daemon, "start_background", start),
-                  patch.object(runtime.time, "sleep", lambda s: None), patch.object(runtime, "_repo", lambda: "/r"),
-                  patch.object(runtime, "which", lambda *a: ("/dev/py", "开发版")), patch.object(runtime, "describe", lambda p: {"/dev/py": "开发版 2", "/st/py": "稳定版 1"}[p]),
-                  patch.object(runtime, "stable_python", lambda v=None: "/st/py"), patch.object(runtime.os.path, "exists", lambda p, f=os.path.exists: p.endswith("/py") or f(p)),
-                  patch.object(runtime, "_can_keep", lambda *a: True), patch.object(runtime, "_git", lambda *a: types.SimpleNamespace(stdout="old\n", returncode=0)),
-                  patch.object(runtime, "_run", self.run_)):
-            p.start()
-            self.addCleanup(p.stop)
-        self.git = {}
-
-    def run_(self, cmd, **k):
-        self.did.append(" ".join(cmd[3:]))
-        return subprocess.CompletedProcess(cmd, self.git.get(cmd[3], 0), "", "fatal: 不是快进")
-
-    def finish(self, **kw):
-        a = drain.ask(self.h, steps={"pull": True, "try": None}, callers=None, **kw)
-        d = dict(a, pid=7, stage=drain.CLAIMED, commit="new", callers=[{"process": os.path.realpath(self.h), "chat": "c-1", "label": "上线 #1"}])
-        drain.mark(self.h, d)
-        return runtime._finish(self.h, d)
-
-    def test_order(self):
-        """看护先起好才停；停掉之后、起来之前才换代码。"""
-        r = self.finish()
-        self.assertEqual(self.did, ["看护", "停", "merge -q --ff-only new", "起 /dev/py"])
-        self.assertEqual((r["ok"], r["online"], r["back"]), (True, True, False))
-        self.assertIn("try", runtime._channel())
-        self.assertEqual(registry.read_state(self.h)["restart_reports"][0]["chat"], "c-1")
-
-    def test_code_not_changed(self):
-        """代码没换上：平台照样起来，说在线、没换成；后面的切换试用也不做。"""
-        self.git["merge"] = 128
-        r = self.finish()
-        self.assertEqual((r["ok"], r["online"], self.up), (False, True, 8))
-        self.assertIn("新代码没换上", r["msg"])
-        self.assertIn("不是快进", r["msg"])
-        self.assertNotIn("try", runtime._channel())
-
-    def test_start_fails_any_way(self):
-        """新版本起不来，不管报的是什么错：换稳定版顶上，说没换成、退回了。"""
-        for e in (SystemExit("45 秒还没连上"), OSError("打不开"), RuntimeError("x")):
-            self.did, self.up, self.bad = [], 7, {"/dev/py": e}
-            r = self.finish()
-            self.assertEqual((r["ok"], r["online"], r["back"], self.up), (False, True, True, 8), e)
-            self.assertEqual([x for x in self.did if x.startswith("起")], ["起 /dev/py", "起 /st/py"])
-
-    def test_back_to_what_ran_before(self):
-        """稳定版也起不来：代码换回停之前那一版再起。"""
-        self.bad = {"/st/py": OSError("x")}
-        left = [OSError("新代码坏了"), None]
-        real = self.bad.get
-        self.bad = types.SimpleNamespace(get=lambda p: left.pop(0) if p == "/dev/py" else real(p))
-        r = self.finish()
-        self.assertEqual((r["ok"], r["online"], r["back"]), (False, True, True))
-        self.assertEqual(self.did[-2:], ["reset -q --keep old", "起 /dev/py"])
-
-    def test_nothing_starts(self):
-        """都起不来：说不在线，不说成功。"""
-        self.bad = {"/dev/py": OSError("a"), "/st/py": OSError("b")}
-        r = self.finish()
-        self.assertEqual((r["ok"], r["online"]), (False, False))
-        self.assertIn("不在线", r["msg"])
-
-    def test_does_not_stop(self):
-        """停不下来：不换代码、不再起一个、不强杀，如实说；它后来退了，用原来的版本起来。"""
-        self.halts, alive = False, [True, True, False]
-        with patch.object(daemon, "_is_mine", lambda *a: alive.pop(0) or setattr(self, "up", None)):
-            r = self.finish()
-        self.assertEqual(self.did, ["看护", "停", "reset -q --keep old", "起 /dev/py"])
-        self.assertEqual((r["ok"], r["online"]), (False, True))
-        self.assertIn("没有换版", r["msg"])
-
-    def test_user_stopped_meanwhile(self):
-        """停着换代码的时候用户关停了它：不再替他起来。"""
-        with patch.object(runtime, "do_steps", lambda d: registry.write_state(self.h, quit=True)):
-            r = self.finish()
-        self.assertEqual((self.did, self.up, r["ok"], r["online"]), (["看护", "停"], None, True, False))
-
-    def test_stopped_while_watching(self):
-        """刚起来、还在看的时候用户关停了它、进程还没退完：开机启动的那份不写回去。"""
-        put = []
-        with patch.object(runtime.time, "sleep", lambda s: registry.write_state(self.h, quit=True)), patch.object(daemon, "is_always", lambda p: True), \
-                patch.object(daemon, "start_always", lambda p, c, python=None, **k: daemon.start_background(p, c, python=python)), \
-                patch.object(daemon, "settle", put.append):
-            self.assertTrue(self.finish()["ok"])
-        self.assertEqual(put, [])
+        p = patch.object(registry, "get", lambda p: {"kind": "platform", "channel": "web"})
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_note_gives_up_on_exit(self):
         """在等别的机器人起来时又要退出了：马上让开，不拖住进程；要说的留着下次说。"""
@@ -876,40 +816,26 @@ class FinishTests(TmpHome):
             self.assertEqual(runtime.after_restart_note(self.h, stop=lambda: True)[1], [])
         self.assertEqual(len(registry.read_state(self.h)["restart_reports"]), 1)
 
-    def test_error_before_stop(self):
-        """停之前就出错了（磁盘满了记不下来）：不停。"""
-        with patch.object(runtime, "_note_cut", side_effect=OSError("磁盘满了")):
-            r = self.finish()
-        self.assertEqual((self.did, self.up, r["ok"], r["online"]), ([], 7, False, True))
-
-    def test_cannot_write_after_stop(self):
-        """停掉之后连「做到哪一步」都写不进去：照样起来。"""
-        real, n = drain._write, []
-
-        def write(f, d):
-            n.append(1)
-            if len(n) > 2:
-                raise OSError("磁盘满了")
-            real(f, d)
-        with patch.object(drain, "_write", write), self.assertLogs("ccim.drain", "WARNING"):
-            self.assertTrue(self.finish()["online"])
-
     def test_note_says_failed(self):
         """发起重启的对话里：没换成就说没成功，不说「已上线」。"""
-        self.git["merge"] = 128
-        r = self.finish()
-        drain.finish(self.h, drain.doing(self.h), **r)
+        registry.write_state(self.h, online=True, python="/dev/py", started="9999")
+        me = {"process": os.path.realpath(self.h), "chat": "c-1", "label": "上线 #1"}
+        drain._write(drain._f(self.h, drain.DOING), {"id": "r", "callers": [me, dict(me, process="/别的")]})
+        runtime.note_callers(self.h)
+        self.assertEqual([x["chat"] for x in registry.read_state(self.h)["restart_reports"]], ["c-1"])
+        drain._write(drain._f(self.h, drain.LAST), {"id": "r", "ok": False, "online": True, "back": False, "err": "不是快进"})
         drain._drop(drain._f(self.h, drain.DOING))
-        _, notes = runtime.after_restart_note(self.h)
+        with patch.object(daemon, "running", lambda p: (1, "bg")):
+            _, notes = runtime.after_restart_note(self.h)
         self.assertEqual(notes[0][0], "c-1")
-        self.assertTrue(notes[0][1].startswith("上线 #1没有成功："), notes)
+        self.assertTrue(notes[0][1].startswith("上线 #1没有成功：") and "不是快进" in notes[0][1], notes)
 
 
 class StopTests(TmpHome):
     def test_stop_means_gone(self):
         """停一个不肯退的进程：等够了还在，不说停了，进程号留着；不强杀。"""
         h = os.path.join(self.tmp.name, "p")
-        p = subprocess.Popen([sys.executable, "-c", "import signal,time\nsignal.signal(15,signal.SIG_IGN)\nprint('ccim',flush=True)\ntime.sleep(60)"], stdout=subprocess.PIPE)
+        p = subprocess.Popen([sys.executable, "-c", "import signal,time\nsignal.signal(15,signal.SIG_IGN)\nprint('ccim',flush=True)\ntime.sleep(60)", "ccim.cli", "run", h, "--channel", "web"], stdout=subprocess.PIPE)
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
         self.addCleanup(p.stdout.close)
@@ -931,6 +857,16 @@ class StopTests(TmpHome):
             registry.write_state("/别的项目", pid=os.getpid())
             self.assertTrue(daemon.running("/别的项目"))
         daemon._ps_seen.clear()
+
+    def test_exact_match(self):
+        """等着重启它的进程、路径只是开头一样的另一个项目：都不是它。"""
+        for args, want in (("py -P -m ccim.cli run /a/p --channel web --mode always", True), ("py -P -m ccim.cli run /a/p2 --channel web --mode always", False),
+                           ("py -P -m ccim.cli run /a/p x --channel web", False), ("py -P -m ccim.cli safe-restart-run /a/p --asked", False),
+                           ("py -I -S /h/.ccim/launcher/launcher-1.py /h/.ccim/projects/1 /a/p", False)):
+            for mode in ("fg", "always"):
+                self.assertEqual(daemon._runs(args, "/a/p", mode), want, args)
+        self.assertTrue(daemon._runs("py /x/bin/ccim", "/a/p", "fg"))
+        self.assertFalse(daemon._runs("py /x/bin/ccim", "/a/p", "always"))
 
     def test_one_at_a_time(self):
         h = os.path.join(self.tmp.name, "p")

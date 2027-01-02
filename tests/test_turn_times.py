@@ -62,6 +62,21 @@ class TurnStatsTests(unittest.TestCase):
 
 
 class RecordTests(KeepCase):
+    def setUp(self):
+        super().setUp()
+        p = patch.dict(os.environ, {"CCIM_PROCESS": os.path.realpath(self.h)})
+        p.start()
+        self.addCleanup(p.stop)
+
+    async def test_only_in_real_process(self):
+        """不是跑平台的进程（比如测试）里建的会话不记。"""
+        os.environ["CCIM_PROCESS"] = "/somewhere/else"
+        pf = self.platform()
+        await pf.send("c-1", "在吗")
+        await self.until(lambda: self.rows(pf) and not self.chat(pf).busy)
+        self.assertEqual(self.turns(), [])
+        await pf.shutdown()
+
     def turns(self):
         return perf._turn_rows(0)
 

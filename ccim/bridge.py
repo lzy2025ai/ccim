@@ -238,7 +238,7 @@ class Bridge:
         if chat.busy and not queued:
             await self._ask_followup(chat, addr, prompt, text, reply_to, inc)
             return
-        ahead = chat.submit(prompt, reply_to, inc.message_id, came=inc.came)
+        ahead = chat.submit(prompt, reply_to, inc.message_id, **({"came": inc.came} if inc.came else {}))
         if ahead > 0:
             await self.channel.send_text(addr, f"收到，前面还有 {ahead} 条在处理，轮到它再开始。", reply_to)
 

@@ -311,6 +311,8 @@ class Turn:
 
 class Chat:
     agent = "claude"
+    came = None                               # 排着的消息 → 用户什么时候发的（#1164）；要等前一轮做完的不算，是 None
+    turn_came = None                          # 这一轮的那条
     plain_error = False                       # 出错的话已经写全了（谁报的错），不再加「出错了：」（ACP 底座，#703）
     SID_KEY = "session_id"                    # 状态文件里存对话编号的键；Codex 用自己的，切换助手时两边的对话互不干扰
     SNAP_BG = True                            # 这一轮开始前的快照放后台拍，工具调用前（_pre_tool）再等它（#835）；没有这个钩子的底座要关掉
@@ -358,16 +360,15 @@ class Chat:
         self.tasks = {}                       # 正在跑的任务（子 agent、后台命令）：task_id → 说明、开始时刻、最近一步（#271）
         self.detached = set()                 # 其中工具调用已经返回、转到后台的那些 tool_use_id
         self.told = ""                        # 上一条回答的结尾：译用户的下一句时用来看懂「这个」指什么（#966）
-        self.came = {}                        # 排着的消息 → 用户什么时候发的（#1164）；要等前一轮做完的不算，是 None
-        self.turn_came = None                 # 这一轮的那条
         self.injecting = asyncio.Lock()       # 补充的消息要先译：按先后一条条交过去
 
     # ----- 对外 -----
 
     def submit(self, prompt, reply_to=None, message_id=None, came=None):
         """message_id 是用户那条消息：先给它加个「敲键盘」表情表示收到了，这一轮做完再去掉。
-        came：用户发出来的时刻，算等了多久用（#1164），不写就是现在。"""
-        self.came[id(prompt)] = None if self.turn or not self.queue.empty() else came or time.time()
+        came：用户发出来的时刻，算等了多久用（#1164），派的活记在 Task.came 上；都没有就是现在。"""
+        self.came = self.came or {}
+        self.came[id(prompt)] = None if self.turn or not self.queue.empty() else came or getattr(prompt, "came", None) or time.time()
         react = asyncio.create_task(self.b.channel.add_reaction(message_id)) if message_id else None
         self.b.save(self.chat_id, type=self.chat_type, last_active=registry.now())
         if translate.want(prompt):
@@ -848,7 +849,7 @@ class Chat:
                     log.info("[%s] 空闲 %d 分钟，断开会话", self.chat_id[-6:], IDLE // 60)
                     return
                 prompt, reply_to, react = item
-                self.turn_came = self.came.pop(id(prompt), None)
+                self.turn_came = (self.came or {}).pop(id(prompt), None)
                 if prompt is RESET:
                     await self._disconnect()
                     self._forget()
@@ -1258,24 +1259,27 @@ class Chat:
         if not t or t.noted:
             return
         t.noted = True
-        now = time.monotonic()
-        if t.first is None and (t.said or t.text or t.live or t.steps):
-            t.first = now
-        wall = lambda m: time.time() - (now - m)
-        end = t.first or now
-        ready = min(t.ready or end, end)
-        sent = min(max(t.sent or ready, ready), end)
-        came = self.turn_came
-        saved, cur = self.b.saved(self.chat_id), (self.current or (None,))[0]
-        st = "ok" if t.first else "cut" if getattr(self, "left_to_keeper", False) or getattr(t, "cut", False) else "stop" if self.stopping else "error"
         try:
+            from . import runtime
+            if not runtime.inside(self.b.home):   # 测试里建的会话：别混进这台电脑真实的数据
+                return
+            now = time.monotonic()
+            if t.first is None and (t.said or t.text or t.live or t.steps):
+                t.first = now
+            end = t.first or now
+            ready = min(t.ready or end, end)
+            sent = min(max(t.sent or ready, ready), end)
+            wait = max(0, time.time() - (now - t.start) - self.turn_came) if self.turn_came else None
+            saved, cur = self.b.saved(self.chat_id), (self.current or (None,))[0]
+            st = ("ok" if t.first else "cut" if getattr(self, "left_to_keeper", False) or getattr(t, "cut", False)
+                  else "stop" if self.stopping else "error")
             perf.turn({"chat": self.chat_id, "agent": self.b.entry.get("agent_id"), "base": self.agent, "st": st, "cold": t.cold,
                        "kind": "sched" if saved.get("schedule") else "at" if getattr(cur, "group", None) else "task" if isinstance(cur, Task) else "chat",
                        "app": (saved.get("app") or {}).get("id"), "keep": bool(getattr(self, "link", None)) or None, "retry": t.retry or None,
                        "ctx": (saved.get("ctx") or {}).get("used") or None},
-                      wait=max(0, wall(t.start) - came) if came else None, start=ready - t.start, hand=sent - ready, reply=end - sent)
-        except Exception:
-            log.warning("这一轮的启动耗时没记下来", exc_info=True)
+                      wait=wait, start=ready - t.start, hand=sent - ready, reply=end - sent)
+        except Exception:                     # 只是记个数，记不下来不能影响这一轮
+            log.debug("这一轮的启动耗时没记下来", exc_info=True)
 
     def _log_times(self, t, cold):
         """每轮记一行各段耗时（#835）：看冷启动占多少轮、快照挡没挡着发消息。"""
